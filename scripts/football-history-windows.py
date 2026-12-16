@@ -24,7 +24,8 @@ def valid_final(r):
 class Archive:
     def __init__(self,matches):
         ids=Counter(r['id'] for r in matches if isinstance(r,dict) and isinstance(r.get('id'),str))
-        teams=defaultdict(list); pairs=defaultdict(list)
+        teams=defaultdict(list); pairs=defaultdict(list); venues=defaultdict(list)
+        self.witnesses=defaultdict(dict)
         # Same kickoff and canonical pair with multiple history IDs is
         # ambiguous even if scores agree. Exclude all, not just one provider.
         # Include nonfinal observations in collision detection so a disputed
@@ -62,8 +63,17 @@ class Archive:
             teams[(b,'away')].append(teams[(b,'overall')][-1])
             k=tuple(sorted((a,b)))
             pairs[k].append((d,stamp,r['id'],outcome if a==k[0] else opposite))
+            venues[(a,b)].append((d,stamp,r['id'],outcome))
+            if valid_key(r.get('provider')) and not r.get('genderConflict'):
+                for side,tid in (('a',a),('b',b)):
+                    raw=r.get(side+'Id')
+                    if type(raw) not in (str,int) or not valid_key(str(raw)):continue
+                    scope=(r['provider'],str(raw),r.get('gender') or '')
+                    old=self.witnesses[scope].get(tid)
+                    if old is None or d<old:self.witnesses[scope][tid]=d
         self.teams={k:sorted(v) for k,v in teams.items()}
         self.pairs={k:sorted(v) for k,v in pairs.items()}
+        self.venues={k:sorted(v) for k,v in venues.items()}
     @staticmethod
     def summarize(rows,cutoff,reverse=False):
         end=bisect_left(rows,(cutoff,))
@@ -82,3 +92,35 @@ class Archive:
         return {'basis':'canonical_completed_archive_before_fixture_date','cutoffDate':fixture_day,
                 'teams':[{scope:self.summarize(self.teams.get((tid,scope),[]),cutoff) for scope in ('overall','home','away')} for tid in pair],
                 'h2h':self.summarize(self.pairs.get(k,[]),cutoff,a!=k[0])}
+
+    @staticmethod
+    def scoped_summary(rows,cutoff,reverse=False):
+        result=Archive.summarize(rows,cutoff,reverse)
+        end=bisect_left(rows,(cutoff,))
+        c=Counter(r[3] for r in rows[:end])
+        w,l=(c['L'],c['W']) if reverse else (c['W'],c['L'])
+        # All means all accepted retained archive records, not all career meetings.
+        result['all']={'played':end,'wins':w,'draws':c['D'],'losses':l,'archiveOnly':True}
+        return result
+
+    def project_bound_h2h(self,row,pair,fixture_day):
+        cutoff=day(fixture_day)
+        if not cutoff or not isinstance(row,dict) or row.get('date')!=fixture_day or start_time(row) is None:
+            return None
+        if row.get('sourceConflicts') or row.get('genderConflict') or row.get('supplemental') or row.get('kickoffConfirmed') is False:
+            return None
+        if not valid_key(row.get('id')) or not valid_key(row.get('provider')) or not isinstance(pair,(list,tuple)) or len(pair)!=2 or not all(valid_key(v) for v in pair) or pair[0]==pair[1]:
+            return None
+        raw=[row.get('aId'),row.get('bId')]
+        if any(type(v) not in (str,int) or not valid_key(str(v)) for v in raw) or str(raw[0])==str(raw[1]):return None
+        for value,key in zip(raw,pair):
+            scope=(row['provider'],str(value),row.get('gender') or '')
+            prior={k for k,d in self.witnesses.get(scope,{}).items() if d<cutoff}
+            if prior!={key}:return None
+        a,b=pair;k=tuple(sorted(pair))
+        return {'basis':'independently_bound_completed_archive_before_fixture_date',
+                'cutoffDate':fixture_day,'provider':row['provider'],'ids':raw,'keys':list(pair),
+                'start':row['start'],'perspective':'A','scopes':{
+                    'overall':self.scoped_summary(self.pairs.get(k,[]),cutoff,a!=k[0]),
+                    'home':self.scoped_summary(self.venues.get((a,b),[]),cutoff),
+                    'away':self.scoped_summary(self.venues.get((b,a),[]),cutoff,True)}}
