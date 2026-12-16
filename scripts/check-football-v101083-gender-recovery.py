@@ -40,4 +40,45 @@ class Recovery(unittest.TestCase):
         self.assertEqual(r['gender'],'women')
         r=self.row()
         self.assertEqual(M['apply']([r,copy.deepcopy(r)],self.day,self.now)['appliedCells'],0)
+    def test_native_football_fields(self):
+        base=dict(id=123,slug='alpha-beta',matchDate=self.day+'T13:00:00+07:00',
+                  status={'name':'not started'},teams=[{'id':11,'name':'Alpha FC'},{'id':22,'name':'Beta FC'}])
+        league=dict(name='Unclassified League',slug='example-league',country={'name':'Test'})
+        def normalize(match=None,scope=None):
+            return S['normalize']({**copy.deepcopy(base),**(match or {})},{**league,**(scope or {})},'football',self.now.isoformat())
+        for value,expected in [('male','men'),('female','women'),('mixed','mixed')]:
+            r=normalize({'gender':value})
+            self.assertEqual(r['gender'],expected)
+            self.assertEqual(r['fieldEvidence']['gender']['sourceTeamIds'],['11','22'])
+            self.assertEqual(M['R']['proof'](r,'gender'),r['fieldEvidence']['gender'])
+        self.assertEqual(normalize(scope={'name':"Women's U19 League"})['gender'],'women')
+        self.assertEqual(normalize({'teams':[{**t,'gender':'female'} for t in base['teams']]})['gender'],'women')
+        self.assertFalse(normalize({'gender':1})['gender'])
+        self.assertFalse(normalize({'teams':[{**base['teams'][0],'gender':'female'},base['teams'][1]]})['gender'])
+        self.assertFalse(normalize({'gender':'male'}, {'name':'Simulated Football'})['gender'])
+        for match,scope in [({'gender':'male'},{'gender':'female'}),
+                            ({'gender':'male'},{'name':"Women's League"}),
+                            ({'teams':[{**base['teams'][0],'gender':'male'},{**base['teams'][1],'gender':'female'}]},{}),
+                            ({'gender':'female'},{'name':"Men's League"})]:
+            r=normalize(match,scope)
+            self.assertTrue(r['genderConflict'])
+            self.assertFalse(r['gender'])
+            self.assertEqual(self.apply(r)['appliedCells'],0)
+        r=normalize({'gender':'female'})
+        other={**r,'id':'betapilive-football-other','provider':'Betapilive','source':'https://stats.betapilive.com/football/match/alpha-beta-other','gender':'','fieldEvidence':{}}
+        self.assertEqual(M['R']['recover']([r,other],self.now)['gender'],1)
+        self.assertEqual(other['gender'],'women')
+        self.assertIsNone(M['R']['proof'](other,'gender'))
+        refresh=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))
+        conflict=normalize({'gender':'male'},{'gender':'female'})
+        merged=refresh['deduplicate']([conflict,{**other,'gender':'women'}])
+        self.assertEqual(len(merged),1)
+        self.assertTrue(merged[0]['genderConflict'])
+        self.assertFalse(merged[0]['gender'])
+        conflict=normalize({'gender':'male'},{'name':"Women's League"})
+        conflict['gender']='men'
+        M['R']['clean_evidence'](conflict)
+        self.assertFalse(conflict['gender'])
+        audit=M['P']['A']['measure']([conflict],{},self.day,self.now)
+        self.assertEqual(audit['columns']['gender']['available'],0)
 if __name__=='__main__':unittest.main()

@@ -32,13 +32,23 @@ def field_value(r,k):
     if not isinstance(v,str) or not v.strip():return None
     if k=='round' and r.get('roundConflict'):return None
     if k=='time' and v!=instant(r['start']).astimezone(TZ).strftime('%H:%M'):return None
-    if k=='gender' and v not in ('men','women','mixed'):return None
+    if k=='gender' and (r.get('genderConflict') or v not in ('men','women','mixed')):return None
     if k=='discipline' and v!='teams':return None
     if k=='country' and r.get('countryBasis') not in ('league','venue'):return None
     return v
 def proof(r,k):
     # Recovered data is not a second independent observation.
-    if k in (r.get('fieldEvidence') or {}):return None
+    if k=='gender' and r.get('genderConflict'):return None
+    if k in (r.get('fieldEvidence') or {}):
+        e=r['fieldEvidence'][k]
+        # Native Scores24 evidence is independent only on its original fixture.
+        if (k=='gender' and r.get('provider')=='Scores24' and valid_evidence(e)
+                and e.get('basis') in ('explicit_native_gender_fields','explicit_native_league_title_gender')
+                and e.get('provider')==r['provider'] and e.get('sourceMatchId')==r['id']
+                and e.get('source')==r.get('source') and e.get('checkedAt')==r.get('checkedAt')
+                and e.get('sourceTeamIds')==[str(r.get('aId')),str(r.get('bId'))]):
+            return copy.deepcopy(e)
+        return None
     if not isinstance(r.get('source'),str) or not r['source'].startswith('https://') or not instant(r.get('checkedAt')):return None
     return {'provider':r['provider'],'source':r['source'],'checkedAt':r['checkedAt'],'sourceMatchId':r['id']}
 def valid_evidence(e):
@@ -64,6 +74,7 @@ def fill_prior(row,prior,now=None):
     if instant(prior.get('checkedAt')) and instant(prior['checkedAt'])<=now and instant(row.get('checkedAt')) and instant(row['checkedAt'])<=now and round_disagreement(row,prior):quarantine_round(row)
     for k in FIELDS:
         if k=='round' and row.get('roundConflict'):continue
+        if k=='gender' and (row.get('genderConflict') or prior.get('genderConflict')):continue
         v=field_value(prior,k)
         if row.get(k) or not v:continue
         evidence=(prior.get('fieldEvidence') or {}).get(k) or proof(prior,k)
@@ -94,6 +105,7 @@ def recover(rows,now=None):
         for i,target in group:
             for k in FIELDS:
                 if k=='round' and target.get('roundConflict'):continue
+                if k=='gender' and target.get('genderConflict'):continue
                 if target.get(k):continue
                 sources=[(r,field_value(r,k),proof(r,k)) for r in originals if r['provider']!=target['provider']]
                 sources=[(r,v,p) for r,v,p in sources if v and p and instant(p['checkedAt'])<=now]
@@ -107,6 +119,7 @@ def recover(rows,now=None):
     return dict(stats)
 
 def clean_evidence(row):
+    if row.get('genderConflict'):row['gender']=''
     old=row.get('fieldEvidence')
     if not isinstance(old,dict):return
     for k in FIELDS:
@@ -298,7 +311,7 @@ def recover_verified_competition_type(row,now=None):
             row['discipline']='teams'
             row.setdefault('fieldEvidence',{})['discipline']={**p,'basis':'verified football fixture with distinct team IDs'}
             n+=1
-    if row.get('gender') or row.get('discipline')!='teams':return n
+    if row.get('genderConflict') or row.get('gender') or row.get('discipline')!='teams':return n
     code=gender_scope(row,ids)
     labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
     if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?|esoccer|efootball|simulated|subsoccer|short football)\b|\(w\)|\b(?:3x3|4x4|5x5|6x6|7x7)\b",labels,re.I):return n
