@@ -31,7 +31,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
  const marker='void refreshAll();';if(!script.trimEnd().endsWith(marker))throw Error('startup marker changed');
  const body=script.trimEnd().slice(0,-marker.length)+
- '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,loadTrend,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,trendModel,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
+ '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,loadTrend,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,trendModel,venueVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
  const api=await new Function('document','Option','RallybookHubCore','localStorage','URL','Blob','setInterval','setTimeout','TextEncoder',body)(document,Option,hub,localStorage,URL,Blob,()=>0,()=>0,Encoder);
  const state=api.state;
  check('initial standings',state().visible.length===2&&state().current.season==='2026');
@@ -52,8 +52,15 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
 
 
  check('history initially unloaded',state().formVisible.length===0);
+ check('venue official available before archive',state().venueVisible.length===2&&state().venueVisible.every(r=>r.home===null)&&el('venue-official-rows').children.length===2);
  await api.loadForm();
  check('form rendered',state().formVisible[0].points===3&&el('form-rows').children.length===2);
+ const home=state().venueVisible.find(r=>r.name==='Team 1'),away=state().venueVisible.find(r=>r.name==='Team 2');
+ check('venue exact home away sample',home.home.n===1&&home.home.ppg===3&&home.away.n===0&&away.away.n===1&&away.away.ppg===0);
+ check('venue missing comparison stays blank',home.delta===null&&away.delta===null&&home.sampleStatus==='missing');
+ check('venue graph and table',el('venue-chart').children.length===8&&el('venue-archive-rows').children.length===2);
+ check('venue table column count',el('venue-official-rows').children[0].children.length===11&&el('venue-archive-rows').children[0].children.length===28);
+ api.setView('away');check('venue side-by-side independent of view',state().venueVisible.find(r=>r.name==='Team 1').home.n===1);api.setView('overall');
  check('half verified',state().halfVisible.every(r=>r.n===1));
  check('rank graph rendered',state().rankVisible[0].ranks.own===2&&el('rank-chart').children.length===1);
  check('coverage ratio',state().coverageVisible.every(r=>r.ratio===1));
@@ -62,9 +69,9 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  el('compare-snapshot').value=el('compare-snapshot').children[1].value;api.compareRender();
  check('compare selected',state().compareOther.season==='2025'&&el('compare-rows').children.length===2);
  const sheets=api.workbookSheets(),zip=api.xlsxWorkbook(sheets);
- check('seven-sheet export',sheets.length===7&&sheets.every(sh=>sh.rows.length>0)&&new DataView(zip.buffer).getUint32(0,true)===0x04034b50);
+ check('eight-sheet export',sheets.length===8&&sheets.every(sh=>sh.rows.length>0)&&new DataView(zip.buffer).getUint32(0,true)===0x04034b50);
  api.setView('away');check('missing away remains null',state().visible.every(r=>r.values[3]===null));api.setView('overall');
- el('team').value='Team 1';api.render();check('shared search',state().visible.length===1&&state().coverageVisible.length===1&&state().formVisible.length===1&&state().halfVisible.length===1);
+ el('team').value='Team 1';api.render();check('shared search',state().visible.length===1&&state().coverageVisible.length===1&&state().formVisible.length===1&&state().halfVisible.length===1&&state().venueVisible.length===1);
  el('team').value='';api.render();
  tables=[table('2025','2026-12-16T11:00:00Z'),table('2026','2026-12-16T11:00:00Z')];await api.refreshAll();
  check('refresh preserves A',state().current.season==='2026'&&state().current.checkedAt.includes('11:00'));
@@ -74,7 +81,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  check('history failure retains data',!state().historyOK&&state().formVisible.length===2);
  failTables=false;failHistory=false;tables=[table('2025')];await api.refreshAll();
  check('missing A blocks fallback',state().current===null&&state().selectionBlocked&&state().visible.length===0);
- check('clears stale analysis',state().rankVisible.length===0&&state().halfVisible.length===0&&state().coverageVisible.length===0&&el('rank-club-link').hidden);
+ check('clears stale analysis',state().rankVisible.length===0&&state().halfVisible.length===0&&state().coverageVisible.length===0&&state().venueVisible.length===0&&el('rank-club-link').hidden);
  check('Excel disabled when no selection',el('xlsx-export').disabled);
  el('snapshot').value=el('snapshot').children[1].value;el('snapshot').listeners.change();
  check('manual selection recovers',state().current.season==='2025'&&!state().selectionBlocked);
