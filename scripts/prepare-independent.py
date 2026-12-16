@@ -20,7 +20,7 @@ def inventory(root,tracked):
   if src.stat().st_size>25*1024*1024:raise ValueError('Static asset exceeds 25 MiB: '+raw)
   files[str(p)]=src
  if not REQUIRED<=files.keys():raise ValueError('Required files missing: '+str(sorted(REQUIRED-files.keys())))
- if {'release-status.json','career-high.json.gz','daily/tournament-master.json'} & files.keys():raise ValueError('Reserved generated path')
+ if {'release-status.json','career-high.json.gz','daily/tournament-master.json','sports-detail/football/standings-quality.json.gz'} & files.keys():raise ValueError('Reserved generated path')
  if len(files)+2>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
  return files,excluded
 def stage_profile(public):
@@ -81,6 +81,24 @@ def stage_football_weekly(public,capacity):
   print('Football weekly staging unavailable: '+str(e),file=sys.stderr)
   return {'status':'unavailable','addedFiles':0}
 
+def stage_football_quality(public,capacity):
+ target=public/'sports-detail/football/standings-quality.json.gz'
+ if capacity<1:return {'status':'skipped_file_limit','addedFiles':0}
+ try:
+  subprocess.run(['node',str(ROOT/'scripts/build-football-standings-quality.cjs'),'--public',str(public),'--output',str(target)],cwd=ROOT,check=True,timeout=180)
+  if not target.is_file() or target.stat().st_size>25*1024*1024:raise ValueError('Quality report asset missing or oversized')
+  with gzip.open(target,'rb') as f:raw=f.read(64*1024*1024+1)
+  if len(raw)>64*1024*1024:raise ValueError('Quality report size limit')
+  d=json.loads(raw)
+  if d.get('schema')!=1 or d.get('sport')!='football' or d.get('audited')!=len(d['snapshots']) or d.get('canonicalWrites')!=0:raise ValueError('Invalid quality report')
+  for n in ('tables.json.gz','history.json.gz','league-master.json.gz'):
+   if d['inputDigests'][n]!=hashlib.sha256((target.parent/n).read_bytes()).hexdigest():raise ValueError('Quality input digest mismatch')
+  return {'status':'ready','addedFiles':1,'audited':d['audited'],'generatedAt':d['generatedAt'],'historyRows':d['historyRows']}
+ except (OSError,ValueError,KeyError,TypeError,EOFError,subprocess.SubprocessError) as e:
+  target.unlink(missing_ok=True)
+  print('Optional football quality report unavailable: '+str(e),file=sys.stderr)
+  return {'status':'unavailable','addedFiles':0}
+
 def basketball_readback_names(files,today):
  # Reports and archive days are optional observations, not fabricated if absent.
  day=dt.date.fromisoformat(today)
@@ -108,6 +126,7 @@ def main():
  master=stage_tournament_master(public,len(files)+3<=20000)
  master_ready=master['status'] in ('ready','partial')
  weekly=stage_football_weekly(public,20000-len(files)-2-int(master_ready))
+ quality=stage_football_quality(public,20000-len(files)-2-int(master_ready)-weekly['addedFiles'])
  index=json.loads((public/'daily/index.json').read_text())
  source=index.get('lastSuccessAt') or index.get('updatedAt')
  if not source:raise RuntimeError('Missing source timestamp')
@@ -115,11 +134,12 @@ def main():
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
- status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles'],'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
+ status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  if master_ready:names.add('daily/tournament-master.json')
  if 'football-standings.html' in files:names.add('football-standings.html')
+ if quality['status']=='ready':names.update({'football-standings-quality.html','football-standings-quality.js','sports-detail/football/standings-quality.json.gz'})
  if weekly['status']=='ready':
   names.update({'sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+weekly['latestWeek']+'.json.gz'})
  if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
