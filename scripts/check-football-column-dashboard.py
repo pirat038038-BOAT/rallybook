@@ -50,4 +50,18 @@ class Dashboard(unittest.TestCase):
             self.assertEqual(report['canonicalWrites'],0)
             path.write_bytes(b'broken')
             self.assertEqual(D['collect'](NOW,root)['days'][0]['state'],'snapshot_unavailable_or_invalid')
+    def test_publication_receipt(self):
+        P=runpy.run_path(str(pathlib.Path(__file__).with_name('publish-github-data.py')))
+        self.assertIsNone(P['football_column_dashboard_readback']({},{}))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);path=root/'report.gz'
+            report=D['collect'](NOW,root);D['write'](report,path)
+            key=P['FOOTBALL_COLUMN_DASHBOARD'];reader=P['FOOTBALL_MASTER_READER']
+            files={key:('datahash',path.stat().st_size,path),reader:('readerhash',10,None)}
+            hashes={key:'datahash',reader:'readerhash'}
+            receipt=P['football_column_dashboard_readback'](files,hashes)
+            self.assertTrue(receipt['readbackVerified'])
+            self.assertFalse(receipt['browserRenderingVerified'])
+            with self.assertRaises(RuntimeError):P['football_column_dashboard_readback'](files,{key:'datahash'})
+            with self.assertRaises(RuntimeError):P['football_column_dashboard_readback'](files,dict(hashes,**{key:'wrong'}))
 if __name__=='__main__':unittest.main()
