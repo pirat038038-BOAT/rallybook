@@ -491,11 +491,40 @@ def self_test():
     assert json.loads(test.stdout)==[]
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery, exact teams and career-high conflict separation')
 
+COURT_COVERAGE_DEFINITION='identity_bound_agreed_event_detail_reviewed_catalogue_v2'
+COURT_COLUMNS=('venue','specificSurface')
+
+def court_audit_values(row,event,reviewed,verified_surface):
+    """Resolve independent court and venue facts; conflicting values stay missing."""
+    mid=row[0]
+    proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+    detail=proof.get('matchFields') or {}
+    if not isinstance(detail,dict) or detail.get('matchId')!=mid or detail.get('participants')!=row[3:5] or detail.get('sourceDate')!=row[12] or detail.get('discipline')!=row[10] or detail.get('source')!='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-'):
+        detail={}
+    # Only retained catalogue metadata that still matches the reviewed
+    # edition and exact fixture proof is eligible; never use a stale record.
+    meta=reviewed if reviewed and proof.get('catalogueMetadata')==reviewed and not proof.get('catalogueTournamentConflict') else {}
+    surfaces={x['surface'] for x in (event,meta) if verified_surface(x)}
+    if detail.get('surface') in ('HARD','CLAY','GRASS','CARPET','MIXED'):surfaces.add(detail['surface'])
+    venues={x['venue'] for x in (event,detail,meta) if x.get('venue') in ('I','O')}
+    return {'venue':next(iter(venues)) if len(venues)==1 else None,
+            'specificSurface':next(iter(surfaces)) if len(surfaces)==1 and 'MIXED' not in surfaces else None,
+            'venueConflict':len(venues)>1,'surfaceConflict':len(surfaces)>1}
+
+def court_comparable_prior(day, same_definition):
+    if same_definition:return day
+    return {**day,'columns':{k:v for k,v in day.get('columns',{}).items() if k not in COURT_COLUMNS},
+            'persistentColumnGaps':{k:v for k,v in day.get('persistentColumnGaps',{}).items() if k not in COURT_COLUMNS}}
+
 def main():
     f=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
     now=dt.datetime.now(ZoneInfo('Asia/Bangkok'))
     index=json.loads((DAILY/'index.json').read_bytes())
     days=[]
+    try:
+        reviewed_records=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_text())
+        if not isinstance(reviewed_records,list):reviewed_records=[]
+    except (OSError,ValueError):reviewed_records=[]
     for offset in range(4):
         day=(now.date()+dt.timedelta(days=offset)).isoformat()
         path=DAILY/'dates'/(day+'.json.gz')
@@ -509,17 +538,19 @@ def main():
         extras={k:[] for k in ('ageA','ageB','venue','priceAB','careerHighA','careerHighB','numericRankA','numericRankB','numericRankAB','specificSurface')}
         requests=[]
         request_ids=[]
+        court_conflicts={'venue':[],'specificSurface':[]}
         for mid,rows in groups.items():
             row=rows[0]
             unique=all(x==row for x in rows)
             e=doc['events'].get(row[2],{})
             proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
-            detail=proof.get('matchFields') or {}
-            if not isinstance(detail,dict) or detail.get('matchId')!=mid or detail.get('participants')!=row[3:5] or detail.get('sourceDate')!=row[12] or detail.get('discipline')!=row[10] or detail.get('source')!='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-'):detail={}
-            if unique and (detail.get('venue') or e.get('venue')) in ('I','O'):extras['venue'].append(mid)
+            reviewed=f['reviewed_catalogue_metadata'](doc,row,e,reviewed_records) if proof.get('catalogueMetadata') else {}
+            court=court_audit_values(row,e,reviewed,f['EDITIONS']['verified_surface'])
+            if unique and court['venue']:extras['venue'].append(mid)
+            if unique and court['specificSurface']:extras['specificSurface'].append(mid)
+            if unique and court['venueConflict']:court_conflicts['venue'].append(mid)
+            if unique and court['surfaceConflict']:court_conflicts['specificSurface'].append(mid)
             if unique and isinstance(row[8],list) and len(row[8])==2 and all(f['valid_daily_price'](v) for v in row[8]):extras['priceAB'].append(mid)
-            surface=detail.get('surface') or e.get('surface')
-            if unique and surface in ('HARD','CLAY','GRASS','CARPET') and (detail.get('surface') or f['EDITIONS']['verified_surface'](e)):extras['specificSurface'].append(mid)
             numeric=[]
             for i,side in enumerate(('A','B')):
                 p=doc['players'].get(row[3+i],{})
@@ -551,21 +582,24 @@ def main():
         for key,known_ids in extras.items():
             cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
         all_groups=grouped_rank_coverage(groups,doc['events'],cols,sorted(cols))
-        days.append({'groupColumnCoverage':all_groups,'groupColumnTarget':group_column_target(all_groups),'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
+        days.append({'courtEvidenceConflicts':{k:sorted(v) for k,v in court_conflicts.items()},'groupColumnCoverage':all_groups,'groupColumnTarget':group_column_target(all_groups),'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
                      'profileAudit':profile_status,'profilePerformance':{'requestedSides':len(requests),'uniqueRequests':unique_requests,'reusedRequests':len(requests)-unique_requests if unique_requests is not None else None,'elapsedMs':round((time.monotonic()-profile_started)*1000)},'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
-            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
     report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
+    report['courtCoverageDefinition']=COURT_COVERAGE_DEFINITION
     dest=DAILY/'auto-column-coverage.json';tmp=dest.with_suffix('.tmp')
     try:previous=json.loads(dest.read_text())
     except (OSError,ValueError):previous={}
     if isinstance(previous,dict) and previous.get('auditState')=='checked':
         previous_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d}
         for d in days:
-            old_day=previous_days.get(d['date'],{})
+            original_old=previous_days.get(d['date'],{})
+            same_court=previous.get('courtCoverageDefinition')==COURT_COVERAGE_DEFINITION
+            old_day=court_comparable_prior(original_old,same_court)
             same_definition=previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
             d['changeSincePreviousAudit']=compare_missing(d,old_day,same_definition)
             d['rankGroupChanges']=compare_rank_groups(d,old_day,same_definition)
@@ -573,6 +607,9 @@ def main():
             d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
                 'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
                 'columns':before_after(d,old_day,same_definition)}
+            if not same_court and original_old.get('state')=='checked' and d.get('state')=='checked':
+                for field in COURT_COLUMNS:
+                    d['beforeAfter']['columns'][field]={'state':'definition_changed','beforePct':original_old.get('columns',{}).get(field,{}).get('pct'),'afterPct':d['columns'][field].get('pct')}
     prior_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d} if isinstance(previous,dict) and previous.get('auditState')=='checked' else {}
     prior_stamp=previous.get('generatedAt') if prior_days else None
     same_definition=bool(prior_days) and previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
@@ -580,7 +617,7 @@ def main():
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
         d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
-        d['persistentColumnGaps']=persistent_column_gaps(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
+        d['persistentColumnGaps']=persistent_column_gaps(d,court_comparable_prior(prior_days.get(d['date'],{}),previous.get('courtCoverageDefinition')==COURT_COVERAGE_DEFINITION),report['generatedAt'],prior_stamp,same_definition)
         d['dataQualityVerification']=verify_column_integrity(d)
         d['matchRecoveryPlan']=match_recovery_plan(d) if d['dataQualityVerification']['state']=='valid' else []
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
