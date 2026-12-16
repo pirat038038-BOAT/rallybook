@@ -32,7 +32,7 @@ function v13Partition(rows,now,confirmed,validScore){
   else result.pending.push(r);
  }
  const asc=(a,b)=>(Number.isFinite(v13Stamp(a))?v13Stamp(a):Infinity)-(Number.isFinite(v13Stamp(b))?v13Stamp(b):Infinity)||String(a.id).localeCompare(String(b.id));
- result.fixtures.sort(asc);result.results.sort((a,b)=>asc(b,a));
+ result.fixtures.sort(asc);result.results.sort((a,b)=>{const x=v13Stamp(a),y=v13Stamp(b);if(!Number.isFinite(x)||!Number.isFinite(y)){if(Number.isFinite(x)!==Number.isFinite(y))return Number.isFinite(x)?-1:1;return String(a.id).localeCompare(String(b.id))}return y-x||String(a.id).localeCompare(String(b.id))});
  return result;
 }
 function v13Filter(rows,from,to,team){
