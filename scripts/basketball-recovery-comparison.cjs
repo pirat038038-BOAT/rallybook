@@ -55,6 +55,10 @@ function finalizeGroups(groups) {
   }
   return groups;
 }
+function validWindow(report) {
+  return dateOk(report.from) && dateOk(report.to) && report.from <= report.to
+    ? {from: report.from, to: report.to} : null;
+}
 function index(report) {
   const checkedAt = Date.parse(report?.checkedAt);
   if (report?.schema !== 1 || report.sport !== 'basketball' ||
@@ -128,21 +132,35 @@ function index(report) {
   finalizeGroups(groups);
   const summary = {checkedAt: report.checkedAt, observedFinals,
     missingIdentityOrInventory: observedFinals - fixtures.size, groups};
-  return {fixtures, summary, byLeague};
+  return {fixtures, summary, byLeague, window: validWindow(report)};
 }
 
 function compareIndexed(previous, current) {
   const changes = Object.fromEntries(fields.map(field => [field,
     {compared: 0, retained: 0, stillMissing: 0, recovered: 0, lost: 0}]));
-  const recovered = [], unexpectedLosses = [];
+  const recovered = [], unexpectedLosses = [], unverifiedPriorEvidence = [], missingPriorFixtures = [];
   let sharedFixtures = 0, recoveredFixtures = 0, fixturesWithLosses = 0;
   for (const [key, oldCells] of previous.fixtures) {
     const newCells = current.fixtures.get(key);
-    if (!newCells) continue;
+    if (!newCells) {
+      // A rolling-window exit is not a loss. A previously verified final
+      // still inside the new observation window must remain identifiable.
+      const fixture = JSON.parse(key);
+      if (current.window && fixture.date >= current.window.from && fixture.date <= current.window.to) {
+        const verifiedFields = Object.keys(oldCells).filter(field => oldCells[field] === true);
+        if (verifiedFields.length) missingPriorFixtures.push({...fixture, verifiedFields});
+      }
+      continue;
+    }
     sharedFixtures++;
     const recoveredBefore = recovered.length, lossesBefore = unexpectedLosses.length;
     for (const field of Object.keys(oldCells)) {
-      if (!Object.hasOwn(newCells, field)) continue;
+      if (!Object.hasOwn(newCells, field)) {
+        // Do not inflate the comparable denominator, but never silently
+        // discard previously verified evidence because a flag is now absent.
+        if (oldCells[field] === true) unverifiedPriorEvidence.push({...JSON.parse(key), field});
+        continue;
+      }
       const totals = changes[field];
       totals.compared++;
       if (oldCells[field] === newCells[field]) {
@@ -174,7 +192,8 @@ function compareIndexed(previous, current) {
   }));
   return {schema: 1, sport: 'basketball', basis: 'same_native_final_both_sides_and_eligible_field',
     before: previous.summary, after: current.summary, sharedFixtures, recoveredFixtures, fixturesWithLosses,
-    changes, matchedCoverage, recovered, unexpectedLosses};
+    changes, matchedCoverage, recovered, unexpectedLosses, unverifiedPriorEvidence, missingPriorFixtures,
+    publicationBlocked: Boolean(unexpectedLosses.length || unverifiedPriorEvidence.length || missingPriorFixtures.length)};
 }
 
 function compare(before, after) {
@@ -188,11 +207,13 @@ function compare(before, after) {
   result.byLeague = keys.map(key => {
     const [leagueId, provider] = JSON.parse(key);
     const prior = previous.byLeague.get(key), latest = current.byLeague.get(key);
-    const row = compareIndexed(prior || empty(before.checkedAt), latest || empty(after.checkedAt));
+    const row = compareIndexed(prior || empty(before.checkedAt), {...(latest || empty(after.checkedAt)), window: current.window});
     const {before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes, matchedCoverage} = row;
     return {leagueId, provider, scope: prior && latest ? 'both' : prior ? 'previous_only' : 'current_only',
       before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes, matchedCoverage,
-      recoveredFields: row.recovered.length, unexpectedLosses: row.unexpectedLosses.length};
+      recoveredFields: row.recovered.length, unexpectedLosses: row.unexpectedLosses.length,
+      unverifiedPriorEvidence: row.unverifiedPriorEvidence.length, missingPriorFixtures: row.missingPriorFixtures.length,
+      publicationBlocked: row.publicationBlocked};
   });
   return result;
 }
@@ -211,7 +232,9 @@ function main() {
     fs.writeFileSync(values.output, JSON.stringify(result), {flag: 'wx', mode: 0o600});
     console.log('BASKETBALL_RECOVERY_COMPARISON', JSON.stringify({sharedFixtures: result.sharedFixtures,
       recoveredFixtures: result.recoveredFixtures, recovered: result.recovered.length,
-      fixturesWithLosses: result.fixturesWithLosses, unexpectedLosses: result.unexpectedLosses.length}));
+      fixturesWithLosses: result.fixturesWithLosses, unexpectedLosses: result.unexpectedLosses.length,
+      unverifiedPriorEvidence: result.unverifiedPriorEvidence.length, missingPriorFixtures: result.missingPriorFixtures.length,
+      publicationBlocked: result.publicationBlocked}));
   } else console.log(JSON.stringify(result));
 }
 
