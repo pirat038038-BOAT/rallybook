@@ -20,6 +20,11 @@ def verify(plan):
     if not isinstance(latest,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',latest):raise RuntimeError('Invalid weekly release identity')
     for name in ('football-standings.html','sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+latest+'.json.gz'):
      if not plan['samples'].get(name):raise RuntimeError('Missing required football weekly readback: '+name)
+   quality=status.get('footballStandingsQuality',{})
+   if quality.get('status')=='ready':
+    for name in ('football-standings-quality.html','football-standings-quality.js','sports-detail/football/standings-quality.json.gz'):
+     if not plan['samples'].get(name):raise RuntimeError('Missing required football quality readback: '+name)
+    if hashlib.sha256(fetch(origin,'/football-standings-quality.html?run='+plan['runId'])).hexdigest()!=plan['samples']['football-standings-quality.html']:raise RuntimeError('Browser quality page readback differs')
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
    for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html'):
