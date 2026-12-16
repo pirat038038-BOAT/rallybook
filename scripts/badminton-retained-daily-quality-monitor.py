@@ -58,15 +58,17 @@ def monitor(boards,sidecars,day,now,days=7):
         groups=[dict(category=g['category'],fixtureRows=g['rows'],columns=target_columns(g['columns']),
             targetSummary=summarize(target_columns(g['columns']))) for g in report['categories']]
         summary=summarize(cols)
+        hourly_health=Q['dated_board_health'](board,date,effective,max_age_minutes=60)
         if date==day:
             current=dict(boardAgeSeconds=int((now-attempted).total_seconds()),fixtureRows=report['rows'],
                 boardAttemptedAt=attempted.isoformat(),rankSidecar=report['rankSidecar'],
                 columns=cols,targetSummary=summary,categories=groups,datedBoardHealth=report['datedBoardHealth'],
+                hourlyDatedBoardHealth=hourly_health,
                 providers=[dict(provider=p['provider'],fixtureRows=p['rows'],
                     columns=target_columns(p['columns']),targetSummary=summarize(target_columns(p['columns']))) for p in report['providers']])
         daily.append(dict(date=date.isoformat(),status='observed',fixtureRows=report['rows'],
             boardAttemptedAt=attempted.isoformat(),evaluatedAt=effective.isoformat(),rankSidecar=report['rankSidecar'],
-            columns=cols,targetSummary=summary,datedBoardHealth=report['datedBoardHealth'],
+            columns=cols,targetSummary=summary,datedBoardHealth=report['datedBoardHealth'],hourlyDatedBoardHealth=hourly_health,
             categories=[dict(category=g['category'],fixtureRows=g['fixtureRows'],targetSummary=g['targetSummary']) for g in groups]))
         if date!=day:
             for k,c in cols.items():
@@ -80,9 +82,14 @@ def monitor(boards,sidecars,day,now,days=7):
         if not current['fixtureRows']:flags.append(dict(code='empty_stored_board_not_global_no_matches'))
         if current['datedBoardHealth']['status']!='fresh_dated_board':
             flags.append(dict(code='no_verified_fresh_dated_provider_board'))
-        # A fresh archive attempt alone cannot prove the source was refreshed.
-        # The audit's source freshness window is 90 minutes, distinct from
-        # the hourly attempt SLA above.
+        # The existing 90-minute audit grace window must not mask a missed
+        # hourly provider refresh, even if the archive was just rewritten.
+        hourly=current['hourlyDatedBoardHealth']
+        if not hourly['freshProviders']:
+            flags.append(dict(code='no_verified_provider_observation_within_hour'))
+        for provider in hourly['staleProviders']:
+            flags.append(dict(code='provider_observation_older_than_one_hour',provider=provider,
+                ageSeconds=hourly['providerObservationAgeSeconds'][provider]))
         for g in current['categories']:
             if g['targetSummary']['belowTargetColumns']:
                 flags.append(dict(code='discipline_below_target',category=g['category'],
@@ -126,6 +133,14 @@ def self_test():
     assert sum(g['fixtureRows'] for g in r['current']['categories'])==1
     assert any(f['code']=='discipline_below_target' and f['category']=='unknown' for f in r['flags'])
     assert any(f['code']=='no_verified_fresh_dated_provider_board' for f in r['flags'])
+    source=dict(provider='Scores24',date=day.isoformat(),scope='board',status='ok',matches=1,
+        checkedAt=(now-dt.timedelta(minutes=75)).isoformat())
+    fresh_attempt=dict(boards[day],attemptedAt=now.isoformat(),sourceHealth=[source])
+    hourly=monitor({day:fresh_attempt},{},day,now,2)
+    assert hourly['current']['datedBoardHealth']['freshProviders']==['Scores24']
+    assert hourly['current']['hourlyDatedBoardHealth']['freshProviders']==[]
+    assert any(f['code']=='provider_observation_older_than_one_hour' and f['ageSeconds']==4500 for f in hourly['flags'])
+    assert not any(f['code']=='board_attempt_older_than_one_hour' for f in hourly['flags'])
     empty=monitor({day:dict(boards[day],matches=[])},{},day,now,2)
     assert empty['current']['targetSummary']['allMeasuredColumnsMet'] is None
     assert any(f['code']=='empty_stored_board_not_global_no_matches' for f in empty['flags'])
