@@ -23,6 +23,7 @@ const fixtures=[
 const dates=Object.fromEntries(fixtures.map(r=>[r.date,{}]));
 const index={sports:{basketball:{dates}}};
 const fixed=new Date('2026-12-16T12:00:00Z');
+const plan={schema:1,sport:'basketball',basis:'priority_a_exact_native_daily_column_observations',target:90,checkedAt:'2026-12-16T11:30:00Z',days:['2026-12-15','2026-12-16','2026-12-17'].map(date=>({date,leagues:master.leagues.map(l=>l.id===nba.id?{id:l.id,provider:'ESPN',status:'observed',measurement:'canonical_display_audit',rows:10,columns:[{name:'ราคา A',eligible:10,available:2,missing:8,to90:7},{name:'วันแข่งขัน',eligible:10,available:9,missing:1,to90:0}]}:{id:l.id,provider:l.binding?.provider??null,status:l.binding?'archive_unavailable':'unmapped',rows:null,columns:null})}))};
 async function run(){
  const browser=await chromium.launch({headless:true});
  try{
@@ -39,6 +40,7 @@ async function run(){
    if(p==='/api/data/basketball-center.js')return asset('basketball-center.js','application/javascript');
    if(p==='/basketball-api/league-master-priority-a.json')return json(master);
    if(p==='/sports-daily/index.json')return json(index);
+   if(p==='/basketball-api/priority-column-plan.json')return json(plan);
    if(p==='/sports-detail/basketball/historical-ranks.json.gz')return json({version:1,sport:'basketball',entries:[]});
    const date=p.match(/^\/sports-daily\/basketball\/(\d{4}-\d{2}-\d{2})\.json\.gz$/)?.[1];
    if(date&&dates[date])return json({sport:'basketball',date,matches:fixtures.filter(r=>r.date===date)});
@@ -85,6 +87,19 @@ async function run(){
   assert.ok(fs.readFileSync(await download.path(),'utf8').includes('Fixture Team A'));
   await select('leaguequality','FT / winner verified');
   await contains('โหลดรายงาน Hourly Health ไม่สำเร็จ');
+  await select('prioritycolumns','Recovery Workbench');
+  await contains('เซลล์ที่ต้องเติม 24');
+  await page.locator('#bc-wb-date').selectOption('2026-12-17');
+  await contains('เซลล์ที่ต้องเติม 8');
+  await page.locator('#bc-wb-family').selectOption('odds');
+  await contains('เซลล์ที่ต้องเติม 7');
+  const wbDownload=page.waitForEvent('download');
+  await page.locator('#bc-wb-export').click();
+  const wbFile=await wbDownload;
+  const wbCsv=fs.readFileSync(await wbFile.path(),'utf8');
+  assert.ok(wbCsv.includes('2026-12-17'));
+  assert.ok(!wbCsv.includes('2026-12-15'));
+  assert.ok(wbCsv.includes('ราคา A'));
   // Invalid range remains visible across tab navigation, then recovers.
   await page.locator('#bc-from').fill('2026-12-20');
   await page.locator('#bc-to').fill('2026-12-01');
