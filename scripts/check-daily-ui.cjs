@@ -844,7 +844,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 // Simulate native HTML without the new resolver and a stalled career-high download.
 (async()=>{
  const calls=[],corePaths=['daily/index.json','daily/edition-surfaces.json'];
- const mockFetch=async path=>{calls.push(path);if(/^(?:\/api\/data\/)?career-high\.json(?:\.gz)?$/.test(path))return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
+ const mockFetch=async path=>{calls.push(path);if(/^(?:\/api\/data\/)?career-high(?:-daily)?\.json(?:\.gz)?$/.test(path))return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
  const legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
  const legacy={...context,window:{addEventListener(){}},document:legacyDoc,fetch:mockFetch};
  vm.createContext(legacy);vm.runInContext(source,legacy);
@@ -855,7 +855,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:mockFetch};
  vm.createContext(stalled);vm.runInContext(source,stalled);
  assert.equal(await stalled.window.dailyTest.ensure(),true);
- assert(calls.includes('/api/data/career-high.json.gz'));
+ assert(calls.includes('/api/data/career-high-daily.json.gz'));
  assert(!calls.some(p=>p.startsWith('singles-data/')||p.startsWith('doubles-data/')));
  // Successful saved profile data must survive a later failed refresh.
  let failures=false;
@@ -890,7 +890,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const R=env.window.dailyTest;
  assert.equal(await R.refreshCareerHigh(1000000),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
- assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high-daily.json']);
+ assert.deepEqual(calls,['/api/data/career-high-daily.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json']);
  stale=true;
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
@@ -918,11 +918,11 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const R=env.window.dailyTest;
  assert.equal(await R.refreshCareerHigh(1000000),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
- assert.deepEqual(calls,['/api/data/career-high.json.gz']);
+ assert.deepEqual(calls,['/api/data/career-high-daily.json.gz','/api/data/career-high.json.gz']);
  fail=true;
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
- assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json','career-high.json.gz']);
+ assert.deepEqual(calls,['/api/data/career-high-daily.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json','career-high.json.gz']);
  assert(R.rank({},'2026-12-08',31).includes('#31'));
  console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -930,7 +930,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 {
  const improved={...highData,explorerPlayers:{[highUrl]:{...highData.explorerPlayers[highUrl],records:{singles:{rank:9,checkedAt:'2026-12-10'}}}}};
  const r=context.window.RallybookCareerHigh.resolve(highPlayer,'singles',improved);
- assert.equal(r.rank,9);assert.equal(r.checkedAt,'2026-12-10');
+ assert.equal(r.rank,12);assert.equal(r.source,'WTA Official');assert(r.needsReview);
  assert.equal(api.rank({},'2026-12-08',31).includes('#31'),true);
  assert(source.includes('class="daily-career-high-number" style="color:#1555b6'));
  console.log('PASS blue career-high styling and improved verified profile rank without normal A/B changes');
@@ -1082,7 +1082,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(calls.some(x=>x.url===path&&x.priority==='high'));
  assert(!calls.some(x=>x.url.includes('career-high.')));
  release();await new Promise(resolve=>setImmediate(resolve));
- assert(calls.some(x=>x.url==='/api/data/career-high.json.gz'&&x.priority==='auto'));
+ assert(calls.some(x=>x.url==='/api/data/career-high-daily.json.gz'&&x.priority==='auto'));
  console.log('PASS Daily priority transport: saved profile download waits for exact-day shard');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
@@ -1198,4 +1198,36 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(api.dailySourceHealthModel(report,'2026-12-16',board,idx,now).state,'unavailable');
  assert(label({...idx,dates:{},currentSourceState:'retained_unverified'},now).includes('รอบล่าสุดยังไม่ยืนยันต้นทาง'));
  console.log('PASS V2.14 source health: exact snapshot, stale source, zero delta and date isolation');
+}
+
+{
+ const day='2026-12-15',a='doubles-team/one/two',b='doubles-team/three/four';
+ const profile=(slug,gender)=>({name:'Player '+slug,url:'https://www.tennisexplorer.com/player/'+slug+'/',gender});
+ const players={
+  [a]:{name:'One / Two',url:'https://www.tennisexplorer.com/'+a+'/'},
+  [b]:{name:'Three / Four',url:'https://www.tennisexplorer.com/'+b+'/'},
+  'player/one':profile('one','women'),'player/two':profile('two','men'),
+  'player/three':profile('three','women'),'player/four':profile('four','men')
+ };
+ const records=Object.fromEntries(Object.values(players).filter(p=>p.gender).map(p=>[p.url,{
+  name:p.name,tour:p.gender,source:p.url,provider:'TennisExplorer',records:{doubles:{rank:45}}
+ }]));
+ const data={explorerPlayers:records};
+ const tuple=['te-771','08:00','e',a,b,'scheduled',null,'',[],null,'doubles','Thailand',day,[],[],'mixed',
+  {participantKeys:[a,b],matchLocalDate:day}];
+ const registry={events:{e:{gender:'mixed'}},players};
+ const row=api.unpack(tuple,day,registry);
+ const report=api.dailyCareerHighCoverage([row],data,{});
+ assert.equal(report.total.confirmed,4);
+ assert.equal(report.bySide.A.confirmed,2);
+ assert.equal(report.bySide.B.confirmed,2);
+ assert(!row.a.members&&row.a.careerHighMembers.length===2);
+ assert.equal(api.dailyCareerHigh(row.a.careerHighMembers[0],'singles',data,{}),null);
+ const wrong={...registry,players:{...players,'player/two':profile('different','men')}};
+ assert.equal(api.dailyCareerHighCoverage([api.unpack(tuple,day,wrong)],data,{}).total.unlinked,1);
+ const unverified=tuple.slice();unverified[16]={...tuple[16],participantKeys:[b,a]};
+ assert.equal(api.dailyCareerHighCoverage([api.unpack(unverified,day,registry)],data,{}).total.confirmed,0);
+ const sameGender={...registry,players:{...players,'player/two':profile('two','women')}};
+ assert.equal(api.dailyCareerHighCoverage([api.unpack(tuple,day,sameGender)],data,{}).total.unlinked,2);
+ console.log('PASS exact mixed-doubles member recovery and new A/B denominators');
 }

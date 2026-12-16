@@ -17,3 +17,18 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-reso
  assert.equal(cells[7].textContent,'#80 (ดีที่สุดในคลัง)');assert(cells[7].title.includes('ไม่ยืนยันอันดับสูงสุด'));assert(cells[8].textContent.includes('พบในคลัง'));assert.equal(cells[9].textContent,'ยังไม่มีข้อมูลยืนยัน');
  console.log('Inline career highs: exact source, no external navigation, no fabricated dates, official fallback passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const resolver=context.window.RallybookCareerHigh;
+ const a={...data,combinedCoverage:{checkedAt:'2026-12-15T11:00:00Z'}};
+ const b={...data,combinedCoverage:{checkedAt:'2026-12-15T10:00:00Z'}};
+ const time=Date.parse('2026-12-15T12:00:00Z');
+ let hits=0;
+ const load=()=>resolver.loadSaved('regression',async()=>{hits++;return a},()=>true,time);
+ assert.equal(load(),load());
+ assert.equal(await load(),a);assert.equal(hits,1);
+ assert.equal(await resolver.loadSaved('regression',async()=>b,()=>true,time+120001),a);
+ assert.equal(await resolver.loadSaved('regression',async()=>{throw Error('Corrupt gzip')},()=>true,time+240002),a);
+ assert.equal(await resolver.loadSaved('regression',async()=>({...data,combinedCoverage:{checkedAt:'2099-01-01T00:00:00Z'}}),()=>true,time+360003),a);
+ console.log('PASS shared in-flight cache, invalid gzip, older and future snapshot retention');
+})().catch(e=>{console.error(e);process.exitCode=1});

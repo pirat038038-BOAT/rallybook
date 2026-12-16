@@ -87,6 +87,9 @@ jobs:
       - name: Verify compressed public Daily snapshot independently
         if: ${{ steps.public_check.outcome == 'success' }}
         run: node scripts/check-tennis-hourly-public.cjs --verify-snapshot
+      - name: Report published Career High evidence age independently
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tennis-hourly-public.cjs --verify-career-high
       - name: Verify public tennis odds report independently of fixture freshness
         if: ${{ steps.public_check.outcome == 'success' }}
         run: node scripts/check-tennis-hourly-public.cjs --verify-odds

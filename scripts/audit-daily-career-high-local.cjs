@@ -22,8 +22,8 @@ function audit(data,registry,history,resolver,api,details=false){
  }
  const empty=()=>({slots:0,confirmed:0,archiveOnly:0,review:0,storedButUnresolved:0,historyCandidate:0,noStoredRank:0,unlinked:0});
  const counts={},total=empty(),unresolved=[];let checked=0;
- for(const p of Object.values(registry.players||{})){
-  if(p.members?.length)continue;
+ for(const [key,p] of Object.entries(registry.players||{})){
+  if(!p||key.startsWith('doubles-team/')||p.members?.length||String(p.url||'').includes('/doubles-team/'))continue;
   checked++;
   for(const kind of ['singles','doubles']){
    const type=(['men','women'].includes(p.gender)?p.gender:'unknown')+'-'+kind;
@@ -40,6 +40,7 @@ function audit(data,registry,history,resolver,api,details=false){
  for(const c of [total,...Object.values(counts)]){
   const available=c.confirmed+c.archiveOnly+c.review;
   if(available+c.storedButUnresolved+c.historyCandidate+c.noStoredRank+c.unlinked!==c.slots)throw Error('Coverage accounting mismatch');
+  c.confirmedPct=c.slots?Math.round(c.confirmed/c.slots*10000)/100:null;
   c.available=available;c.availablePct=c.slots?Math.round(available/c.slots*10000)/100:null;
   c.storedLinkPct=available+c.storedButUnresolved?Math.round(available/(available+c.storedButUnresolved)*10000)/100:null;
  }

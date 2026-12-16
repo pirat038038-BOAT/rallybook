@@ -9,7 +9,7 @@ function ensureCareerHighResolver(){
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.src='/api/data/career-high-resolver.js?v=20261210-v144';
+  const script=document.createElement('script');script.src='/api/data/career-high-resolver.js?v=career-high-evidence-v1';
   let timer,finished=false;
   const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
@@ -18,10 +18,10 @@ function ensureCareerHighResolver(){
  }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
  window.RallybookCareerHighLoading=request;return request;
 }
-  let highData;
   function careerHigh(player,tour,kind,field){
     const cell=document.createElement('span');cell.textContent='กำลังตรวจอันดับสูงสุด…';
-    if(!highData)highData=ensureCareerHighResolver().then(resolver=>{
+    const module=ensureCareerHighResolver();
+    const dataReady=module.then(resolver=>{
       const read=path=>window.RallybookHubCore?.get?window.RallybookHubCore.get(path):fetch(path,{cache:'no-cache'}).then(async r=>{
         if(!r.ok)throw Error(r.status);
         if(!path.endsWith('.gz'))return r.json();
@@ -29,9 +29,13 @@ function ensureCareerHighResolver(){
         if(header[0]===31&&header[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
         return JSON.parse(new TextDecoder().decode(bytes));
       });
+      if(resolver?.loadProfileData)return resolver.loadProfileData(read).then(data=>{
+        if(!data)throw Error('Career-high data unavailable');
+        return data;
+      });
       return resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
-    }).catch(e=>{highData=null;throw e});
-    Promise.all([highData,ensureCareerHighResolver()]).then(([data,resolver])=>{
+    });
+    Promise.all([dataReady,module]).then(([data,resolver])=>{
       const roster=tour==='women'?players:malePlayers;
       const current=roster.find(p=>p.id===player.id)||player;
       const r=resolver?.resolve({...current,url:current.explorerUrl||player.explorerUrl||current.profileUrl||player.profileUrl||current.url,gender:tour},kind,data);
@@ -40,6 +44,11 @@ function ensureCareerHighResolver(){
       if(field==='rank')cell.textContent='#'+r.rank+(r.confirmed?'':' (ดีที่สุดในคลัง)');
       else if(r.date)cell.textContent=formatter.format(new Date(r.date+'T00:00:00Z'))+(r.dateObserved?' (พบในคลัง)':'');
       else if(r.confirmed)cell.textContent='ต้นทางไม่ระบุวันที่';
+      if(r.needsReview){
+        cell.className='career-high-review';
+        if(cell.style)cell.style.color='#a33b16';
+        cell.textContent+=' · รอตรวจข้อขัดแย้ง'+(r.archiveRank!=null?' · คลัง #'+r.archiveRank:'');
+      }
       cell.title=!r.confirmed?'อันดับดีที่สุดที่พบในคลังย้อนหลังเท่านั้น ไม่ยืนยันอันดับสูงสุดตลอดอาชีพหรือวันแรก':field==='date'&&r.dateObserved?'วันที่พบอันดับสูงสุดในคลัง ไม่ยืนยันวันแรกตลอดอาชีพ':'อันดับสูงสุดตาม '+r.source+' · ตรวจ '+(r.checkedAt||'ไม่ระบุ');
     }).catch(()=>{cell.textContent='โหลดข้อมูลอันดับสูงสุดไม่สำเร็จ'});return cell;
   }

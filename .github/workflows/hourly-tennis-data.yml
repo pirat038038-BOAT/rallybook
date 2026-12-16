@@ -87,6 +87,8 @@ on:
       - "scripts/career-high-cadence.py"
       - "scripts/tennis-hourly-schedule-gate.py"
       - "scripts/check-career-high.py"
+      - "scripts/check-tennis-career-high-recovery.py"
+      - "scripts/audit-daily-career-high-fixtures.cjs"
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
@@ -172,6 +174,7 @@ jobs:
         run: |
           python scripts/push-verified-main.py --self-test
           python scripts/career-high-cadence.py --self-test
+          python scripts/check-tennis-career-high-recovery.py
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/tennis11-recovery-report.py --self-test
           python scripts/check-tennis-match-fields.py
@@ -217,6 +220,8 @@ jobs:
           if timeout 150s python scripts/refresh-explorer-career-high.py; then
             python scripts/check-career-high.py
             node scripts/audit-daily-career-high-local.cjs
+            rank_day=$(node -p 'require("./dist/daily/index.json").verifiedThrough')
+            node scripts/audit-daily-career-high-fixtures.cjs "$rank_day"
             git config user.name "rallybook-hourly-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             if timeout 180s python scripts/tennis11-career-high-gap-inventory.py --publish; then

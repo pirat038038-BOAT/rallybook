@@ -10,6 +10,13 @@ on:
       - 'dist/ranking-history.json'
       - 'scripts/check-career-high-url-fallback.cjs'
       - 'scripts/audit-daily-career-high-local.cjs'
+      - 'scripts/audit-daily-career-high-fixtures.cjs'
+      - 'scripts/check-tennis-career-high-recovery.py'
+      - 'scripts/refresh-explorer-career-high.py'
+      - 'scripts/publish-github-data.py'
+      - 'dist/profile.js'
+      - 'dist/players-directory.js'
+      - 'scripts/check-player-profile.cjs'
       - '.github/workflows/tennis-career-high-regression.yml'
   pull_request:
     branches: [main]
@@ -21,6 +28,13 @@ on:
       - 'dist/ranking-history.json'
       - 'scripts/check-career-high-url-fallback.cjs'
       - 'scripts/audit-daily-career-high-local.cjs'
+      - 'scripts/audit-daily-career-high-fixtures.cjs'
+      - 'scripts/check-tennis-career-high-recovery.py'
+      - 'scripts/refresh-explorer-career-high.py'
+      - 'scripts/publish-github-data.py'
+      - 'dist/profile.js'
+      - 'dist/players-directory.js'
+      - 'scripts/check-player-profile.cjs'
       - '.github/workflows/tennis-career-high-regression.yml'
   workflow_dispatch:
 
@@ -40,6 +54,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install lxml
+      - run: python scripts/check-tennis-career-high-recovery.py
+      - run: node scripts/check-career-high-ui.cjs
+      - run: node scripts/check-player-profile.cjs
+      - run: node scripts/check-daily-ui.cjs
+      - name: Audit actual retained fixture slots A and B
+        shell: bash
+        run: |
+          rank_day=$(node -p 'require("./dist/daily/index.json").verifiedThrough')
+          node scripts/audit-daily-career-high-fixtures.cjs "$rank_day" > "$RUNNER_TEMP/tennis-fixture-career-high.json"
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const r=require(process.env.RUNNER_TEMP+'/tennis-fixture-career-high.json');
+          const rows=[['All',r.total],...Object.entries(r.bySide)];
+          const lines=['## Daily match Career High snapshot ('+r.day+')','',
+            '| Group | Slots | Confirmed | Archive only | Review | Missing | Unlinked |',
+            '|---|---:|---:|---:|---:|---:|---:|'];
+          for(const [name,a] of rows)lines.push('| '+[name,a.slots,a.confirmed,a.archiveOnly,a.review,a.missing,a.unlinked].join(' | ')+' |');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+          NODE
       - name: Verify URL fallback and identity safeguards
         run: node scripts/check-career-high-url-fallback.cjs
       - name: Audit retained player database without provider requests

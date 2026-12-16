@@ -22,7 +22,11 @@ function ensureCareerHighResolver(){
  }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
  window.RallybookCareerHighLoading=request;return request;
 }
-async function loadProfileHighs(){const resolver=await ensureCareerHighResolver();return resolver?.readProfileData?resolver.readProfileData(path=>H.get(path)):H.get('career-high.json')}
+async function loadProfileHighs(){
+ const resolver=await ensureCareerHighResolver(),read=path=>H.get(path);
+ return resolver?.loadProfileData?resolver.loadProfileData(read):
+  resolver?.readProfileData?resolver.readProfileData(read):read('career-high.json');
+}
 function careerHighBio(data,p,tour){
  const result=[];
  for(const [kind,label] of [['singles','เดี่ยว'],['doubles','คู่']]){
