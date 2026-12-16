@@ -188,6 +188,31 @@ class Tests(unittest.TestCase):
         self.assertEqual(old,table(2,full))
         self.assertEqual(partial,table(0,[(1,1,8,2)]))
 
+    def test_basketball_multi_source_record_recovery(self):
+        stats=runpy.run_path(str(Path(__file__).with_name('sports-statistics.py')))
+        espn=stats['espn'];ai=stats['aiscore']
+        def e(**fields):
+            return espn({'stats':[{'type':k,'value':v} for k,v in fields.items()]},'basketball')['overall']
+        def a(**fields):return ai(fields,'basketball')['overall']
+        for view in (e(wins=7,gamesplayed=10,ties=0),a(won=7,total=10,draw=0)):
+            self.assertEqual((view['wins'],view['losses'],view['played']),(7,3,10))
+            self.assertEqual(view['recordRecoveryBasis'],'explicit_played_and_zero_draws')
+        for view in (e(losses=3,games=10,draws=0),a(lost=3,matches=10,draw=0)):
+            self.assertEqual((view['wins'],view['losses']),(7,3))
+        for view in (e(wins=7,gamesplayed=10),a(won=7,total=10)):
+            self.assertIsNone(view['losses'])
+            self.assertNotIn('recordRecoveryBasis',view)
+        for view in (e(wins=11,gamesplayed=10,ties=0),e(wins=True,gamesplayed=10,ties=0),a(won=11,total=10,draw=0),a(won=True,total=10,draw=0),a(won=7,loss=3,lost=4),a(won=7,loss=3,total=11),a(won=7,overall='6-4'),a(won=7,total=10,draw=1)):
+            self.assertIsNone(view['wins'])
+            self.assertIsNone(view['losses'])
+        self.assertEqual(a(overall='7-3')['played'],10)
+        self.assertEqual(a(won=7,loss=3)['played'],10)
+        self.assertEqual(a(won=0,loss=0)['played'],0)
+        split=ai({'won':7,'total':10,'draw':0,'homeWon':2,'homeTotal':4,'homeDraw':0},'basketball')
+        self.assertEqual(split['home']['losses'],2)
+        self.assertIsNone(split['away']['wins'])
+        self.assertEqual(split['overall']['losses'],3)
+
     def test_basketball_coherent_record_gap_priority(self):
         gap=M['missing_table_fields']
         side={'rank':3,'wins':6,'losses':4,'played':10,'draws':0}
