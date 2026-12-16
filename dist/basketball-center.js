@@ -1835,7 +1835,16 @@ async function start(){
  const cacheHealth=document.createElement('p');cacheHealth.id='bc-cache-health';cacheHealth.className='muted';$('bc-scope').after(cacheHealth);
  const moduleTab=document.createElement('button');moduleTab.type='button';moduleTab.dataset.bcView='modules';moduleTab.setAttribute('aria-pressed','false');moduleTab.textContent='20 Modules';document.querySelector('[data-bc-view="coverage"]').before(moduleTab);
  $('bc-reload').onclick=()=>{dataCache.clear();clearRankOverlay();loadLeague()};document.querySelectorAll('[data-bc-view]').forEach(b=>b.onclick=()=>{view=b.dataset.bcView;page=0;document.querySelectorAll('[data-bc-view]').forEach(v=>v.setAttribute('aria-pressed',String(v===b)));render()});
- const leagueParam=new URLSearchParams(location.search).get('league');selected=leagues.find(l=>l.id===leagueParam)||leagues.find(l=>l.id==='BB0001');filterCatalog();await loadLeague();
+ const params=new URLSearchParams(location.search),leagueParam=params.get('league'),matchId=params.get('id'),day=params.get('date');
+ if(matchId!==null){
+  if(!dateOk(day)||!matchId||matchId.length>200){$('bc-data').textContent='ลิงก์การแข่งขันไม่ถูกต้อง';filterCatalog();return;}
+  const board=await get('sports-daily/basketball/'+day+'.json.gz').catch(()=>null);
+  const matches=leagues.filter(l=>sourceScope(l)?.provider!=='API-Basketball'&&leagueRows(board,l,day).some(r=>r.id===matchId));
+  if(matches.length!==1){$('bc-data').textContent='ยังไม่พบลีกที่ยืนยันตรงกับแมตช์นี้ กรุณาเลือกลีกจากรายการ';filterCatalog();return;}
+  selected=matches[0];$('bc-from').value=shift(day,-30);$('bc-to').value=shift(day,7);$('bc-cutoff').value=day;view='daily';
+  document.querySelectorAll('[data-bc-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bcView===view)));
+ }else selected=leagues.find(l=>l.id===leagueParam)||leagues.find(l=>l.id==='BB0001');
+ filterCatalog();await loadLeague();
 }
 start().catch(e=>{$('bc-data').textContent='โหลดข้อมูลไม่สำเร็จ: '+e.message});
 })();
