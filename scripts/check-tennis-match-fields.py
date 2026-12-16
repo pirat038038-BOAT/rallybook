@@ -2449,3 +2449,24 @@ assert impact_report['nearTermImpactPriority'][0]['edition'].endswith('/test-imp
 assert impact_report['nearTermImpactPriority'][0]['today']['cells']==12
 assert len(impact_report['attempts'])==4
 print('PASS: metadata cell impact, duplicate isolation, current-day priority and fixed request budget.')
+
+
+# Venue queue partitions the same unique fixture denominator as supplemental
+# coverage, with conflicts isolated from recoverable exact-edition requests.
+venue_day='2026-12-16'
+venue_events={'e':{'url':'https://www.tennisexplorer.com/example/2026/atp-men/','gender':'men'},
+              'u':{'url':'https://www.tennisexplorer.com/utr-pro-match-series/2026/atp-men/','gender':'men'},
+              'k':{'venue':'I'},'x':{'eventIdentity':'unlinked_source_group'}}
+venue_rows=[]
+for i,e in enumerate(('e','u','k','k','x','e')):
+    r=impact_row('te-'+str(99500+i),venue_day);r[2]=e;venue_rows.append(r)
+venue_rows[3][16]['matchFields']={'venue':'O'}
+venue_rows[4][16]['catalogueTournament']={'title':'M15 Example'}
+venue_duplicate=copy.deepcopy(venue_rows[5]);venue_duplicate[1]='09:00'
+venue_doc={'date':venue_day,'events':venue_events,'players':{},'matches':venue_rows+[venue_duplicate,copy.deepcopy(venue_rows[0])]}
+venue_report=fields['venue_recovery_queue'](venue_doc)
+assert venue_report['total']==6 and venue_report['known']==1 and venue_report['missing']==5
+assert venue_report['byLane']=={'exact_edition':1,'recurring_week_unverified':1,'venue_conflict_review':1,'catalogue_only_needs_edition':1,'conflicting_duplicate':1}
+assert fields['supplemental_column_coverage'](venue_doc)['columns']['venue']['known']==venue_report['known']
+assert sum(g['affectedMatches'] for g in venue_report['groups'])==venue_report['missing']
+print('PASS: venue recovery queue partition, conflict isolation and denominator consistency.')
