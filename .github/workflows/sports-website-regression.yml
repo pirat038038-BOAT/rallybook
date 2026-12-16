@@ -17,6 +17,7 @@ on:
       - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/football-weekly-standings.py'
       - 'scripts/football-missing-standings-recovery.cjs'
+      - 'scripts/football-season-backfill.py'
       - 'scripts/build-sports-details.py'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
@@ -75,6 +76,7 @@ on:
       - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/football-weekly-standings.py'
       - 'scripts/football-missing-standings-recovery.cjs'
+      - 'scripts/football-season-backfill.py'
       - 'scripts/build-sports-details.py'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
@@ -140,6 +142,7 @@ jobs:
       - run: node scripts/check-sports-navigation.cjs
       - run: node scripts/check-football-standings.cjs
       - run: node scripts/football-missing-standings-recovery.cjs --self-test
+      - run: python scripts/football-season-backfill.py --self-test
       - name: Verify weekly archive capture from retained data
         run: |
           python3 scripts/football-weekly-standings.py --self-test
