@@ -53,3 +53,22 @@ with tempfile.TemporaryDirectory() as d:
  except ValueError:pass
  else:raise AssertionError('Invalid career-high snapshot accepted')
 print('PASS compressed career-high staging, lossless bytes, determinism and invalid dataset rejection.')
+
+# Published queue accounting must fail closed without any provider requests.
+import copy
+validate=m['validate_basketball_queue']
+queue={'schema':1,'sport':'basketball','basis':'eligible_retained_espn_summary_jobs_after_cooldown',
+       'eligibleJobs':3,'maxSummaryAttempts':1,'summaryAttempts':1,
+       'groups':[{'window':'historical','feed':'basketball/nba','new':2,'repair':1}]}
+validate(queue)
+validate({**queue,'eligibleJobs':0,'summaryAttempts':0,'groups':[]})
+for changes in ({'eligibleJobs':4},{'eligibleJobs':True},{'summaryAttempts':2},{'summaryAttempts':-1},
+                {'maxSummaryAttempts':True},{'schema':True},{'groups':[None]},
+                {'groups':queue['groups']*2,'eligibleJobs':6},
+                {'groups':[{'window':'historical','feed':'basketball/unknown','new':2,'repair':1}]},
+                {'groups':[{'window':'recent','feed':[],'new':2,'repair':1}]},
+                {'groups':[{'window':'recent','feed':'basketball/nba','new':-1,'repair':4}]}):
+ try:validate({**copy.deepcopy(queue),**changes})
+ except ValueError:pass
+ else:raise AssertionError('Invalid basketball queue accepted: '+repr(changes))
+print('PASS basketball published queue accounting, reviewed feed scope and attempt budget.')
