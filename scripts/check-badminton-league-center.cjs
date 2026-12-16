@@ -329,3 +329,22 @@ console.log('PASS country / level / series navigation');
  assert(c.dailyLeagueCsv(d.rows,day,'2026',d.status).includes('"partial"'));
  console.log('PASS daily country and league dashboard');
 }
+
+{
+ const day='2026-05-02',stamp='2026-05-02T09:00:00Z',now=Date.parse('2026-05-02T10:00:00Z');
+ const other={...e,id:'other-event',country:'JPN'};
+ const rows=[{...final,id:'r1',time:'13:00',checkedAt:stamp},{...final,id:'r2',status:'live',time:'09:00',checkedAt:'2026-05-02T08:00:00Z',discipline:'WS'},{...final,id:'r3',status:'scheduled',time:'00:00',kickoffConfirmed:false},{...final,id:'r4',status:'live',time:'11:00',tournamentCalendar:{...m.tournamentCalendar,id:other.id}}];
+ const d=c.dailyLeagueDashboard([e,other],{sport:'badminton',date:day,matches:rows},day);
+ const all=c.leagueMatchRows(d.rows,{},now);
+ assert.deepEqual(all.map(r=>r.match.id),['r2','r4','r1','r3']);
+ assert.equal(all[0].freshness.status,'stale');assert.equal(all[2].freshness.status,'fresh');assert.equal(all[3].time,null);
+ assert.equal(c.leagueMatchRows(d.rows,{status:'live',categories:['WS','XD']},now).length,1);
+ assert.equal(c.leagueMatchRows(d.rows,{event:other.id,status:'live'},now).length,1);
+ assert.equal(c.leagueMatchRows(d.rows,{q:'alice'},now).length,4);
+ assert.equal(c.leagueMatchRows(d.rows,{q:'notfound'},now).length,0);
+ assert.equal(all[2].winner,1);assert.equal(all[0].winner,null);
+ assert.equal(c.leagueMatchTime({time:'25:00'}),null);
+ assert(!c.leagueMatchCsv(all).includes('"00:00"'));
+ assert(c.leagueMatchCsv(all).includes('"stale"'));
+ console.log('PASS daily and live match filters, freshness and safe CSV');
+}

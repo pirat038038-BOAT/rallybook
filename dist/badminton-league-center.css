@@ -12,3 +12,5 @@
 #bl-tree details[data-nav-key] details[data-nav-key]{margin-left:10px;padding-left:9px;border-left:2px solid #d4e3dd}#bl-tree summary{overflow-wrap:anywhere}#bl-tree .bl-event{overflow-wrap:anywhere}.bl-breadcrumb{font-size:13px;color:#50675f;overflow-wrap:anywhere;margin:0 0 10px}.bl-breadcrumb:empty{display:none}
 
 #bl-league-day-panel{margin:12px 0 16px}#bl-league-day-content .bl-table{max-height:480px}#bl-league-day-content th{position:sticky;top:0}#bl-league-day-content td button{white-space:normal;text-align:left}#bl-league-day-content>a{display:inline-block;margin:8px 12px 8px 0}
+
+.bl-match-filters fieldset{display:flex;gap:10px;flex-wrap:wrap;border:1px solid #a9c9bb;border-radius:7px;padding:8px}.bl-match-filters fieldset label{display:flex;align-items:center;gap:4px}.bl-status-live{color:#a32132;background:#ffe6e8;font-weight:700}.bl-status-scheduled{color:#28577d}.bl-status-completed{color:#226144}.bl-stale{background:#fff5d9;color:#774a08}
