@@ -189,9 +189,21 @@ function freshness(stamp,now=Date.now()){
 function nativeTier(m,now=Date.now()){
  const p=m?.tournamentTitleLevel;
  if(!p||m.provider!=='Scores24'||m.sourceConflicts&&(!Array.isArray(m.sourceConflicts)||m.sourceConflicts.length)||m.historyIdentityReview?.length||m.supplemental||m.kickoffConfirmed===false||!pairIdentity(m)||p.basis!=='literal_native_scores24_tournament_level'||m.alsoReportedBy!==undefined&&(!Array.isArray(m.alsoReportedBy)||m.alsoReportedBy.some(x=>!x||x.mappingConflict)))return '';
- if(p.provider!==m.provider||p.source!==m.source||p.sourceMatchId!==m.id||p.competition!==m.competition||p.start!==m.start||p.checkedAt!==m.checkedAt||!/^https:\/\/scores24\.live\/en\/badminton\/m-[A-Za-z0-9_-]+$/.test(p.source)||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==m.aId||p.teamIds[1]!==m.bId||!tiers.includes(p.level)||freshness(p.checkedAt,now).status==='unknown')return '';
- const title=String(m.competition||'').replace(/(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$|[,.]\s*(?:ms|ws|md|wd|xd|men|women|mixed)$/i,'').trim();
- return calendarTier({name:title})===p.level?p.level:'';
+ const mid=/^scores24-badminton-([A-Za-z0-9_-]{1,120})$/.exec(m.id||'');
+ if(!mid||typeof p.leagueSlug!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(p.leagueSlug)||p.provider!==m.provider||p.source!==m.source||p.sourceMatchId!==m.id||p.competition!==m.competition||p.start!==m.start||p.checkedAt!==m.checkedAt||!/^https:\/\/scores24\.live\/en\/badminton\/m-[A-Za-z0-9_-]+$/.test(p.source)||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==m.aId||p.teamIds[1]!==m.bId||!tiers.includes(p.level)||freshness(p.checkedAt,now).status==='unknown')return '';
+ if(typeof m.start!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(m.start)||!Number.isFinite(Date.parse(m.start)))return '';
+ const local=new Date(Date.parse(m.start)+7*3600000).toISOString();
+ if(m.date!==local.slice(0,10)||m.time!==local.slice(11,16))return '';
+ const title=String(m.competition||'').replace(/\s+/g,' ').replace(/(?:[,.]\s*|\s+)(?:(?:men|women|mixed)[,.]?\s+)?(?:singles|doubles)$|[,.]\s*(?:ms|ws|md|wd|xd|men|women|mixed)$/i,'').trim();
+ if([...title.matchAll(/\b(?:19|20)\d{2}\b/g)].some(x=>x[0]!==m.date.slice(0,4)))return '';
+ const literal=/\b(super\s+(?:1000|750|500|300|100)|world tour finals|international challenge|international series|future series)(?:\s+(?:19|20)\d{2})?$/i.exec(title);
+ if(!literal||norm(literal[1])!==norm(p.level))return '';
+ if(Object.hasOwn(m,'sourceContexts')){
+  if(!Array.isArray(m.sourceContexts))return '';
+  const own=m.sourceContexts.filter(c=>c?.provider==='Scores24');
+  if(!own.length||own.some(c=>c.leagueSlug!==p.leagueSlug||c.tableKey!=='Scores24|badminton|'+p.leagueSlug||c.source!==m.source||c.providerMatchId!==mid[1]||c.leagueName!==m.competition||!['sourceTeamIds','teamIds'].every(k=>Array.isArray(c[k])&&c[k].length===2&&c[k][0]===m.aId&&c[k][1]===m.bId)))return '';
+ }
+ return p.level;
 }
 function tierEvidence(e,rows,now=Date.now()){
  const levels=new Set([calendarTier(e),...rows.map(m=>nativeTier(m,now))].filter(Boolean));
@@ -204,10 +216,9 @@ function seriesEditions(calendar,event){
  return Object.keys(calendar?.seasons||{}).filter(y=>/^\d{4}$/.test(y)).flatMap(year=>editions(calendar,year).filter(e=>e.series===event.series).map(e=>({year,event:e}))).sort((a,b)=>b.year.localeCompare(a.year)||String(b.event.from||'').localeCompare(String(a.event.from||'')));
 }
 function compareEditions(calendar,event,history,discipline=''){
- const rows=uniqueMatches(history);
- return seriesEditions(calendar,event).map(({year,event:e})=>{
-  const matched=rows.filter(m=>linked(m,e,m.date)),visible=selectMatches(matched,'draw',discipline);
-  return {year,event:e,observed:visible.length,completed:visible.filter(validFinal).length,scheduled:visible.filter(m=>['scheduled','live'].includes(m.status)).length,days:new Set(visible.map(m=>m.date)).size,finals:finalsSummary(matched).filter(f=>!discipline||f.category===discipline)};
+ return archiveEditions(calendar,history).filter(x=>x.event.series===event?.series&&typeof event?.series==='string'&&event.series).map(x=>{
+  const visible=selectMatches(x.rows,'draw',discipline);
+  return {year:x.year,event:x.event,observed:visible.length,completed:visible.filter(validFinal).length,scheduled:visible.filter(m=>['scheduled','live'].includes(m.status)).length,days:new Set(visible.map(m=>m.date)).size,finals:x.finals.filter(f=>!discipline||f.category===discipline)};
  });
 }
 function observedRank(m,side){
@@ -322,7 +333,64 @@ function registryCsv(rows){
  return '\uFEFF'+[['association_code','name','catalog_players','catalog_active_players','catalog_first_year','catalog_titles',...disciplines],...rows.map(r=>[r.id,r.name,r.players,r.active,r.firstYear,r.titles,...[...disciplines].map(d=>r.byDiscipline[d])])].map(r=>r.map(cell).join(',')).join('\r\n');
 }
 
-const core={countryCatalog,countryDashboard,monthBounds,monthEvents,calendarMonths,calendarCsv,registryCsv,formSeries,rankIdentity,archiveBest,chartScale,seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
+
+function gameScores(m){
+ const p=m?.periodScores;
+ if(!m||m.periodScoreConflict||m.sourceConflicts&&(!Array.isArray(m.sourceConflicts)||m.sourceConflicts.length)||!Array.isArray(p)||p.length!==2||!p.every(a=>Array.isArray(a))||p[0].length!==p[1].length||p[0].length<1||p[0].length>3)return [];
+ const pairs=p[0].map((v,i)=>[v,p[1][i]]);
+ if(!pairs.every(pair=>pair.every(v=>/^(?:0|[1-9]\d?)$/.test(String(v))&&Number(v)<=30)))return [];
+ const scores=pairs.map(pair=>pair.map(Number));
+ if(m.status==='completed'){
+  if(!validFinal(m)||scores.length!==Number(m.score[0])+Number(m.score[1]))return [];
+  const wins=[0,0];
+  for(let i=0;i<scores.length;i++){
+   const [a,b]=scores[i],hi=Math.max(a,b),lo=Math.min(a,b);
+   if(!(hi===21&&lo<=19||hi>=22&&hi<=29&&hi-lo===2||hi===30&&(lo===28||lo===29))||wins.includes(2))return [];
+   wins[a>b?0:1]++;
+  }
+  if(wins[0]!==Number(m.score[0])||wins[1]!==Number(m.score[1]))return [];
+ }else if(m.status!=='live')return [];
+ return scores;
+}
+function archiveEditions(calendar,history,year=''){
+ const list=Object.keys(calendar?.seasons||{}).filter(y=>/^\d{4}$/.test(y)).flatMap(y=>editions(calendar,y).map(event=>({year:y,event})));
+ const counts=new Map();for(const x of list)counts.set(x.event.id,(counts.get(x.event.id)||0)+1);
+ const byId=new Map(list.filter(x=>counts.get(x.event.id)===1&&(!year||year===x.year)).map(x=>[x.event.id,{...x,rows:[]}]));
+ const idCounts=new Map();for(const m of history||[])if(m?.id)idCounts.set(m.id,(idCounts.get(m.id)||0)+1);
+ for(const m of history||[]){
+  const x=byId.get(m?.tournamentCalendar?.id);
+  if(x&&linked(m,x.event,m.date))x.rows.push(m);
+ }
+ return [...byId.values()].map(x=>{
+  const safe=x.rows.filter(m=>idCounts.get(m.id)===1),tier=tierEvidence(x.event,safe);
+  const finals=finalsSummary(x.rows).map(f=>f.match&&idCounts.get(f.match.id)!==1?{category:f.category,status:'ambiguous'}:f);
+  return {...x,rows:safe,duplicateRows:x.rows.length-safe.length,tier,finals};
+ }).sort((a,b)=>b.year.localeCompare(a.year)||String(b.event.from||'').localeCompare(String(a.event.from||''))||a.event.name.localeCompare(b.event.name));
+}
+function archiveFinals(editions,discipline=''){
+ return editions.flatMap(x=>x.finals.filter(f=>!discipline||f.category===discipline).map(f=>({year:x.year,event:x.event,tier:x.tier.conflict?'conflict':x.tier.level||'unknown',...f})));
+}
+function archiveTierStats(editions,discipline=''){
+ const groups=new Map();
+ for(const x of editions){
+  const tier=x.tier.conflict?'conflict':x.tier.level||'unknown';
+  if(!groups.has(tier))groups.set(tier,{tier,events:0,rows:[]});
+  const g=groups.get(tier);g.events++;g.rows.push(...selectMatches(x.rows,'draw',discipline));
+ }
+ return [...groups.values()].map(g=>({tier:g.tier,events:g.events,observed:g.rows.length,...participantStats(g.rows)})).sort((a,b)=>b.observed-a.observed||a.tier.localeCompare(b.tier));
+}
+function editionCoverage(event,dates){
+ if(!range(event))return {days:null,indexed:null,ok:null,partial:null,unknown:null};
+ const days=Math.round((Date.parse(event.to)-Date.parse(event.from))/86400000)+1,keys=eventDays(event,dates);
+ const ok=keys.filter(d=>dates[d]?.connectionStatus==='ok').length,partial=keys.filter(d=>dates[d]?.connectionStatus==='partial').length;
+ return {days,indexed:keys.length,ok,partial,unknown:keys.length-ok-partial};
+}
+function finalCsv(rows){
+ const cell=v=>'"'+String(v??'').replace(/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/,m=>"'"+m).replace(/"/g,'""')+'"';
+ return '\uFEFF'+[['season','event_id','tournament','host_country','tier','discipline','final_status','winner','runner_up','score','date','provider','source','match_id'],...rows.map(f=>[f.year,f.event.id,f.event.name,hostCode(f.event),f.tier,f.category,f.status,f.winner,f.runnerUp,f.status==='observed'?f.match.score.join(' : '):'',f.status==='observed'?f.match.date:'',f.status==='observed'?f.match.provider:'',f.status==='observed'?f.match.source:'',f.status==='observed'?f.match.id:''])].map(r=>r.map(cell).join(',')).join('\r\n');
+}
+
+const core={gameScores,archiveEditions,archiveFinals,archiveTierStats,editionCoverage,finalCsv,countryCatalog,countryDashboard,monthBounds,monthEvents,calendarMonths,calendarCsv,registryCsv,formSeries,rankIdentity,archiveBest,chartScale,seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
 if(typeof module==='object'&&module.exports)module.exports=core;
 if(!root?.document)return;
 const doc=root.document,$=id=>doc.getElementById('bl-'+id),get=path=>root.RallybookHubCore.get(path);
@@ -340,10 +408,10 @@ function state(){const p=new URLSearchParams({year:$('year').value,view});if($('
 function tree(){const filtered=filterEvents(events,{country:$('country').value,level:$('level').value,tier:$('tier').value,q:$('search').value});const groups=new Map();for(const e of filtered){const c=hostCode(e);if(!groups.has(c))groups.set(c,[]);groups.get(c).push(e);}
  $('count').textContent=groups.size+' ประเทศ / '+filtered.length+' รายการที่พบในปฏิทิน';$('tree').replaceChildren();
  for(const [c,rows] of [...groups].sort((a,b)=>countryName(a[0]).localeCompare(countryName(b[0])))){const d=el('details');d.open=groups.size<=3||rows.some(e=>e.id===selected?.id);d.append(el('summary',countryName(c)+' ('+rows.length+')'));const series=new Map();for(const e of rows){const key=e.series||e.id;if(!series.has(key))series.set(key,[]);series.get(key).push(e);}for(const group of series.values()){const sub=el('details');sub.open=group.some(e=>e.id===selected?.id)||groups.size<=3;sub.append(el('summary',group[0].name.replace(/^\d{4}\s+/,'')));for(const e of group){const b=el('button',$('year').value+' · '+(e.from||'ไม่ระบุวัน'));b.className='bl-event';b.type='button';b.setAttribute('aria-current',String(e.id===selected?.id));b.onclick=()=>choose(e);sub.append(b);}d.append(sub);}$('tree').append(d);}
- if(!filtered.length)$('tree').append(el('p','ไม่พบรายการตามตัวกรอง'));if($('country-panel').open)showCountryCalendar();if($('registry-panel').open)showCountryRegistry();
+ if(!filtered.length)$('tree').append(el('p','ไม่พบรายการตามตัวกรอง'));if($('country-panel').open)showCountryCalendar();if($('registry-panel').open)showCountryRegistry();if($('history-panel').open)showHistoryCenter();
 }
 function season(){events=editions(calendar,$('year').value);const m=calendarSummary(calendar,$('year').value);$('catalog').textContent='ปฏิทิน '+m.events+' รายการ · ประเทศเจ้าภาพที่ระบุ '+m.countries+' · ไม่ระบุประเทศ '+m.unknownCountry+' · สถานะ '+m.status+' | ทะเบียนรายการ '+(m.series??'—')+' ซีรีส์ · ทะเบียนประเทศ/สมาคม '+(m.countryCatalog??'—')+' (ไม่ใช่จำนวนประเทศเจ้าภาพ)';options($('country'),[...new Set(events.map(hostCode))].sort().map(c=>[c,countryName(c)]),'ทุกประเทศ');options($('level'),[...new Set(events.map(e=>e.level||'unknown'))].sort().map(x=>[x,x]),'ทุกระดับ');options($('tier'),[...tiers,'unknown'].map(t=>[t,t==='unknown'?'ยังไม่ยืนยันระดับ BWF':t]),'ทุกระดับ BWF');}
-function table(rows){const wrap=el('div');wrap.className='bl-table';const t=el('table'),h=el('thead'),tr=el('tr');for(const label of ['วันที่ / เวลาไทย','ประเภท','รอบ','นักกีฬา A','นักกีฬา B','สถานะ','สกอร์','Game 1','Game 2','Game 3','รายละเอียด'])tr.append(el('th',label));h.append(tr);t.append(h);const body=el('tbody');for(const m of rows){const r=el('tr');const score=Array.isArray(m.score)&&m.score.length===2?m.score.map(v=>v??'—').join(' : '):'—';const games=[0,1,2].map(i=>{const p=m.periodScores;return !m.periodScoreConflict&&Array.isArray(p)&&p.length===2&&p.every(a=>Array.isArray(a)&&/^\d{1,2}$/.test(String(a[i])))?p[0][i]+' : '+p[1][i]:'—';});const cells=[m.date+' '+(m.kickoffConfirmed===false?'—':m.time||'—'),category(m)==='unknown'?'ยังไม่ยืนยัน':category(m),m.round||'—',m.a||'—',m.b||'—',({completed:'จบแล้ว',scheduled:'รอแข่งขัน',live:'กำลังแข่ง'})[m.status]||m.status||'ไม่ระบุ',score,...games];cells.forEach((v,i)=>{const td=el('td',v);if(validFinal(m)&&((i===3&&m.winner===1)||(i===4&&m.winner===2)))td.className='bl-win';r.append(td);});const td=el('td');td.append(anchor('Match','sports-match.html',{sport:'badminton',date:m.date,id:m.id}));r.append(td);body.append(r);}t.append(body);wrap.append(t);return wrap;}
+function table(rows){const wrap=el('div');wrap.className='bl-table';const t=el('table'),h=el('thead'),tr=el('tr');for(const label of ['วันที่ / เวลาไทย','ประเภท','รอบ','นักกีฬา A','นักกีฬา B','สถานะ','สกอร์','Game 1','Game 2','Game 3','รายละเอียด'])tr.append(el('th',label));h.append(tr);t.append(h);const body=el('tbody');for(const m of rows){const r=el('tr');const score=Array.isArray(m.score)&&m.score.length===2?m.score.map(v=>v??'—').join(' : '):'—';const verifiedGames=gameScores(m),games=[0,1,2].map(i=>verifiedGames[i]?.join(' : ')||'—');const cells=[m.date+' '+(m.kickoffConfirmed===false?'—':m.time||'—'),category(m)==='unknown'?'ยังไม่ยืนยัน':category(m),m.round||'—',m.a||'—',m.b||'—',({completed:'จบแล้ว',scheduled:'รอแข่งขัน',live:'กำลังแข่ง'})[m.status]||m.status||'ไม่ระบุ',score,...games];cells.forEach((v,i)=>{const td=el('td',v);if(validFinal(m)&&((i===3&&m.winner===1)||(i===4&&m.winner===2)))td.className='bl-win';r.append(td);});const td=el('td');td.append(anchor('Match','sports-match.html',{sport:'badminton',date:m.date,id:m.id}));r.append(td);body.append(r);}t.append(body);wrap.append(t);return wrap;}
 
 function dataTable(headers,rows){
  const wrap=el('div');wrap.className='bl-table';const t=el('table'),head=el('thead'),tr=el('tr');
@@ -448,6 +516,52 @@ function showCountryCalendar(){
  host.append(list);
  if(month&&visible.length)host.append(csvButton('ส่งออกเดือนที่เลือก (CSV)','badminton-calendar-'+year+'-'+String(month).padStart(2,'0')+'.csv',calendarCsv(visible,year)));
 }
+
+function showHistoryCenter(){
+ const host=$('history-content');host.replaceChildren();if(!calendar)return;
+ const year=$('history-year').value,disc=$('history-discipline').value,query=norm($('history-search').value),country=$('history-country').value,mode=$('history-mode').value;
+ $('history-tier').disabled=mode==='coverage';$('history-discipline').disabled=mode==='coverage';$('history-observed').disabled=mode!=='finals';
+ const filter=x=>(!country||hostCode(x.event)===country)&&(!query||norm(x.event.name+' '+(x.event.series||'')).includes(query));
+ const candidates=Object.keys(calendar.seasons||{}).filter(y=>!year||y===year).flatMap(y=>editions(calendar,y).map(event=>({year:y,event}))).filter(filter);
+ const dates=index?.sports?.badminton?.dates||{};
+ host.append(note('คลังนี้แยกประเทศเจ้าภาพออกจากสัญชาตินักกีฬา · ผลรอบชิงที่พบไม่ใช่ทะเบียนแชมป์ทางการ · วันในดัชนีไม่ใช่เปอร์เซ็นต์ Match ครบถ้วน'));
+ if(mode==='coverage'){
+  host.append(el('p','พบ '+candidates.length+' รายการในปฏิทินตามตัวกรอง'));
+  const t=dataTable(['ปี','รายการ','ประเทศ','วันตามปฏิทิน','วันในดัชนี','วัน OK','วัน Partial','สถานะอื่น','วันไม่มีดัชนี'],candidates.map(x=>{const c=editionCoverage(x.event,dates);return [x.year,x.event.name,countryName(hostCode(x.event)),c.days,index?c.indexed:null,index?c.ok:null,index?c.partial:null,index?c.unknown:null,index&&c.days!==null?c.days-c.indexed:null];}));
+  [...t.querySelectorAll('tbody tr')].forEach((tr,i)=>{const x=candidates[i],b=el('button',x.event.name);b.type='button';b.onclick=()=>openEdition(x.year,x.event);tr.cells[1].replaceChildren(b);});
+  host.append(t,note('ยังไม่สามารถคำนวณเป้าหมาย 90% ของ Match จริงได้โดยไม่มีจำนวนอ้างอิงจากผู้จัด'));
+  return;
+ }
+ if(!historyData){
+  const b=el('button',historyPromise?'กำลังโหลดคลัง…':'โหลดคลังผลย้อนหลัง');b.type='button';b.disabled=!!historyPromise;
+  if(historyError)host.append(note('โหลดคลังไม่สำเร็จ: '+historyError));
+  if(historyPromise)historyPromise.then(()=>{if(b.isConnected&&$('history-panel').open)showHistoryCenter();});
+  b.onclick=async()=>{b.disabled=true;b.textContent='กำลังโหลดคลัง…';await loadHistory();if($('history-panel').open)showHistoryCenter();};
+  host.append(b);return;
+ }
+ const data=archiveEditions(calendar,historyData,year).filter(filter),tier=$('history-tier').value;
+ const visible=data.filter(x=>!tier||(x.tier.conflict?'conflict':x.tier.level||'unknown')===tier);
+ const finals=archiveFinals(visible,disc),observed=finals.filter(f=>f.status==='observed');
+ host.append(el('p','รายการ '+visible.length+' · Match เชื่อมได้ '+visible.reduce((s,x)=>s+x.rows.length,0)+' · ผลรอบชิงที่พบ '+observed.length+' · หลายผล/ขัดแย้ง '+finals.filter(f=>f.status==='ambiguous').length+' · ไม่ยืนยัน '+finals.filter(f=>f.status==='unconfirmed').length+' · ไม่พบ '+finals.filter(f=>f.status==='missing').length));
+ if(mode==='tiers'){
+  const stats=archiveTierStats(visible,disc);
+  host.append(dataTable(['ระดับ','รายการในปฏิทิน','Match ที่พบ','ผลที่ใช้คำนวณ','ผลจบที่ไม่ผ่าน','นักกีฬา / คู่ แยก ID'],stats.map(g=>[g.tier,g.events,g.observed,g.used,g.excluded,g.rows.length])));
+  for(const g of stats){
+   const box=el('details');box.append(el('summary',g.tier+' · '+g.rows.length+' นักกีฬา / คู่'));
+   box.append(dataTable(['นักกีฬา / คู่','ประเภท','แหล่ง','แข่ง','ชนะ','แพ้','เกมได้','เกมเสีย','Win %'],g.rows.slice(0,100).map(p=>[p.name,p.discipline,p.provider,p.played,p.wins,p.losses,p.gamesWon,p.gamesLost,p.winRate.toFixed(2)+'%'])));
+   if(g.rows.length>100)box.append(el('small','แสดง 100 แถวแรกตามจำนวนชนะ · กรองประเทศ รายการ ปี หรือประเภทเพื่อจำกัดผล'));
+   host.append(box);
+  }
+  return;
+ }
+ const shown=$('history-observed').checked?observed:finals;
+ const status={observed:'ผลรอบชิงที่พบ',ambiguous:'หลายผล / ขัดแย้ง',unconfirmed:'ไม่ยืนยัน',missing:'ไม่พบ'};
+ const t=dataTable(['ปี','รายการ','เจ้าภาพ','ระดับ','ประเภท','ผู้ชนะ','รองชนะเลิศ','สกอร์','สถานะ','Match'],shown.map(f=>[f.year,f.event.name,countryName(hostCode(f.event)),f.tier,f.category,f.winner,f.runnerUp,f.status==='observed'?f.match.score.join(' : '):null,status[f.status],null]));
+ [...t.querySelectorAll('tbody tr')].forEach((tr,i)=>{const f=shown[i],b=el('button',f.event.name);b.type='button';b.onclick=()=>openEdition(f.year,f.event);tr.cells[1].replaceChildren(b);if(f.status==='observed'){tr.cells[5].className='bl-win';tr.cells[9].replaceChildren(anchor('Match','sports-match.html',{sport:'badminton',date:f.match.date,id:f.match.id}));}});
+ host.append(t);
+ if(shown.length)host.append(csvButton('ส่งออกผลรอบชิงตามตัวกรอง (CSV)','badminton-final-history.csv',finalCsv(shown)));
+}
+
 function showCountryRegistry(){
  const host=$('registry-content');host.replaceChildren();if(!calendar)return;
  const query=norm($('registry-search').value),rows=countryCatalog(calendar).filter(r=>!query||norm(r.id+' '+r.name).includes(query)),source=calendar.catalogs?.countries;
@@ -657,6 +771,6 @@ function render(){const host=$('content');host.replaceChildren();if(!selected){$
  if(!d.expected||d.failed||d.partial||range(selected)&&d.expected<Math.round((Date.parse(selected.to)-Date.parse(selected.from))/86400000)+1)host.append(note('คลังรายวันครอบคลุมไม่ครบหรือมีสถานะ partial โปรดตรวจหน้า Data Quality'));
 }
 async function choose(e){const n=++epoch;selected=e;matchData=null;tree();state();render();if(!e)return;const dates=index?.sports?.badminton?.dates||{},days=eventDays(e,dates);const d={rows:[],days,loadedDays:[],expected:days.length,loaded:0,failed:0,partial:0,unlinked:0};const seen=new Set();for(let i=0;i<days.length;i+=4){await Promise.all(days.slice(i,i+4).map(async day=>{try{const board=await get('sports-daily/badminton/'+day+'.json.gz');if(board.sport!=='badminton'||board.date!==day||!Array.isArray(board.matches))throw Error('Invalid board');d.loaded++;d.loadedDays.push(day);if(board.connectionStatus!=='ok')d.partial++;for(const m of board.matches){if(linked(m,e,day)){const key=day+'|'+m.id;if(!seen.has(key)){seen.add(key);d.rows.push(m);}}else d.unlinked++;}}catch{d.failed++;}}));if(n!==epoch)return;}if(n===epoch){matchData=d;render();}}
-async function load(){const n=++loadEpoch;++epoch;++h2hEpoch;++historyEpoch;historyData=null;historyPromise=null;historyError='';++standingsEpoch;standingsData=null;standingsError='';standingsPromise=null;if($('archive').open){drawArchive();loadStandings();}selected=null;matchData=null;render();$('refresh').disabled=true;$('status').textContent='กำลังโหลดปฏิทินและดัชนี…';try{const [c,i]=await Promise.all([get('badminton-season-calendar.json'),get('sports-daily/index.json').catch(()=>null)]);if(n!==loadEpoch)return;calendar=c;index=i;showFreshness();options($('series-level'),[...new Set(seriesCatalog(c).map(s=>s.level||'unknown'))].sort().map(v=>[v,v]),'ทุกระดับ');showCatalog();const years=Object.keys(c.seasons||{}).filter(y=>/^\d{4}$/.test(y)).sort().reverse();if(!years.length)throw Error('ไม่พบฤดูกาล');options($('year'),years.map(y=>[y,y]));const current=new URLSearchParams(root.location.search);$('search').value=current.get('q')||'';$('year').value=years.includes(current.get('year'))?current.get('year'):years.includes(String(new Date().getFullYear()))?String(new Date().getFullYear()):years[0];season();for(const k of ['country','level','tier','discipline'])if([...$(k).options].some(o=>o.value===current.get(k)))$(k).value=current.get(k);$('status').textContent='ปฏิทิน: '+years.length+' ฤดูกาล · ดัชนีรายวัน '+(index?'โหลดสำเร็จ':'โหลดไม่สำเร็จ')+' · ไม่รับรองว่าครบทุกลีก';const e=events.find(e=>e.id===current.get('event'));if(e&&!filterEvents([e],{country:$('country').value,level:$('level').value,tier:$('tier').value,q:$('search').value}).length){for(const k of ['country','level','tier','search'])$(k).value='';}await choose(e||null);}catch(e){if(n===loadEpoch)$('status').textContent='โหลดไม่สำเร็จ: '+e.message;}finally{if(n===loadEpoch)$('refresh').disabled=false;}}
-$('year').onchange=()=>{season();choose(null);};for(const k of ['country','level','tier','search'])$(k).addEventListener(k==='search'?'input':'change',()=>{if(selected&&!filterEvents([selected],{country:$('country').value,level:$('level').value,tier:$('tier').value,q:$('search').value}).length)choose(null);else{tree();state();}});$('discipline').onchange=()=>{state();render();};for(const b of $('tabs').querySelectorAll('button'))b.onclick=()=>{view=b.dataset.view;state();render();};$('archive').addEventListener('toggle',()=>{if($('archive').open){drawArchive();loadStandings();}});for(const k of ['archive-year','archive-discipline'])$(k).onchange=drawArchive;$('archive-refresh').onclick=()=>{++standingsEpoch;standingsData=null;standingsError='';standingsPromise=null;drawArchive();loadStandings();};$('country-panel').addEventListener('toggle',()=>{if($('country-panel').open)showCountryCalendar();});$('registry-panel').addEventListener('toggle',()=>{if($('registry-panel').open)showCountryRegistry();});$('month').onchange=showCountryCalendar;$('registry-search').oninput=showCountryRegistry;$('series-search').oninput=showCatalog;$('series-level').onchange=showCatalog;$('refresh').onclick=load;root.setInterval(()=>{showFreshness();if($('auto-refresh').checked&&!doc.hidden&&!$('refresh').disabled)load();},3600000);load();
+async function load(){const n=++loadEpoch;++epoch;++h2hEpoch;++historyEpoch;historyData=null;historyPromise=null;historyError='';++standingsEpoch;standingsData=null;standingsError='';standingsPromise=null;if($('archive').open){drawArchive();loadStandings();}selected=null;matchData=null;render();$('refresh').disabled=true;$('status').textContent='กำลังโหลดปฏิทินและดัชนี…';try{const [c,i]=await Promise.all([get('badminton-season-calendar.json'),get('sports-daily/index.json').catch(()=>null)]);if(n!==loadEpoch)return;calendar=c;index=i;showFreshness();options($('series-level'),[...new Set(seriesCatalog(c).map(s=>s.level||'unknown'))].sort().map(v=>[v,v]),'ทุกระดับ');showCatalog();const years=Object.keys(c.seasons||{}).filter(y=>/^\d{4}$/.test(y)).sort().reverse();if(!years.length)throw Error('ไม่พบฤดูกาล');options($('year'),years.map(y=>[y,y]));options($('history-year'),years.map(y=>[y,y]),'ทุกปี');options($('history-country'),[...new Set(years.flatMap(y=>editions(c,y).map(hostCode)))].sort().map(v=>[v,countryName(v)]),'ทุกประเทศ');options($('history-tier'),[...tiers,'unknown','conflict'].map(v=>[v,v==='unknown'?'ยังไม่ยืนยัน':v==='conflict'?'ขัดแย้ง':v]),'ทุกระดับ');const current=new URLSearchParams(root.location.search);$('search').value=current.get('q')||'';$('year').value=years.includes(current.get('year'))?current.get('year'):years.includes(String(new Date().getFullYear()))?String(new Date().getFullYear()):years[0];season();for(const k of ['country','level','tier','discipline'])if([...$(k).options].some(o=>o.value===current.get(k)))$(k).value=current.get(k);$('status').textContent='ปฏิทิน: '+years.length+' ฤดูกาล · ดัชนีรายวัน '+(index?'โหลดสำเร็จ':'โหลดไม่สำเร็จ')+' · ไม่รับรองว่าครบทุกลีก';const e=events.find(e=>e.id===current.get('event'));if(e&&!filterEvents([e],{country:$('country').value,level:$('level').value,tier:$('tier').value,q:$('search').value}).length){for(const k of ['country','level','tier','search'])$(k).value='';}await choose(e||null);}catch(e){if(n===loadEpoch)$('status').textContent='โหลดไม่สำเร็จ: '+e.message;}finally{if(n===loadEpoch)$('refresh').disabled=false;}}
+$('year').onchange=()=>{season();choose(null);};for(const k of ['country','level','tier','search'])$(k).addEventListener(k==='search'?'input':'change',()=>{if(selected&&!filterEvents([selected],{country:$('country').value,level:$('level').value,tier:$('tier').value,q:$('search').value}).length)choose(null);else{tree();state();}});$('discipline').onchange=()=>{state();render();};for(const b of $('tabs').querySelectorAll('button'))b.onclick=()=>{view=b.dataset.view;state();render();};$('archive').addEventListener('toggle',()=>{if($('archive').open){drawArchive();loadStandings();}});for(const k of ['archive-year','archive-discipline'])$(k).onchange=drawArchive;$('archive-refresh').onclick=()=>{++standingsEpoch;standingsData=null;standingsError='';standingsPromise=null;drawArchive();loadStandings();};$('history-panel').addEventListener('toggle',()=>{if($('history-panel').open)showHistoryCenter();});for(const k of ['history-year','history-country','history-discipline','history-tier','history-mode','history-observed'])$(k).onchange=showHistoryCenter;$('history-search').oninput=showHistoryCenter;$('country-panel').addEventListener('toggle',()=>{if($('country-panel').open)showCountryCalendar();});$('registry-panel').addEventListener('toggle',()=>{if($('registry-panel').open)showCountryRegistry();});$('month').onchange=showCountryCalendar;$('registry-search').oninput=showCountryRegistry;$('series-search').oninput=showCatalog;$('series-level').onchange=showCatalog;$('refresh').onclick=load;root.setInterval(()=>{showFreshness();if($('auto-refresh').checked&&!doc.hidden&&!$('refresh').disabled)load();},3600000);load();
 })(typeof window==='undefined'?null:window);
