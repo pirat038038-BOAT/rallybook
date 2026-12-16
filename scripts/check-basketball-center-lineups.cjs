@@ -82,3 +82,41 @@ assert.equal(biography.fields.position.checkedAt,sourceMetadata.checkedAt);
 assert.equal(biography.fields.height.checkedAt,sourceMetadata.players[0].fieldObservedAt.height);
 assert.equal(biography.fields.weight,null);
 console.log('PASS verified player minutes, profile observations, strict starting fives and fixture-adjacent continuity');
+
+
+// V8.56: coverage follows the selected season, and missing-field filters
+// never interpret DNP, an identity-review record or an unsupported metric as zero.
+const basePlayer=profile.entries[0];
+const oldPlayer={...basePlayer,season:'2026',id:'12345',name:'Older player'};
+const newPlayer={...basePlayer,season:'2027',id:'12346',name:'New player'};
+const reviewPlayer={...newPlayer,id:'12347',identityReview:true};
+const dnpPlayer={...newPlayer,id:'12348',appearances:0,reportedGames:1,shootingGames:0,
+ metrics:Object.fromEntries(Object.keys(profile.metrics).map(k=>[k,0]))};
+const inv2={...profile,entries:[oldPlayer,newPlayer,reviewPlayer,dnpPlayer]};
+const all=A.playerCoverageSlice(inv2),season=A.playerCoverageSlice(inv2,'2027');
+assert.equal(all.playerSeasonPairs,4);
+assert.equal(season.playerSeasonPairs,3);
+assert.equal(season.identityReview,1);
+assert.equal(season.appearances,5);
+assert.equal(season.metrics.MIN.eligible,5);
+assert.equal(season.metrics.MIN.available,3);
+assert.equal(season.metrics.MIN.missing,2);
+assert.equal(season.metrics.MIN.pct,60);
+assert.equal(season.metrics.MIN.additionalTo90,2);
+assert.equal(season.metrics.seconds.available,1);
+assert.equal(season.history.available,1);
+assert.equal(season.history.eligible,3);
+assert.equal(all.metrics.MIN.eligible,10);
+assert.equal(A.playerCoverageSlice(inv2,'unknown').metrics.MIN.pct,null);
+assert.equal(A.playerCoverageSlice(inv2,'unknown').metrics.MIN.additionalTo90,null);
+assert.deepEqual(A.playerCoverageRows(inv2,'2027','metric:MIN').map(t=>t.id),['12346']);
+assert.deepEqual(A.playerCoverageRows(inv2,'2027','review').map(t=>t.id),['12347']);
+assert.deepEqual(A.playerCoverageRows(inv2,'2027','metric:unsupported'),[]);
+const apiProfile=coverage.playerProfileInventory;
+const apiSlice=A.playerCoverageSlice(apiProfile);
+assert.equal(apiSlice.biography,null);
+assert.equal(apiSlice.metrics.PTS.eligible,11);
+assert.equal(apiSlice.metrics.PTS.available,11);
+assert.equal(Object.hasOwn(apiSlice.metrics,'FGM'),false);
+assert.deepEqual(A.playerCoverageRows(apiProfile,'','metric:FGM'),[]);
+console.log('PASS player season coverage, missing-field filtering, DNP exclusion and unsupported metric separation');
