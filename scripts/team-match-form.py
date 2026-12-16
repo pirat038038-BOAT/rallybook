@@ -249,10 +249,13 @@ def valid_volleyball_previous_context(row, ctx, table):
 def football_previous_from_standings(row,previous,now=None):
     """Use an exact domestic ESPN table binding already attached to this fixture."""
     empty=[None,None]
-    if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('gender') not in (None,'','men'):return empty
+    if row.get('sourceConflicts') or row.get('genderConflict') or row.get('supplemental') or row.get('kickoffConfirmed') is False or row.get('gender') not in (None,'','men'):return empty
     if row.get('provider') not in ('ESPN','Betapilive'):return empty
     rules=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
-    code=rules['DOMESTIC_TABLES'].get((row.get('country'),row.get('competition')))
+    now=now or dt.datetime.now(dt.timezone.utc)
+    scope=(row.get('country'),row.get('competition'))
+    expanded=row.get('provider')=='Betapilive' and scope not in rules['DOMESTIC_TABLES']
+    code=rules['domestic_table_candidate'](row,now) if expanded else rules['DOMESTIC_TABLES'].get(scope)
     if row.get('provider')=='ESPN':
         contexts=row.get('sourceContexts') or []
         scopes=set()
@@ -292,6 +295,19 @@ def football_previous_from_standings(row,previous,now=None):
         if row['provider']=='ESPN' and str(ids[i])!=tid:return empty
         team_ids.append(tid)
     if team_ids[0]==team_ids[1] or sides[0]['scope']!=sides[1]['scope'] or sides[0]['season']!=sides[1]['season']:return empty
+    if expanded:
+        # Expanded league mappings require the same reviewed titles, source,
+        # observation and ordered team pair as the current standings recovery.
+        ctx=row.get('footballStandingContext')
+        key=f'ESPN|{feed}|{year}'
+        if (not isinstance(ctx,dict) or ctx.get('provider')!='ESPN' or ctx.get('tableKey')!=key
+                or ctx.get('teamIds')!=team_ids or ctx.get('leagueName') not in rules['ESPN_GENDER_TITLES'][code]
+                or ctx.get('source')!=sides[0].get('source') or ctx.get('source')!=sides[1].get('source')
+                or sides[0].get('checkedAt')!=sides[1].get('checkedAt')):return empty
+        current={key:dict(sport='football',provider='ESPN',leagueName=ctx['leagueName'],
+                         source=ctx['source'],checkedAt=sides[0]['checkedAt'],rows=sides)}
+        verified=rules['domestic_standings'](row,current,now)
+        if not verified or verified[1]['teamIds']!=team_ids:return empty
     # Only a completed previous season in the same verified domestic division.
     table=previous.get(f'ESPN|{feed}|{year}')
     if not isinstance(table,dict) or table.get('currentSeason') is not False or not str(table.get('source','')).startswith(url.replace(f'season={year}&',f'season={year-1}&')):return empty
@@ -299,6 +315,7 @@ def football_previous_from_standings(row,previous,now=None):
     except (KeyError,ValueError,TypeError):return empty
     observed=rules['instant'](table.get('checkedAt'))
     if end>=kickoff.date() or end.year not in (year-1,year) or not observed or observed>now or observed.date()<=end or not isinstance(table.get('teams'),dict) or not isinstance(table.get('season'),str) or not table['season']:return empty
+    if expanded and previous_season_years(table['season']) not in ((year-1,year-1),(year-1,year)):return empty
     result=[]
     for tid in team_ids:
         places=table['teams'].get(tid)
@@ -315,7 +332,22 @@ def previous_ranks(row, previous):
     option_keys=[[],[]]
     contexts=list(row.get('sourceContexts', []))
     football='-football-' in str(row.get('id','')) and not row.get('sourceConflicts')
-    if football and row.get('footballStandingContext'):contexts.append(row['footballStandingContext'])
+    if football and row.get('genderConflict'):return [None,None]
+    if football and row.get('footballStandingContext'):
+        ctx=row['footballStandingContext']
+        # Do not let a retained expanded cross-provider context bypass the
+        # stricter pair check through the generic previous-season reader.
+        if row.get('provider')=='Betapilive':
+            rules=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
+            scope=(row.get('country'),row.get('competition'))
+            if scope not in rules['DOMESTIC_TABLES']:
+                verified=football_previous_from_standings(row,previous)
+                for i,v in enumerate(verified):
+                    if v is not None:
+                        options[i].append(v)
+                        option_keys[i].append(ctx['tableKey'])
+            else:contexts.append(ctx)
+        else:contexts.append(ctx)
     if volleyball and row.get('provider')=='Scores24':
         # Use validated native league/season evidence, rather than generic year-only matching.
         from volleyball_daily_recovery_v411 import native_previous_scores24
