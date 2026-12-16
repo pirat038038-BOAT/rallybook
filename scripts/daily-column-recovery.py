@@ -383,6 +383,38 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
         eligible.append((key,weight))
     return [key for key,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:max(0,min(1,limit))]]
 
+def volleyball_scores24_focus_prior_queue(docs,today,tables,cache,checks,now):
+    """At most one missing prior-season table in the existing hourly budget."""
+    from volleyball_daily_recovery_v411 import cached_native_rank_pair
+    scores=collections.Counter()
+    for offset in (0,1):
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        item=docs.get(('volleyball',day))
+        if not item:continue
+        rows=item[1].get('matches',[])
+        counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('id'),str) or counts[row['id']]!=1 or row.get('date')!=day or row.get('status')!='scheduled':continue
+            try:
+                start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                if start.tzinfo is None or start<=now:continue
+            except (KeyError,ValueError,TypeError,AttributeError):continue
+            pair,_=cached_native_rank_pair(row,tables,now)
+            if not pair:continue
+            keys={c.get('tableKey') for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('tableEligible') is not False and isinstance(c.get('tableKey'),str) and c['tableKey'].startswith('Scores24|volleyball|')}
+            if len(keys)!=1:continue
+            key=next(iter(keys))
+            if key in cache:continue # never replace existing closed-season evidence here
+            scores[key]+=4 if offset==0 else 2
+    eligible=[]
+    for key,weight in scores.items():
+        try:
+            at=dt.datetime.fromisoformat(checks.get(key,{}).get('checkedAt','').replace('Z','+00:00'))
+            if at.tzinfo is not None and 0<=(now-at).total_seconds()<21600:continue
+        except (ValueError,TypeError,AttributeError):pass
+        eligible.append((key,weight))
+    return [k for k,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:1]]
+
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
     season=doc['season']
