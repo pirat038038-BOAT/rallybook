@@ -18,7 +18,8 @@ const code=[
  section('function auditPresent(','function auditStats('),
  section('const mappingHints=','let mappingPage='),
  section('function prioritySelection(','function mappingControl('),
- section('function upcomingState(','function auditPct(')
+ section('function upcomingState(','function auditPct('),
+ section('function auditPct(','function drawAudit(')
 ].join('\n');
 vm.runInContext(code,c);
 const now=Date.parse('2026-12-16T15:00:00Z');
