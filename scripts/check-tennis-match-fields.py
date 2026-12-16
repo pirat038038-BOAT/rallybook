@@ -2388,3 +2388,48 @@ assert 'country' not in metadata['local_metadata_for_day'](v28_url,'2026-12-15',
 assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','hostName':'Japan'},v28_obs)==0
 assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','eventIdentity':'unlinked_source_group'},v28_obs)==0
 print('PASS V2.8: dated official country reuse, conflict isolation and existing location protection.')
+
+
+# V4: prioritize actual remaining visible metadata cells, not edition size.
+impact_day='2026-12-16'
+impact_future='2026-12-17'
+impact_url='https://www.tennisexplorer.com/test-impact/2026/atp-men/'
+impact_event={'url':impact_url,'gender':'men','prize':15000,'currency':'USD'}
+def impact_row(mid,day,detail=None):
+    return [mid,'08:00','e','player/a','player/b','scheduled',None,'',[None,None],None,
+            'singles','Thailand',day,[None,None],[],'men',{'matchFields':detail or {}}]
+impact_a=impact_row('te-99101',impact_day,{'surface':'CLAY','venue':'O','round':'R16'})
+impact_b=impact_row('te-99102',impact_day,{'surface':'CLAY'})
+impact_c=impact_row('te-99103',impact_day)
+impact_d=impact_row('te-99104',impact_future)
+impact_docs=[{'date':impact_day,'events':{'e':impact_event},'matches':[impact_a,impact_b,copy.deepcopy(impact_b),impact_c,{}]},
+             {'date':impact_future,'events':{'e':impact_event},'matches':[impact_d]}]
+# Conflicting duplicate IDs are excluded; identical duplicates count once.
+conflict=copy.deepcopy(impact_c);conflict[1]='09:00'
+impact_docs[0]['matches'].append(conflict)
+impact=metadata['metadata_request_impact'](impact_docs,impact_day,'2026-12-19')[impact_url]
+assert impact['today']=={'matches':1,'cells':2,'surface':0,'prize':0,'venue':1,'round':1}
+assert impact['upcoming']=={'matches':1,'cells':3,'surface':1,'prize':0,'venue':1,'round':1}
+assert metadata['metadata_request_impact'](impact_docs,'2026-12-18','2026-12-19')=={}
+# Current-day impact must outrank a much larger future-only gap within the
+# existing near-term reservation, without increasing the request limit.
+impact_events={};impact_rows=[];future_rows=[]
+for i in range(6):
+    eid=str(i)
+    url='https://www.tennisexplorer.com/test-impact-'+eid+'/2026/atp-men/'
+    impact_events[eid]={'url':url,'gender':'men'}
+    for n in range(1 if i<5 else 3):
+        row=impact_row('te-'+str(99200+i*10+n),impact_day)
+        row[2]=eid;impact_rows.append(row)
+    if i==0:
+        for n in range(10):
+            row=impact_row('te-'+str(99300+n),impact_future)
+            row[2]=eid;future_rows.append(row)
+impact_docs=[{'date':impact_day,'events':impact_events,'matches':impact_rows},
+             {'date':impact_future,'events':copy.deepcopy(impact_events),'matches':future_rows}]
+impact_report=metadata['hourly_metadata'](impact_docs,dt.datetime(2026,12,16,8,tzinfo=fields['TZ']),limit=4,
+    fetcher=lambda u,k:{'error':'offline test'},overrides={},retained=({},{}))
+assert impact_report['nearTermImpactPriority'][0]['edition'].endswith('/test-impact-5/2026/atp-men/')
+assert impact_report['nearTermImpactPriority'][0]['today']['cells']==12
+assert len(impact_report['attempts'])==4
+print('PASS: metadata cell impact, duplicate isolation, current-day priority and fixed request budget.')
