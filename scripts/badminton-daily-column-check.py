@@ -54,12 +54,13 @@ def read(path):
         raise ValueError('archive_size_limit')
     return json.loads(raw)
 
-def dated_board_health(board,day,now):
+def dated_board_health(board,day,now,max_age_minutes=90):
+    if type(max_age_minutes) is not int or not 1<=max_age_minutes<=90:raise ValueError('invalid_source_age_limit')
     # A successful archive write is not evidence of a successful source read.
     # Only dated fixture boards with an explicit original observation count.
     providers={'Scores24','Betapilive','SportsAPI'}
     reports=board.get('sourceHealth')
-    fresh=set();stale=set();unverified=set()
+    fresh=set();stale=set();unverified=set();latest={}
     for r in reports if isinstance(reports,list) else []:
         if not isinstance(r,dict) or r.get('provider') not in providers or r.get('date')!=day.isoformat() or r.get('scope','board')!='board':continue
         p=r['provider'];count=r.get('matches')
@@ -67,10 +68,12 @@ def dated_board_health(board,day,now):
             unverified.add(p);continue
         stamp=Q['timestamp'](r.get('checkedAt'))
         if not stamp or stamp>now:unverified.add(p);continue
-        if now-stamp<=dt.timedelta(minutes=90):fresh.add(p)
+        latest[p]=max(latest.get(p,stamp),stamp)
+        if now-stamp<=dt.timedelta(minutes=max_age_minutes):fresh.add(p)
         else:stale.add(p)
     return dict(status='fresh_dated_board' if fresh else 'no_verified_fresh_dated_board',
         freshProviders=sorted(fresh),staleProviders=sorted(stale-fresh),unverifiedProviders=sorted(unverified-fresh-stale),
+        maxAgeMinutes=max_age_minutes,providerObservationAgeSeconds={p:int((now-t).total_seconds()) for p,t in sorted(latest.items())},
         worldwideScheduleConfirmed=False)
 
 def audit(board,sidecar,day,now):
@@ -266,6 +269,12 @@ def self_test():
     for change in ({'retainedObservation':True},{'status':'partial'},{'status':'failed'},{'checkedAt':None},{'date':'2026-12-07'},{'scope':'exact_fixture_detail'},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}):
         assert dated_board_health(dict(sourceHealth=[dict(fresh,**change)]),day,now)['status']=='no_verified_fresh_dated_board'
     assert dated_board_health(dict(sourceHealth=[dict(fresh,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]),day,now)['staleProviders']==['Scores24']
+    borderline=dict(fresh,checkedAt=(now-dt.timedelta(minutes=75)).isoformat())
+    assert dated_board_health(dict(sourceHealth=[borderline]),day,now)['freshProviders']==['Scores24']
+    hourly=dated_board_health(dict(sourceHealth=[borderline]),day,now,max_age_minutes=60)
+    assert hourly['freshProviders']==[] and hourly['staleProviders']==['Scores24']
+    assert hourly['providerObservationAgeSeconds']=={'Scores24':4500}
+    assert dated_board_health(dict(sourceHealth=[borderline,fresh]),day,now,60)['providerObservationAgeSeconds']=={'Scores24':0}
     print('PASS: stored-board coverage, exact rank binding, category and game eligibility, provider partitions, no writes')
 
 def main():
