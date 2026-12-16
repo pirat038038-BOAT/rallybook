@@ -56,6 +56,22 @@ class FocusTests(unittest.TestCase):
             self.assertEqual(order(targets,TODAY,{},"basketball",NOW,volleyball_focus=True),
                              order(targets,TODAY,{},"basketball",NOW))
 
+    def test_prior_queue_exact_scope_and_cooldown(self):
+        native=run_path(str(HERE/"test-volleyball-current-rank-recovery-v671.py"))
+        fixture=native["fixture"]();tables=native["cache"]();key=native["KEY"];now=native["NOW"]
+        queue=M["volleyball_scores24_focus_prior_queue"]
+        def run(rows,cache=None,checks=None,table_data=None):
+            return queue({("volleyball",D0):(None,{"matches":rows})},TODAY,
+                         tables if table_data is None else table_data,cache or {},checks or {},now)
+        self.assertEqual(run([fixture]),[key])
+        self.assertEqual(run([fixture],cache={key:{}}),[])
+        self.assertEqual(run([fixture],checks={key:{"checkedAt":now.isoformat()}}),[])
+        self.assertEqual(run([fixture],checks={key:{"checkedAt":(now-dt.timedelta(hours=6)).isoformat()}}),[key])
+        self.assertEqual(run([fixture,fixture]),[])
+        self.assertEqual(run([dict(fixture,sourceConflicts=True)]),[])
+        self.assertEqual(run([dict(fixture,status="completed")]),[])
+        self.assertEqual(run([fixture],table_data={}),[])
+
     def test_independent_column_gate(self):
         days={D0:day_record(),D1:day_record()}
         self.assertEqual(focus_target(days,TODAY)["state"],"target_met")
