@@ -865,15 +865,15 @@ function oddsInventory(report,inventory,targets,now){
  const today=new Date(now+7*3600000).toISOString().slice(0,10),days=report.filter(d=>d.date>=today).sort((a,b)=>a.date.localeCompare(b.date)),scope=new Map();
  for(const t of targets)for(const m of inventory.buckets.get(t.key)||[])scope.set(matchIdentity(m),t);
  // Keep unmatched/ambiguous leagues visible; never count conflicting IDs as a verified pair.
- const all=days.filter(d=>d.kind==='loaded').flatMap(d=>d.rows),byId=new Map(),bad=new Set();let missing=0,duplicates=0;
- for(const m of all){const k=matchIdentity(m);if(!k){if(['scheduled','live'].includes(m.status))missing++;continue}if(byId.has(k)){if(auditFingerprint(byId.get(k))!==auditFingerprint(m))bad.add(k);else duplicates++}else byId.set(k,m)}
+ const all=days.filter(d=>d.kind==='loaded').flatMap(d=>d.rows),byId=new Map(),bad=new Set(),activeIds=new Set();let missing=0,duplicates=0;
+ for(const m of all){const k=matchIdentity(m);if(!k){if(['scheduled','live'].includes(m.status))missing++;continue}if(['scheduled','live'].includes(m.status))activeIds.add(k);if(byId.has(k)){if(auditFingerprint(byId.get(k))!==auditFingerprint(m))bad.add(k);else duplicates++}else byId.set(k,m)}
  const rows=[];
- for(const [k,m] of byId){if(!['scheduled','live'].includes(m.status))continue;
+ for(const [k,m] of byId){if(bad.has(k)||!['scheduled','live'].includes(m.status))continue;
   const q=m.priceInfo,stamp=sourceTime(q?.checkedAt),age=stamp?(now-Date.parse(stamp))/60000:null,t=scope.get(k)||null;
-  rows.push({t,m,reason:bad.has(k)?'fixture_conflict':oddsPairReason(m,now),age,quoteProvider:oddsNamed(q?.provider)?q.provider:'unknown',recordedA:auditPrice(m,0),recordedB:auditPrice(m,1)});
+  rows.push({t,m,reason:oddsPairReason(m,now),age,quoteProvider:oddsNamed(q?.provider)?q.provider:'unknown',recordedA:auditPrice(m,0),recordedB:auditPrice(m,1)});
  }
  rows.sort((a,b)=>a.m.date.localeCompare(b.m.date)||String(a.m.provider).localeCompare(String(b.m.provider))||String(a.m.id).localeCompare(String(b.m.id)));
- return {today,asOf:new Date(now).toISOString(),days,rows,missing,duplicates,conflicts:bad.size};
+ return {today,asOf:new Date(now).toISOString(),days,rows,missing,duplicates,conflicts:[...bad].filter(k=>activeIds.has(k)).length};
 }
 function oddsSelection(rows,phase='all',provider='',status='all',reason='all',query=''){
  return rows.filter(x=>(phase==='all'||phase==='unmapped'&&!x.t||phase==='AB'&&['A','B'].includes(x.t?.priority)||x.t?.priority===phase)&&(!provider||x.m.provider===provider)&&(status==='all'||x.m.status===status)&&(reason==='all'||reason==='gap'&&x.reason!=='fresh'||x.reason===reason)&&(!query||norm([x.t?.key,x.m.country,x.m.competition,x.m.a,x.m.b,x.quoteProvider].join(' ')).includes(norm(query))));
@@ -894,7 +894,7 @@ function drawOdds(){
  const list=oddsFiltered(),s=oddsSummary(list),c=compareCoverage(u.days),pages=Math.max(1,Math.ceil(list.length/100));oddsPage=Math.min(oddsPage,pages);
  $('odds-status').textContent='ประเมิน ณ '+u.asOf+' UTC · '+u.days[0].date+' ถึง '+u.days.at(-1).date;
  analysisCards(root,[['วันโหลดได้',c.loaded+'/'+c.days],['วัน partial',c.partial],['แถว Active',s.n],['ราคา A ที่บันทึก',s.a],['ราคา B ที่บันทึก',s.b],['คู่ราคาผ่านเกณฑ์',s.fresh],['Coverage คู่ราคา',auditPct(s.percent)],['เพิ่มถึง 90%',s.additional]]);
- root.append(el('p','เกณฑ์เข้มของ League Center: ตลาด Match Winner, ชื่อ Bookmaker เดียวกัน, ทีมและเวลาเริ่มถูกต้อง, ราคา A/B ตรงหลักฐาน, phase ชัดเจน, มี Provider/URL, อายุไม่เกิน 60 นาที · ไม่ใช่ผลตรวจ canonical DB หรือราคาสด · แยก Provider ไม่รวมข้ามแหล่ง · ขาด ID '+u.missing+' แถว (ไม่อยู่ในตัวหาร), ID ขัดแย้ง '+u.conflicts+' กลุ่ม, ซ้ำ '+u.duplicates+' แถว'));
+ root.append(el('p','เกณฑ์เข้มของ League Center: ตลาด Match Winner, ชื่อ Bookmaker เดียวกัน, ทีมและเวลาเริ่มถูกต้อง, ราคา A/B ตรงหลักฐาน, phase ชัดเจน, มี Provider/URL, อายุไม่เกิน 60 นาที · ไม่ใช่ผลตรวจ canonical DB หรือราคาสด · แยก Provider ไม่รวมข้ามแหล่ง · ขาด ID '+u.missing+' แถว (ไม่อยู่ในตัวหาร), ID Active ขัดแย้ง '+u.conflicts+' กลุ่ม (ไม่อยู่ในตัวหาร), ซ้ำ '+u.duplicates+' แถว'));
  const bar=el('div');bar.className='controls';
  mappingControl(bar,'Priority',[['all','ทุกลีกต้นทาง'],['AB','A+B'],...['A','B','C','D'].map(v=>[v,v]),['unmapped','ยังไม่ตรงทะเบียน']],oddsPhase,v=>{oddsPhase=v;oddsPage=1;drawOdds()});
  mappingControl(bar,'Fixture Provider',[['','ทั้งหมด'],...providers.map(v=>[v,v])],oddsProvider,v=>{oddsProvider=v;oddsPage=1;drawOdds()});
@@ -970,7 +970,7 @@ setInterval(()=>{if(monitorData&&!document.hidden)drawMonitor()},60000);
 function exportCell(v){if(v instanceof Node){if(v.tagName==='A')return v.href;if(v.tagName==='BUTTON')return null;return v.textContent||null}return typeof v==='number'&&Number.isFinite(v)||typeof v==='string'?v:null}
 function exportMetadata(kind){
  const meta=[['รายการ','ข้อมูล'],['สร้างเมื่อ UTC',new Date().toISOString()],['ประเภท',kind],['หมายเหตุ','เฉพาะข้อมูลที่พบใน snapshot / ไฟล์ที่เลือก ไม่รับรองความครบถ้วน ไม่รวมกราฟ'],['เวลาแข่งขัน','Asia/Bangkok UTC+7']];
- if(kind==='odds'){const u=auditData?.odds;meta.push(['ช่วงเริ่ม',u?.days[0]?.date],['ช่วงสิ้นสุด',u?.days.at(-1)?.date],['ประเมิน UTC',u?.asOf],['Priority',oddsPhase],['Fixture Provider',oddsProvider],['สถานะ Match',oddsStatus],['สถานะคู่ราคา',oddsReason],['ค้นหา',oddsQuery],['ขาด ID (ไม่อยู่ในตัวหาร)',u?.missing],['ขอบเขต','แถว active ใน snapshot · เกณฑ์เข้ม League Center · ไม่ใช่ราคาสด']);return meta}
+ if(kind==='odds'){const u=auditData?.odds;meta.push(['ช่วงเริ่ม',u?.days[0]?.date],['ช่วงสิ้นสุด',u?.days.at(-1)?.date],['ประเมิน UTC',u?.asOf],['Priority',oddsPhase],['Fixture Provider',oddsProvider],['สถานะ Match',oddsStatus],['สถานะคู่ราคา',oddsReason],['ค้นหา',oddsQuery],['ขาด ID (ไม่อยู่ในตัวหาร)',u?.missing],['ID Active ขัดแย้ง (ไม่อยู่ในตัวหาร)',u?.conflicts],['ขอบเขต','แถว active ใน snapshot · เกณฑ์เข้ม League Center · ไม่ใช่ราคาสด']);return meta}
  if(kind==='upcoming'){const u=auditData?.upcoming;meta.push(['ช่วงเริ่ม',u?.days[0]?.date],['ช่วงสิ้นสุด',u?.days.at(-1)?.date],['เวลาประเมิน UTC',u?.asOf],['Priority',upcomingPhase],['Provider',upcomingProvider],['สถานะเวลา',upcomingFilter],['ค้นหา',upcomingQuery],['ขอบเขต','แถว scheduled ที่ตรงทะเบียน ไม่รับรองตารางทางการ']);return meta}
  if(kind==='mapping'||kind==='priority'){meta.push(['ช่วงเริ่ม',auditData?.report[0]?.date],['ช่วงสิ้นสุด',auditData?.report.at(-1)?.date],['ตัวกรอง',kind==='mapping'?mappingState:priorityFilter],['Provider',kind==='mapping'?mappingProvider:''],['ค้นหา',kind==='mapping'?mappingQuery:''],['ขอบเขต','Review leads เท่านั้น ไม่ใช่ canonical binding หรือการรับรอง Production']);if(kind==='priority')meta.push(['Priority',priorityPhase],['ทวีป',priorityRegion],['เพศ',priorityGender],['ค้นหาลีก',priorityQuery]);return meta}
  if(kind==='recovery'){meta.push(['ช่วงเริ่ม',auditData?.report[0]?.date],['ช่วงสิ้นสุด',auditData?.report.at(-1)?.date],['Priority',recoveryPriority||'ทั้งหมด'],['ประเภทงาน',recoveryKind],['เป้าหมาย',recoveryTarget],['ค้นหา',recoverySearch],['ขอบเขต','รายการงานที่กรองทั้งหมด ไม่ใช่ผลการกู้คืน']);return meta}
