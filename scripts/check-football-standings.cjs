@@ -44,6 +44,8 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  check('half verified',state().halfVisible.every(r=>r.n===1));
  check('rank graph rendered',state().rankVisible[0].ranks.own===2&&el('rank-chart').children.length===1);
  check('coverage ratio',state().coverageVisible.every(r=>r.ratio===1));
+ check('six coverage target metrics rendered',el('coverage-target-rows').children.length===6);
+ check('coverage target history pass',el('coverage-target-rows').children[2].children[5].textContent==='ถึงเป้าหมาย');
  el('compare-snapshot').value=el('compare-snapshot').children[1].value;api.compareRender();
  check('compare selected',state().compareOther.season==='2025'&&el('compare-rows').children.length===2);
  const sheets=api.workbookSheets(),zip=api.xlsxWorkbook(sheets);
