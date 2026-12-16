@@ -94,6 +94,11 @@ const server=http.createServer((req,res)=>{
   await text('#timeline-history-analysis','Schedule Forecast Baseline');
   await text('#timeline-history-analysis','Tournament Time Stability');
   await text('#timeline-history-analysis','Missing Time Evidence');
+  await text('#timeline-history-analysis','Forecast Backtesting');
+  await page.locator('#timeline-history-backtest-window').selectOption('30');
+  await text('#timeline-history-analysis','Future Match Calendar');
+  await page.locator('#timeline-history-calendar-days').selectOption('14');
+  assert.equal(await page.locator('#timeline-history-analysis a[target="_blank"]').count(),14);
   await page.locator('#timeline-history-forecast-date').fill(day);
   await text('#timeline-history-analysis','กรุณาเลือกวันที่หลังวันสุดท้าย');
   await text('#timeline-history-analysis','Monthly Timeline');

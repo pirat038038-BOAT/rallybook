@@ -82,4 +82,11 @@ const train=['2026-12-11','2026-12-12','2026-12-13'].map(date=>({date,sports:{fo
 const sp=t.scheduleProfiles(t.historicalAnalysis(train,['football']).ranking)[0];assert.equal(sp.ready,true);assert.equal(sp.known,30);assert.equal(sp.days,3);assert.equal(sp.topShare,100);assert.equal(sp.median,14);assert.equal(sp.peakDayShare,100);
 assert.equal(t.scheduleProfiles(t.historicalAnalysis(train.slice(0,2),['football']).ranking)[0].ready,false);
 assert.equal(t.validForecastDate('2026-12-14','2026-12-13'),true);assert.equal(t.validForecastDate('2026-02-30','2026-02-01'),false);assert.equal(t.validForecastDate('2026-12-13','2026-12-13'),false);
+const nextGroup=t.historicalGroups([{title:'Test',country:'TH',fixtures:[{id:'x',time:'14:00'},{id:'y',time:'15:00'},{id:'z',time:''}]}]);
+const nextDay={date:'2026-12-14',sports:{football:{state:'ok',groups:nextGroup}}};
+const bt=t.walkForward(t.historicalAnalysis([...train,nextDay],['football']).ranking,{cutoff:'2026-12-15'})[0];
+assert.equal(bt.testDays,1);assert.equal(bt.tested,2);assert.equal(bt.hit1,1);assert.equal(bt.top3,50);assert.equal(bt.unknownTest,1);assert.equal(bt.details[0].trainKnown,30);assert.deepEqual(bt.details[0].top,[14]);assert.equal(bt.skipped,3);
+assert.equal(t.walkForward(t.historicalAnalysis([...train,nextDay],['football']).ranking,{cutoff:'2026-12-14'})[0].top3,null);
+const later={...nextDay,date:'2027-02-14'};assert.equal(t.walkForward(t.historicalAnalysis([...train,later],['football']).ranking,{windowDays:30})[0].tested,0);
+const distribution=t.distributionRows(t.historicalAnalysis(train,['football']).ranking)[0];assert.equal(distribution.points[14].share,100);assert.equal(distribution.points[23].cumulative,100);
 console.log('Tournament timeline unit tests passed');
