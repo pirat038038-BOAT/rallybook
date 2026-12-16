@@ -423,3 +423,26 @@ console.log('PASS country / level / series navigation');
  assert.equal(c.profileRankSummary({...archive,participants:{'123':[...archive.participants['123'],['2026-04-28',4,120]]}},'MS','123','2026-05-05').status,'conflict');
  console.log('PASS player and pair roster, scoped profile and archived ranking snapshots');
 }
+
+{
+ const d='MS',dates=[{date:'2026-05-05',count:3},{date:'2026-04-28',count:3},{date:'2026-04-07',count:2},{date:'2025-12-30',count:1}];
+ const idx={schema:1,categories:{MS:{dates}}};
+ assert.equal(c.rankingDates(idx,d).length,4);assert.equal(c.rankingDates(idx,'WS').length,0);
+ assert.equal(c.rankingReference(dates,'2026-05-05','week'),'2026-04-28');assert.equal(c.rankingReference(dates,'2026-05-05','month'),'2026-04-07');assert.equal(c.rankingReference(dates,'2026-05-05','year'),'2025-12-30');
+ assert.equal(c.rankingReference(dates,'2026-04-07','week'),null);
+ const row=(id,rank,points)=>({bwfId:id,rank,points,name:'Player '+id,country:'THA'});
+ const snap=(date,rows)=>({schema:1,discipline:d,date,rows});
+ const a=snap('2026-05-05',[row('1',2,200),row('2',5,150),row('3',10,100)]),b=snap('2026-04-28',[row('1',4,180),row('2',3,180),row('4',7,120)]);
+ const r=c.compareRankingSnapshots(a,b,d,dates);
+ assert.equal(r.rows.length,4);assert.equal(r.rows.find(x=>x.id==='1').change,2);assert.equal(r.rows.find(x=>x.id==='2').pointsChange,-30);
+ assert.equal(r.rows.find(x=>x.id==='3').status,'new-observation');assert.equal(r.rows.find(x=>x.id==='4').status,'missing-observation');
+ assert.equal(r.rows.find(x=>x.id==='4').rank,null);assert.equal(r.rows.find(x=>x.id==='3').change,null);
+ assert.deepEqual(c.rankingComparisonRows(r,{status:'up',top:10}).map(x=>x.id),['1']);
+ assert.equal(c.rankingComparisonRows(r,{q:'Player 4'}).length,1);assert.equal(c.rankingComparisonRows(r,{country:'JPN'}).length,0);
+ assert.equal(c.compareRankingSnapshots({...a,rows:[a.rows[0],a.rows[0],a.rows[2]]},b,d,dates),null);
+ assert.equal(c.compareRankingSnapshots({...a,rows:a.rows.slice(1)},b,d,dates),null);
+ assert.equal(c.compareRankingSnapshots(b,a,d,dates),null);
+ assert.equal(c.rankingSnapshot({...a,discipline:'MD'},'MD',a.date,3),null);
+ assert(c.rankingComparisonCsv(r,r.rows).includes('"missing-observation"'));
+ console.log('PASS dated ranking comparison, reference windows, missing observations and snapshot validation');
+}

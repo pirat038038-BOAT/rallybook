@@ -42,3 +42,5 @@
 .bl-tl-mixed{background:#fff0c6;color:#76500b;border-color:#d3b05e}
 
 #bl-content button[data-view=players]{font-weight:650}#bl-content .bl-controls select{max-width:min(100%,440px)}#bl-content .bl-table td button{white-space:normal;text-align:left}#bl-tabs button[data-view=players]{border-color:#5295b9}
+
+.bl-rank-prior{color:#17603a;font-weight:650}.bl-rank-movement{margin:12px 0}.bl-rank-move-row{display:grid;grid-template-columns:minmax(140px,1fr) 70px minmax(100px,2fr);gap:8px;align-items:center;margin:6px 0}.bl-rank-move-track{background:#edf3f0;height:12px;border-radius:4px;overflow:hidden}.bl-rank-up-bar{height:100%;background:#1767c5}.bl-rank-down-bar{height:100%;background:#c53030}
