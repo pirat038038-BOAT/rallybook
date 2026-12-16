@@ -15,6 +15,9 @@ on:
       - 'scripts/recover-basketball-native-columns.py'
       - 'scripts/test-basketball-multi-overtime.py'
       - 'scripts/check-basketball-native-column-recovery.py'
+      - 'scripts/backfill-basketball-retained-results.py'
+      - 'scripts/check-api-basketball-source-board.py'
+      - 'scripts/check-badminton-price-audit.py'
       - 'scripts/test-daily-column-recovery.py'
       - '.github/workflows/basketball-daily-recovery-routing.yml'
   workflow_dispatch:
@@ -45,3 +48,5 @@ jobs:
       - run: python scripts/test-basketball-market-recovery.py
       - run: python scripts/test-basketball-multi-overtime.py
       - run: python scripts/check-basketball-native-column-recovery.py
+      - run: python scripts/check-api-basketball-source-board.py
+      - run: python scripts/check-badminton-price-audit.py
