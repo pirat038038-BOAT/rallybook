@@ -3,7 +3,7 @@ import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys
 from urllib.parse import urlsplit
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'.rallybook-deploy'
-REQUIRED={'basketball-center.html','basketball-center.js','sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json'}
+REQUIRED={'basketball-api/league-master-priority-a.json','basketball-api/league-readiness.json','basketball-api/leagues.json.gz','basketball-api/database-integrity.json','basketball-api/historical-coverage.json','basketball-api/upcoming-coverage.json','basketball-api/hourly-health.json','basketball-api/summary-recovery-queue.json','basketball-center.html','basketball-center.js','sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json'}
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
@@ -58,6 +58,7 @@ def main():
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('basketball-api/','sports-detail/basketball/')))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
  (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')
 if __name__=='__main__':main()
