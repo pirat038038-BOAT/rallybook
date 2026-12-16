@@ -23,7 +23,7 @@ class Demand(unittest.TestCase):
         a=fixture();b=fixture('2')
         g=F['gaps'](a,form(a,10))
         self.assertEqual((g['complete'],g['partial'],g['missingCells']),(12,18,18))
-        self.assertEqual(F['gaps'](a,form(b,25))['complete'],30)
+        self.assertEqual(F['gaps'](a,form(a,25))['complete'],30)
         wrong=form(a,25);wrong['ids']=['22','11']
         self.assertEqual(F['gaps'](a,wrong)['unbound'],30)
         r=F['report']([a,b],{a['id']:form(a,10)},DAY)
@@ -35,7 +35,8 @@ class Demand(unittest.TestCase):
         today=dt.date.fromisoformat(DAY)
         rows=[fixture(str(i),day=DAY if i else '2026-12-10') for i in range(6)]
         jobs=[('football','Scores24',str(i),r) for i,r in enumerate(rows)]
-        ordered=F['order'](jobs,{}, {},today)
+        checks={'football|'+str(i):{'checkedAt':'2026-12-15T00:00:00+00:00'} for i in range(1,6)}
+        ordered=F['order'](jobs,checks,{},today)
         self.assertEqual(ordered[3][2],'0')
         self.assertEqual(len({j[2] for j in ordered}),6)
     def test_binding(self):
@@ -58,4 +59,22 @@ class Demand(unittest.TestCase):
         conflict=dict(good,score=['3','1'])
         self.assertEqual(F['filter_rows']([good,good,unrelated,future],'Scores24',['11','22'],'current',now),[good])
         self.assertEqual(F['filter_rows']([good,conflict],'Scores24',['11','22'],'current',now),[])
+    def test_refresh_parser_integration(self):
+        R=runpy.run_path(str(pathlib.Path(__file__).with_name('refresh-sports-histories.py')))
+        parse=R['scores24'];g=parse.__globals__
+        r=fixture()
+        main=dict(id='1',slug='alpha-beta',sportSlug='soccer',matchDate=r['start'],
+            teams=[dict(id='11',name='Alpha'),dict(id='22',name='Beta')])
+        good=fixture('2',day='2026-12-15',status='completed',score=['2','1'],winner=1)
+        unrelated=dict(good,id='unrelated',aId='33',bId='44')
+        def query(kind,data):
+            return dict(queryKey=[dict(_id=kind,path=dict(sportSlug='soccer',matchSlug='alpha-beta'))],state=dict(data=dict(data=data)))
+        history=dict(edges=[dict(node=dict(isFinished=True,status={},event=x)) for x in (good,unrelated)])
+        g['C']=dict(g['C'],queries=lambda body:[query('matchesShow',main),query('matchesTeamMatches',history)])
+        g['S']=dict(g['S'],normalize=lambda raw,*args:dict(raw['event']))
+        stamp=DAY+'T17:00:00+07:00'
+        self.assertEqual([x['id'] for x in parse('', 'football','alpha-beta',stamp,r)],[good['id']])
+        with self.assertRaises(ValueError):parse('', 'football','alpha-beta',stamp,dict(r,a='Wrong'))
+        g['C']['queries']=lambda body:[query('matchesShow',main),query('matchesShow',main)]
+        with self.assertRaises(ValueError):parse('', 'football','alpha-beta',stamp,r)
 if __name__=='__main__':unittest.main()
