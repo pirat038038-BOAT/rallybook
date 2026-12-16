@@ -101,6 +101,33 @@ class Tests(unittest.TestCase):
         self.assertEqual(forward,{a['tableKey']:36,b['tableKey']:54})
         self.assertEqual(M['basketball_forward_priority']({},today),{})
         self.assertEqual(M['ordered_jobs'](jobs,scores,state,basketball_today=forward)[0][0],b['tableKey'])
+    def test_basketball_rotating_fixture_board(self):
+        # Extract the pure scheduling helpers without loading provider modules.
+        import ast,copy
+        path=Path(__file__).with_name('refresh-sports-daily.py')
+        tree=ast.parse(path.read_text())
+        names={'badminton_upcoming_jobs','badminton_board_observations'}
+        ns={'dt':dt,'copy':copy}
+        exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),str(path),'exec'),ns)
+        rotate=ns['badminton_upcoming_jobs'];ledger=ns['badminton_board_observations']
+        today=dt.date(2026,12,31);now=dt.datetime(2026,12,31,12,tzinfo=dt.timezone.utc)
+        jobs=[('scores24',sport,None,None,today+dt.timedelta(days=offset)) for offset in range(3) for sport in ('basketball','football','badminton')]
+        history={}
+        selected=[]
+        for i in range(6):
+            out,day=rotate(jobs,today,2,now,history,sport='basketball')
+            self.assertEqual(len(out),len(jobs))
+            self.assertEqual([j for j in out if j[1]!='basketball'],[j for j in jobs if j[1]!='basketball'])
+            self.assertIn(('scores24','basketball',None,None,today),out)
+            self.assertIn(('scores24','basketball',None,None,today+dt.timedelta(days=1)),out)
+            selected.append(day)
+            history=ledger(history,[{'provider':'Scores24','date':day.isoformat(),'status':'failed'}],today,now.isoformat())
+        self.assertEqual(set(selected),{today+dt.timedelta(days=i) for i in range(2,8)})
+        self.assertTrue(all('lastUsableAt' not in r for r in history.values()))
+        self.assertEqual(rotate(jobs,today,7,now,history,sport='basketball'),(jobs,None))
+        self.assertEqual(rotate(jobs,today,2,now,history,sport='football')[1] in selected,True)
+        self.assertEqual(rotate([],today,2,now,history,sport='basketball'),([],None))
+
     def test_basketball_active_forward_lanes(self):
         today=dt.date(2026,12,31)
         def ctx(slug):
