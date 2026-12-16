@@ -89,7 +89,7 @@ def prioritize(jobs,today,now,ledger):
         key='ESPN|'+j[2] if j[0]=='espn' else 'Scores24'
         r=day.get(key,{})
         t=instant(r.get('lastUsableAt')) if isinstance(r,dict) else None
-        return 0 if t is None or t>now or now-t>dt.timedelta(hours=1) else 1
+        return 0 if t is None or t>now or now-t>dt.timedelta(hours=1) or r.get('lastUsableStatus')!='ok' or r.get('status')!='ok' else 1
     result=list(jobs)
     for i,j in zip(slots,sorted((jobs[i] for i in slots),key=priority)):
         result[i]=j
