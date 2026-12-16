@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ตารางคะแนนฟุตบอล · Rallybook</title><script src="/runtime-data.js?v=github-20261127"></script><link rel="stylesheet" href="sports-navigation.css?v=2"><script defer src="/api/data/sports-navigation.js?v=19"></script><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#17362e;font:15px/1.6 system-ui,sans-serif}header{background:#123f31;color:white;padding:18px 24px}header a{color:white;margin-left:16px}main{max-width:1400px;margin:auto;padding:24px}h1{margin:0;font-size:clamp(24px,4vw,36px)}section{background:white;border:1px solid #cfddd6;border-radius:12px;padding:18px;margin:16px 0}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}label{display:grid;gap:5px;font-weight:600;min-width:0}select,input,button{font:inherit;padding:9px;border:1px solid #a9c9bb;border-radius:6px;min-width:0;background:white;color:#17362e}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.scroll{overflow:auto;max-height:72vh}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:10px;border-bottom:1px solid #dce7e1;text-align:right;font-variant-numeric:tabular-nums}th{position:sticky;top:0;background:#123f31;color:white}td:nth-child(2),td:nth-child(3),th:nth-child(2),th:nth-child(3){text-align:left}tbody tr:nth-child(even){background:#f3f7f5}.em{font-weight:700;color:#174b87}.win{color:#1556a0}.loss{color:#a52b35}a{color:#14563f}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+</style></head><body><header><b>Rallybook · Football</b><a href="sports-home.html">หน้าแรกกีฬา</a><a href="football.html">ศูนย์ข้อมูลฟุตบอล</a></header><main><h1>ตารางคะแนนฟุตบอล · League Standings</h1><p>เลือกประเทศ ลีก ฤดูกาล และชุดข้อมูลจากต้นทาง โดยไม่คำนวณอันดับทดแทนข้อมูลที่หายไป</p><p><a href="football.html#football-league-center">League Center · ฟอร์มทีม 5–25 นัด / ประวัติการแข่งขัน →</a></p><section><div class="filters"><label>ประเทศ<select id="country"></select></label><label>ลีก<select id="league"></select></label><label>ฤดูกาล<select id="season"></select></label><label>ชุดตาราง / แหล่งข้อมูล<select id="snapshot"></select></label><label>มุมมอง<select id="view"><option value="overall">รวม (Overall)</option><option value="home">เหย้า (Home)</option><option value="away">เยือน (Away)</option></select></label><label>กลุ่ม<select id="scope"></select></label><label>ค้นหาทีม<input id="team" type="search" placeholder="ชื่อทีม"></label></div><div class="actions"><button id="reload" type="button">โหลดข้อมูลใหม่</button><button id="export" type="button" disabled>Export CSV</button></div><p id="load-note" role="status"></p><p id="count"></p></section><section><p id="source"></p><p id="status" role="status">กำลังโหลด…</p><div class="scroll"><table><thead><tr><th scope="col">อันดับ</th><th scope="col">ทีม</th><th scope="col">กลุ่ม</th><th scope="col">แข่ง</th><th scope="col">ชนะ</th><th scope="col">เสมอ</th><th scope="col">แพ้</th><th scope="col">ได้</th><th scope="col">เสีย</th><th scope="col">ผลต่าง</th><th scope="col">คะแนน</th></tr></thead><tbody id="rows"></tbody></table></div><noscript>ต้องเปิด JavaScript เพื่อดูตารางคะแนน</noscript></section></main><script src="/api/data/hub-core.js"></script><script>
+const countries={eng:'England',esp:'Spain',ger:'Germany',ita:'Italy',fra:'France',sco:'Scotland',por:'Portugal',ned:'Netherlands',bel:'Belgium',aut:'Austria',den:'Denmark',nor:'Norway',swe:'Sweden',gre:'Greece',tur:'Turkey',arg:'Argentina',bra:'Brazil',chi:'Chile',col:'Colombia',crc:'Costa Rica',aus:'Australia',jpn:'Japan',mex:'Mexico',par:'Paraguay',per:'Peru',uru:'Uruguay',usa:'USA',bol:'Bolivia',ecu:'Ecuador',gua:'Guatemala',hon:'Honduras',ksa:'Saudi Arabia',slv:'El Salvador',ven:'Venezuela',ind:'India',rsa:'South Africa',tha:'Thailand',uefa:'International',afc:'International',caf:'International',concacaf:'International',conmebol:'International',fifa:'International'};
+const unknown='ไม่ระบุ', str=v=>v==null||v===''?unknown:String(v);
+const fields=['rank','played','wins','draws','losses','for','against','difference','points'];
+const headers=['อันดับ','ทีม','กลุ่ม','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','ผลต่าง','คะแนน'];
+function inventory(tables){
+ return tables.flatMap((t,i)=>{
+  if(!t||!Array.isArray(t.rows)||!t.rows.length)return [];
+  const code=/^ESPN\|soccer\/([a-z]+)\./.exec(String(t.key||''))?.[1];
+  const country=String(t.country||countries[code]||unknown);
+  const seasons=new Map();
+  for(const r of t.rows){if(!r||typeof r!=='object')continue;const season=str(r.season);if(!seasons.has(season))seasons.set(season,[]);seasons.get(season).push(r)}
+  return [...seasons].map(([season,rows],j)=>({id:i+':'+j,league:str(t.leagueName),country,season,provider:str(t.provider),checkedAt:t.checkedAt,source:t.source,rows}));
+ });
+}
+function viewValues(r,view){return r.views?.[view]??(view==='overall'?r:null)}
+function tableRows(entry,view,scope,query){
+ const q=query.trim().toLocaleLowerCase();
+ return (entry?.rows||[]).filter(r=>(!scope||str(r.scope)===scope)&&(!q||String(r.name||'').toLocaleLowerCase().includes(q))).map(r=>{
+  const v=viewValues(r,view);return {scope:str(r.scope),name:str(r.name),values:[v?.rank??null,str(r.name),str(r.scope),...fields.slice(1).map(k=>v?.[k]??null)]};
+ }).sort((a,b)=>a.scope.localeCompare(b.scope)||rank(a.values[0])-rank(b.values[0])||a.name.localeCompare(b.name));
+}
+function rank(x){return x!==null&&x!==''&&Number.isFinite(Number(x))&&Number(x)>0?Number(x):Infinity}
+function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@\t\r\n-]/.test(s)&&!/^[-+]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+
+
+const $=id=>document.getElementById(id), controls=['country','league','season','snapshot','view','scope','team'];
+let entries=[],current=null,visible=[],busy=false;
+function options(id,values,placeholder,preferred){
+ const select=$(id),previous=preferred??select.value;select.replaceChildren(new Option(placeholder,''));
+ for(const [value,label] of values)select.add(new Option(label,value));
+ if(values.some(([value])=>value===previous))select.value=previous;
+}
+const unique=xs=>[...new Set(xs)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+const pairs=xs=>xs.map(x=>[x,x]);
+function cascade(){
+ const p=new URLSearchParams(location.search);
+ const c=entries.filter(e=>!$('country').value||e.country===$('country').value);
+ options('league',pairs(unique(c.map(e=>e.league))),'ทุกลีก');
+ const l=c.filter(e=>!$('league').value||e.league===$('league').value);
+ options('season',pairs(unique(l.map(e=>e.season)).reverse()),'ทุกฤดูกาล');
+ const s=l.filter(e=>!$('season').value||e.season===$('season').value).sort((a,b)=>b.season.localeCompare(a.season,undefined,{numeric:true})||String(b.checkedAt||'').localeCompare(String(a.checkedAt||''))||a.league.localeCompare(b.league));
+ options('snapshot',s.map(e=>[e.id,[e.league,e.season,e.provider,e.checkedAt||'ไม่ทราบเวลาตรวจ'].join(' · ')]),'เลือกชุดตาราง');
+ if(!$('snapshot').value&&s.length)$('snapshot').value=s[0].id;
+ selectSnapshot();
+ $('count').textContent='พบ '+unique(l.map(e=>e.country+' / '+e.league)).length+' ลีกตามตัวกรอง · '+s.length+' ชุดตาราง / ฤดูกาล';
+}
+function selectSnapshot(){
+ current=entries.find(e=>e.id===$('snapshot').value)||null;
+ options('scope',pairs(unique((current?.rows||[]).map(r=>str(r.scope)))),'ทุกกลุ่ม');
+ render();
+}
+function render(){
+ const body=$('rows');body.replaceChildren();const view=$('view').value;
+ visible=tableRows(current,view,$('scope').value,$('team').value);
+ $('export').disabled=!visible.length||busy;
+ $('source').replaceChildren();
+ if(!current){$('source').textContent='ยังไม่มีชุดตารางที่ตรงกับตัวกรอง';$('status').textContent='ไม่มีข้อมูลให้แสดง';return}
+ const stamp=Date.parse(current.checkedAt||''),age=Number.isFinite(stamp)?Date.now()-stamp:null;
+ const time=age===null?'ไม่ทราบ':new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}).format(stamp);
+ $('source').textContent=current.league+' · '+current.season+' · '+current.provider+' · เวลาตรวจ (ไทย): '+time+' · '+(age===null||age<0?'ไม่ยืนยันความสด':age>3600000?'เกิน 1 ชั่วโมง':'ภายใน 1 ชั่วโมง');
+ try{const url=new URL(current.source);if(['https:','http:'].includes(url.protocol)){const a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' เปิดต้นทาง ↗';$('source').append(a)}}catch{}
+ const available=visible.filter(r=>r.values.some((v,i)=>i!==1&&i!==2&&v!==null&&v!=='')).length;
+ $('status').textContent='แสดง '+visible.length+' ทีม/แถว · มีค่าสถิติในมุมมองนี้ '+available+' แถว'+(view!=='overall'&&!available?' · ต้นทางยังไม่มีตารางมุมมองนี้':'')+' · — = ไม่ทราบ ไม่ใช่ 0';
+ for(const r of visible){const tr=document.createElement('tr');r.values.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v==null||v===''?'—':String(v);if(i===0||i===10)td.className='em';if(i===4)td.className='win';if(i===6)td.className='loss';tr.append(td)});body.append(tr)}
+}
+async function load(){
+ if(busy)return;busy=true;$('reload').disabled=true;$('export').disabled=true;$('status').textContent='กำลังโหลดตารางคะแนนจากคลัง…';
+ try{const data=await RallybookHubCore.get('sports-detail/football/tables.json.gz');if(!Array.isArray(data?.tables))throw Error('รูปแบบข้อมูลไม่ถูกต้อง');entries=inventory(data.tables);options('country',pairs(unique(entries.map(e=>e.country))),'ทุกประเทศ');cascade();$('load-note').textContent='คลังมี '+unique(entries.map(e=>e.country+' / '+e.league)).length+' ลีกที่มีตาราง · '+entries.length+' ชุดตาราง/ฤดูกาล (ไม่ใช่จำนวนลีกทั่วโลก)';}
+ catch(e){$('load-note').textContent='โหลดไม่สำเร็จ: '+String(e.message||e)+(entries.length?' · ยังคงแสดงข้อมูลจากการโหลดครั้งก่อน':'');$('status').textContent='ไม่สามารถยืนยันข้อมูลล่าสุดได้';}
+ finally{busy=false;$('reload').disabled=false;$('export').disabled=!visible.length}
+}
+for(const id of ['country','league','season'])$(id).addEventListener('change',cascade);
+$('snapshot').addEventListener('change',selectSnapshot);
+for(const id of ['view','scope','team'])$(id).addEventListener('input',render);
+$('reload').onclick=load;
+$('export').onclick=()=>{if(!current||!visible.length)return;const rows=[['ลีก','ประเทศ','ฤดูกาล','แหล่งข้อมูล','เวลาตรวจ','มุมมอง',...headers],...visible.map(r=>[current.league,current.country,current.season,current.provider,current.checkedAt,$('view').value,...r.values])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='rallybook-football-standings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+load();
+</script></body></html>
