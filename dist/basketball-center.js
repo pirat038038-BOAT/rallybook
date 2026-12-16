@@ -1063,7 +1063,35 @@ function fixtureTimelineSvg(days){
  }
  return parts.join('')+'</svg>';
 }
-const api={fixtureTimelineSvg,fixtureScheduleSummary,fixtureScheduleCsv,indexBrowserOverlay,archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+// Read the published audit, not the current filtered table or an inferred worldwide total.
+function dailyColumnAudit(report,league,day,now=Date.now()){
+ const provider=sourceScope(league)?.provider??null,stamp=Date.parse(report?.checkedAt);
+ if(!league||!dateOk(day)||!Number.isFinite(now)||report?.schema!==1||report.sport!=='basketball'||report.basis!=='priority_a_exact_native_daily_column_observations'||report.target!==90||!Number.isFinite(stamp)||stamp>now||!Array.isArray(report.days))return null;
+ const days=report.days.filter(d=>d?.date===day);if(days.length!==1||!Array.isArray(days[0].leagues))return null;
+ const entries=days[0].leagues.filter(l=>l?.id===league.id);if(entries.length!==1)return null;
+ const l=entries[0],states=['observed','no_matching_rows','archive_unavailable','unmapped'];
+ if(l.provider!==provider||!states.includes(l.status)||(!provider)!==(l.status==='unmapped'))return null;
+ const count=v=>Number.isSafeInteger(v)&&v>=0;
+ const measured=['observed','no_matching_rows'].includes(l.status);
+ const expected=provider==='API-Basketball'?'source_only_basic_fields':'canonical_display_audit';
+ if(measured){
+  if(l.measurement!==expected||!count(l.rows)||(l.status==='observed')!==(l.rows>0)||!Array.isArray(l.columns)||new Set(l.columns.map(c=>c?.name)).size!==l.columns.length||l.status==='no_matching_rows'&&l.columns.length||l.status==='observed'&&!l.columns.length)return null;
+  if(!l.columns.every(c=>typeof c?.name==='string'&&c.name.trim()&&count(c.eligible)&&count(c.available)&&c.available<=c.eligible&&c.eligible<=l.rows&&c.missing===c.eligible-c.available&&c.pct===(c.eligible?Math.round(10000*c.available/c.eligible)/100:null)&&c.to90===Math.max(0,Math.ceil(c.eligible*9/10)-c.available)))return null;
+ }else if(l.rows!==null||l.columns!==null)return null;
+ const cols=measured?l.columns:[],goals=leagueDailyFieldGoals(cols),names=new Set(goals.map(g=>g.name));
+ // Extra published fields are still audited against the report's 90% minimum.
+ for(const c of cols)if(!names.has(c.name))goals.push({name:c.name,target:90,eligible:c.eligible,available:c.available,pct:c.pct,gap:c.eligible?c.to90:null,state:!c.eligible?'no_sample':c.to90?'below_target':'target_met'});
+ const fields=goals.map(g=>({...g,missing:g.eligible===null?null:g.eligible-g.available}));
+ const eligible=fields.reduce((n,g)=>n+(g.eligible??0),0),available=fields.reduce((n,g)=>n+(g.available??0),0);
+ const counts=Object.fromEntries(['target_met','below_target','no_sample','unmeasured'].map(k=>[k,fields.filter(g=>g.state===k).length]));
+ return {day,leagueId:league.id,provider,status:l.status,measurement:measured?expected:null,rows:l.rows,checkedAt:report.checkedAt,stale:now-stamp>3600000,fields,counts,eligible,available,pct:eligible?Math.round(10000*available/eligible)/100:null,toTarget:eligible?fields.reduce((n,g)=>n+(g.gap??0),0):null};
+}
+function dailyColumnAuditCsv(audit,league){
+ const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ const heads=['League ID','League','Provider','Date (ICT)','Report checked at','Stale >1h','Report scope','Archive status','Observed matches','Field','Target %','Eligible','Available','Missing','Coverage %','Cells to target','Field status'];
+ return '\ufeff'+[heads,...audit.fields.map(g=>[audit.leagueId,league.name,audit.provider,audit.day,audit.checkedAt,audit.stale,audit.measurement,audit.status,audit.rows,g.name,g.target,g.eligible,g.available,g.missing,g.pct,g.gap,g.state])].map(r=>r.map(safe).join(',')).join('\r\n');
+}
+const api={dailyColumnAudit,dailyColumnAuditCsv,fixtureTimelineSvg,fixtureScheduleSummary,fixtureScheduleCsv,indexBrowserOverlay,archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1777,6 +1805,18 @@ async function showLeagueModules(){
  }
  $('bc-data').querySelectorAll('[data-module-nav]').forEach(b=>b.onclick=()=>{document.querySelector('[data-bc-view="'+b.dataset.moduleNav+'"]')?.click();});
 }
+async function showDailyAuditPanel(target,request,league,day){
+ let report;try{report=await get('basketball-api/priority-column-plan.json')}catch{}
+ if(request!==boxRequest||view!=='daily'||selected!==league||!target.isConnected||$('bc-cutoff').value!==day)return;
+ const audit=dailyColumnAudit(report,league,day);
+ if(!audit){target.textContent='ไม่มีรายงานตรวจคอลัมน์ที่ยืนยันได้สำหรับลีกและวันที่นี้ (รายงานปัจจุบันครอบคลุมเพียง 3 วัน)';return;}
+ const labels={target_met:'ถึงเป้าหมาย',below_target:'ต่ำกว่าเป้าหมาย',no_sample:'ไม่มีตัวอย่าง',unmeasured:'ยังไม่วัด'};
+ const status={observed:'พบแมตช์',no_matching_rows:'ไม่พบแมตช์ที่ตรงขอบเขต',archive_unavailable:'ไม่มีไฟล์หรือไฟล์ไม่ผ่านตรวจ',unmapped:'ยังไม่เชื่อมแหล่งข้อมูล'};
+ target.innerHTML='<p>รายงาน '+esc(audit.checkedAt)+' · '+(audit.stale?'เก่ากว่า 1 ชั่วโมง — ไม่ใช่ข้อมูลสด':'ไม่เกิน 1 ชั่วโมง')+' · '+esc(status[audit.status])+' · '+esc(audit.measurement??'ยังไม่วัด')+' · แมตช์ในรายงาน '+esc(audit.rows)+'</p><p>ขอบเขตทั้งลีกของวันที่เลือก ไม่จำกัดตามฤดูกาลที่กรองบนหน้านี้ · วัดเฉพาะข้อมูลที่เก็บและตรวจแล้ว ไม่ใช่ความครบถ้วนของแมตช์ทั่วโลก</p><p>Coverage ช่องที่วัด '+esc(audit.pct===null?null:audit.pct+'%')+' · ถึงเป้าหมาย '+audit.counts.target_met+' · ต่ำกว่า '+audit.counts.below_target+' · ไม่มีตัวอย่าง '+audit.counts.no_sample+' · ยังไม่วัด '+audit.counts.unmeasured+' · ช่องที่ต้องเติมตามเป้าหมาย '+esc(audit.toTarget)+'</p><div class="controls"><label>สถานะคอลัมน์<select id="bc-audit-filter"><option value="">ทั้งหมด</option><option value="below_target">ต่ำกว่าเป้าหมาย</option><option value="unmeasured">ยังไม่วัด</option><option value="no_sample">ไม่มีตัวอย่าง</option><option value="target_met">ถึงเป้าหมาย</option></select></label></div><div id="bc-audit-table"></div><button type="button" id="bc-audit-export">Export column audit CSV (all fields)</button>';
+ const filter=$('bc-audit-filter'),draw=()=>{const fields=audit.fields.filter(g=>!filter.value||g.state===filter.value);$('bc-audit-table').innerHTML=table(['Column','Target %','Eligible','Available','Missing','Coverage %','To target','Status'],fields.map(g=>'<tr>'+[g.name,g.target,g.eligible,g.available,g.missing,g.pct,g.gap,labels[g.state]].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));};
+ filter.onchange=draw;draw();
+ $('bc-audit-export').onclick=()=>saveHistoryFile(dailyColumnAuditCsv(audit,league),'text/csv;charset=utf-8','basketball-column-audit-'+league.id+'-'+day+'.csv');
+}
 function render(){
  boxRequest++;
  const measured=readinessById.get(selected?.id);
@@ -1826,7 +1866,9 @@ function render(){
  const schedulePanel='<h3>ช่วงเวลาแข่งขันรายวัน (ICT)</h3><p class="muted">เวลาเริ่มนัดแรก–นัดสุดท้ายตามกำหนด ไม่ใช่เวลาจบจริง · เฉพาะแมตช์ที่โหลดและผ่านตัวกรอง · วันที่ไม่มีแถวไม่ได้ยืนยันว่าไม่มีการแข่งขัน</p>'+table(['Date','Matches','Verified final','Future scheduled','Other','First start','Last start'],schedule.map(d=>'<tr>'+[d.date,d.matches,d.completed,d.upcoming,d.other,d.first,d.last].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'))+'<button id="bc-schedule-csv" type="button" '+(!schedule.length?'disabled':'')+'>Export schedule CSV</button>';
  page=Math.max(0,Math.min(page,Math.max(0,Math.ceil(list.length/50)-1)));
  const timelinePanel=schedule.length?'<h3>Schedule Timeline · 00:00–24:00 ICT</h3><p class="muted">จุด = เวลาเริ่มตามกำหนด · จุดใหญ่ = หลายนัดเริ่มนาทีเดียวกัน · เส้นประ = ช่วงระหว่างเวลาเริ่มนัดแรก–สุดท้าย ไม่ใช่เวลาแข่งขันจริง · ตัวเลขขวา = จำนวนแมตช์</p><div class="controls"><label>ช่วงวันที่<select id="bc-timeline-page"></select></label></div><div id="bc-timeline-chart" class="bc-scroll"></div>':'';
- $('bc-data').innerHTML=timelinePanel+schedulePanel+'<p>พบ '+list.length+' นัด · แสดงไม่เกิน 50 นัดต่อหน้า</p>'+matchTable(list.slice(page*50,page*50+50))+'<div class="bc-pages"><button id="bc-prev" '+(!page?'disabled':'')+'>ก่อนหน้า</button><span>'+Math.min(page+1,Math.max(1,Math.ceil(list.length/50)))+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button id="bc-next" '+((page+1)*50>=list.length?'disabled':'')+'>ถัดไป</button></div>';
+ const auditPanel=view==='daily'?'<h3>Daily Column Completeness · V8.42</h3><div id="bc-daily-audit" role="status">กำลังตรวจรายงานรายคอลัมน์…</div>':'';
+ $('bc-data').innerHTML=timelinePanel+schedulePanel+auditPanel+'<p>พบ '+list.length+' นัด · แสดงไม่เกิน 50 นัดต่อหน้า</p>'+matchTable(list.slice(page*50,page*50+50))+'<div class="bc-pages"><button id="bc-prev" '+(!page?'disabled':'')+'>ก่อนหน้า</button><span>'+Math.min(page+1,Math.max(1,Math.ceil(list.length/50)))+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button id="bc-next" '+((page+1)*50>=list.length?'disabled':'')+'>ถัดไป</button></div>';
+ const auditTarget=$('bc-daily-audit');if(auditTarget)showDailyAuditPanel(auditTarget,boxRequest,selected,cutoff).catch(()=>{if(auditTarget.isConnected)auditTarget.textContent='อ่านรายงานรายคอลัมน์ไม่สำเร็จ';});
  const timelinePage=$('bc-timeline-page');
  if(timelinePage){
   const chunks=[];for(let i=0;i<schedule.length;i+=14)chunks.push(schedule.slice(i,i+14));
