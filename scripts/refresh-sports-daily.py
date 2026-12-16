@@ -817,7 +817,7 @@ def deduplicate(rows):
        if football_gender_conflict:continue
        evidence=(m.get('fieldEvidence') or {}).get('gender')
        if isinstance(evidence,dict) and evidence.get('basis') in ('explicit_native_gender_fields','explicit_native_league_title_gender'):
-        if FOOTBALL_FILL['key'](old)!=FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['valid_evidence'](evidence):continue
+        if FOOTBALL_FILL['key'](old)!=FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['key'](m) or FOOTBALL_FILL['proof'](m,'gender')!=evidence:continue
         old.setdefault('fieldEvidence',{})['gender']=copy.deepcopy(evidence)
       old[field]=m[field]
    if football_gender_conflict:
