@@ -317,7 +317,7 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
   book=market.get('bookmaker')
   if not isinstance(book,dict) or not isinstance(book.get('name'),str):note('missingBookmakerRecords');continue
   name=book['name'].strip();key=name.casefold()
-  if sport in ('badminton','basketball'):key=BADMINTON_QUALITY['bookmaker_key'](name)
+  if sport in ('badminton','basketball','volleyball'):key=BADMINTON_QUALITY['bookmaker_key'](name)
   if not key or key in ('unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd') or sport in ('badminton','basketball') and (market.get('bookmakerStatus')=='not_disclosed' or key=='undefined'):note('missingBookmakerRecords');continue
   if sport in ('badminton','volleyball','basketball'):
    # Each selection must independently be compatible with the fixture.
@@ -342,8 +342,8 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
     note('invalidMarketScopeRecords');continue
    if market.get('period')=='match-inplay' and (row['status']!='live' or not live):
     note('nonCurrentRecords');continue
-   if market.get('identityVerified') is False or market.get('sourceConflicts') or market.get('conflict'):
-    note('conflictingMarketRecords');continue
+   if market.get('identityVerified') is False or market.get('sameBookmaker') is False or market.get('sourceConflicts') or market.get('conflict'):
+    disputed.add(key);note('conflictingMarketRecords');continue
    if key in ('—','undefined','ไม่ระบุ bookmaker','ไม่ระบุ','ไม่มีข้อมูล') or market.get('bookmakerStatus')=='not_disclosed':
     note('missingBookmakerRecords');continue
   # Do not label explicit opening/closing or historical changes as current.
@@ -352,19 +352,31 @@ def badminton_board_quotes(raw,row,source,checked,audit=None,sport='badminton'):
    if isinstance(market.get('value'),bool):note('invalidPriceRecords');continue
    price=float(market.get('value'))
   except (TypeError,ValueError,OverflowError):note('invalidPriceRecords');continue
-  if not math.isfinite(price) or price<=1:note('invalidPriceRecords');continue
+  if not math.isfinite(price) or price<=1 or sport=='volleyball' and price>=100000:note('invalidPriceRecords');continue
   entry=groups.setdefault(key,{'name':name,'w1':set(),'w2':set()});entry[market['name']].add(price)
-  if sport in ('badminton','basketball'):
+  if sport=='volleyball':
+   # Explicit market-group IDs cannot be mixed with a different or missing ID.
+   gid=market.get('sourceMarketGroupId')
+   if gid is not None and (type(gid) not in (str,int) or not str(gid).strip()):
+    disputed.add(key);note('conflictingMarketRecords');continue
+   entry.setdefault('marketGroups',set()).add(str(gid) if gid is not None else '')
+  if sport in ('badminton','basketball','volleyball'):
    bid=book.get('id')
    if type(bid) in (int,str) and str(bid).strip():entry.setdefault('bookIds',set()).add(str(bid).strip())
  result=[]
  if not seen:note('noWinnerMarket')
  elif not groups:note('noUsableNamedMarket')
  for key,g in groups.items():
-  if sport in ('badminton','basketball') and (key in disputed or len(g.get('bookIds',()))>1):note('conflictingBookmakerGroups');continue
+  if sport in ('badminton','basketball','volleyball') and (key in disputed or len(g.get('bookIds',()))>1):note('conflictingBookmakerGroups');continue
+  if sport=='volleyball' and len(g.get('marketGroups',()))>1:note('conflictingBookmakerGroups');continue
   if len(g['w1'])>1 or len(g['w2'])>1:note('conflictingBookmakerGroups');continue
   if len(g['w1'])!=1 or len(g['w2'])!=1:note('incompleteBookmakerGroups');continue
   result.append({'market':'match_winner','phase':'source_display','sameBookmaker':True,'identityVerified':True,'provider':'Scores24','source':source,'checkedAt':checked,'sourceMatchId':str(raw['id']),'teamIds':ids,'sourceTeamIds':ids,'sides':[{'price':next(iter(g[k])),'bookmaker':g['name']} for k in ('w1','w2')]})
+  if sport=='volleyball':
+   result[-1]['rowBinding']={k:row[k] for k in ('id','provider','aId','bId','start')}
+   result[-1]['period']='match'
+   group_id=next(iter(g.get('marketGroups',{''})))
+   if group_id:result[-1]['sourceMarketGroupId']=group_id
  if sport in ('badminton','volleyball','basketball') and row['status']=='live':
   for quote in result:quote.update(phase='live',stage='live',inPlay=True)
  if result:note('fixturesWithVerifiedPairs')
@@ -380,15 +392,15 @@ def parse_daily_board(body,sport,day,checked,url):
   for m in group.get('matches',[]):
    try:
     row=normalize(m,group['league'],sport,checked)
-    if sport=='badminton':
-     audit={};row['priceQuotes']=badminton_board_quotes(m,row,url,checked,audit)
+    if sport in ('badminton','volleyball'):
+     audit={};row['priceQuotes']=badminton_board_quotes(m,row,url,checked,audit,sport=sport)
     if sport in ('badminton','volleyball','basketball'):
      ident=row['id']
      if ident in conflicts:raise ValueError('Conflicting '+sport+' fixture ID')
      if ident in accepted and accepted[ident]!=row:
       conflicts.add(ident);accepted.pop(ident);raise ValueError('Conflicting '+sport+' fixture ID')
      accepted[ident]=row
-     if sport=='badminton':audits[ident]=audit
+     if sport in ('badminton','volleyball'):audits[ident]=audit
     else:rows.append(row)
    except (ValueError,KeyError,TypeError,AttributeError,IndexError) as e:
     if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,IndexError)):raise
@@ -410,7 +422,7 @@ def parse_daily_board(body,sport,day,checked,url):
   report['categoryEvidence']={'categories':counts,'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows),'scope':'accepted_provider_rows_only'}
  if sport=='volleyball':report['genderEvidence']=VOLLEYBALL_GENDER['summarize'](rows)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
- if sport=='badminton':
+ if sport in ('badminton','volleyball'):
   totals={k:0 for k in ('openFixtures','not_open_fixture','identityMismatch','noMarkets','invalidMarketContainer','noWinnerMarket','winnerMarketRecords','missingBookmakerRecords','nonCurrentRecords','invalidPriceRecords','noUsableNamedMarket','conflictingBookmakerGroups','incompleteBookmakerGroups','fixturesWithVerifiedPairs','fixturesWithoutCompleteNamedPair')}
   for ident in accepted:
    for k,n in audits[ident].items():totals[k]+=n
