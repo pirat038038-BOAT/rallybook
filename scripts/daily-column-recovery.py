@@ -385,7 +385,7 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
 
 def volleyball_scores24_focus_prior_queue(docs,today,tables,cache,checks,now):
     """At most one missing prior-season table in the existing hourly budget."""
-    from volleyball_daily_recovery_v411 import cached_native_rank_pair
+    from volleyball_daily_recovery_v411 import cached_native_rank_pair, native_previous_scores24, season_year_pair
     scores=collections.Counter()
     for offset in (0,1):
         day=(today+dt.timedelta(days=offset)).isoformat()
@@ -404,8 +404,18 @@ def volleyball_scores24_focus_prior_queue(docs,today,tables,cache,checks,now):
             keys={c.get('tableKey') for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('tableEligible') is not False and isinstance(c.get('tableKey'),str) and c['tableKey'].startswith('Scores24|volleyball|')}
             if len(keys)!=1:continue
             key=next(iter(keys))
-            if key in cache:continue # never replace existing closed-season evidence here
-            scores[key]+=4 if offset==0 else 2
+            old=cache.get(key)
+            if key in cache:
+                # Retry only a recognizable same-season partial table. Unknown
+                # or contradictory cache metadata requires separate review.
+                if not isinstance(old,dict):continue
+                current=season_year_pair(row.get('season'))
+                if not current or season_year_pair(old.get('currentSeason'))!=current or season_year_pair(old.get('season'))!=tuple(v-1 for v in current):continue
+                probe={**row,'standings':pair}
+                missing=sum(v is None for v in native_previous_scores24(probe,cache,now))
+                if not missing:continue
+            else:missing=2
+            scores[key]+=missing*(2 if offset==0 else 1)
     eligible=[]
     for key,weight in scores.items():
         try:
