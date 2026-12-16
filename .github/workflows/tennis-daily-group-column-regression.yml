@@ -1,0 +1,26 @@
+name: Tennis daily group column regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/tennis-auto-column-target.py'
+      - '.github/workflows/tennis-daily-group-column-regression.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m py_compile scripts/tennis-auto-column-target.py
+          python scripts/tennis-auto-column-target.py --self-test
