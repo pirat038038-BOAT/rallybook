@@ -69,6 +69,12 @@ class Recovery(unittest.TestCase):
         self.assertEqual(M['R']['recover']([r,other],self.now)['gender'],1)
         self.assertEqual(other['gender'],'women')
         self.assertIsNone(M['R']['proof'](other,'gender'))
+        refresh=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))
+        conflict=normalize({'gender':'male'},{'gender':'female'})
+        merged=refresh['deduplicate']([conflict,{**other,'gender':'women'}])
+        self.assertEqual(len(merged),1)
+        self.assertTrue(merged[0]['genderConflict'])
+        self.assertFalse(merged[0]['gender'])
         conflict=normalize({'gender':'male'},{'name':"Women's League"})
         conflict['gender']='men'
         M['R']['clean_evidence'](conflict)
