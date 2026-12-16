@@ -193,3 +193,41 @@ test('explicit losses block publication even when other fields recover', () => {
   assert.equal(result.publicationBlocked,true);
   assert.equal(result.byLeague[0].publicationBlocked,true);
 });
+
+
+test('overtime evidence participates in recovery and fail-closed publication comparison', () => {
+  const missing={...game,period:false,quarters:false,halves:false,otExpected:true,observedOT:false,otIndividualCount:2,otIndividualVerified:false};
+  const full={...game,otExpected:true,observedOT:true,otIndividualCount:2,otIndividualVerified:true};
+  const recovered=compare(snapshot([missing]),snapshot([full]));
+  for(const field of ['overtime','individualOT']){
+    assert.equal(recovered.changes[field].recovered,1);
+    assert.equal(recovered.matchedCoverage[field].after.target,95);
+    assert.equal(recovered.matchedCoverage[field].deltaPercentagePoints,100);
+  }
+  assert.equal(recovered.publicationBlocked,false);
+  const lost=compare(snapshot([full]),snapshot([missing]));
+  assert.equal(lost.publicationBlocked,true);
+  assert.equal(lost.changes.overtime.lost,1);
+  assert.equal(lost.changes.individualOT.lost,1);
+  const legacy=compare(snapshot([full]),snapshot());
+  assert.equal(legacy.publicationBlocked,true);
+  assert.deepEqual(legacy.unverifiedPriorEvidence.map(r=>r.field).sort(),['individualOT','overtime']);
+  assert.equal(compare(snapshot(),snapshot([full])).publicationBlocked,false);
+  const regulation={...game,otExpected:false,observedOT:false,otIndividualCount:null,otIndividualVerified:false};
+  const noOT=compare(snapshot([regulation]),snapshot([regulation]));
+  assert.equal(noOT.before.groups.overtime.notApplicable,1);
+  assert.equal(noOT.before.groups.overtime.pct,null);
+  const aggregate={...full,otIndividualCount:null,otIndividualVerified:false};
+  const api=snapshot([aggregate],{provider:'API-Basketball'});
+  const apiResult=compare(api,api);
+  assert.equal(apiResult.before.groups.overtime.pct,100);
+  assert.equal(apiResult.before.groups.individualOT.unsupported,1);
+  assert.equal(apiResult.before.groups.individualOT.pct,null);
+  for(const invalid of [
+    {...full,otExpected:false}, {...full,otIndividualCount:0},
+    {...full,otIndividualCount:19}, {...full,observedOT:false},
+    {...full,period:false}, {...full,otIndividualVerified:undefined},
+    {...full,otIndividualCount:null}
+  ]) assert.throws(()=>compare(snapshot(),snapshot([invalid])),/Invalid overtime evidence/);
+  assert.throws(()=>compare(api,snapshot([full],{provider:'API-Basketball'})),/Invalid overtime evidence/);
+});
