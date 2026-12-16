@@ -1,0 +1,98 @@
+name: Football recovery validation center
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/football-recovery-validation.py'
+      - '.github/workflows/football-recovery-validation.yml'
+  workflow_run:
+    workflows: [Football historical season backfill, Football missing standings recovery]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful recovery workflow run ID
+        required: true
+        type: string
+      kind:
+        description: Candidate type
+        required: true
+        type: choice
+        options: [history, standings]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test validation and quarantine rules
+        run: python scripts/football-recovery-validation.py --self-test
+      - name: Resolve trusted recovery artifact
+        if: github.event_name != 'push'
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          KIND: ${{ inputs.kind }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json,os,re,subprocess
+          rid=os.environ['RUN_ID']
+          if not re.fullmatch(r'[1-9][0-9]*',rid):raise SystemExit('Invalid run ID')
+          run=json.loads(subprocess.check_output(['gh','api','repos/'+os.environ['REPO']+'/actions/runs/'+rid]))
+          allowed={'Football historical season backfill':('history','football-season-backfill-review','.github/workflows/football-season-backfill.yml'),'Football missing standings recovery':('standings','football-missing-standings-review','.github/workflows/football-missing-standings.yml')}
+          entry=allowed.get(run.get('name'))
+          if not entry or run.get('path')!=entry[2] or run.get('head_branch')!='main' or run.get('conclusion')!='success' or run.get('event') not in ('push','workflow_dispatch') or (run.get('head_repository') or {}).get('full_name')!=os.environ['REPO']:raise SystemExit('Untrusted or incomplete recovery run')
+          if os.environ['KIND'] and os.environ['KIND']!=entry[0]:raise SystemExit('Candidate type mismatch')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('run_id='+rid,file=f)
+              print('kind='+entry[0],file=f)
+              print('artifact='+entry[1],file=f)
+          PY
+      - uses: actions/download-artifact@v4
+        if: github.event_name != 'push'
+        with:
+          name: ${{ steps.source.outputs.artifact }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/recovery-input
+      - name: Validate against current canonical archive
+        if: github.event_name != 'push'
+        env:
+          KIND: ${{ steps.source.outputs.kind }}
+        run: python scripts/football-recovery-validation.py --kind "$KIND" --input "$RUNNER_TEMP/recovery-input" --output "$RUNNER_TEMP/football-recovery-validation.json"
+      - name: Summarize validation decisions
+        if: github.event_name != 'push'
+        env:
+          SOURCE_RUN: ${{ steps.source.outputs.run_id }}
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'football-recovery-validation.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('## Football recovery validation center',file=f)
+              print('Source run: '+os.environ['SOURCE_RUN'],file=f)
+              for k in ('kind','status','candidates','reviewRequired','quarantined','approved','canonicalWrites'):
+                  print(f'- {k}: {d[k]}',file=f)
+              for k,v in d['reasonCounts'].items():print(f'- {k}: {v}',file=f)
+              print('Structural checks only. No independent source body or approval; no publication.',file=f)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
+        with:
+          name: football-recovery-validation
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/football-recovery-validation.json
