@@ -578,7 +578,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   except Exception as e:return key,None,{'source':url,'error':str(e)}
  gap_scores=RECOVERY['table_priority'](docs,today)
  if hourly_odds:
-  extra,football_scores=FOOTBALL_TABLE_DEMAND['plan'](docs,today,dt.datetime.now(TZ),table_jobs)
+  extra,football_scores=FOOTBALL_TABLE_DEMAND['plan'](docs,today,dt.datetime.now(TZ),table_jobs,checks=state.get('tableChecks',{}))
   table_jobs.update(extra)
   for key,score in football_scores.items():gap_scores[key]=max(gap_scores[key],score)
   print('Football reviewed domestic table demand:',len(football_scores),'candidate keys;',len(extra),'added jobs',flush=True)
