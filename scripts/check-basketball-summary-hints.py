@@ -1,4 +1,5 @@
 """Offline regression for the hourly ESPN collector's advisory queue."""
+from contextlib import nullcontext
 import datetime as dt
 import gzip
 import json
@@ -147,6 +148,67 @@ class SummaryHintsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 method(self.hint_file)
         self.assertEqual(state.read_text(), '{')
+
+    def test_checkpoint_roundtrip_and_corruption(self):
+        path = self.dist / 'data' / 'attempts.json'
+        load, save = MODULE['load_attempts'], MODULE['save_attempts']
+        self.assertEqual(load(path, NOW), {})
+        legacy = {'at':(NOW-dt.timedelta(hours=1)).isoformat(), 'feed':FEED}
+        current = {'at':NOW.isoformat(), 'feed':FEED, 'kind':'repair', 'window':'recent'}
+        expired = {'at':(NOW-dt.timedelta(days=15)).isoformat()}
+        save(path, {MID:legacy, OTHER:current, 'espn-basketball-125':expired})
+        self.assertEqual(load(path, NOW), {MID:legacy, OTHER:current})
+        original = path.read_bytes()
+        with patch.object(MODULE['os'], 'fsync', side_effect=OSError('disk failure')):
+            with self.assertRaises(OSError):
+                save(path, {MID:current})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(list(path.parent.glob('*.tmp')), [])
+        for invalid in ([], {MID:None}, {'bad-id':legacy},
+                        {MID:{**legacy,'at':'invalid'}},
+                        {MID:{**legacy,'at':(NOW+dt.timedelta(seconds=1)).isoformat()}},
+                        {MID:{**legacy,'feed':'unknown'}},
+                        {MID:{**legacy,'kind':'unknown'}},
+                        {MID:{**legacy,'window':'unknown'}}):
+            path.write_text(json.dumps(invalid))
+            with self.assertRaises(ValueError, msg=str(invalid)):
+                load(path, NOW)
+        for raw in ('{', '{"'+MID+'":'+json.dumps(legacy)+',"'+MID+'":'+json.dumps(current)+'}',
+                    '{"'+MID+'":{"at":"invalid","at":'+json.dumps(NOW.isoformat())+'}}'):
+            path.write_text(raw)
+            with self.assertRaises(ValueError):
+                load(path, NOW)
+
+    def test_reservation_survives_interrupted_collection(self):
+        method = MODULE['run']
+        path = self.dist / 'data' / 'basketball-center-summary-attempts.json'
+        job = self.jobs()[0]
+        calls = []
+        def collect(*args, **kwargs):
+            calls.append(True)
+            self.assertIn(job['mid'], json.loads(path.read_text()))
+            raise RuntimeError('interrupted collector')
+        reports = []
+        box = {**MODULE['BOX'], 'EXCLUSIVE':lambda name:nullcontext(True), 'collect':collect}
+        env = dict(ROOT=self.dist, BOX=box, collect_jobs=lambda *a:[job],
+                   publish_queue=reports.append, runpy=type('Runner',(),{
+                       'run_path':staticmethod(lambda p:{'SOURCE_BACKOFF':self.dist/'no-backoff'})})())
+        with patch.dict(method.__globals__, env):
+            with patch.dict(method.__globals__, {'save_attempts':lambda *a: (_ for _ in ()).throw(OSError('disk full'))}):
+                with self.assertRaises(OSError):
+                    method()
+            self.assertEqual(calls, [])
+            self.assertFalse(path.exists())
+            with self.assertRaises(RuntimeError):
+                method()
+            self.assertEqual(len(calls), 1)
+            def resumed(dist, now, attempts, hints):
+                self.assertIn(job['mid'], attempts)
+                return []
+            with patch.dict(method.__globals__, {'collect_jobs':resumed}):
+                method()
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(reports[-1]['outcome'], 'no_eligible_job')
 
     def test_backoff_prevents_provider_call_and_attempt_write(self):
         hold = self.dist / 'hold.json'
