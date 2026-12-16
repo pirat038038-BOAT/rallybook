@@ -41,14 +41,22 @@ def rank_jobs(jobs,attempts,now):
     # If all previous attempts have been repairs, prefer new matches.
     if recent and recent[0][1].get('kind')=='repair':prefer_repair=False
     preferred=[j for j in jobs if j['repair']==prefer_repair] or jobs
-    feed_last={}
+    # Keep independent fairness clocks for the actual selected window.
+    # Older checkpoints have no window: use their global timestamp as a
+    # conservative fallback until that feed is attempted in this window.
+    window='historical' if jobs[0].get('historical') is True else 'recent'
+    feed_last={};legacy_last={}
     for stamp,value in recent:
-        if isinstance(value.get('feed'),str):
-            feed_last.setdefault(value['feed'],stamp.timestamp())
+        feed=value.get('feed')
+        if not isinstance(feed,str):continue
+        if value.get('window')==window:
+            feed_last.setdefault(feed,stamp.timestamp())
+        elif 'window' not in value:
+            legacy_last.setdefault(feed,stamp.timestamp())
     def key(j):
         attempt=BOX['BOX']['instant'](attempts.get(j['mid'],{}).get('at'))
         # Window, repair rotation and feed fairness always take precedence.
-        return (feed_last.get(j['feed'],0), -j.get('hintPriority',0), -j['gaps'],
+        return (feed_last.get(j['feed'],legacy_last.get(j['feed'],0)), -j.get('hintPriority',0), -j['gaps'],
                 attempt.timestamp() if attempt else 0,
                 j['start'] if j.get('historical') else -j['start'], j['mid'])
     return min(preferred,key=key)
@@ -154,7 +162,7 @@ def run(hint_path=None, dry_run=False):
         if not locked:
             publish_queue({**inventory,'outcome':'date_locked','summaryAttempts':0})
             return
-        attempts[mid]={'at':now.isoformat(),'feed':feed,'kind':'repair' if job['repair'] else 'new'}
+        attempts[mid]={'at':now.isoformat(),'feed':feed,'kind':'repair' if job['repair'] else 'new','window':'historical' if job['historical'] else 'recent'}
         statefile.parent.mkdir(parents=True,exist_ok=True)
         tmp=statefile.with_suffix('.tmp')
         tmp.write_text(json.dumps(attempts,separators=(',',':')),encoding='utf-8');tmp.replace(statefile)
