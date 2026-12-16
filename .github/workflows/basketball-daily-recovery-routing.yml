@@ -48,5 +48,8 @@ jobs:
       - run: python scripts/test-basketball-market-recovery.py
       - run: python scripts/test-basketball-multi-overtime.py
       - run: python scripts/check-basketball-native-column-recovery.py
-      - run: python scripts/check-api-basketball-source-board.py
+      # Full source-board regression runs in basketball-api-source-board.yml
+      # with the repository's retained mapping fixtures. Sparse checkout here
+      # exercises only the self-contained historical replay regression.
+      - run: python scripts/check-api-basketball-source-board.py SourceBoard.test_extended_history_replay
       - run: python scripts/check-badminton-price-audit.py
