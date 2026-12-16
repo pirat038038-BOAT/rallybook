@@ -551,7 +551,7 @@ async function load(){
   $('load-note').textContent='คลังมี '+unique(entries.map(e=>e.country+' / '+e.league)).length+' ลีกที่มีตาราง · '+entries.length+' ชุดตาราง/ฤดูกาล (ไม่ใช่จำนวนลีกทั่วโลก)'+(prior&&!restore.id?' · ชุดเดิมไม่พบหรือซ้ำ กรุณาเลือกใหม่':restore.state==='updated'?' · คงลีกและฤดูกาลเดิม ใช้ชุดข้อมูลใหม่':'');
   ok=true;lastSuccess=Date.now();
  }catch(e){$('load-note').textContent='โหลดไม่สำเร็จ: '+String(e.message||e)+(entries.length?' · ยังคงแสดงข้อมูลจากการโหลดครั้งก่อน':'');$('status').textContent='ไม่สามารถยืนยันข้อมูลล่าสุดได้';}
- finally{lastOK=ok;busy=false;$('reload').disabled=false;$('export').disabled=!visible.length;refreshStatus()}
+ finally{lastOK=ok;busy=false;$('reload').disabled=false;$('export').disabled=!visible.length;$('reconcile-export').disabled=!reconcileVisible.length||formBusy;refreshStatus()}
  return ok;
 }
 for(const id of ['country','league','season'])$(id).addEventListener('change',()=>{selectionBlocked=false;cascade()});
@@ -872,13 +872,15 @@ function venueGraph(row){
  const note=document.createElement('small');note.textContent='สถิติคลัง: เหย้า '+(row.home?.n??'—')+' นัด · เยือน '+(row.away?.n??'—')+' นัด · '+venueLabels[row.sampleStatus];root.append(note);
 }
 let reconcileVisible=[];
+const reconcileLabels={reconciled:'กระทบยอดตรง',archive_not_loaded:'ยังไม่โหลดคลัง',unverified_scope_or_identity:'กลุ่มหรือรหัสทีมไม่ยืนยัน',overall_incomplete_or_zero:'ยอดรวมไม่ครบหรือยังไม่แข่ง',match_count_mismatch:'จำนวนแมตช์ไม่ตรง',match_evidence_incomplete:'หลักฐานผลหรือสนามไม่ครบ',overall_totals_mismatch:'ยอด W/D/L หรือประตูไม่ตรง',official_split_conflict:'ขัดแย้งกับตารางต้นทาง',unverified:'ไม่ยืนยัน'};
 function reconcileRender(){
  const root=$('reconcile-rows');root.replaceChildren();
  const index=!formBusy&&formCache?.entry===current?formCache.index:null;
  reconcileVisible=reconcileVenue(current,index,$('scope').value,$('team').value);
  const n=reconcileVisible.filter(r=>r.status==='reconciled').length,missing=reconcileVisible.reduce((a,r)=>a+r.missing,0),recovered=reconcileVisible.reduce((a,r)=>a+r.recovered,0);
- $('reconcile-status').textContent='กระทบยอดได้ '+n+' / '+reconcileVisible.length+' ทีม · ช่องสถิติที่ขาด '+missing+' · คำนวณได้ '+recovered+' (แยกจาก Coverage ทางการ)'+(!index?' · กรุณาโหลดคลัง':!historyOK?' · ใช้คลังจากรอบก่อน':'');
- for(const row of reconcileCells(reconcileVisible)){const tr=document.createElement('tr');for(const v of row){const td=document.createElement('td');td.textContent=v==null?'—':String(v);tr.append(td)}root.append(tr)}
+ const total=14*reconcileVisible.length,official=total-missing,pct=v=>total?(100*v/total).toFixed(2)+'%':'—';
+ $('reconcile-status').textContent='กระทบยอดได้ '+n+' / '+reconcileVisible.length+' ทีม · ช่องสถิติ 7 ช่องต่อสนาม: ทางการ '+official+'/'+total+' ('+pct(official)+') · คำนวณเพิ่ม '+recovered+' · รวมหลักฐานสองประเภท '+pct(official+recovered)+' (ไม่ใช่ Coverage ทางการ)'+(!index?' · กรุณาโหลดคลัง':!historyOK?' · ใช้คลังจากรอบก่อน':'');
+ for(const row of reconcileCells(reconcileVisible)){const tr=document.createElement('tr');row.forEach((v,i)=>{const td=document.createElement('td');td.textContent=v==null?'—':i===4?(reconcileLabels[v]||v):String(v);if(i===4)td.title=String(v);if(i===4&&v==='reconciled')td.className='win';tr.append(td)});root.append(tr)}
  $('reconcile-export').disabled=!reconcileVisible.length||busy||formBusy;
 }
 $('reconcile-export').onclick=()=>{
