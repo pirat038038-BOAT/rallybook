@@ -131,6 +131,61 @@ def source_freshness(stamp, now):
     except (AttributeError,TypeError,ValueError,OverflowError):
         return {'state':'unavailable','ageMinutes':None}
 
+def source_date_health(day, today, reconciliation, last_attempt, now):
+    """Assess provider-date evidence separately from Bangkok archive coverage."""
+    def instant(value):
+        try:
+            t=dt.datetime.fromisoformat(value.replace('Z','+00:00'))
+            return t if t.tzinfo is not None and t<=now else None
+        except (AttributeError,TypeError,ValueError,OverflowError):return None
+    pages=[p for p in reconciliation.get('sourcePages',[]) if isinstance(p,dict) and p.get('sourceDate')==day]
+    failures=[p for p in reconciliation.get('sourceFailures',[]) if isinstance(p,dict) and p.get('sourceDate')==day]
+    result={'state':'not_checked','checkedAt':None,'ageMinutes':None,'verifiedListingMatches':None}
+    report_start=instant(reconciliation.get('startedAt'))
+    attempt_start=instant(last_attempt.get('startedAt'))
+    if last_attempt.get('status')=='failed' and attempt_start and (not report_start or attempt_start>report_start):
+        return {**result,'state':'latest_attempt_failed'}
+    if failures:
+        return {**result,'state':'source_failed'}
+    if not pages:return result
+    if len(pages)!=1:return {**result,'state':'invalid_evidence'}
+    p=pages[0]
+    n,raw=p.get('matches'),p.get('rawMatches')
+    freshness=source_freshness(p.get('checkedAt'),now)
+    result.update(checkedAt=p.get('checkedAt'),ageMinutes=freshness['ageMinutes'])
+    if p.get('error') or type(n) is not int or type(raw) is not int or not 0<=n<=raw or freshness['state']=='unavailable':
+        return {**result,'state':'invalid_evidence'}
+    result['verifiedListingMatches']=n
+    shape=p.get('listingShape')
+    if n==0:
+        # Zero reconciled IDs after rejected/conflicting rows is not an empty page.
+        if not (raw==0 and day>today and isinstance(shape,dict)
+                and shape.get('requestedDateTables',0)>0
+                and shape.get('matchRows')==0 and shape.get('requestedDateRows')==0):
+            return {**result,'state':'unverified_empty'}
+        return {**result,'state':'verified_empty' if freshness['state']=='fresh' else 'stale_empty'}
+    return {**result,'state':'verified_matches' if freshness['state']=='fresh' else 'stale_matches'}
+
+def source_date_health_self_test():
+    now=dt.datetime(2026,12,16,16,tzinfo=ZoneInfo('Asia/Bangkok'))
+    today='2026-12-16';future='2026-12-17'
+    stamp=(now-dt.timedelta(minutes=10)).isoformat()
+    page={'sourceDate':future,'checkedAt':stamp,'matches':0,'rawMatches':0,
+          'listingShape':{'requestedDateTables':1,'matchRows':0,'requestedDateRows':0}}
+    report={'startedAt':stamp,'sourcePages':[page],'sourceFailures':[]}
+    def state(r=report,a={},day=future):
+        return source_date_health(day,today,r,a,now)['state']
+    assert state()=='verified_empty'
+    assert state(day=today)=='not_checked'
+    assert state({**report,'sourcePages':[dict(page,rawMatches=1)]})=='unverified_empty'
+    assert state({**report,'sourcePages':[dict(page,listingShape={})]})=='unverified_empty'
+    assert state({**report,'sourcePages':[dict(page,matches=1,rawMatches=1)]})=='verified_matches'
+    assert state({**report,'sourcePages':[dict(page,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]})=='stale_empty'
+    assert state({**report,'sourceFailures':[{'sourceDate':future}]})=='source_failed'
+    assert state(a={'status':'failed','startedAt':now.isoformat()})=='latest_attempt_failed'
+    assert state({**report,'sourcePages':[page,page]})=='invalid_evidence'
+    print('PASS tennis per-source-date freshness and explicit empty evidence')
+
 def compare_missing(current, previous, same_high_definition=True):
     """Compare exact eligible match IDs only, not changing denominators."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
@@ -360,6 +415,7 @@ def verify_column_integrity(day):
     return {'state':'invalid' if issues else 'valid','issues':issues}
 
 def self_test():
+    source_date_health_self_test()
     # Venue and specific court are independent; verified catalogue facts
     # are counted only when retained proof still agrees with the review.
     row=['te-900','08:00','event','a','b','scheduled',None,None,[None,None],None,'singles','Thailand','2026-12-16',[None,None],[],'men',{}]
@@ -557,7 +613,14 @@ def main():
         reviewed_records=json.loads((ROOT/'scripts/reviewed-tennis-catalogue-metadata.json').read_text())
         if not isinstance(reviewed_records,list):reviewed_records=[]
     except (OSError,ValueError):reviewed_records=[]
-    for offset in range(4):
+    def read_report(name):
+        try:
+            value=json.loads((DAILY/name).read_text())
+            return value if isinstance(value,dict) else {}
+        except (OSError,ValueError):return {}
+    reconciliation=read_report('reconciliation-report.json')
+    last_attempt=read_report('last-attempt.json')
+    for offset in range(8):
         day=(now.date()+dt.timedelta(days=offset)).isoformat()
         path=DAILY/'dates'/(day+'.json.gz')
         doc,state=f['read_daily_recovery_archive'](path,day)
@@ -625,6 +688,10 @@ def main():
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
             'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed-only courts; exact match court can refine a mixed edition. Round requires explicit normalized agreeing labels; qualifying is distinct from main draw. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+    for d in days:
+        d['sourceDateHealth']=source_date_health(d['date'],report['date'],reconciliation,last_attempt,now)
+    report['sourceDateHealthBasis']='Source listing dates (Europe/Berlin), not Bangkok board counts; explicit empty future pages are not missing data or proof of zero worldwide matches. Latest failed attempt supersedes retained evidence.'
+    report['sourceDateHorizonDays']=7
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
     report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
@@ -663,7 +730,7 @@ def main():
         d['matchRecoveryPlan']=match_recovery_plan(d) if d['dataQualityVerification']['state']=='valid' else []
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
-    report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
+    report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0]['sourceDateHealth']['state']=='verified_matches' and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
     report['todayAllGroupsTargetMet']=report['todayTargetMet'] and days[0].get('groupColumnTarget',{}).get('state')=='met'
     report['groupCoverageBasis']='Retained board only; each applicable field measured per discipline, level and canonical event ID. Unknown group identities prevent group target success. Recovery plan is diagnostic, not provider execution.'
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
@@ -673,7 +740,7 @@ def main():
         with open(summary,'a',encoding='utf-8') as out:
             out.write('\n### Tennis daily 90% coverage (final snapshot)\n')
             for d in days:
-                out.write('\n- '+d['date']+': '+d['state']+'; below 90%: '+', '.join(d.get('below90',[]))+'\n')
+                out.write('\n- '+d['date']+': '+d['state']+'; source date: '+d['sourceDateHealth']['state']+'; below 90%: '+', '.join(d.get('below90',[]))+'\n')
                 comparison=d.get('beforeAfter',{})
                 if comparison.get('columns'):
                     out.write('\nBefore: '+str(comparison.get('beforeGeneratedAt'))+'; after: '+str(comparison.get('afterGeneratedAt'))+'\n\n| Column | Before / eligible | After / eligible | Common delta (pp) | Recovered | Regressed | State |\n|---|---:|---:|---:|---:|---:|---|\n')

@@ -46,6 +46,7 @@ jobs:
         with:
           sparse-checkout: |
             scripts/refresh-daily.py
+            scripts/tennis-auto-column-target.py
             scripts/explorer-data.py
             scripts/test-tennis-listing-layout.py
             scripts/live-tennis-free-collect.py
@@ -65,6 +66,8 @@ jobs:
           python-version: '3.11'
       - run: python -m py_compile scripts/refresh-daily.py
       - run: python scripts/test-tennis-listing-failures.py -v
+      - run: python -m py_compile scripts/tennis-auto-column-target.py
+      - run: python -c "import runpy; runpy.run_path('scripts/tennis-auto-column-target.py')['source_date_health_self_test']()"
       - run: python scripts/audit-five-sport-freshness.py --self-test
       - run: python -m py_compile scripts/run-github-refresh.py
       - run: python scripts/test-tennis-failure-isolation.py -v

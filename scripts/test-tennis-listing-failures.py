@@ -9,8 +9,8 @@ import urllib.error
 source = pathlib.Path(__file__).with_name('refresh-daily.py').read_text()
 tree = ast.parse(source)
 fns = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-       and node.name in ('listing_failure_kind','listing_empty_allowed','listing_outage_summary')]
-ns = {'urllib': urllib, 're': re}
+       and node.name in ('listing_failure_kind','listing_empty_allowed','listing_outage_summary','listing_dates')]
+ns = {'urllib': urllib, 're': re, 'dt': dt}
 exec(compile(ast.Module(body=fns, type_ignores=[]), '<listing_failure_kind>', 'exec'), ns)
 classify = ns['listing_failure_kind']
 
@@ -38,6 +38,15 @@ class ListingFailureTest(unittest.TestCase):
                 raise RuntimeError('wrapped') from error
         except RuntimeError as error:
             self.assertEqual(classify(error), 'http_429')
+
+    def test_seven_day_horizon(self):
+        today=dt.date(2026,12,29)
+        start=today-dt.timedelta(days=4)
+        days=ns['listing_dates'](start,today)
+        self.assertEqual(len(days),12)
+        self.assertEqual(min(days),start)
+        self.assertEqual(max(days),dt.date(2027,1,5))
+        self.assertIn(today,days)
 
     def test_empty_future(self):
         today=dt.date(2026,12,16);future=today+dt.timedelta(days=1)
