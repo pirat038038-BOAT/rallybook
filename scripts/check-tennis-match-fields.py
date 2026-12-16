@@ -2470,3 +2470,72 @@ assert venue_report['byLane']=={'exact_edition':1,'recurring_week_unverified':1,
 assert fields['supplemental_column_coverage'](venue_doc)['columns']['venue']['known']==venue_report['known']
 assert sum(g['affectedMatches'] for g in venue_report['groups'])==venue_report['missing']
 print('PASS: venue recovery queue partition, conflict isolation and denominator consistency.')
+
+
+# V6: official fact sheets for the December 14–20 edition, not prior-week
+# copies or a generic prize amount inferred from an M15/M25 grade.
+week_dec14=[
+    ('M15 Santiago','M-ITF-CHI-2026-008',15000,'CLAY','O','CL'),
+    ('M25 Punta Cana','M-ITF-DOM-2026-003',30000,'CLAY','O','DO'),
+    ('M15 Monastir','M-ITF-TUN-2026-052',15000,'HARD','O','TN'),
+    ('M25 Lima','M-ITF-PER-2026-003',30000,'CLAY','O','PE'),
+    ('M15 Antalya','M-ITF-TUR-2026-033',15000,'CLAY','O','TR')]
+for title,oid,prize,surface,venue,host in week_dec14:
+    fixture=copy.deepcopy(reviewed_fixture)
+    fixture['date']='2026-12-16'
+    r=fixture['matches'][0]
+    r[12]='2026-12-16';r[1]='08:00';r[15]='men';r[16]={}
+    cat=dict(catalogue,checkedAt='2026-12-16T08:00:00+07:00',
+             sourceCatalog=[dict(entry,league=title,kickoffUtc='2026-12-16T01:00:00Z')])
+    assert fields['apply_catalogue'](fixture,cat)==1
+    assert fields['weekly_itf_review_queue'](fixture,[x for x in reviewed if x['endDate']<'2026-12-14'])['affectedMatches']==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    meta=r[16]['catalogueMetadata']
+    assert (meta['officialId'],meta['prize'],meta['currency'],meta['surface'],meta['venue'],meta['hostCountry'])==(oid,prize,'USD',surface,venue,host)
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
+    assert fields['weekly_itf_review_queue'](fixture,reviewed)['affectedMatches']==0
+    assert fields['apply_reviewed_metadata'](fixture,[x for x in reviewed if x['endDate']<'2026-12-14'])==1
+    assert 'catalogueMetadata' not in r[16]
+print('PASS: five official December 14–20 ITF editions, exact grade, amount, currency, host, court, venue and prior-week rejection.')
+
+# Replay the retained daily board in memory. This is a measured offline
+# enrichment result, never a claim that production has been published.
+import os
+archive=HERE.parent/'dist/daily/dates/2026-12-16.json.gz'
+if archive.exists():
+    replay,state=fields['read_daily_recovery_archive'](archive,'2026-12-16')
+    assert state=='ready',state
+    fingerprint=fields['daily_archive_fingerprint'](replay)
+    candidate=copy.deepcopy(replay)
+    before=fields['daily_column_coverage'](replay,include_eligible_ids=True)['columns']
+    venue_before=fields['supplemental_column_coverage'](replay)['columns']['venue']
+    changed=fields['apply_reviewed_metadata'](candidate,reviewed)
+    after=fields['daily_column_coverage'](candidate,include_eligible_ids=True)['columns']
+    venue_after=fields['supplemental_column_coverage'](candidate)['columns']['venue']
+    assert fields['daily_archive_fingerprint'](replay)==fingerprint
+    assert fields['apply_reviewed_metadata'](candidate,reviewed)==0
+    report={'snapshotUpdatedAt':replay['updatedAt'],'fixtures':len(replay['matches']),
+            'changedRows':changed,'networkRequests':0,'published':False,'columns':{}}
+    for field in ('prize','country','surface'):
+        a,b=before[field],after[field]
+        assert a['eligibleMatchIds']==b['eligibleMatchIds']
+        old,new=set(a['missingMatchIds']),set(b['missingMatchIds'])
+        report['columns'][field]={'beforeKnown':a['known'],'afterKnown':b['known'],'eligible':a['eligible'],
+            'recovered':len(old-new),'regressed':len(new-old),'afterPct':b['pct']}
+    report['columns']['venue']={'beforeKnown':venue_before['known'],'afterKnown':venue_after['known'],
+        'eligible':venue_after['total'],'recovered':len(set(venue_before['missingMatchIds'])-set(venue_after['missingMatchIds'])),
+        'regressed':len(set(venue_after['missingMatchIds'])-set(venue_before['missingMatchIds'])),'afterPct':venue_after['pct']}
+    if replay['updatedAt']=='2026-12-16T16:28:50.017736+07:00':
+        assert report['fixtures']==414
+        for field in ('prize','country','venue'):
+            assert report['columns'][field]['recovered']==23 and report['columns'][field]['regressed']==0,report
+    print('ITF OFFLINE REPLAY '+json.dumps(report,sort_keys=True))
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+            out.write('\n### ITF reviewed metadata offline replay (not published)\n\n')
+            out.write('Snapshot: '+report['snapshotUpdatedAt']+'; changed rows: '+str(changed)+'\n\n')
+            out.write('| Column | Before | After | Recovered | Regressed | After % |\n|---|---:|---:|---:|---:|---:|\n')
+            for field,v in report['columns'].items():
+                out.write('| '+field+' | '+str(v['beforeKnown'])+' | '+str(v['afterKnown'])+' | '+str(v['recovered'])+' | '+str(v['regressed'])+' | '+str(v['afterPct'])+' |\n')
+else:
+    print('ITF OFFLINE REPLAY unavailable: retained December 16 archive not present')
