@@ -115,6 +115,12 @@ test('per-league comparisons retain exact scope and reconcile to global totals',
   const result = compare(before,after);
   const rows = Object.fromEntries(result.byLeague.map(r=>[r.leagueId,r]));
   assert.equal(rows.BB0001.recoveredFields,1);
+  assert.equal(rows.BB0001.matchedCoverage.events.before.pct,0);
+  assert.equal(rows.BB0001.matchedCoverage.events.after.pct,100);
+  assert.equal(rows.BB0001.matchedCoverage.events.deltaPercentagePoints,100);
+  assert.equal(rows.BB0002.matchedCoverage.ratings.deltaPercentagePoints,-100);
+  assert.equal(rows.BB0003.matchedCoverage.period.deltaPercentagePoints,null);
+  assert.equal(result.matchedCoverage.events.before.eligible,result.sharedFixtures);
   assert.equal(rows.BB0002.unexpectedLosses,1);
   assert.equal(rows.BB0003.scope,'previous_only');
   assert.equal(rows.BB0003.after.groups.period.pct,null);
