@@ -29,3 +29,6 @@ Career tab: latest unambiguous snapshot per exact ESPN league feed, up to eight 
 
 ## V13.9
 Goalkeeper Center: exact match lineup position G/GK/Goalkeeper, explicit per-match saves, shotsOnTargetFaced, goalsConceded and cleanSheets added to the source normalizer. No additional API calls or inference from team results. Missing and conflicting values omitted, zero is retained only with appearance evidence. Save percentage and conceded per 90 use paired observations only. Observed metric coverage, sorting, A/B comparison, match chart, CSV. Existing archived rows may not contain the new metrics; live field availability and backfill remain unverified. Python parser regression tests added.
+
+## V14.0
+Daily Data Quality tab: hourly pipeline publishes derived gzip report for Bangkok today and next two days, reusing the canonical V9.13 audit. Global duplicate exclusion before grouping, exact observed country/competition labels (not canonical league identity), per-column eligible/available/missing and exact integer 90% target, freshness at audit time, report age, priority by selected column gap, CSV. Missing report or no denominator is unknown. Existing archive coverage remains separate. No provider calls, no fixture mutation, no guarantee of worldwide schedule completeness. CI prints retained-data measurement and runs offline grouping tests.

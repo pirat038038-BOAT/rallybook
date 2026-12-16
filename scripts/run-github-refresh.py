@@ -370,6 +370,11 @@ try:
  guarded_run([sys.executable,'scripts/football-v10109-final-quality-validation.py','--publish-report'],cwd=ROOT,check=True,timeout=30)
 except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
  print('Final football quality validation unavailable:',type(e).__name__,flush=True)
+# Daily league quality report uses the existing column audit; no provider calls.
+try:
+ guarded_run([sys.executable,'scripts/football-v14-daily-league-quality.py','--publish-report'],cwd=ROOT,check=True,timeout=30)
+except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+ print('Daily football league quality unavailable:',type(e).__name__,flush=True)
 # Measure recovered fields against the final stored boards, not the
 # intermediate collector state. This monitor has no provider calls.
 if os.environ.get('API_BASKETBALL_FREE_AND_PUBLICATION_APPROVED')=='yes':
