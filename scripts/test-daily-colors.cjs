@@ -27,5 +27,28 @@ for(const [name,color] of palette){
 }
 assert.ok(html.includes('sports-board.css?v='));count++;
 assert.ok(html.includes('sports-daily.js?v='));count++;
-console.log('Daily color and asset checks passed: '+count);
+
+ // Exercise actual row/header and price renderers, isolating unrelated provider lookups.
+ const section=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j);};
+ const noop=()=>'', dash=()=> '—';
+ const deps={extraSports:new Set(),esc:v=>String(v??''),matchLink:()=> '#',sourceEvidence:noop,footballHistorySummary:noop,footballHistoryGoalSummary:noop,countryText:noop,sourceLink:noop,badmintonCalendarLine:noop,volleyballVenueLine:noop,statuses:{completed:'Completed'},result:()=> 'A wins',basketballPeriods:()=>[],periodPair:dash,footballDailyHalves:()=>null,bwfCell:dash,standingCell:dash,footballGoalCell:noop,previousRank:dash,basketballWinRateCell:dash,seasonRecord:dash,volleyballFormLine:noop,footballMarketCell:dash,window:{},checkEvidence:noop,dailyPriceAgeNote:noop,volleyballPriceNotice:noop};
+ const actual=new Function(...Object.keys(deps),section('const commonColumns','function basketballPeriods')+section('function priceCell','function priceComparison')+section('function rowCells','function table')+'return {columns,rowCells,priceCell,teamPrice};')(...Object.values(deps));
+ const fixture={id:'test',date:'2026-12-16',status:'completed',winner:1,a:'A',b:'B',competition:'Test',prices:[1.5,2.5],priceInfo:{draw:3,provider:'test',source:'https://example.com',checkedAt:'2026-12-16T00:00:00Z'}};
+ for(const sport of ['football','basketball','volleyball','badminton']){
+   for(const showDraw of [false,true]){
+     const h=actual.columns(sport,showDraw),cells=actual.rowCells(fixture,sport,showDraw);
+     assert.equal(cells.length,h.length,sport+' column alignment');count++;
+     assert.ok(cells[h.indexOf('ราคา A')].includes('1.50'));count++;
+     assert.ok(cells[h.indexOf('ราคา B')].includes('2.50'));count++;
+     if(showDraw){assert.ok(cells[h.indexOf('ราคา X')].includes('3.00'));count++;}
+     for(const value of [null,undefined,NaN,Infinity,-Infinity,0,1,-2,'2.5']){
+       const bad={...fixture,prices:[value,value],priceInfo:{...fixture.priceInfo,draw:value}};
+       assert.ok(actual.priceCell(bad,0,sport).includes('sports-unknown'));count++;
+       assert.ok(actual.teamPrice(bad,1,sport).includes('sports-unknown'));count++;
+       if(showDraw){assert.equal(actual.rowCells(bad,sport,showDraw)[h.indexOf('ราคา X')],'—');count++;}
+     }
+   }
+ }
+
+console.log('Daily color, asset, and row checks passed: '+count);
 
