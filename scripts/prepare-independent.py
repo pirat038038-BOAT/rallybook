@@ -50,6 +50,7 @@ def stage_football_weekly(public,capacity):
  # A tennis provider outage must not leave the football archive route at 404.
  base=public/'sports-detail/football'
  target=base/'weekly-standings'
+ promoting=False
  try:
   m=runpy.run_path(str(ROOT/'scripts/football-weekly-standings.py'))
   source=m['read'](base/'tables.json.gz')
@@ -70,11 +71,13 @@ def stage_football_weekly(public,capacity):
    old_names={p.name for p in target.iterdir()} if target.exists() else set()
    added=len(names-old_names)
    if added>capacity:return {'status':'skipped_file_limit','addedFiles':0}
+   promoting=True
    target.mkdir(parents=True,exist_ok=True)
    for p in sorted(candidate.iterdir(),key=lambda p:p.name=='index.json.gz'):
     shutil.copyfile(p,target/p.name)
    return {'status':'ready','addedFiles':added,'weeks':result['weeks'],'observations':result['observations'],'latestWeek':index['weeks'][0]['week'],'basis':'source_observed_latest_per_week'}
  except (OSError,ValueError,KeyError,TypeError,EOFError) as e:
+  if promoting:raise RuntimeError('Weekly staging promotion incomplete; refuse deployment') from e
   print('Football weekly staging unavailable: '+str(e),file=sys.stderr)
   return {'status':'unavailable','addedFiles':0}
 
