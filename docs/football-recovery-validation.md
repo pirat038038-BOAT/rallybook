@@ -31,3 +31,17 @@ python scripts/football-recovery-validation.py --kind history --input /tmp/recov
 ```
 
 Use `--kind standings` for the missing standings artifact. The output must not be inside `dist` or `data`. This job does not change the shared hourly collector, provider quota, website data, or deployment.
+
+## Phase 23: Automatic historical recovery
+
+The existing historical workflow now schedules one daily run at 03:43 UTC (10:43 Thailand time), plus manual dispatch. Push runs only execute tests. GitHub scheduled runs are best effort, not a guarantee of punctual execution.
+
+- Maximum 12 ESPN scoreboard requests per run, one window per eligible native season.
+- Up to eight adjacent 14-day windows before the earliest verified archived match, never before January 1 of the native season year. This is a bounded research range, not a claim of the true season start.
+- Prioritize never-attempted seasons, then the least recently attempted season; break ties by missing team-match count. Within each season, prefer unseen windows.
+- Retry transient failures after 2–24 hours, invalid source boards after two days, empty/duplicate boards after three days, and windows with new candidates after seven days.
+- Stop the historical collector on HTTP 403/429 and retain a 24-hour cooldown. This does not control other collectors or guarantee provider quota.
+- Retry state is advisory and stored in GitHub Actions cache, which may expire or be evicted. Candidate artifacts are retained for 14 days. No automatic import, no modification to the shared hourly data collector.
+- Successful scheduled/manual collection triggers the existing validation center; test-only pushes do not. A candidate can still be quarantined or require independent review.
+
+The missing standings collector remains separate; its report now includes the explicit zero canonical-write field required by the validator.
