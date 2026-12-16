@@ -2542,6 +2542,12 @@ else:
 
 
 # V7: consistent main/qualifying round semantics across all collection paths.
+# Earlier archive/metadata fixtures reuse the names row and stamp. Reset
+# these explicitly so the page clock and exact match identity agree.
+row=['te-123','08:00','same','player/a','player/b','completed',1,'6-2 6-2',[2,3],None,
+     'singles','Thailand','2026-12-03',[1,2],[],'men',{'matchLocalDate':'2026-12-03'}]
+stamp='2026-12-03T09:13:04+07:00'
+players={f'player/{k}':{'name':k,'url':f'https://www.tennisexplorer.com/player/{k}/'} for k in ('a','b')}
 normalize=fields['explicit_round_label']
 for label,expected in [('Qualification - 1. round','Q1'),('qualifying: 2nd round','Q2'),
                        ('qualification – round of 16','Q-R16'),('Q-R32','Q-R32'),
