@@ -379,3 +379,9 @@ jobs:
         run: |
           python scripts/publish-tennis-reader-recovery.py --self-test
           python scripts/publish-tennis-reader-recovery.py
+      - name: Audit five sports separately even when provider refresh fails
+        if: ${{ always() && !cancelled() }}
+        continue-on-error: true
+        run: |
+          python3 scripts/audit-five-sport-freshness.py --self-test
+          python3 scripts/audit-five-sport-freshness.py
