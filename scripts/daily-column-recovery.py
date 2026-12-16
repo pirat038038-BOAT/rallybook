@@ -327,7 +327,7 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
         if not isinstance(prior,dict):return set()
         source=prior.get('source')
         prefix='https://scores24.live/en/basketball/l-'+slug+'/standings?season='
-        if not isinstance(source,str) or not source.startswith(prefix) or not re.fullmatch(r'[0-9%+/-]+',source[len(prefix):]):return set()
+        if not isinstance(source,str) or not source.startswith(prefix) or not re.fullmatch(r'(?:[0-9+/-]|%[0-9A-Fa-f]{2})+',source[len(prefix):]):return set()
         at=instant(prior.get('checkedAt'))
         if not at or at>now or now-at<dt.timedelta(days=7):return set()
         teams=prior.get('teams')
