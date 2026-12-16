@@ -38,6 +38,7 @@ def gaps(row,form):
         and isinstance(keys,list) and len(keys)==2 and all(token(k) for k in keys) and keys[0]!=keys[1]
         and isinstance(teams,list) and len(teams)==2)
     out=collections.Counter(complete=0,partial=0,empty=0,unbound=0,invalid=0)
+    cells={}
     for i in range(2):
         for scope in SCOPES:
             for n in WINDOWS:
@@ -47,7 +48,8 @@ def gaps(row,form):
                     v=w.get(str(n)) if isinstance(w,dict) else None
                     category='invalid' if not sample(v,n) else 'complete' if v['complete'] else 'partial' if v['played'] else 'empty'
                 out[category]+=1
-    return dict(out,missingCells=30-out['complete'])
+                cells[('A','B')[i]+'.'+scope+'.'+str(n)]=category
+    return dict(out,missingCells=30-out['complete'],cells=cells)
 
 def order(jobs,checks,forms,today):
     """3 demand-first slots then 1 oldest slot; other sports keep their existing order."""
@@ -106,3 +108,40 @@ def filter_rows(rows,provider,ids,current_id,now):
         first=group[0]
         if all(all(r.get(k)==first.get(k) for k in ('start','aId','bId','score','winner','gender','competition')) for r in group):out.append(first)
     return out
+
+def report(rows,forms,day):
+    ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+    fields=collections.defaultdict(collections.Counter);leagues=collections.defaultdict(collections.Counter)
+    excluded=0;eligible=0
+    for row in rows:
+        if not valid_fixture(row) or not isinstance(row['id'],str) or ids[row['id']]!=1 or row['date']!=day:
+            excluded+=1;continue
+        eligible+=1
+        gap=gaps(row,forms.get(row['id'],{}))
+        league=tuple(str(row.get(k) or 'Unknown') for k in ('country','competition','gender'))
+        leagues[league]['fixtures']+=1
+        for field,category in gap['cells'].items():
+            fields[field][category]+=1;leagues[league][category]+=1
+    def summary(c,n):
+        complete=c['complete']
+        return dict(eligible=n,complete=complete,partial=c['partial'],empty=c['empty'],unbound=c['unbound'],invalid=c['invalid'],
+            coveragePct=round(100*complete/n,2) if n else None,missingTo90=max(0,(9*n+9)//10-complete) if n else None)
+    columns={side+'.'+scope+'.'+str(n):summary(fields[side+'.'+scope+'.'+str(n)],eligible)
+        for side in ('A','B') for scope in SCOPES for n in WINDOWS}
+    by_league=[dict(country=k[0],competition=k[1],gender=k[2],fixtures=c['fixtures'],**summary(c,30*c['fixtures'])) for k,c in leagues.items()]
+    by_league.sort(key=lambda x:(-x['missingTo90'],-x['fixtures'],x['country'],x['competition'],x['gender']))
+    return dict(date=day,inputRows=len(rows),eligibleFixtures=eligible,excluded=excluded,columns=columns,byLeague=by_league,
+        networkRequests=0,canonicalWrites=0,basis='Stored bound form windows; partial and empty samples are not complete. League aggregate is cell coverage, not a per-column pass.')
+
+def main():
+    import argparse,gzip,json,pathlib
+    root=pathlib.Path(__file__).resolve().parents[1]
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--date',required=True)
+    day=dt.date.fromisoformat(p.parse_args().date).isoformat()
+    def read(path):return json.loads(gzip.decompress(path.read_bytes()))
+    board=read(root/'dist/sports-daily/football'/(day+'.json.gz'))
+    if board.get('sport')!='football' or board.get('date')!=day:raise ValueError('Daily board identity mismatch')
+    path=root/'dist/sports-detail/football/form'/(day+'.json.gz')
+    forms=read(path).get('matches',{}) if path.exists() else {}
+    print(json.dumps(report(board['matches'],forms,day),ensure_ascii=False))
+if __name__=='__main__':main()
