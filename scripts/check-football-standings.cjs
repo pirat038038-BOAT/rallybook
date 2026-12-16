@@ -24,20 +24,26 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  const table=(season,checkedAt=stamp)=>({key:'ESPN|soccer/eng.1|'+season,leagueName:'Test League',provider:'ESPN',checkedAt,source:'https://example.com/standings',rows:[row(1,season==='2026'?1:2,season),row(2,season==='2026'?2:1,season)]});
  const start='2026-12-15T10:00:00Z',match={id:'espn-football-1',tableKeys:[tableKey],provider:'ESPN',status:'completed',aKey:key(1),bKey:key(2),aId:1,bId:2,a:'Team 1',b:'Team 2',start,date:'2026-12-15',score:[2,1],winner:1,matchMetadata:{provider:'ESPN',eventId:'1',start,homeAwayVerified:true,teamIds:['1','2'],neutralSite:false,regulationHalves:{basis:'ESPN explicit period IDs, regulation final',periods:[1,2],scores:[[0,2],[1,0]]}},preKickoffRanks:{basis:'observed_pre_kickoff',matchId:'espn-football-1',start,tableKey,season:'2026',scope:'League',source:'ESPN',teamIds:['1','2'],ranks:[2,1],checkedAt:'2026-12-15T09:00:00Z'}};
  let tables=[table('2026'),table('2025')],history=[match],failTables=false,failHistory=false;
- const hub={get:async path=>{if(path.includes('tables')){if(failTables)throw Error('test table failure');return {tables}}if(failHistory)throw Error('test history failure');return {matches:history}}};
+ const hub={get:async path=>{if(path.includes('weekly-standings/index'))return {schema:1,timezone:'Asia/Bangkok',basis:'source_observed_latest_per_week',weeks:[{week:'2026-12-14'},{week:'2026-12-07'}]};if(path.includes('weekly-standings/2026-12-14'))return {schema:1,week:'2026-12-14',tables:[table('2026')]};if(path.includes('weekly-standings/2026-12-07'))return {schema:1,week:'2026-12-07',tables:[table('2026','2026-12-10T10:00:00Z')]};if(path.includes('tables')){if(failTables)throw Error('test table failure');return {tables}}if(failHistory)throw Error('test history failure');return {matches:history}}};
  const storage=new Map(),localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
  const URL=function(v){this.href=v;this.protocol=v.startsWith('https:')?'https:':'invalid:'};URL.createObjectURL=()=> 'blob:test';URL.revokeObjectURL=()=>{};
  const Blob=function(parts,opts){this.parts=parts;this.type=opts.type};
  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
  const marker='void refreshAll();';if(!script.trimEnd().endsWith(marker))throw Error('startup marker changed');
  const body=script.trimEnd().slice(0,-marker.length)+
- '\nreturn refreshAll().then(()=>({refreshAll,loadForm,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
+ '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
  const api=await new Function('document','Option','RallybookHubCore','localStorage','URL','Blob','setInterval','setTimeout','TextEncoder',body)(document,Option,hub,localStorage,URL,Blob,()=>0,()=>0,Encoder);
  const state=api.state;
  check('initial standings',state().visible.length===2&&state().current.season==='2026');
  check('rendered standings',el('rows').children.length===2);
  check('club link',el('rows').children[0].children[1].children[0].href.includes('football.html?club='));
  check('initial Excel enabled',!el('xlsx-export').disabled);
+ check('weekly current preview',state().weeklyVisible.length===2&&el('weekly-status').textContent.includes('ตัวอย่าง'));
+ await api.loadWeekly(true);
+ check('weekly archived source',state().weeklyEntry.checkedAt===stamp&&el('weekly-status').textContent.includes('เก็บจริง'));
+ el('weekly-week').value='2026-12-07';await api.loadWeekly();
+ check('weekly historical selection',state().weeklyEntry.checkedAt==='2026-12-10T10:00:00Z'&&el('weekly-rows').children.length===2);
+
  check('history initially unloaded',state().formVisible.length===0);
  await api.loadForm();
  check('form rendered',state().formVisible[0].points===3&&el('form-rows').children.length===2);
