@@ -35,6 +35,12 @@ on:
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
       - 'dist/sports-daily.js'
+      - 'dist/basketball-center.js'
+      - 'scripts/*basketball*'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/check-hourly-pipeline-order.py'
+      - 'scripts/publish-github-data.py'
+      - 'scripts/check-public-readback.py'
       - 'dist/tournament-timeline.js'
       - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
@@ -77,6 +83,12 @@ on:
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
       - 'dist/sports-daily.js'
+      - 'dist/basketball-center.js'
+      - 'scripts/*basketball*'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/check-hourly-pipeline-order.py'
+      - 'scripts/publish-github-data.py'
+      - 'scripts/check-public-readback.py'
       - 'dist/tournament-timeline.js'
       - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
@@ -112,6 +124,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: |
+          node scripts/basketball-center-readiness.cjs --self-test
+          node scripts/check-basketball-center-history.cjs
+          node scripts/check-basketball-center-lineups.cjs
+          node scripts/check-basketball-recovery-comparison.cjs
+      - run: |
+          python scripts/check-basketball-center-recovery.py
+          python scripts/check-basketball-summary-hints.py
+          python scripts/check-basketball-summary-extension.py
+          python scripts/check-basketball-boxscore-source.py
+          python scripts/check-hourly-pipeline-order.py
+          python scripts/check-public-readback.py
       - run: python scripts/import-atp-ranking-v28.py --self-test
       - run: python scripts/preview-ranking-recovery-v32.py --self-test
       - run: python scripts/audit-ranking-source-v33.py --self-test
