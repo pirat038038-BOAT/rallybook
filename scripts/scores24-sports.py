@@ -215,6 +215,31 @@ def badminton_native_round(m):
  if unsupported:return None,'unsupported_native_round_fields'
  return (next(iter(claims)),'explicit_native_round_fields') if claims else (None,None)
 
+def football_native_round(match):
+ # Match-level textual round labels only. League tier, season, numeric
+ # enums and tournament-wide stage names are not fixture round evidence.
+ claims=set();unsupported=False
+ for field in ('round','roundName'):
+  value=match.get(field)
+  if value is None or value=='':continue
+  if isinstance(value,dict):value=value.get('name')
+  if not isinstance(value,str) or len(value)>80:unsupported=True;continue
+  v=' '.join(value.casefold().split())
+  label={'quarter-final':'Quarter-finals','quarter-finals':'Quarter-finals',
+         'quarterfinal':'Quarter-finals','quarterfinals':'Quarter-finals',
+         'semi-final':'Semi-finals','semi-finals':'Semi-finals',
+         'semifinal':'Semi-finals','semifinals':'Semi-finals',
+         'final':'Final','third-place play-off':'Third-place play-off'}.get(v)
+  numbered=re.fullmatch(r'(round|matchweek|matchday|league stage matchday|group stage matchday) ([1-9][0-9]?)',v)
+  if numbered:label=numbered[1].capitalize()+' '+numbered[2]
+  knockout=re.fullmatch(r'round of (16|32|64|128)',v)
+  if knockout:label='Round of '+knockout[1]
+  if label:claims.add(label)
+  else:unsupported=True
+ if len(claims)>1:return None,'conflicting_native_round_fields'
+ if unsupported:return None,'unsupported_native_round_fields'
+ return (next(iter(claims)),'explicit_native_match_round_fields') if claims else (None,None)
+
 def normalize(m,league,sport,checked):
  if sport=='volleyball':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid volleyball fixture')
@@ -293,6 +318,19 @@ def normalize(m,league,sport,checked):
      elif not gender:
       gender=ga;extra['genderBasis']='both_explicit_native_participant_gender_fields'
       extra['fieldEvidence']={'gender':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-badminton-'+str(m['id']),'basis':'both_explicit_native_participant_gender_fields','sourceTeamIds':[str(t['id']) for t in teams]}}
+ if sport=='football':
+  round_name,basis=football_native_round(m)
+  if basis:extra['roundBasis']=basis
+  if basis=='conflicting_native_round_fields':extra['roundConflict']=True
+  if round_name:
+   # Bind to an actual provider match with two distinct participants.
+   ids=[t.get('id') for t in teams]
+   valid_ids=all(type(v) in (str,int) and str(v).strip().casefold() not in ('','0','-1','-2','none','null','unknown','undefined') for v in ids)
+   try:valid_stamp=dt.datetime.fromisoformat(checked).utcoffset() is not None
+   except (TypeError,ValueError):valid_stamp=False
+   if valid_ids and str(ids[0])!=str(ids[1]) and type(m.get('id')) in (str,int) and re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(m['id'])) and isinstance(m.get('slug'),str) and re.fullmatch(r'[A-Za-z0-9_-]+',m['slug']) and valid_stamp:
+    extra['round']=round_name
+   else:extra['roundBasis']='unverified_native_round_identity'
  if sport=='badminton' and not str(extra.get('categoryBasis','')).startswith('conflicting_native_'):
   round_name,basis=badminton_native_round(m)
   if basis:extra['roundBasis']=basis
