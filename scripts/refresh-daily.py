@@ -43,6 +43,19 @@ def listing_shape_kind(shape):
  if not shape.get('requestedDateRows'):return 'rows_rejected_or_other_date'
  return 'dated_rows_present'
 
+def priority_listing_dates(dates,today):
+ # Submit the two critical Bangkok dates first, then adjacent source
+ # dates (timezone spillover), then historical catch-up newest first.
+ # Preserve every requested date and the existing concurrency/retry cap.
+ priority=(today,today+dt.timedelta(days=1),today-dt.timedelta(days=1),
+           today+dt.timedelta(days=2),today+dt.timedelta(days=3))
+ remaining=set(dates)
+ ordered=[]
+ for day in priority:
+  if day in remaining:
+   ordered.append(day);remaining.remove(day)
+ return ordered+sorted(remaining,reverse=True)
+
 def listing_empty_allowed(day,today,shape):
  # Future zero rows require an explicitly dated empty result table.
  # A generic landing page, wrong date or rejected rows is not an empty board.
@@ -431,23 +444,29 @@ def event_only_jobs(fresh,old,result_jobs,now,limit=4):
   g=group_key(item)
   if g not in groups:groups[g]=item
   else:deferred.append(item)
- # Reserve up to half the existing slots for distinct current-day
- # groups, while retaining older-date rotation for the remaining slots.
+ # Reserve distinct groups for today and tomorrow without increasing
+ # the request cap or bypassing cooldown. With four slots: up to two
+ # today, one tomorrow, and at least one rotating slot.
  # A source group remains a review hint, never proof of an edition.
  today=now.date().isoformat()
- current_groups={}
+ tomorrow=(now.date()+dt.timedelta(days=1)).isoformat()
+ current_groups={};tomorrow_groups={}
  for item in ready:
   if item[3]['date']==today:current_groups.setdefault(group_key(item),item)
+  elif item[3]['date']==tomorrow:tomorrow_groups.setdefault(group_key(item),item)
  reserved=list(current_groups.values())[:min(limit,max(1,limit//2))] if limit>0 else []
  reserved_groups={group_key(x) for x in reserved}
- selected=reserved+[x for g,x in groups.items() if g not in reserved_groups][:max(0,limit-len(reserved))]
+ tomorrow_budget=min(max(0,limit-len(reserved)-1),max(1,limit//4)) if limit>=2 else 0
+ tomorrow_reserved=[x for g,x in tomorrow_groups.items() if g not in reserved_groups][:tomorrow_budget]
+ reserved_groups.update(group_key(x) for x in tomorrow_reserved)
+ selected=reserved+tomorrow_reserved+[x for g,x in groups.items() if g not in reserved_groups][:max(0,limit-len(reserved)-len(tomorrow_reserved))]
  # Preserve the original oldest-attempt ordering within the selected lanes.
  selected.sort(key=lambda x:x[:3])
  used={x[3]['id'] for x in selected}
  if len(selected)<limit:
   selected.extend(x for x in deferred if x[3]['id'] not in used)
   selected=selected[:limit]
- return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected)),'todayReady':sum(x[3]['date']==today for x in ready),'todayReadyGroups':len(current_groups),'todayReservedGroups':len(reserved),'todaySelected':sum(x[3]['date']==today for x in selected)}
+ return [x[3] for x in selected],{'eligible':eligible,'cooldown':cooldown,'selected':len(selected),'limit':limit,'readyGroups':len(groups),'selectedGroups':len({group_key(x) for x in selected}),'deferredBudget':max(0,len(ready)-len(selected)),'todayReady':sum(x[3]['date']==today for x in ready),'todayReadyGroups':len(current_groups),'todayReservedGroups':len(reserved),'todaySelected':sum(x[3]['date']==today for x in selected),'tomorrowReady':sum(x[3]['date']==tomorrow for x in ready),'tomorrowReadyGroups':len(tomorrow_groups),'tomorrowReservedGroups':len(tomorrow_reserved),'tomorrowSelected':sum(x[3]['date']==tomorrow for x in selected)}
 
 def event_only_attempt_record(record,original_event,recovered,error,reason):
  # Record the original source group, even when recovery replaces the event.
@@ -822,7 +841,7 @@ def refresh():
   except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for day,rows,evidence in pool.map(get_day,sorted(dates)):
+  for day,rows,evidence in pool.map(get_day,priority_listing_dates(dates,TODAY)):
    if evidence.get('error'):report['sourceFailures'].append(evidence)
    else:report['sourcePages'].append(evidence)
    batches.append(rows)

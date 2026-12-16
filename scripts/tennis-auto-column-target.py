@@ -131,6 +131,39 @@ def source_freshness(stamp, now):
     except (AttributeError,TypeError,ValueError,OverflowError):
         return {'state':'unavailable','ageMinutes':None}
 
+def priority_two_day_target(days, reconciliation, now):
+    """Separate Bangkok board column completeness from dated source freshness."""
+    result=[]
+    for offset in (0,1):
+        date=(now.date()+dt.timedelta(days=offset)).isoformat()
+        day=next((d for d in days if d.get('date')==date),{})
+        proofs=[p for p in reconciliation.get('sourcePages',[]) if p.get('sourceDate')==date and not p.get('error')]
+        failed=any(p.get('sourceDate')==date for p in reconciliation.get('sourceFailures',[]))
+        proof=proofs[0] if len(proofs)==1 and not failed else {}
+        freshness=source_freshness(proof.get('checkedAt'),now)
+        count=proof.get('matches')
+        source_state=('verified_nonempty' if type(count) is int and count>0 else
+                      'verified_empty' if type(count) is int and count==0 and offset==1
+                      and proof.get('rawMatches')==0
+                      and proof.get('listingShape',{}).get('requestedDateTables',0)>0
+                      and proof.get('listingShape',{}).get('matchRows')==0
+                      and proof.get('listingShape',{}).get('requestedDateRows')==0 else 'unverified')
+        valid=day.get('dataQualityVerification',{}).get('state')=='valid'
+        columns=day.get('columns',{})
+        below=sorted(({'field':k,'pct':v['pct'],'shortfall90':v['shortfall90']}
+                      for k,v in columns.items() if v.get('state')=='below_target'),
+                     key=lambda v:(-v['shortfall90'],v['field']))
+        met=bool(valid and day.get('allApplicableMet') and day.get('matches',0)>0
+                 and freshness['state']=='fresh' and source_state=='verified_nonempty')
+        result.append({'date':date,'matches':day.get('matches'),
+                       'sourcePageState':source_state,'sourcePageFreshness':freshness,
+                       'sourcePageMatches':count,'columnTargetMet':met,
+                       'allGroupsTargetMet':met and day.get('groupColumnTarget',{}).get('state')=='met',
+                       'belowTarget':below,'unavailableColumns':sorted(k for k,v in columns.items() if v.get('state')=='unavailable')})
+    return {'days':result,'bothDaysTargetMet':all(d['columnTargetMet'] for d in result),
+            'bothDaysAllGroupsTargetMet':all(d['allGroupsTargetMet'] for d in result),
+            'basis':'Separate retained Bangkok boards; fresh exact source-date page required for each day. Source-date counts are not Bangkok match denominators or worldwide fixture coverage. Empty boards do not pass.'}
+
 def compare_missing(current, previous, same_high_definition=True):
     """Compare exact eligible match IDs only, not changing denominators."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
@@ -394,6 +427,20 @@ def self_test():
     assert source_freshness('2026-12-13T07:00:00+07:00',now)['state']=='fresh'
     assert source_freshness('2026-12-13T06:59:00+07:00',now)['state']=='stale'
     assert source_freshness('2026-12-13T09:00:00+07:00',now)['state']=='unavailable'
+    dates=['2026-12-13','2026-12-14']
+    boards=[{'date':date,'matches':10,'allApplicableMet':True,'dataQualityVerification':{'state':'valid'},
+             'groupColumnTarget':{'state':'met'},'columns':{'priceAB':metric(10,9)}} for date in dates]
+    proof={'sourcePages':[{'sourceDate':date,'checkedAt':now.isoformat(),'matches':10} for date in dates]}
+    assert priority_two_day_target(boards,proof,now)['bothDaysTargetMet']
+    assert not priority_two_day_target(boards,{'sourcePages':proof['sourcePages'][:1]},now)['bothDaysTargetMet']
+    assert not priority_two_day_target(boards,{**proof,'sourceFailures':[{'sourceDate':dates[1]}]},now)['bothDaysTargetMet']
+    stale={'sourcePages':[proof['sourcePages'][0],{**proof['sourcePages'][1],'checkedAt':(now-dt.timedelta(hours=2)).isoformat()}]}
+    assert not priority_two_day_target(boards,stale,now)['bothDaysTargetMet']
+    empty={'sourcePages':[proof['sourcePages'][0],{**proof['sourcePages'][1],'matches':0,'rawMatches':0,'listingShape':{'requestedDateTables':1,'matchRows':0,'requestedDateRows':0}}]}
+    assert priority_two_day_target(boards,empty,now)['days'][1]['sourcePageState']=='verified_empty'
+    assert not priority_two_day_target(boards,empty,now)['bothDaysTargetMet']
+    incomplete=[boards[0],{**boards[1],'allApplicableMet':False,'columns':{'priceAB':metric(10,7)}}]
+    assert priority_two_day_target(incomplete,proof,now)['days'][1]['belowTarget']==[{'field':'priceAB','pct':70.0,'shortfall90':2}]
     def day(eligible,missing):
         return {'state':'checked','columns':{'priceAB':{'eligibleMatchIds':eligible,'missingMatchIds':missing}}}
     delta=compare_missing(day(['a','b','c','new'],['b','c','new']),day(['a','b','c','old'],['a','b','old']))['priceAB']
@@ -663,6 +710,10 @@ def main():
         d['matchRecoveryPlan']=match_recovery_plan(d) if d['dataQualityVerification']['state']=='valid' else []
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
+    try:reconciliation=json.loads((DAILY/'reconciliation-report.json').read_text())
+    except (OSError,ValueError):reconciliation={}
+    if not isinstance(reconciliation,dict):reconciliation={}
+    report['priorityTwoDayTarget']=priority_two_day_target(days,reconciliation,now)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
     report['todayAllGroupsTargetMet']=report['todayTargetMet'] and days[0].get('groupColumnTarget',{}).get('state')=='met'
     report['groupCoverageBasis']='Retained board only; each applicable field measured per discipline, level and canonical event ID. Unknown group identities prevent group target success. Recovery plan is diagnostic, not provider execution.'

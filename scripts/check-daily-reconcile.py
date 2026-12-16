@@ -1164,6 +1164,30 @@ selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=1)
 assert len(selected)==1 and plan['todaySelected']==1
 print('PASS: two distinct current-day tournament groups with preserved historical rotation and request cap.')
 
+# Tomorrow must receive a reserved slot even when historical groups are
+# untested and today's two distinct groups already consume half the cap.
+next_day=copy.deepcopy(second)
+next_day['id']='te-priority-tomorrow'
+next_day['date']=next_day['sourceDate']=(retry_now.date()+dt.timedelta(days=1)).isoformat()
+next_day['tournament'].update(sourceGroupLabel='P-tomorrow',url=second['tournament']['url']+'-tomorrow')
+ready[next_day['id']]=next_day
+selected,plan=R['event_only_jobs'](ready,past,[],retry_now,limit=4)
+assert len(selected)==4 and len({v['id'] for v in selected})==4
+assert plan['todayReservedGroups']==2 and plan['tomorrowReservedGroups']==1
+assert plan['tomorrowReadyGroups']==1 and plan['tomorrowSelected']==1
+assert any(v['date']<retry_now.date().isoformat() for v in selected)
+assert len(R['event_only_jobs'](ready,past,[],retry_now,limit=0)[0])==0
+# Prioritize today/tomorrow and timezone neighbors before catch-up.
+base=retry_now.date()
+dates={base+dt.timedelta(days=i) for i in range(-10,4)}
+ordered=R['priority_listing_dates'](dates,base)
+assert ordered[:5]==[base+dt.timedelta(days=i) for i in (0,1,-1,2,3)]
+assert len(ordered)==len(dates) and set(ordered)==dates
+assert ordered[5:]==sorted(dates-set(ordered[:5]),reverse=True)
+assert R['priority_listing_dates']({base-dt.timedelta(days=3)},base)==[base-dt.timedelta(days=3)]
+print('PASS: today/tomorrow listing priority and bounded tomorrow edition recovery.')
+
+
 
 
 # Round-only editions use only unallocated metadata request slots.
