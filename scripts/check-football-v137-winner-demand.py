@@ -35,3 +35,18 @@ assert F['football_daily_gap_maps']([selected,tomorrow,later],now,['2026-12-16',
     '2026-12-16':{row['id']:0},'2026-12-17':{tomorrow['id']:2},'2026-12-18':{later['id']:2}}
 assert F['recovery_metrics']({row['id']:2},{row['id']:0})['missingToFresh']==1
 print('PASS selected football 1X2, valid active scope, missing/stale distinction and next two days')
+
+# A complete exact-bound observation may restore missing selected cells.
+recover=F['recover_selected_football']
+verified={**q,'source':'https://example.com/fixture','observationBasis':'market_polled_at'}
+probe={**row,'priceQuotes':[verified],'prices':[None,None]}
+assert recover(probe,now) and probe['priceInfo']==verified and probe['prices']==[1.8,4.0]
+assert not recover(probe,now)
+for patch in ({'rowBinding':None},{'observationBasis':'last_price_change'},
+              {'checkedAt':'2026-12-16T08:00:00+07:00'},{'draw':None}):
+    candidate={**row,'priceQuotes':[{**verified,**patch}],'prices':[None,None]}
+    assert not recover(candidate,now),patch
+conflict={**verified,'draw':3.5}
+candidate={**row,'priceQuotes':[verified,conflict],'prices':[None,None]}
+assert not recover(candidate,now)
+print('PASS missing-only restoration from a fresh exact-bound complete triplet; conflicting observations rejected')
