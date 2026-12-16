@@ -97,4 +97,5 @@ assert.equal(v.v13PlayerFilter(pm,'','Player B','goals').length,1);
 assert.equal(v.v13PlayerModel(null,formSnap,f.footballExplicitPlayerStats),null);
 const roster=[{id:'501',name:'Player A',club:'A',clubKey:aa,feed:'soccer/eng.1'},{id:'501',name:'Other feed',club:'A',clubKey:aa,feed:'soccer/esp.1'},{id:'601',name:'Player B',club:'B',clubKey:bb,feed:'soccer/eng.1'}];
 assert.equal(v.v13SquadRows(roster,formSnap).length,2);assert.equal(v.v13SquadRows(roster,formSnap,aa).length,1);assert.equal(v.v13SquadRows(roster,formSnap,'','other').length,0);
+assert.equal(v.v13StandingRows(formSnap.t.rows,'overall')[0].teamKey,aa);
 console.log('Football V13 archive, calendar, history, form, team comparison and player checks passed');
