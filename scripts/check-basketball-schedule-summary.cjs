@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {fixtureScheduleSummary:sum,fixtureScheduleCsv:csv}=require('../dist/basketball-center.js');
+const {fixtureScheduleSummary:sum,fixtureScheduleCsv:csv,fixtureTimelineSvg:svg}=require('../dist/basketball-center.js');
 const now=Date.parse('2026-12-16T06:00:00Z');
 const r=(id,start,date,status='scheduled',extra={})=>({id,start,date,status,...extra});
 const rows=[
@@ -27,3 +27,22 @@ assert.ok(output.startsWith('\ufeff'));
 assert.ok(output.includes("\"'=TEST\""));
 assert.equal(output.split('\r\n').length,3);
 console.log('Basketball schedule summary tests passed');
+
+const midnightRows=[
+ r('a','2026-12-15T17:00:00Z','2026-12-16'),
+ r('b','2026-12-15T17:00:30Z','2026-12-16'),
+ r('c','2026-12-16T16:59:00Z','2026-12-16')
+];
+const timeline=sum(midnightRows,Date.parse('2026-12-15T16:00:00Z'),true);
+assert.deepEqual(timeline[0].starts,[{time:'00:00',count:2},{time:'23:59',count:1}]);
+const chart=svg(timeline);
+assert.ok(chart.includes('00:00 ICT · 2 นัด'));
+assert.ok(chart.includes('23:59 ICT · 1 นัด'));
+assert.ok(chart.includes('24:00'));
+assert.ok(chart.includes('3 นัด'));
+assert.equal((chart.match(/<circle /g)||[]).length,2);
+assert.equal(svg([]),'');
+assert.equal(svg([{...timeline[0],matches:4}]),'');
+assert.equal(svg([{...timeline[0],starts:[{time:'24:00',count:3}]}]),'');
+assert.equal(svg(Array.from({length:15},(_,i)=>({...timeline[0],date:'2026-12-'+String(i+1).padStart(2,'0')}))).includes('2026-12-15'),false);
+console.log('Basketball timeline tests passed');
