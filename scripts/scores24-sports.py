@@ -158,6 +158,38 @@ def basketball_native_gender(match,league,teams):
  if any(v and v!=selected for v in (ga,gb)):return '', 'conflicting_native_team_gender'
  return selected, 'explicit_native_gender_fields' if direct else 'explicit_native_league_title_gender'
 
+def football_native_gender(match,league,teams,checked):
+ # No default male classification, numeric enums or name-based inference.
+ decode=lambda v:{'male':'men','female':'women','men':'men','women':'women','mixed':'mixed'}.get(v.strip().casefold()) if isinstance(v,str) else None
+ if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):return '', 'native_gender_unverified_identity'
+ ids=[t.get('id') for t in teams]
+ if (any(type(v) not in (str,int) or str(v).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids)
+     or str(ids[0])==str(ids[1]) or type(match.get('id')) not in (str,int)
+     or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(match['id']))
+     or not isinstance(match.get('slug'),str) or not re.fullmatch(r'[A-Za-z0-9_-]+',match['slug'])):
+  return '', 'native_gender_unverified_identity'
+ try:
+  at=dt.datetime.fromisoformat(checked)
+  if at.tzinfo is None:raise ValueError('timezone')
+ except (TypeError,ValueError):return '', 'native_gender_unverified_identity'
+ titles=[v for v in (league.get('name'),match.get('uniqueTournamentName')) if isinstance(v,str)]
+ if re.search(r'\b(?:esoccer|efootball|simulated|subsoccer|short football|[3-7]x[3-7])\b',' '.join(titles),re.I):
+  return '', 'native_gender_unsupported_competition'
+ claims=set()
+ for title in titles:
+  for word in re.findall(r"\b(?:women|womens|men|mens|female|male|mixed)\b",title,re.I):
+   claims.add({'womens':'women','mens':'men'}.get(word.casefold(),decode(word)))
+ direct={v for v in (decode(match.get('gender')),decode(league.get('gender'))) if v}
+ a,b=(decode(t.get('gender')) for t in teams)
+ if a and b and a!=b:return '', 'conflicting_native_team_gender'
+ if a and b:direct.add(a)
+ all_claims=claims|direct
+ if len(all_claims)>1:return '', 'conflicting_native_gender'
+ if not all_claims:return '', 'native_gender_unreported'
+ value=next(iter(all_claims))
+ if any(v and v!=value for v in (a,b)):return '', 'conflicting_native_team_gender'
+ return value, 'explicit_native_gender_fields' if direct else 'explicit_native_league_title_gender'
+
 def badminton_native_round(m):
  # Exact match-level textual evidence only. League-level labels may
  # describe an entire tournament, so never inherit their round.
@@ -277,6 +309,11 @@ def normalize(m,league,sport,checked):
   extra['genderBasis']=basis
   if basis.startswith('conflicting_'):extra['sourceConflicts']=['native_gender_conflict']
   if gender:extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-basketball-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
+ if sport=='football':
+  gender,basis=football_native_gender(m,league,teams,checked)
+  extra['genderBasis']=basis
+  if basis.startswith('conflicting_'):extra['genderConflict']=True
+  if gender:extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-football-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
  if native:
   parts,halves=native
   extra.update({'halfScores':halves,'halfScoreBasis':'verified_quarter_sum'})
