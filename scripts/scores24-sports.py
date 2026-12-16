@@ -1,6 +1,7 @@
 """Read dated public Scores24 HTML. Parse JSON data only; never execute page scripts or use its API tokens."""
 import datetime as dt,json,math,re,urllib.request,pathlib,runpy
 BADMINTON_QUALITY=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('badminton-data-quality.py')))
+VOLLEYBALL_ROUND=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_round_v673.py')))
 from zoneinfo import ZoneInfo
 BASE='https://scores24.live';TZ=ZoneInfo('Asia/Bangkok');SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def extract(body,sport,day):
@@ -272,6 +273,12 @@ def normalize(m,league,sport,checked):
   if explicit:
    gender=explicit
    extra['fieldEvidence']={'gender':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':'both_explicit_native_team_gender_fields','sourceTeamIds':[str(t['id']) for t in teams]}}
+ if sport=='volleyball':
+  round_name,basis=VOLLEYBALL_ROUND['explicit_round'](m)
+  if basis:extra['roundBasis']=basis
+  if round_name:
+   extra['round']=round_name
+   extra.setdefault('fieldEvidence',{})['round']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
  if sport=='basketball':
   gender,basis=basketball_native_gender(m,league,teams)
   extra['genderBasis']=basis
