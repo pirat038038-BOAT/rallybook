@@ -379,6 +379,11 @@ def self_test():
     row[16]['matchFields']['participants']=['a','c']
     assert court_audit_values(row,{},meta,valid_surface)['venue']=='O'
     assert court_audit_values(row,{'surface':'MIXED'},None,valid_surface)['specificSurface'] is None
+    row[16]['matchFields'].update(participants=row[3:5],surface='CLAY')
+    assert court_audit_values(row,{'surface':'MIXED'},None,valid_surface)['specificSurface']=='CLAY'
+    assert court_audit_values(row,{'surface':'HARD'},None,valid_surface)['surfaceConflict']
+    row[16]['matchFields']['participants']=['a','c']
+    assert court_audit_values(row,{'surface':'MIXED'},None,valid_surface)['specificSurface'] is None
     prior={'columns':{'venue':{},'specificSurface':{},'round':{}},'persistentColumnGaps':{'venue':{},'round':{}}}
     assert court_comparable_prior(prior,True)==prior
     assert court_comparable_prior(prior,False)=={'columns':{'round':{}},'persistentColumnGaps':{'round':{}}}
@@ -513,7 +518,7 @@ def self_test():
     assert json.loads(test.stdout)==[]
     print('PASS tennis target arithmetic, freshness, unchanged-ID recovery, exact teams and career-high conflict separation')
 
-COURT_COVERAGE_DEFINITION='identity_bound_agreed_event_detail_reviewed_catalogue_v2'
+COURT_COVERAGE_DEFINITION='identity_bound_specific_detail_over_mixed_edition_v3'
 COURT_COLUMNS=('venue','specificSurface')
 ROUND_COVERAGE_DEFINITION='explicit_normalized_agreeing_round_v2'
 
@@ -527,8 +532,10 @@ def court_audit_values(row,event,reviewed,verified_surface):
     # Only retained catalogue metadata that still matches the reviewed
     # edition and exact fixture proof is eligible; never use a stale record.
     meta=reviewed if reviewed and proof.get('catalogueMetadata')==reviewed and not proof.get('catalogueTournamentConflict') else {}
-    surfaces={x['surface'] for x in (event,meta) if verified_surface(x)}
-    if detail.get('surface') in ('HARD','CLAY','GRASS','CARPET','MIXED'):surfaces.add(detail['surface'])
+    # MIXED describes the edition, not a contradiction to an exact match court.
+    # Two different specific surfaces remain a conflict; never infer a court from MIXED.
+    surfaces={x['surface'] for x in (event,meta) if verified_surface(x) and x.get('surface')!='MIXED'}
+    if detail.get('surface') in ('HARD','CLAY','GRASS','CARPET'):surfaces.add(detail['surface'])
     venues={x['venue'] for x in (event,detail,meta) if x.get('venue') in ('I','O')}
     return {'venue':next(iter(venues)) if len(venues)==1 else None,
             'specificSurface':next(iter(surfaces)) if len(surfaces)==1 and 'MIXED' not in surfaces else None,
@@ -564,6 +571,7 @@ def main():
         requests=[]
         request_ids=[]
         court_conflicts={'venue':[],'specificSurface':[]}
+        surface_gaps={}
         for mid,rows in groups.items():
             row=rows[0]
             unique=all(x==row for x in rows)
@@ -577,6 +585,9 @@ def main():
             if unique and court['specificSurface']:extras['specificSurface'].append(mid)
             if unique and court['venueConflict']:court_conflicts['venue'].append(mid)
             if unique and court['surfaceConflict']:court_conflicts['specificSurface'].append(mid)
+            if not unique or not court['specificSurface']:
+                lane=('conflicting_duplicate' if not unique else 'conflicting_specific_court' if court['surfaceConflict'] else 'identity_conflict' if proof.get('catalogueTournamentConflict') else 'mixed_edition_needs_match_court' if e.get('surface')=='MIXED' else 'recurring_series_needs_match_court' if '/utr-' in str(e.get('url','')) else 'exact_edition_or_match_detail' if f['EDITIONS']['exact_edition'](e) else 'unlinked_needs_match_detail')
+                surface_gaps.setdefault(lane,[]).append(mid)
             if unique and isinstance(row[8],list) and len(row[8])==2 and all(f['valid_daily_price'](v) for v in row[8]):extras['priceAB'].append(mid)
             numeric=[]
             for i,side in enumerate(('A','B')):
@@ -609,11 +620,11 @@ def main():
         for key,known_ids in extras.items():
             cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
         all_groups=grouped_rank_coverage(groups,doc['events'],cols,sorted(cols))
-        days.append({'courtEvidenceConflicts':{k:sorted(v) for k,v in court_conflicts.items()},'groupColumnCoverage':all_groups,'groupColumnTarget':group_column_target(all_groups),'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
+        days.append({'specificSurfaceRecovery':{'byLane':{k:len(v) for k,v in sorted(surface_gaps.items())},'matchIdsByLane':{k:sorted(v) for k,v in sorted(surface_gaps.items())},'basis':'Missing specific court only; MIXED edition is not a match court. No inference from venue or location.'},'courtEvidenceConflicts':{k:sorted(v) for k,v in court_conflicts.items()},'groupColumnCoverage':all_groups,'groupColumnTarget':group_column_target(all_groups),'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
                      'profileAudit':profile_status,'profilePerformance':{'requestedSides':len(requests),'uniqueRequests':unique_requests,'reusedRequests':len(requests)-unique_requests if unique_requests is not None else None,'elapsedMs':round((time.monotonic()-profile_started)*1000)},'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
-            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed courts. Round requires explicit normalized agreeing labels; qualifying is distinct from main draw. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed-only courts; exact match court can refine a mixed edition. Round requires explicit normalized agreeing labels; qualifying is distinct from main draw. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
     report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
