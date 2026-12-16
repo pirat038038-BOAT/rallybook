@@ -8,6 +8,7 @@ on:
       - 'scripts/run-github-refresh.py'
       - 'scripts/test-tennis-failure-isolation.py'
       - 'scripts/preflight-independent-sports.py'
+      - 'scripts/plan-independent-sports-recovery.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - 'scripts/run-github-refresh.py'
       - 'scripts/test-tennis-failure-isolation.py'
       - 'scripts/preflight-independent-sports.py'
+      - 'scripts/plan-independent-sports-recovery.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   workflow_dispatch:
 permissions:
@@ -35,6 +37,7 @@ jobs:
             scripts/run-github-refresh.py
             scripts/test-tennis-failure-isolation.py
             scripts/preflight-independent-sports.py
+            scripts/plan-independent-sports-recovery.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
@@ -45,3 +48,4 @@ jobs:
       - run: python -m py_compile scripts/run-github-refresh.py
       - run: python scripts/test-tennis-failure-isolation.py -v
       - run: python scripts/preflight-independent-sports.py --self-test
+      - run: python scripts/plan-independent-sports-recovery.py --self-test
