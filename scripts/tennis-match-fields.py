@@ -1391,6 +1391,41 @@ def metadata_recovery_queue(doc):
             'byLane':lanes,'groups':rows}
 
 
+def venue_recovery_queue(doc):
+    """Route missing or conflicting venue observations without guessing a court."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):
+            observations[row[0]].append(row)
+    groups={};known=0
+    for mid,rows in sorted(observations.items()):
+        row=rows[0];event=doc.get('events',{}).get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {};meta=proof.get('catalogueMetadata') or {}
+        edition=EDITIONS['exact_edition'](event)
+        venues={e.get('venue') for e in (event,detail,meta) if isinstance(e,dict) and e.get('venue') in ('I','O')}
+        external=proof.get('catalogueTournament') or {}
+        if any(r!=row for r in rows):lane='conflicting_duplicate'
+        elif len(venues)>1:lane='venue_conflict_review'
+        elif len(venues)==1:
+            known+=1;continue
+        elif proof.get('catalogueTournamentConflict'):lane='identity_conflict'
+        elif edition and '/utr-' in edition:lane='recurring_week_unverified'
+        elif edition:lane='exact_edition'
+        elif external:lane='catalogue_only_needs_edition'
+        else:lane='unresolved_identity'
+        key=(lane,edition or external.get('title') or str(row[2]))
+        group=groups.setdefault(key,{'lane':lane,'editionOrGroup':key[1],'matchIds':[]})
+        group['matchIds'].append(mid)
+    items=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['lane'],g['editionOrGroup']))
+    lanes=collections.Counter()
+    for g in items:
+        g['affectedMatches']=len(g['matchIds']);lanes[g['lane']]+=g['affectedMatches']
+    return {'known':known,'missing':len(observations)-known,'total':len(observations),
+            'byLane':dict(sorted(lanes.items())),'groups':items,
+            'basis':'Same recorded venue agreement as supplemental coverage; diagnostic only. No venue inferred from surface, country, season or source group.'}
+
+
 def valid_daily_price(value):
     """Strict finite decimal odds, not booleans or placeholders."""
     return type(value) in (int,float) and 1 < value < float('inf')
@@ -2042,7 +2077,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'venueRecoveryQueue':venue_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
