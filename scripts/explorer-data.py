@@ -97,16 +97,25 @@ def listing_price(raw):
  except (ValueError,TypeError,OverflowError):return None
  return value if 1<value<100000 else None
 
-def parse_page(body,requested):
+def parse_page(body,requested,diagnostics=None):
+ # Optional structural counters only; never retain response bodies or titles.
+ audit=diagnostics if diagnostics is not None else {}
+ audit.update(resultTables=0,datedTables=0,requestedDateTables=0,matchRows=0,
+              missingEvent=0,missingPair=0,missingParticipants=0,missingMatchId=0,
+              parsedRows=0,requestedDateRows=0,bodyBytes=len(body))
  doc=html.fromstring(body);out=[];checked=dt.datetime.now(ZoneInfo('Asia/Bangkok')).isoformat()
  for table in doc.xpath('//table[contains(concat(" ",normalize-space(@class)," ")," result ")]'):
-  rows=table.xpath('./tbody/tr[@id or contains(@class,"head")]')
-  if not rows:continue
+  audit['resultTables']+=1
+  # lxml does not insert an implicit tbody like a browser does.
+  rows=table.xpath('./tbody/tr[@id or contains(@class,"head")] | ./tr[@id or contains(@class,"head")]')
   before=table.xpath('preceding-sibling::*[1]');m=re.search(r'(\d{2})\.\s*(\d{2})\.\s*(20\d{2})',text(before[0]) if before else '')
   if not m:continue
   source_date=f'{m[3]}-{m[2]}-{m[1]}';event=None
   try:dt.date.fromisoformat(source_date)
   except ValueError:continue
+  audit['datedTables']+=1
+  if source_date==requested:audit['requestedDateTables']+=1
+  if not rows:continue
   for row in rows:
    if 'head' in (row.get('class') or '').split():
     links=row.xpath('.//a[@href]')
@@ -118,13 +127,19 @@ def parse_page(body,requested):
     event['level']=explicit_independent_level(event) or event['level']
     if re.search(r'\bmixed\s+doubles\b',name,re.I) or re.search(r'(?:[?&]type=mixed(?:&|$)|/mix/)',href,re.I):event['gender']='mixed'
     continue
-   if not event or row.get('id','').endswith('b'):continue
+   if row.get('id','').endswith('b'):continue
+   audit['matchRows']+=1
+   if not event:
+    audit['missingEvent']+=1;continue
    second=row.getnext()
-   if second is None or second.get('id')!=row.get('id')+'b':continue
+   if second is None or second.get('id')!=row.get('id')+'b':
+    audit['missingPair']+=1;continue
    anchors=[r.xpath('./td[contains(@class,"t-name")]//a[contains(@href,"/player/") or contains(@href,"/doubles-team/")]') for r in (row,second)]
-   if not all(anchors):continue
+   if not all(anchors):
+    audit['missingParticipants']+=1;continue
    anchors=[x[0] for x in anchors];detail=row.xpath('.//a[contains(@href,"match-detail")]/@href');mid=re.search(r'id=(\d+)',detail[0] if detail else '')
-   if not mid:continue
+   if not mid:
+    audit['missingMatchId']+=1;continue
    doubles='/doubles-team/' in anchors[0].get('href','')
    players=[{'name':text(a),'url':BASE+a.get('href'),'id':None,'country':None,'birthDate':None,'rank':None} for a in anchors]
    courses=row.xpath('./td[starts-with(@class,"course")]');prices=[]
@@ -146,6 +161,8 @@ def parse_page(body,requested):
    explicit=row.get('data-winner');explicit=int(explicit) if explicit in ('1','2') else None
    status,winner=observed_status(results,pairs,bestof,' '.join(markers),explicit)
    out.append({'id':'te-'+mid[1],'sourceDate':source_date,'date':date,'dateBasis':'Thailand' if instant else 'source-date-unknown-time','time':thai_time,'utc':instant,'players':players,'tournament':dict(event),'discipline':'doubles' if doubles else 'singles','round':source_round,'status':status,'winner':winner,'score':' '.join(scores),'setScores':pairs,'resultSummary':results,'prices':prices,'priceKind':'source_display','source':BASE+detail[0],'observedAt':checked,'evidence':{'source':BASE+f'/matches/?type=all&year={source_date[:4]}&month={int(source_date[5:7])}&day={int(source_date[8:])}','checkedAt':checked,'resultSummary':results,'method':'fresh source result and complete set-score validation','statusCode':STATUS_CODES[status]}})
+ audit['parsedRows']=len(out)
+ audit['requestedDateRows']=sum(r['sourceDate']==requested for r in out)
  return out
 
 def fetch_day(date):
