@@ -1231,7 +1231,7 @@ function leagueRecoveryWorkbench(plan,master,now=Date.now()){
   for(const row of day.leagues){
    const l=names.get(row?.id),provider=sourceScope(l)?.provider??null;
    if(!l||row.provider!==provider||!['observed','no_matching_rows','archive_unavailable','unmapped'].includes(row.status)||(!provider)!==(row.status==='unmapped'))return null;
-   const expected=provider==='API-Basketball'?'api_source_only_basic_fields':'canonical_display_audit';
+   const expected=provider==='API-Basketball'?'source_only_basic_fields':'canonical_display_audit';
    const observed=row.status==='observed'&&row.measurement===expected&&Number.isSafeInteger(row.rows)&&row.rows>0&&Array.isArray(row.columns);
    const cols=observed?row.columns.filter(c=>Number.isSafeInteger(c?.eligible)&&c.eligible<=row.rows&&Number.isSafeInteger(c.available)&&c.available>=0&&c.available<=c.eligible&&c.missing===c.eligible-c.available):[];
    // Duplicate field names invalidate that field even when one duplicate is malformed.
