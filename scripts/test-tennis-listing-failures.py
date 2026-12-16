@@ -9,7 +9,7 @@ import urllib.error
 source = pathlib.Path(__file__).with_name('refresh-daily.py').read_text()
 tree = ast.parse(source)
 fns = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-       and node.name in ('listing_failure_kind','listing_empty_allowed','listing_outage_summary')]
+       and node.name in ('listing_failure_kind','listing_empty_allowed','listing_outage_summary','listing_request_order')]
 ns = {'urllib': urllib, 're': re}
 exec(compile(ast.Module(body=fns, type_ignores=[]), '<listing_failure_kind>', 'exec'), ns)
 classify = ns['listing_failure_kind']
@@ -38,6 +38,14 @@ class ListingFailureTest(unittest.TestCase):
                 raise RuntimeError('wrapped') from error
         except RuntimeError as error:
             self.assertEqual(classify(error), 'http_429')
+
+    def test_near_term_first(self):
+        today=dt.date(2026,12,16)
+        days=[today+dt.timedelta(days=i) for i in range(-90,4)]
+        ordered=ns['listing_request_order'](days+[today],today)
+        self.assertEqual(ordered[:6],[today+dt.timedelta(days=i) for i in (0,1,2,3,-1,-2)])
+        self.assertEqual(set(ordered),set(days))
+        self.assertEqual(len(ordered),len(days))
 
     def test_empty_future(self):
         today=dt.date(2026,12,16);future=today+dt.timedelta(days=1)

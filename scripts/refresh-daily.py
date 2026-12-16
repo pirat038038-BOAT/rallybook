@@ -43,6 +43,11 @@ def listing_shape_kind(shape):
  if not shape.get('requestedDateRows'):return 'rows_rejected_or_other_date'
  return 'dated_rows_present'
 
+def listing_request_order(dates,today):
+ # Current and near-future source dates occupy the first worker batch,
+ # then recent past before older catch-up. Preserve every requested date.
+ return sorted(set(dates),key=lambda day:(0,(day-today).days) if day>=today else (1,(today-day).days))
+
 def listing_empty_allowed(day,today,shape):
  # Future zero rows require an explicitly dated empty result table.
  # A generic landing page, wrong date or rejected rows is not an empty board.
@@ -822,7 +827,7 @@ def refresh():
   except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for day,rows,evidence in pool.map(get_day,sorted(dates)):
+  for day,rows,evidence in pool.map(get_day,listing_request_order(dates,TODAY)):
    if evidence.get('error'):report['sourceFailures'].append(evidence)
    else:report['sourcePages'].append(evidence)
    batches.append(rows)
