@@ -10,6 +10,8 @@ on:
     paths:
       - 'scripts/badminton-daily-column-check.py'
       - 'scripts/badminton-data-quality.py'
+      - 'scripts/badminton-retained-daily-quality-monitor.py'
+      - 'scripts/badminton-coverage-target-plan.py'
       - 'scripts/badminton-title-level.py'
       - 'scripts/check-badminton-title-level.py'
       - 'scripts/sync-badminton-daily-odds.py'
@@ -24,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-daily-column-check.py --self-test
+      - run: python3 scripts/badminton-retained-daily-quality-monitor.py --self-test
       - run: python3 scripts/check-badminton-title-level.py
       - name: Audit stored daily snapshot (no network requests)
         env:
@@ -139,6 +142,45 @@ jobs:
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
           PY
+      - name: Monitor current Bangkok board and previous six dates
+        if: always()
+        run: |
+          set -euo pipefail
+          TODAY=$(TZ=Asia/Bangkok date +%F)
+          python3 scripts/badminton-retained-daily-quality-monitor.py --date "$TODAY" --days 7 > badminton-quality-monitor.json
+          python3 - <<'PY'
+          import json, os
+          with open('badminton-quality-monitor.json',encoding='utf-8') as f:r=json.load(f)
+          assert r['requestsAttempted']==r['productionWrites']==0
+          assert r['observedDates']+sum(r['unavailableDates'].values())==r['requestedDates']
+          assert r['worldwideCoveragePct'] is None
+          lines=['## Current Bangkok board: '+r['date'],
+                 'Stored dates observed: '+str(r['observedDates'])+'/'+str(r['requestedDates']),
+                 'An empty or missing board is not proof that no matches are scheduled.',
+                 '', '| Date | State | Rows | Passed | Below 90% | N/A | Cells to 90% |','|---|---|---:|---:|---:|---:|---:|']
+          for d in r['dateReports']:
+              t=d.get('targetSummary',{})
+              lines.append(f"| {d['date']} | {d['status']} | {d.get('fixtureRows','—')} | {t.get('passedColumns','—')} | {t.get('belowTargetColumns','—')} | {t.get('notApplicableColumns','—')} | {t.get('additionalCellsTo90','—')} |")
+          c=r['current']
+          if c is not None:
+              assert sum(g['fixtureRows'] for g in c['categories'])==c['fixtureRows']
+              assert c['targetSummary']['measuredColumns']+c['targetSummary']['notApplicableColumns']==len(c['columns'])
+              lines+=['','Dated source health: '+c['datedBoardHealth']['status'],
+                      'Archive attempt age (seconds): '+str(c['boardAgeSeconds']),
+                      '', '| Discipline | Rows | Below 90% | Cells to 90% |','|---|---:|---:|---:|']
+              for g in c['categories']:
+                  t=g['targetSummary']
+                  lines.append(f"| {g['category']} | {g['fixtureRows']} | {t['belowTargetColumns']} | {t['additionalCellsTo90']} |")
+          lines+=['','### Prior dates: weighted coverage (excludes fresh prices)',
+                  '| Column | Available | Eligible | Coverage | To 90% |','|---|---:|---:|---:|---:|']
+          for name,col in sorted(r['priorDateWeightedCoverage'].items(),key=lambda kv:(-kv[1]['additionalRequired'],kv[0])):
+              pct='N/A' if col['coveragePct'] is None else f"{col['coveragePct']:.2f}%"
+              lines.append(f"| {name} | {col['available']} | {col['eligible']} | {pct} | {col['additionalRequired']} |")
+          lines+=['','### Flags']+['- '+json.dumps(flag,sort_keys=True) for flag in r['flags']]
+          output='\n'.join(lines)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
       - name: Save aggregate report
         if: always()
         uses: actions/upload-artifact@v4
@@ -147,5 +189,6 @@ jobs:
           path: |
             daily-column-report.json
             badminton-price-replay.json
+            badminton-quality-monitor.json
           if-no-files-found: ignore
           retention-days: 7
