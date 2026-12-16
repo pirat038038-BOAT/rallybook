@@ -36,7 +36,7 @@ def snapshot(doc,now,audit):
             "missingSetReasons":r["setScoreGaps"]["byReason"],
             "gaps":r["gaps"]}
 
-def preview(docs,history,observations,days,now,*,saved_tables=(),previous_tables=None):
+def preview(docs,history,observations,days,now,*,saved_tables=(),previous_tables=None,context_tables=None):
     if now.utcoffset() is None:raise ValueError("Timezone required")
     engine=load_script("recovery_v659","recover-volleyball-daily-v411.py")
     audit=load_script("column_audit_v659","volleyball-column-audit.py").audit
@@ -46,7 +46,7 @@ def preview(docs,history,observations,days,now,*,saved_tables=(),previous_tables
         engine.checked_board(doc,day)
     days=sorted(set(days))
     before={d:snapshot(working[d],now,audit) for d in days if d in working}
-    recovered,retired,_,conflicts=engine.recovery(working,deepcopy(list(history)),deepcopy(list(observations)),days,now,deepcopy(saved_tables),deepcopy(previous_tables))
+    recovered,retired,_,conflicts=engine.recovery(working,deepcopy(list(history)),deepcopy(list(observations)),days,now,deepcopy(saved_tables),deepcopy(previous_tables),deepcopy(context_tables))
     reports={}
     for d,b in before.items():
         a=snapshot(working[d],now,audit)
@@ -92,7 +92,9 @@ def run(root,now,days):
     obs=[r for name in ("volleyball-v411-reviewed-espn-fields.json","volleyball-v411-reviewed-cbv-final.json") for r in read(name,{}).get("records",[])]
     saved=read("volleyball-v411-standings.json.gz",{}).get("observations",[])
     previous=read("previous-league-tables.json.gz",{})
-    return preview(docs,history.values(),obs,days,now,saved_tables=saved,previous_tables=previous)
+    from volleyball_cached_season_review_v659 import read_cache
+    context_tables=read_cache(root/"data/sports-context.json.gz").get("tables",{})
+    return preview(docs,history.values(),obs,days,now,saved_tables=saved,previous_tables=previous,context_tables=context_tables)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
