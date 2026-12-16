@@ -88,8 +88,9 @@ function matchStatObservation(r,league,bound=null,events=null,apiPlayers=false){
  const ratings=!!teams&&shots.every(Boolean)&&teams.every(t=>count(t.orb)&&count(t.tov)&&['totalTurnovers','turnovers'].includes(t.turnoverBasis)&&100*(t.fg[1]-t.orb+t.tov)+44*t.ft[1]>0);
  const played=bound?.players?.flatMap(t=>t.players).filter(p=>!p.didNotPlay)??[];
  const nativeLeagueId=espn?feed:api?league.binding.leagueId:league.binding?.leagueSlug;
+ const ot=A.overtimeEvidence(r,periods);
  return {id:r.id,date:r.date,season:A.seasonOf(r)??'unknown',nativeLeagueId,
-  start:r.start,teamIds:[String(r.aId),String(r.bId)],score,a:r.a,b:r.b,period:!!periods,quarterApplicable:quarter,quarters:!!periods?.Q1&&!!periods?.Q2&&!!periods?.Q3&&!!periods?.Q4,halves:!!periods?.H1&&!!periods?.H2,observedOT:!!periods?.OT,teamBox:espn?!!teams:null,playerBox:espn?!!bound?.players:api?apiPlayers:null,shooting:espn?shots.every(Boolean):null,playerShooting:espn?played.length>0&&played.every(p=>Object.keys(A.playerShooting(p.stats)).length===6):null,ratings:espn?ratings:null,events:espn?!!events:null,fields};
+  start:r.start,teamIds:[String(r.aId),String(r.bId)],score,a:r.a,b:r.b,period:!!periods,quarterApplicable:quarter,quarters:!!periods?.Q1&&!!periods?.Q2&&!!periods?.Q3&&!!periods?.Q4,halves:!!periods?.H1&&!!periods?.H2,observedOT:!!periods?.OT,otExpected:ot.expected,otIndividualCount:ot.individualCount,otIndividualVerified:ot.individual,teamBox:espn?!!teams:null,playerBox:espn?!!bound?.players:api?apiPlayers:null,shooting:espn?shots.every(Boolean):null,playerShooting:espn?played.length>0&&played.every(p=>Object.keys(A.playerShooting(p.stats)).length===6):null,ratings:espn?ratings:null,events:espn?!!events:null,fields};
 }
 function matchStatisticsInventory(rows,provider){
  const cell=k=>{const a=rows.filter(r=>typeof r[k]==='boolean');return a.length||!rows.length&&(provider==='ESPN'||provider==='API-Basketball'&&k==='playerBox'||['period','halves'].includes(k))?coverageCell(a.length,a.filter(r=>r[k]).length):null;};
