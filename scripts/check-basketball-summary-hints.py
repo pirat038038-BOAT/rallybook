@@ -108,6 +108,46 @@ class SummaryHintsTest(unittest.TestCase):
         self.board(DAY, [ROW, {**ROW, 'id':OTHER}])
         self.assertEqual({j['mid'] for j in self.jobs()}, {MID, OTHER})
 
+    def test_checkpoint_validation_and_atomic_replacement(self):
+        state = self.dist / 'data' / 'attempts.json'
+        load, save = MODULE['load_attempts'], MODULE['save_attempts']
+        self.assertEqual(load(state, NOW), {})
+        legacy = dict(at=NOW.isoformat(), feed=FEED)
+        current = {**legacy, 'kind':'new', 'window':'recent'}
+        old = {**legacy, 'at':(NOW-dt.timedelta(days=15)).isoformat()}
+        save(state, {MID:legacy, OTHER:current, 'espn-basketball-125':old})
+        self.assertEqual(load(state, NOW), {MID:legacy, OTHER:current})
+        original = state.read_bytes()
+        # A failed replacement must preserve the previous durable reservation.
+        with patch.object(Path, 'replace', side_effect=OSError('simulated failure')):
+            with self.assertRaises(OSError):
+                save(state, {MID:current})
+        self.assertEqual(state.read_bytes(), original)
+        self.assertFalse(state.with_suffix('.tmp').exists())
+        for bad in ([], {'invalid':legacy}, {MID:None}, {MID:{**legacy,'at':'bad'}},
+                    {MID:{**legacy,'at':(NOW+dt.timedelta(seconds=1)).isoformat()}},
+                    {MID:{**legacy,'feed':[]}}, {MID:{**legacy,'feed':'basketball/unknown'}},
+                    {MID:{**legacy,'kind':'invalid'}}, {MID:{**legacy,'window':'invalid'}}):
+            state.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                load(state, NOW)
+        state.write_text('{"'+MID+'":'+json.dumps(legacy)+',"'+MID+'":'+json.dumps(current)+'}')
+        with self.assertRaises(ValueError):
+            load(state, NOW)
+        state.write_text('{')
+        with self.assertRaises(ValueError):
+            load(state, NOW)
+
+    def test_invalid_checkpoint_blocks_scheduler_before_any_collection(self):
+        state = self.dist/'data/basketball-center-summary-attempts.json'
+        state.parent.mkdir()
+        state.write_text('{')
+        method = MODULE['run']
+        with patch.dict(method.__globals__, dict(ROOT=self.dist, collect_jobs=lambda *a: self.fail('collection must not run'))):
+            with self.assertRaises(ValueError):
+                method(self.hint_file)
+        self.assertEqual(state.read_text(), '{')
+
     def test_backoff_prevents_provider_call_and_attempt_write(self):
         hold = self.dist / 'hold.json'
         hold.write_text(json.dumps({'site.api.espn.com':{'retryAfter':9999999999}}))
