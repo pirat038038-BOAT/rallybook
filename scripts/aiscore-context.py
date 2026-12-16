@@ -10,21 +10,7 @@ def basketball_counts(stats):
  raw=stats.get('position');rank=integer(raw,True)
  if raw is not None and rank is None and not (type(raw) in (str,int,float) and C['number'](raw)==0):return None
  views=C['STATS']['aiscore'](stats,'basketball')
- for name,prefix in [('overall',''),('home','home'),('away','away')]:
-  def field(k):return prefix+k[0].upper()+k[1:] if prefix else k
-  def supplied(*keys):
-   vals=[stats[field(k)] for k in keys if stats.get(field(k)) is not None]
-   if not vals:return None,False
-   parsed=[integer(v) for v in vals]
-   return parsed[0],any(v is None or v!=parsed[0] for v in parsed)
-  view=views[name]
-  pairs={k:supplied(*keys) for k,keys in [('wins',('won',)),('losses',('loss','lost')),('draws',('draw',)),('played',('total','matches'))]}
-  for k,(v,bad) in pairs.items():
-   if stats.get(field({'wins':'won','losses':'loss','draws':'draw','played':'total'}[k])) is not None or v is not None or bad:view[k]=v
-  w,l,d,p=(view.get(k) for k in ('wins','losses','draws','played'))
-  if any(bad for v,bad in pairs.values()) or (d is not None and d!=0) or (w is not None and l is not None and p is not None and p!=w+l):
-   view.update(wins=None,losses=None,draws=None,played=None)
-  elif w is not None and l is not None:view.update(draws=0,played=w+l if p is None else p)
+ # The shared parser validates all raw representations before any fallback.
  overall=views['overall'];overall['rank']=rank
  row={'rank':rank,'wins':overall['wins'],'losses':overall['losses'],'views':views}
  return row if rank is not None or C['STATS']['basketball_verified_record'](row) else None
