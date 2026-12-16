@@ -37,6 +37,62 @@ def gap_worklist(source,columns):
     return {"providers":providers,"competitions":competitions,
         "note":"Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."}
 
+def competition_scope_targets(source, columns):
+    """Audit each provider/country/competition/gender independently.
+
+    These are stored provider scopes, not deduplicated official league fixtures.
+    Keep the existing global worklist compatible with legacy audit consumers.
+    """
+    groups = source.get("byCompetition")
+    if not isinstance(groups, list) or not groups:
+        return {"state": "unmeasured", "scopes": [], "additionalFieldsTo90": None}
+    scopes, seen = [], set()
+    totals = {k: [0, 0] for k in columns}
+    match_total = 0
+    for row in groups:
+        scope = tuple(row.get(k) for k in ("provider", "country", "competition", "gender"))
+        nrows, counts = row.get("matches"), row.get("columns")
+        if (not all(isinstance(v, str) and v.strip() for v in scope)
+                or scope in seen or type(nrows) is not int or nrows < 1
+                or not isinstance(counts, dict) or set(counts) != set(columns)):
+            return {"state": "unmeasured", "reason": "incomplete_or_duplicate_scope",
+                    "scopes": [], "additionalFieldsTo90": None}
+        seen.add(scope)
+        match_total += nrows
+        metrics = []
+        for field, c in counts.items():
+            a, m, na = (c.get(k) for k in ("available", "missing", "notApplicable"))
+            if any(type(v) is not int or v < 0 for v in (a, m, na)) or a + m + na != nrows:
+                return {"state": "unmeasured", "reason": "invalid_scope_counts",
+                        "scopes": [], "additionalFieldsTo90": None}
+            n = a + m
+            totals[field][0] += a
+            totals[field][1] += n
+            need = max(0, (9*n+9)//10-a)
+            metrics.append({"column": field, "available": a, "applicable": n,
+                            "notApplicable": na, "missing": m,
+                            "coveragePct": round(100*a/n, 2) if n else None,
+                            "additionalNeeded": need,
+                            "state": "not_applicable" if not n else "below_target" if need else "target_met",
+                            "sourceRoutes": columns[field].get("sourceRoutes", [])})
+        metrics.sort(key=lambda v: (-v["additionalNeeded"], v["column"]))
+        needed = sum(v["additionalNeeded"] for v in metrics)
+        scopes.append(dict(zip(("provider", "country", "competition", "gender"), scope),
+                           matches=nrows, additionalFieldsTo90=needed,
+                           state="below_target" if needed else "target_met" if any(v["applicable"] for v in metrics) else "not_applicable",
+                           columns=metrics))
+    if match_total != source.get("matches") or any(
+            totals[k] != [c["available"], c["applicable"]] for k, c in columns.items()):
+        return {"state": "unmeasured", "reason": "scope_totals_do_not_reconcile",
+                "scopes": [], "additionalFieldsTo90": None}
+    scopes.sort(key=lambda v: (-v["additionalFieldsTo90"], v["country"], v["competition"], v["gender"], v["provider"]))
+    below = sum(v["state"] == "below_target" for v in scopes)
+    return {"state": "below_target" if below else "target_met" if any(v["state"] == "target_met" for v in scopes) else "not_applicable",
+            "scopeCount": len(scopes), "belowTargetScopes": below,
+            "additionalFieldsTo90": sum(v["additionalFieldsTo90"] for v in scopes),
+            "scopes": scopes,
+            "basis": "Stored provider scopes; field deficits are not unique missing matches or official league coverage."}
+
 def build(report, now):
     generated=datetime.fromisoformat(report["generatedAt"].replace("Z","+00:00"))
     if generated.utcoffset() is None or now.utcoffset() is None:
@@ -65,6 +121,8 @@ def build(report, now):
             "priority":sorted(gaps,key=lambda k:(-columns[k]["additionalNeeded"],k)),
             "additionalFieldsTo90":sum(columns[k]["additionalNeeded"] for k in gaps),
             "worklist":gap_worklist(source,columns),"reportFresh":0<=age<=3600}
+        days[day]["competitionScopeTargets"]=competition_scope_targets(source,columns)
+        days[day]["competitionScopeTargets"]["reportFresh"]=0<=age<=3600
         days[day]["priorityA"]=build_priority(source)
         days[day]["priorityA"]["reportFresh"]=0<=age<=3600
         monitor=source.get("freshPriceMonitor")
