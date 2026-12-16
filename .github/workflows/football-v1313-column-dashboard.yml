@@ -1,0 +1,38 @@
+name: Football V13.13 column dashboard regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-column-dashboard.py'
+      - 'scripts/check-football-column-dashboard.py'
+      - 'scripts/check-football-column-dashboard.cjs'
+      - 'scripts/publish-github-data.py'
+      - 'dist/football-coverage-center.js'
+      - '.github/workflows/football-v1313-column-dashboard.yml'
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/check-football-column-dashboard.py
+      - run: node scripts/check-football-column-dashboard.cjs
+      - run: python scripts/check-public-readback.py
+      - name: Generate retained three-day audit
+        run: |
+          python scripts/football-column-dashboard.py --output /tmp/football-column-dashboard.json.gz
+          python - <<'PY'
+          import gzip,json
+          with gzip.open('/tmp/football-column-dashboard.json.gz','rt') as f:
+              report=json.load(f)
+          for d in report['days']:
+              fields=d.get('fields',{})
+              print('COLUMN_DASHBOARD',json.dumps(dict(date=d['date'],state=d['state'],fixtures=d.get('evaluatedRows'),leagues=len(d.get('leagues',[])),providers=len(d.get('providers',[])),met=sum(v['state']=='met' for v in fields.values()),below=sum(v['state']=='below_target' for v in fields.values()),unmeasured=sum(v['state']=='unmeasured' for v in fields.values()),freshness=d.get('freshness'))))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-column-dashboard
+          path: /tmp/football-column-dashboard.json.gz
