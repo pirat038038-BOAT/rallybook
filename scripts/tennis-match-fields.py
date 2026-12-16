@@ -102,8 +102,23 @@ def parse_fields(body, row, players, observed):
     if len(boxes) != 1:
         return None
     parts = [v.strip().lower() for v in boxes[0].text_content().split(',')]
-    if len(parts) != 5:
+    if len(parts) not in (5,6):
         return None
+    court_facts=explicit_court_fields(parts[4])
+    if len(parts)==6:
+        # Some summaries separate court and setting with a comma. Accept
+        # only an explicit standalone venue or a court paired with venue.
+        # The date, clock, tournament and round positions remain unchanged.
+        tail=explicit_court_fields(parts[5])
+        if not court_facts or not tail or not (
+                set(tail)=={'venue'} or
+                (set(court_facts)=={'venue'} and set(tail)=={'surface'})):
+            return None
+        for key,value in tail.items():
+            if key in court_facts and court_facts[key]!=value:
+                court_facts.pop(key)
+            else:
+                court_facts[key]=value
     if parts[0] == 'today':
         # Resolve relative dates only from the page's own clock and source timezone.
         clocks = doc.xpath('//*[@id="tzLink"]/a[span[@class="timezone" and @title="Timezone: Berlin, Prague, Vienna"]]/text()[1]')
@@ -123,7 +138,7 @@ def parse_fields(body, row, players, observed):
     facts = {}
     candidate=detail_start_candidate(doc,row,day,parts[1],observed)
     if candidate:facts['startCandidateUtc']=candidate
-    facts.update(explicit_court_fields(parts[4]))
+    facts.update(court_facts)
     round_code=explicit_round_label(parts[3])
     if round_code:facts['round']=round_code
     if not facts:
