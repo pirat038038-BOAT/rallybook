@@ -1,5 +1,5 @@
 """Stage tracked public assets only; private data/, .git and credentials excluded."""
-import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys
+import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys,runpy,tempfile
 from urllib.parse import urlsplit
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'.rallybook-deploy'
@@ -45,6 +45,39 @@ def stage_tournament_master(public, capacity):
   target.unlink(missing_ok=True)
   print('Optional tournament master generation failed: '+str(e),file=sys.stderr)
   return {'status':'unavailable'}
+def stage_football_weekly(public,capacity):
+ # Derive only from tracked source observations and retained weekly shards.
+ # A tennis provider outage must not leave the football archive route at 404.
+ base=public/'sports-detail/football'
+ target=base/'weekly-standings'
+ try:
+  m=runpy.run_path(str(ROOT/'scripts/football-weekly-standings.py'))
+  source=m['read'](base/'tables.json.gz')
+  if source.get('sport')!='football' or not isinstance(source.get('tables'),list):
+   raise ValueError('Invalid football tables source')
+  with tempfile.TemporaryDirectory(prefix='football-weekly-stage-') as tmp:
+   candidate=pathlib.Path(tmp)/'weekly-standings'
+   if target.exists():shutil.copytree(target,candidate)
+   result=m['capture'](candidate,source['tables'])
+   index=m['read'](candidate/'index.json.gz')
+   if not index['weeks']:raise ValueError('No observed football standings')
+   names={p.name for p in candidate.iterdir()}
+   expected={'index.json.gz'}|{w['week']+'.json.gz' for w in index['weeks']}
+   if names!=expected:raise ValueError('Unexpected weekly archive files')
+   for w in index['weeks']:
+    shard=m['read'](candidate/(w['week']+'.json.gz'))
+    if len(shard['tables'])!=w['tables'] or not w['tables']:raise ValueError('Weekly index/shard mismatch')
+   old_names={p.name for p in target.iterdir()} if target.exists() else set()
+   added=len(names-old_names)
+   if added>capacity:return {'status':'skipped_file_limit','addedFiles':0}
+   target.mkdir(parents=True,exist_ok=True)
+   for p in sorted(candidate.iterdir(),key=lambda p:p.name=='index.json.gz'):
+    shutil.copyfile(p,target/p.name)
+   return {'status':'ready','addedFiles':added,'weeks':result['weeks'],'observations':result['observations'],'latestWeek':index['weeks'][0]['week'],'basis':'source_observed_latest_per_week'}
+ except (OSError,ValueError,KeyError,TypeError,EOFError) as e:
+  print('Football weekly staging unavailable: '+str(e),file=sys.stderr)
+  return {'status':'unavailable','addedFiles':0}
+
 def basketball_readback_names(files,today):
  # Reports and archive days are optional observations, not fabricated if absent.
  day=dt.date.fromisoformat(today)
@@ -71,6 +104,7 @@ def main():
  stage_profile(public)
  master=stage_tournament_master(public,len(files)+3<=20000)
  master_ready=master['status'] in ('ready','partial')
+ weekly=stage_football_weekly(public,20000-len(files)-2-int(master_ready))
  index=json.loads((public/'daily/index.json').read_text())
  source=index.get('lastSuccessAt') or index.get('updatedAt')
  if not source:raise RuntimeError('Missing source timestamp')
@@ -78,10 +112,13 @@ def main():
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
- status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready),'tournamentMaster':master,'site':origin}
+ status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles'],'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  if master_ready:names.add('daily/tournament-master.json')
+ if 'football-standings.html' in files:names.add('football-standings.html')
+ if weekly['status']=='ready':
+  names.update({'sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+weekly['latestWeek']+'.json.gz'})
  if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
  names.update(basketball_readback_names(files,today))
