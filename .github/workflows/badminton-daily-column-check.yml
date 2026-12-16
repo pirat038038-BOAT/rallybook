@@ -45,6 +45,13 @@ jobs:
           for c in r['columns']:
               assert sum(p['columns'][i]['eligible'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['eligible']
               assert sum(p['columns'][i]['missing'] for p in r['providers'] for i in range(len(p['columns'])) if p['columns'][i]['column']==c['column'])==c['missing']
+          for c in r['columns']:
+              assert c['targetCount']==(9*c['eligible']+9)//10
+              assert c['additionalTo90']==max(0,c['targetCount']-c['available'])
+              assert c['targetMet']==(c['available']>=c['targetCount'] if c['eligible'] else None)
+              for key in ('eligible','available','missing'):
+                  assert sum(next(x[key] for x in g['columns'] if x['column']==c['column']) for g in r['categories'])==c[key]
+          assert sum(g['rows'] for g in r['categories'])==r['rows']
           for side in ('A','B'):
               counts=r['rankGapReasons'][side]
               assert sum(counts.values())==r['rows']
@@ -57,10 +64,19 @@ jobs:
                    'Rows: '+str(r['rows'])+' | Board observation: '+str(r['boardAttemptedAt']),
                    'Rank sidecar: '+r['rankSidecar'],
                    'Stored rows only; no global coverage claim or provider calls.',
-                   '', '| Column | Available | Eligible | Missing | Coverage |', '|---|---:|---:|---:|---:|']
-          for c in sorted(r['columns'],key=lambda c:(-c['missing'],c['column'])):
+                   'Source board health: '+r['datedBoardHealth']['status'],
+                   'Target: 90% per eligible column, not an average.',
+                   '', '| Column | Available | Eligible | Missing | Coverage | To 90% | Status |', '|---|---:|---:|---:|---:|---:|---|']
+          for c in sorted(r['columns'],key=lambda c:(-c['additionalTo90'],-c['missing'],c['column'])):
               pct='N/A' if c['coveragePct'] is None else f"{c['coveragePct']:.2f}%"
-              summary.append(f"| {c['column']} | {c['available']} | {c['eligible']} | {c['missing']} | {pct} |")
+              state='N/A' if c['targetMet'] is None else 'PASS' if c['targetMet'] else 'BELOW'
+              summary.append(f"| {c['column']} | {c['available']} | {c['eligible']} | {c['missing']} | {pct} | {c['additionalTo90']} | {state} |")
+          summary+=['','### 90% targets by discipline','',
+                    '| Discipline | Stored rows | Passed columns | Below target | N/A | Cells to 90% |','|---|---:|---:|---:|---:|---:|']
+          for g in r['categories']:
+              t=g['targetSummary']
+              summary.append(f"| {g['category']} | {g['rows']} | {t['passedColumns']} | {t['belowTargetColumns']} | {t['notApplicableColumns']} | {t['additionalCellsTo90']} |")
+          summary+=['','Discipline shortfalls are calculated independently; they need not sum to the overall shortfall.']
           summary+=['','### Recovery priorities by affected stored rows','',
                     '| Task | Affected rows | Missing cells | Eligible cells |','|---|---:|---:|---:|']
           for task,gap in sorted(r['taskGapCounts'].items(),key=lambda item:(-item[1]['rowsAffected'],item[0])):
