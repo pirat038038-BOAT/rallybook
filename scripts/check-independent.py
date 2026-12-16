@@ -50,7 +50,8 @@ for missing in ('basketball-center.html',*basketball[:2]):
 for target in ('/basketball-center.html',*('/api/data/'+p for p in basketball)):
  def wrong(origin,route):
   return b'stale bytes' if route.split('?')[0]==target else mock_fetch(origin,route)
- must_fail(plan,wrong,'differs')
+ expected=('Readback bytes differ: '+target.removeprefix('/api/data/')) if target.startswith('/api/data/') else ('Browser page readback differs: '+target.removeprefix('/'))
+ must_fail(plan,wrong,expected)
 v.__globals__['fetch']=mock_fetch
 select=m['basketball_readback_names']
 names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json','basketball-api/2027-01-01.json.gz','sports-daily/basketball/2026-12-31.json.gz','sports-daily/basketball/2027-01-02.json.gz'}
