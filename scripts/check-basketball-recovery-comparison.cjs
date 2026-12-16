@@ -103,3 +103,42 @@ test('duplicate matches, regressed timestamps and wrong report types are rejecte
   assert.throws(() => compare(snapshot(), {...snapshot(), checkedAt: '2026-12-09T11:59:59Z'}), /Older/);
   assert.throws(() => compare(snapshot(), {...snapshot(), sport: 'football'}), /Invalid basketball/);
 });
+
+test('per-league comparisons retain exact scope and reconcile to global totals', () => {
+  const women = {...game, id:'espn-basketball-200', nativeLeagueId:'basketball/womens-college-basketball'};
+  const men = {...game, id:'espn-basketball-300', nativeLeagueId:'basketball/mens-college-basketball'};
+  const wnba = {...game, id:'espn-basketball-400', nativeLeagueId:'basketball/wnba'};
+  const api = {...game, id:'api-basketball-500', nativeLeagueId:'12'};
+  const league = (row,id,provider='ESPN') => snapshot([row],{id,provider}).leagues[0];
+  const before = {...snapshot(), leagues:[league(game,'BB0001'),league(women,'BB0002'),league(men,'BB0003'),league(api,'BB0005','API-Basketball')]};
+  const after = {...snapshot(), leagues:[league({...game,events:true},'BB0001'),league({...women,ratings:false},'BB0002'),league(wnba,'BB0004'),league(api,'BB0005','API-Basketball')]};
+  const result = compare(before,after);
+  const rows = Object.fromEntries(result.byLeague.map(r=>[r.leagueId,r]));
+  assert.equal(rows.BB0001.recoveredFields,1);
+  assert.equal(rows.BB0002.unexpectedLosses,1);
+  assert.equal(rows.BB0003.scope,'previous_only');
+  assert.equal(rows.BB0003.after.groups.period.pct,null);
+  assert.equal(rows.BB0004.scope,'current_only');
+  assert.equal(rows.BB0004.before.groups.period.status,'no_sample');
+  assert.equal(rows.BB0005.before.groups.teamBox.unsupported,1);
+  for (const field of Object.keys(result.changes)) {
+    for (const count of Object.keys(result.changes[field])) {
+      assert.equal(result.byLeague.reduce((n,r)=>n+r.changes[field][count],0),result.changes[field][count],field+':'+count);
+    }
+    for (const phase of ['before','after']) {
+      for (const count of ['eligible','available','missing','unsupported','unmeasured','notApplicable']) {
+        assert.equal(result.byLeague.reduce((n,r)=>n+r[phase].groups[field][count],0),result[phase].groups[field][count]);
+      }
+    }
+  }
+  for (const count of ['sharedFixtures','recoveredFixtures','fixturesWithLosses']) {
+    assert.equal(result.byLeague.reduce((n,r)=>n+r[count],0),result[count]);
+  }
+});
+test('a provider change creates two separate league scopes rather than a false recovery', () => {
+  const result = compare(snapshot(),snapshot([{...game,events:true}],{provider:'API-Basketball'}));
+  assert.equal(result.byLeague.length,2);
+  assert.deepEqual(result.byLeague.map(r=>r.scope).sort(),['current_only','previous_only']);
+  assert.equal(result.sharedFixtures,0);
+  assert.equal(result.recovered.length,0);
+});
