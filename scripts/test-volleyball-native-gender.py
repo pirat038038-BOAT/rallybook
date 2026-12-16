@@ -20,5 +20,12 @@ x=copy.deepcopy(m);x['teams'][0]['name']='A (W)'
 assert parse(x)['gender']==''
 assert S['volleyball_native_gender'](m['teams'],'League Mixed') is None
 assert parse(m,dict(league,name='League Women'))['gender']=='women'
-assert parse(m,league,'basketball')['gender']==''
+# Basketball now has its own independent explicit native gender parser.
+basketball=parse(m,league,'basketball')
+assert basketball['gender']=='men'
+assert basketball['fieldEvidence']['gender']['sourceMatchId']=='scores24-basketball-100'
+assert basketball['fieldEvidence']['gender']['basis']=='explicit_native_gender_fields'
+x=copy.deepcopy(m)
+for t in x['teams']:t.pop('gender',None)
+assert parse(x,league,'basketball')['gender']==''
 print('PASS native volleyball gender, conflicts, unknown fields and other-sport isolation')
