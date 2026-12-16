@@ -786,6 +786,7 @@ def deduplicate(rows):
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    if badminton:proofs=badminton_merge_proofs(old,m)
+   football_round_conflict='-football-' in m['id'] and (bool(old.get('roundConflict') or m.get('roundConflict')) or (FOOTBALL_FILL['key'](old) is not None and FOOTBALL_FILL['key'](old)==FOOTBALL_FILL['key'](m) and FOOTBALL_FILL['round_disagreement'](old,m)))
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
    if conflict:old.setdefault('sourceConflicts',[]).append({'provider':m['provider'],'score':m['score'],'source':m['source']});old['winner']=None
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
@@ -803,6 +804,7 @@ def deduplicate(rows):
      proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
      old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
+   if football_round_conflict:FOOTBALL_FILL['quarantine_round'](old)
    if not badminton and m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
     old.update(country=m['country'],countryBasis='league')
     if '-football-' in m['id']:
