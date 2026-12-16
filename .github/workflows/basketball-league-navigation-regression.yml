@@ -34,6 +34,7 @@ jobs:
           node scripts/check-basketball-league-rank-season.cjs
           node scripts/check-basketball-league-calendar.cjs
           node scripts/check-basketball-league-research.cjs
+          node scripts/check-basketball-league-workbench.cjs
   league-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
