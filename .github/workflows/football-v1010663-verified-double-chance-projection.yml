@@ -39,5 +39,5 @@ jobs:
               before=sum(bool(r.get('doubleChanceQuote')) for r in board['matches'])
               result=B['bridge'](board,archive,'football',day,now)
               after=sum(bool(r.get('doubleChanceQuote')) for r in board['matches'])
-              print('VERIFIED_DC_PREVIEW '+json.dumps(dict(date=day,status='preview_only',recordedBefore=before,recordedAfter=after,**result['verifiedDoubleChance'])))
+              print('VERIFIED_DC_PREVIEW '+json.dumps(dict(date=day,status='preview_only',recordedBefore=before,recordedAfter=after,demand=result['doubleChanceDemand'],**result['verifiedDoubleChance'])))
           PY
