@@ -156,7 +156,7 @@ def load_attempts(statefile,now):
         stamp=BOX['BOX']['instant'](value.get('at'))
         if not stamp or stamp>now:
             raise ValueError('Invalid attempt timestamp, cannot verify cooldown')
-        if value.get('feed') not in BOX['FEEDS']:
+        if not isinstance(value.get('feed'),str) or value['feed'] not in BOX['FEEDS']:
             raise ValueError('Invalid summary attempt feed')
         # Older checkpoints omit kind and window; do not invent them.
         if ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
