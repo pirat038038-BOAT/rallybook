@@ -1,5 +1,5 @@
 """Read back representative public assets and actual release identity."""
-import hashlib,json,pathlib,time,urllib.request,urllib.error,urllib.parse
+import hashlib,json,pathlib,re,time,urllib.request,urllib.error,urllib.parse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def fetch(origin,path):
  req=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-Release-Check/1'})
@@ -14,12 +14,20 @@ def verify(plan):
    if status.get('commit')!=plan['commit'] or status.get('runId')!=plan['runId'] or status.get('site')!=origin or status.get('workRequired') is not False:raise RuntimeError('Release identity mismatch')
    for name in ('basketball-center.js','basketball-api/league-master-priority-a.json'):
     if not plan['samples'].get(name):raise RuntimeError('Missing required basketball readback: '+name)
+   weekly=status.get('footballWeeklyStandings',{})
+   if weekly.get('status')=='ready':
+    latest=weekly.get('latestWeek')
+    if not isinstance(latest,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',latest):raise RuntimeError('Invalid weekly release identity')
+    for name in ('football-standings.html','sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+latest+'.json.gz'):
+     if not plan['samples'].get(name):raise RuntimeError('Missing required football weekly readback: '+name)
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
    for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html'):
     expected=plan['samples'].get(name)
     if not expected:raise RuntimeError('Missing required page readback: '+name)
     if hashlib.sha256(fetch(origin,'/'+name+'?run='+plan['runId'])).hexdigest()!=expected:raise RuntimeError('Browser page readback differs: '+name)
+   if 'football-standings.html' in plan['samples']:
+    if hashlib.sha256(fetch(origin,'/football-standings.html?run='+plan['runId'])).hexdigest()!=plan['samples']['football-standings.html']:raise RuntimeError('Browser page readback differs: football-standings.html')
    return status
   except (RuntimeError,ValueError,urllib.error.URLError,TimeoutError):
    if attempt==5:raise

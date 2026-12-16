@@ -2,6 +2,7 @@
 import argparse,concurrent.futures,datetime as dt,gzip,json,pathlib,runpy,time,urllib.request,urllib.error,threading,email.utils
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'markets';STATE=ROOT/'data/market-refresh-state.json.gz';CACHE=pathlib.Path('/tmp/rally-market-cache');CACHE.mkdir(exist_ok=True);M=runpy.run_path(str(ROOT/'scripts/market-parser.py'));CORE=['moneyline','totals','handicap','correctScore'];TZ=ZoneInfo('Asia/Bangkok')
+ROUND_LABEL=runpy.run_path(str(ROOT/'scripts/tennis-round-labels.py'))['explicit_round_label']
 def read(path):
  b=path.read_bytes();return json.loads(gzip.decompress(b) if path.suffix=='.gz' else b)
 def save(path,obj):
@@ -353,7 +354,7 @@ def detail_field_gap_priority(old,row,event,day,today,now):
  def present(value):
   return isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','n/a','none')
  surface=detail.get('surface') in ('HARD','CLAY','GRASS','CARPET') or event.get('surface') in ('HARD','CLAY','GRASS','CARPET') and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource'))
- round_known=present(row[9]) or present(detail.get('round'))
+ round_known=bool(ROUND_LABEL(row[9]) or ROUND_LABEL(detail.get('round')))
  venue=detail.get('venue') in ('I','O') or event.get('venue') in ('I','O')
  # A missing confirmed Bangkok kickoff and an explicitly unlinked edition
  # are additional recovery hints, not permission to invent time or identity.
@@ -434,7 +435,39 @@ def untimed_price_recovery_eligible(old,row,day,today,now):
  prices=row[8]
  return not (isinstance(prices,list) and len(prices)==2 and all(type(p) in (int,float) and 1<p<100000 for p in prices))
 
-def hourly_order(candidates,today,limit,untimed_ids=None):
+def round_gap_recovery_eligible(old,row,day,today,now):
+ # A current-day match with no retained round is an opportunity to reuse
+ # an existing detail request. Do not prioritize conflicting/invalid labels,
+ # retry failures, or claim a round exists when the provider has not shown it.
+ if day!=today or row[5] not in ('scheduled','live','completed','retired'):return False
+ if (old or {}).get('lastError') or not hourly_eligible(old,day,today,now):return False
+ if len(row)<17 or not isinstance(row[16],dict):return False
+ proof=row[16];detail=proof.get('matchFields')
+ if proof.get('catalogueTournamentConflict'):return False
+ if detail and (not isinstance(detail,dict) or detail.get('matchId')!=row[0] or detail.get('participants')!=row[3:5] or detail.get('sourceDate')!=row[12] or detail.get('discipline')!=row[10] or detail.get('source')!='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-')):return False
+ def missing(value):
+  return value is None or isinstance(value,str) and value.strip().lower() in ('','-','—','unknown','unconfirmed','n/a','none')
+ return missing(row[9]) and missing((detail or {}).get('round'))
+
+def surface_gap_recovery_eligible(old,row,event,day,today,now):
+ # Only current-day missing specific courts, using the existing exact-match
+ # detail request. A mixed edition or indoor-only label is not a court.
+ if day!=today or row[5] not in ('scheduled','live','completed','retired'):return False
+ if (old or {}).get('lastError') or not hourly_eligible(old,day,today,now):return False
+ if len(row)<17 or not isinstance(row[16],dict):return False
+ proof=row[16];detail=proof.get('matchFields')
+ if proof.get('catalogueTournamentConflict'):return False
+ if detail and (not isinstance(detail,dict) or detail.get('matchId')!=row[0] or detail.get('participants')!=row[3:5] or detail.get('sourceDate')!=row[12] or detail.get('discipline')!=row[10] or detail.get('source')!='https://www.tennisexplorer.com/match-detail/?id='+row[0].removeprefix('te-')):return False
+ courts=('HARD','CLAY','GRASS','CARPET')
+ if (detail or {}).get('surface') in courts:return False
+ if event.get('surface') in courts and not (event.get('surface')=='HARD' and event.get('venue')=='I' and not event.get('surfaceSource')):return False
+ # A retained reviewed catalogue court may already satisfy the gap. The
+ # audit revalidates its identity separately; avoid needless requests here.
+ meta=proof.get('catalogueMetadata')
+ if isinstance(meta,dict) and meta.get('surface') in courts and meta.get('matchId')==row[0] and meta.get('participants')==row[3:5] and meta.get('localDate')==day.isoformat() and meta.get('discipline')==row[10]:return False
+ return True
+
+def hourly_order(candidates,today,limit,untimed_ids=None,round_gap_ids=None,surface_gap_ids=None):
  # Reserve at most half today's slots for matches with missing market evidence.
  # Retain oldest-attempt rotation and nearby-date ordering for the other half.
  # A repeated source ID must never consume two slots. Conflicting records
@@ -452,8 +485,18 @@ def hourly_order(candidates,today,limit,untimed_ids=None):
  untimed_ids=untimed_ids or set()
  untimed=sorted((x for x in current if x[2] in untimed_ids),key=lambda x:(x[1],-x[-1],x[2]))[:limit//10]
  untimed_picked={x[2] for x in untimed}
- urgent=sorted([x for x in current if x[-1]>0 and x[2] not in untimed_picked],key=lambda x:(-x[-1],x[1],x[2]))[:limit//2-len(untimed)]
- picked={x[2] for x in urgent}|untimed_picked
+ # A round-gap lane consumes at most 10% of the same urgent half.
+ # Oldest attempt first; never displace the existing untimed reservation.
+ round_gap_ids=round_gap_ids or set()
+ round_jobs=sorted((x for x in current if x[2] in round_gap_ids and x[2] not in untimed_picked),key=lambda x:(x[1],-x[-1],x[2]))[:limit//10]
+ round_picked={x[2] for x in round_jobs}
+ # Specific-court requests occupy at most another tenth of the same
+ # urgent half. A match already reserved for round or odds is not duplicated.
+ surface_gap_ids=surface_gap_ids or set()
+ surface_jobs=sorted((x for x in current if x[2] in surface_gap_ids and x[2] not in untimed_picked|round_picked),key=lambda x:(x[1],-x[-1],x[2]))[:limit//10]
+ surface_picked={x[2] for x in surface_jobs}
+ urgent=sorted([x for x in current if x[-1]>0 and x[2] not in untimed_picked|round_picked|surface_picked],key=lambda x:(-x[-1],x[1],x[2]))[:max(0,limit//2-len(untimed)-len(round_jobs)-len(surface_jobs))]
+ picked={x[2] for x in urgent}|untimed_picked|round_picked|surface_picked
  # Today's large boards can consume the entire time budget before tomorrow's
  # fixtures are reached. Reserve at most one of ten slots for future days,
  # alternating across dates and preserving oldest-attempt order within each.
@@ -488,12 +531,16 @@ def hourly_order(candidates,today,limit,untimed_ids=None):
  out=[]
  for i in range(limit):
   if i%10==0 and untimed:out.append(untimed.pop(0))
+  elif i%10==4 and round_jobs:out.append(round_jobs.pop(0))
+  elif i%10==6 and surface_jobs:out.append(surface_jobs.pop(0))
   elif i%10==9 and future:out.append(future.pop(0))
   elif i%2==0 and urgent:out.append(urgent.pop(0))
   elif rotation:out.append(rotation.pop(0))
   elif urgent:out.append(urgent.pop(0))
   elif future:out.append(future.pop(0))
   elif untimed:out.append(untimed.pop(0))
+  elif round_jobs:out.append(round_jobs.pop(0))
+  elif surface_jobs:out.append(surface_jobs.pop(0))
   else:break
  return [x[2:-1] for x in out]
 
@@ -597,7 +644,7 @@ def current_date_inventory(old,day):
 
 def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
  previous_index=read(OUT/'index.json') if (OUT/'index.json').exists() else {}
- now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];untimed_ids=set();attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
+ now=dt.datetime.now(TZ);today=now.date();start=time.monotonic();state=read(STATE) if STATE.exists() else read(OUT/'index.json');prior=state.get('matches',{});catalog=set();totals={};days={};buckets={};errors=[];bundles={};dirty=set();attempted=0;moved_inventory=0;hourly_candidates=[];untimed_ids=set();round_gap_ids=set();round_gap_attempts=0;surface_gap_ids=set();surface_gap_attempts=0;attempted_days={};backoff=float(state.get('sourceBackoffUntil',0));backoff_lock=threading.Lock()
  recovery_hints={};column_hints={}
  if hourly:
   try:recovery_hints=active_recovery_hints(read(D/'odds-history/update-health.json'),today,now)
@@ -633,6 +680,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      # New matches do not starve already checked matches indefinitely.
      gap=winner_priority(old,row,now)+scheduled_price_gap_priority(old,row,now,day)+overdue_winner_gap_priority(old,row,day,today,now)+active_recovery_priority(recovery_hints,old,row,day,today,now)+detail_field_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+daily_column_gap_priority(old,row,doc['events'].get(row[2],{}),day,today,now)+column_audit_priority(column_hints,old,row,doc['events'].get(row[2],{}),day,today,now)+audited_price_gap_priority(column_hints,old,row,day,today,now)
      if untimed_price_recovery_eligible(old,row,day,today,now):untimed_ids.add(mid)
+     if round_gap_recovery_eligible(old,row,day,today,now):round_gap_ids.add(mid)
+     if surface_gap_recovery_eligible(old,row,doc['events'].get(row[2],{}),day,today,now):surface_gap_ids.add(mid)
      hourly_candidates.append((0 if day==today else abs((day-today).days), (old or {}).get('lastAttemptAt') or (old or {}).get('checkedAt') or '',mid,doc['date'],row,doc['players'][row[3]],doc['players'][row[4]],category,gap))
     continue
    if not force and not eligible(old,row,day,today,now):continue
@@ -651,7 +700,7 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
      except StopIteration:pass
      if len(candidates)>=limit:break
     lists=next_lists
- if hourly:candidates=hourly_order(hourly_candidates,today,limit,untimed_ids)
+ if hourly:candidates=hourly_order(hourly_candidates,today,limit,untimed_ids,round_gap_ids,surface_gap_ids)
  def fetch(item):
   nonlocal backoff
   mid,day,row,a,b,category=item;url='https://www.tennisexplorer.com/match-detail/?id='+mid.removeprefix('te-');cache=CACHE/(mid+'.html.gz');oldcache=CACHE/(mid+'.html')
@@ -688,6 +737,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
   for f in legacy.glob('*.json.gz') if legacy.exists() else []:f.unlink()
   if legacy.exists() and not any(legacy.iterdir()):legacy.rmdir()
   summary={'format':2,'storage':'dates/{day}.json.gz','lastAttemptAt':now.isoformat(),'finishedAt':dt.datetime.now(TZ).isoformat(),'checkedMatches':sum(bool(v.get('checkedAt')) for mid,v in prior.items() if mid in catalog),'matchesWithPrices':sum(bool(v.get('quotes')) for mid,v in prior.items() if mid in catalog),'attemptedThisRun':attempted,'failedThisRun':len(errors),'plannedThisRun':len(candidates),'deferredThisRun':max(0,len(candidates)-attempted),'sourceBackoffUntil':dt.datetime.fromtimestamp(backoff,TZ).isoformat() if backoff>time.time() else None,'archiveMatches':sum(v['total'] for v in totals.values()),'movedDateInventoryExcluded':moved_inventory,'categories':totals,'days':days,'errors':errors[-50:],'sourceNotOffered':{k:sum(v.get('marketStatus',{}).get(k,{}).get('state')=='not_offered' for v in prior.values()) for k in CORE+['oddEven']},'oddEvenStatus':'Only verified source odds; never synthesize prices','refreshMode':'hourly' if hourly else 'archive','eligibleThisRun':len(hourly_candidates) if hourly else len(candidates),'attemptedByDate':attempted_days,'hourlyEligibilityPolicy':'elapsed_55m_success_60m_failure' if hourly else None,'sourceBackoffActive':backoff>time.time()}
+  summary['roundGapRecovery']={'eligibleIds':len(round_gap_ids),'plannedMatches':sum(x[0] in round_gap_ids and x[1]==today.isoformat() for x in candidates),'attemptedMatches':round_gap_attempts,'reservedSlotCap':limit//10 if hourly else 0,'basis':'Existing request plan; attempts are not verified recovered rounds.'}
+  summary['specificSurfaceRecovery']={'eligibleIds':len(surface_gap_ids),'plannedMatches':sum(x[0] in surface_gap_ids and x[1]==today.isoformat() for x in candidates),'attemptedMatches':surface_gap_attempts,'reservedSlotCap':limit//10 if hourly else 0,'basis':'Existing requests only; actual recovered court is measured in final column audit.'}
   summary['lastNonemptyHourlyAttempt']=latest_nonempty_hourly_attempt(previous_index,summary)
   summary['lastHourlyAttemptByFixtureDate']=latest_hourly_attempts_by_date(previous_index,summary,today)
   summary['recentWinnerFixtureOutcomes']=recent_winner_fixture_outcomes(previous_index,summary,today)
@@ -699,6 +750,8 @@ def refresh(limit=600,seconds=105,since=None,force=False,hourly=False):
    for item,result,error in pool.map(fetch,candidates[offset:offset+36]):
     if error and error.get('deferred'):continue
     mid,day,row,a,b,category=item;attempted+=1;old=prior.get(mid,{});counts=totals[category];day_counts=days[day];audit=attempted_days.setdefault(day,{'attempted':0,'failed':0,'withPrices':0});audit['attempted']+=1
+    if hourly and mid in round_gap_ids and day==today.isoformat():round_gap_attempts+=1
+    if hourly and mid in surface_gap_ids and day==today.isoformat():surface_gap_attempts+=1
     winner_outcome=winner_source_outcome(result,error)
     tally_source_outcome(audit,category,row[5],winner_outcome)
     if hourly:record_winner_gap_fixture(audit,mid,category,row[5],winner_outcome,(error or result).get('checkedAt'),error)

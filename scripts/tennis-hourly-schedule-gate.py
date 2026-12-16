@@ -84,6 +84,49 @@ def plan(index,attempt,receipt,report,now):
         return True,"verified_saved_snapshot_publication_retry","publish_only"
     return True,reason,"hourly"
 
+OTHER_SPORTS=("football","basketball","volleyball","badminton")
+
+def board_freshness(board,now):
+    """Check cadence, not worldwide completeness. Partial sources are visible,
+    and zero matches are allowed only with a dated successful source receipt."""
+    today=now.astimezone(BANGKOK).date().isoformat()
+    result={}
+    sports=board.get("sports",{}) if isinstance(board,dict) else {}
+    for sport in OTHER_SPORTS:
+        try:
+            meta=sports[sport]
+            entry=meta["dates"][today]
+            observed=stamp(entry["checkedAt"])
+            count=entry["matches"]
+            if not observed<=now or observed.astimezone(BANGKOK).date().isoformat()!=today:
+                result[sport]="invalid_or_wrong_day_timestamp"
+            elif now-observed>=dt.timedelta(minutes=FRESH_MINUTES):
+                result[sport]="source_age_due"
+            elif type(count) is not int or count<0:
+                result[sport]="invalid_match_count"
+            elif entry.get("connectionStatus") not in ("ok","partial"):
+                result[sport]="connection_unverified"
+            elif not any(isinstance(x,dict) and x.get("date")==today and x.get("status")=="ok"
+                         for x in meta.get("sources",[])):
+                result[sport]="no_dated_successful_source"
+            else:
+                result[sport]="recent_check_partial" if entry["connectionStatus"]=="partial" else "recent_check"
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            result[sport]="missing_or_invalid_evidence"
+    return result
+
+def five_sport_plan(event,requested_scope,index,attempt,receipt,report,board,now):
+    # A failed scheduled public watchdog is a backup opportunity, not a forced refresh.
+    event="schedule" if event=="workflow_run" else event
+    due,reason,scope=trigger_plan(event,requested_scope,index,attempt,receipt,report,now)
+    states=board_freshness(board,now)
+    needs=[sport for sport,state in states.items() if state not in ("recent_check","recent_check_partial")]
+    # Explicit manual publish_only remains explicit. Never silently convert it
+    # to provider collection. Scheduled/push reuse must cover all five boards.
+    if event in ("schedule","push") and needs and (not due or scope=="publish_only"):
+        return True,"four_sport_cadence_due:"+",".join(needs),"hourly",states
+    return due,reason,scope,states
+
 def trigger_plan(event,requested_scope,index,attempt,receipt,report,now):
     if event=="schedule":
         return plan(index,attempt,receipt,report,now)
@@ -174,7 +217,27 @@ def self_test():
         while not decide(i,a,r,trigger)[0]:
             trigger+=dt.timedelta(minutes=20)
         assert trigger-dt.datetime.fromisoformat(source)<=dt.timedelta(minutes=60),phase
-    print("PASS: hourly freshness, Bangkok midnight, evidence validation and publication-only recovery")
+    board={"sports":{sport:{"dates":{"2026-12-15":{"checkedAt":source,"matches":0,"connectionStatus":"partial"}},
+             "sources":[{"date":"2026-12-15","status":"ok"}]} for sport in OTHER_SPORTS}}
+    assert five_sport_plan("schedule","hourly",i,a,r,report,board,now)[:3]==(False,"recent_verified_publication","hourly")
+    assert five_sport_plan("workflow_run","hourly",i,a,r,report,board,now)[0] is False
+    assert five_sport_plan("workflow_run","hourly",i,a,r,report,None,now)[2]=="hourly"
+    assert five_sport_plan("push","hourly",i,a,r,report,board,now)[2]=="publish_only"
+    for sport in OTHER_SPORTS:
+        for key,value in (("checkedAt","2026-12-15T07:00:00+07:00"),("checkedAt","2026-12-15T09:00:00+07:00"),
+                          ("checkedAt","2026-12-15T08:15:00"),("matches",True),("matches",-1),("connectionStatus","failed")):
+            bad=copy.deepcopy(board)
+            bad["sports"][sport]["dates"]["2026-12-15"][key]=value
+            result=five_sport_plan("schedule","hourly",i,a,r,report,bad,now)
+            assert result[0] and result[2]=="hourly" and sport in result[1],(sport,key,value)
+            assert five_sport_plan("push","hourly",i,a,r,report,bad,now)[2]=="hourly"
+        bad=copy.deepcopy(board);bad["sports"][sport]["sources"]=[{"date":"2026-12-14","status":"ok"}]
+        assert five_sport_plan("schedule","hourly",i,a,r,report,bad,now)[2]=="hourly"
+    assert five_sport_plan("schedule","hourly",i,a,r,report,None,now)[0]
+    assert five_sport_plan("schedule","hourly",i,a,None,report,None,now)[2]=="hourly"
+    assert five_sport_plan("workflow_dispatch","publish_only",i,a,r,report,None,now)[2]=="publish_only"
+    assert board_freshness(board,now+dt.timedelta(minutes=10))["football"]=="source_age_due"
+    print("PASS: five-sport cadence, stale/missing boards, partial evidence, manual scope and publication-only recovery")
 
 def read(path):
     try:
@@ -192,10 +255,10 @@ def main():
         self_test()
         return
     now=dt.datetime.now(UTC)
-    due,reason,scope=trigger_plan(args.event,args.requested_scope,read("dist/daily/index.json"),
+    due,reason,scope,boards=five_sport_plan(args.event,args.requested_scope,read("dist/daily/index.json"),
         read("dist/daily/last-attempt.json"),read("data/github-readback.json"),
-        read("dist/daily/reconciliation-report.json"),now)
-    print(json.dumps({"due":due,"reason":reason,"scope":scope,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES}))
+        read("dist/daily/reconciliation-report.json"),read("dist/sports-daily/index.json"),now)
+    print(json.dumps({"due":due,"reason":reason,"scope":scope,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES,"otherSportCadence":boards}))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
             f.write("due="+str(due).lower()+"\n")
@@ -206,6 +269,8 @@ def main():
             f.write("### Tennis hourly gate: "+("refresh due" if due else "recent verified snapshot retained")+"\n")
             f.write("Reason: "+reason+"\n")
             f.write("Scope: "+scope+"\n")
+            for sport,state in boards.items():
+                f.write("- "+sport+": "+state+"\n")
 
 if __name__=="__main__":
     main()

@@ -1697,7 +1697,8 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
     # Up to five of eight existing slots; put this lane before the optional
     # biography/retry lanes so they cannot crowd out the active daily board.
     # Preserve one slot for periodic rechecks and the existing retry gates.
-    for _ in range(max(0,min(5,daily_slots))):
+    daily_budget=max(0,min(5,daily_slots))
+    for slot in range(daily_budget):
         if not daily_gaps or limit<8 or len(selected)>=limit-1:break
         eligible=[j for q in queues.values() for j in q if j[0] in daily_gaps]+[j for j in retry if j[0] in daily_gaps]
         if eligible:
@@ -1709,7 +1710,19 @@ def select_jobs(candidates,verified,attempts,outcomes,now,limit=8,pending=None,g
                 return gap.get('completableTodaySides',0)+sum(
                     count for partner,count in gap.get('todayPartnerGaps',{}).items()
                     if partner in selected_urls)
-            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -completion_gain(j[0]), -streak_priority(daily_gaps[j[0]].get('auditStreak',0)), -daily_gaps[j[0]].get('auditUrgency',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
+            # Look ahead only when two existing daily slots remain. A pair
+            # whose members are both due can complete a side; an isolated
+            # lookup with no eligible partner cannot. Never bypass cooldown.
+            eligible_urls={j[0] for j in eligible}
+            can_pair=min(daily_budget-slot,limit-1-len(selected))>=2
+            def pair_gain(url):
+                if not can_pair or completion_gain(url):return 0
+                gap=daily_gaps[url]
+                return max((min(count,daily_gaps[partner].get('todayPartnerGaps',{}).get(url,0))
+                            for partner,count in gap.get('todayPartnerGaps',{}).items()
+                            if partner in eligible_urls and partner!=url and
+                            daily_gaps[partner]['firstDay']==gap['firstDay']),default=0)
+            job=min(eligible,key=lambda j:(daily_gaps[j[0]]['firstDay'], -completion_gain(j[0]), -pair_gain(j[0]), -streak_priority(daily_gaps[j[0]].get('auditStreak',0)), -daily_gaps[j[0]].get('auditUrgency',0), -daily_gaps[j[0]].get('todaySlots',0), -len(daily_gaps[j[0]].get('dates',[])), -len(daily_gaps[j[0]]['kinds']), -daily_gaps[j[0]]['slots'], attempts.get(j[0],0),priority(j)))
             selected.append(job)
             if job[0] in attempts:retry.remove(job)
             else:queues[job[2] or 'unconfirmed'].remove(job)
@@ -1938,7 +1951,8 @@ def main():
     data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPrioritySelectedProfiles']=sum(daily_gaps.get(u,{}).get('auditUrgency',0)>0 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['dailyCareerHighPriority']['selectedByStreakThreshold']={str(n):sum(daily_gaps.get(u,{}).get('auditStreak',0)>=n for u,_,_ in ([] if paused else jobs)) for n in (3,6,12,24)}
-    data['profileRecoveryQueue']['dailyCareerHighPriority']['streakPolicy']='prior audit <=2h and same career-high definition; exact date/match/side; current identity gap; priority capped at 24 rounds, after date and side completion, before group urgency; existing cooldown and budget unchanged'
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['streakPolicy']='prior audit <=2h and same career-high definition; exact date/match/side; current identity gap; priority capped at 24 rounds, after date, side completion and eligible pair lookahead, before group urgency; existing cooldown and budget unchanged'
+    data['profileRecoveryQueue']['dailyCareerHighPriority']['pairLookaheadPolicy']='When two daily slots remain, prefer an eligible reciprocal doubles pair over an isolated zero-completion lookup; immediate side completion and earliest date still take precedence. Existing cooldown and budget unchanged.'
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPriorityPolicy']='prior audit <=24h; exact date/match/side; only current verified identity gaps; date and potential side completion precede below-90 urgency; existing budget and cooldown unchanged'
     data['profileRecoveryQueue']['plannedAt']=dt.datetime.now(dt.timezone.utc).isoformat()
     start=time.monotonic();success=0;failures=0;retained_physical=0

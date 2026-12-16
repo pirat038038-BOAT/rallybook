@@ -20,11 +20,13 @@ on:
       - '.github/workflows/deploy-independent.yml'
 permissions:
   contents: read
-concurrency:
-  group: rallybook-hourly-tennis-main
-  cancel-in-progress: false
 jobs:
   deploy:
+    # Code pushes may coalesce pending deployments, but cannot cancel the
+    # pending hourly provider collection. Both deployment jobs read latest main.
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -22,7 +22,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  const key=n=>'ESPN|football|men||'+n,stamp='2026-12-16T10:00:00Z',tableKey='ESPN|soccer/eng.1|2026';
  const row=(id,rank,season)=>({name:'Team '+id,teamKey:key(id),teamId:id,scope:'League',season,rank,played:1,wins:rank===1?1:0,draws:0,losses:rank===1?0:1,for:rank===1?2:1,against:rank===1?1:2,difference:rank===1?1:-1,points:rank===1?3:0});
  const table=(season,checkedAt=stamp)=>({key:'ESPN|soccer/eng.1|'+season,leagueName:'Test League',provider:'ESPN',checkedAt,source:'https://example.com/standings',rows:[row(1,season==='2026'?1:2,season),row(2,season==='2026'?2:1,season)]});
- const start='2026-12-15T10:00:00Z',match={id:'espn-football-1',tableKeys:[tableKey],provider:'ESPN',status:'completed',aKey:key(1),bKey:key(2),aId:1,bId:2,a:'Team 1',b:'Team 2',start,date:'2026-12-15',score:[2,1],winner:1,matchMetadata:{provider:'ESPN',eventId:'1',start,homeAwayVerified:true,teamIds:['1','2'],neutralSite:false,regulationHalves:{basis:'ESPN explicit period IDs, regulation final',periods:[1,2],scores:[[0,2],[1,0]]}},preKickoffRanks:{basis:'observed_pre_kickoff',matchId:'espn-football-1',start,tableKey,season:'2026',scope:'League',source:'ESPN',teamIds:['1','2'],ranks:[2,1],checkedAt:'2026-12-15T09:00:00Z'}};
+ const start='2026-12-15T10:00:00Z',match={id:'espn-football-1',tableKeys:[tableKey],provider:'ESPN',status:'completed',aKey:key(1),bKey:key(2),aId:1,bId:2,a:'Team 1',b:'Team 2',start,date:'2026-12-15',checkedAt:'2026-12-15T13:00:00Z',source:'https://www.espn.com/soccer/match/_/gameId/1',score:[2,1],winner:1,matchMetadata:{provider:'ESPN',eventId:'1',start,homeAwayVerified:true,teamIds:['1','2'],neutralSite:false,regulationHalves:{basis:'ESPN explicit period IDs, regulation final',periods:[1,2],scores:[[0,2],[1,0]]}},preKickoffRanks:{basis:'observed_pre_kickoff',matchId:'espn-football-1',start,tableKey,season:'2026',scope:'League',source:'ESPN',teamIds:['1','2'],ranks:[2,1],checkedAt:'2026-12-15T09:00:00Z'}};
  let tables=[table('2026'),table('2025')],history=[match],failTables=false,failHistory=false,failMaster=false;
  const master={version:'12.0',sport:'football',leagues:[{leagueId:'ESPN|soccer/eng.1',leagueName:'Test League',providerId:'ESPN',observedCountries:['England'],seasons:[{seasonId:tableKey,seasonYear:2026,fixtures:1,standings:{status:'retained'}},{seasonId:'ESPN|soccer/eng.1|2024',seasonYear:2024,fixtures:8,standings:{status:'missing'}}]}]};
  const hub={get:async path=>{if(path.includes('league-master')){if(failMaster)throw Error('test master failure');return master}if(path.includes('weekly-standings/index'))return {schema:1,timezone:'Asia/Bangkok',basis:'source_observed_latest_per_week',weeks:[{week:'2026-12-14'},{week:'2026-12-07'}]};if(path.includes('weekly-standings/2026-12-14'))return {schema:1,week:'2026-12-14',tables:[table('2026')]};if(path.includes('weekly-standings/2026-12-07'))return {schema:1,week:'2026-12-07',tables:[table('2026','2026-12-10T10:00:00Z')]};if(path.includes('tables')){if(failTables)throw Error('test table failure');return {tables}}if(failHistory)throw Error('test history failure');return {matches:history}}};
@@ -32,7 +32,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
  const marker='void refreshAll();';if(!script.trimEnd().endsWith(marker))throw Error('startup marker changed');
  const body=script.trimEnd().slice(0,-marker.length)+
- '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,loadTrend,loadGlobalMaster,globalRender,globalSheets,globalDirectory,globalMasterRows,globalSummary,inventory,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({globalRows,globalCountryRows,globalMasterLoaded,globalMasterError,current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,trendModel,venueVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
+ '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,loadTrend,loadGlobalMaster,globalRender,globalSheets,globalDirectory,globalMasterRows,globalSummary,inventory,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({globalRows,globalCountryRows,globalMasterLoaded,globalMasterError,current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,trendModel,venueVisible,reconcileVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
  const api=await new Function('document','Option','RallybookHubCore','localStorage','URL','Blob','setInterval','setTimeout','TextEncoder',body)(document,Option,hub,localStorage,URL,Blob,()=>0,()=>0,Encoder);
  const state=api.state;
  check('initial standings',state().visible.length===2&&state().current.season==='2026');
@@ -77,6 +77,8 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  check('form rendered',state().formVisible[0].points===3&&el('form-rows').children.length===2);
  const home=state().venueVisible.find(r=>r.name==='Team 1'),away=state().venueVisible.find(r=>r.name==='Team 2');
  check('venue exact home away sample',home.home.n===1&&home.home.ppg===3&&home.away.n===0&&away.away.n===1&&away.away.ppg===0);
+ check('reconciled split exact counts',state().reconcileVisible.length===2&&state().reconcileVisible.every(r=>r.status==='reconciled'&&r.recovered===14)&&state().reconcileVisible[0].home.played===1);
+ check('reconciled table separate',el('reconcile-rows').children.length===4&&!el('reconcile-export').disabled);
  check('venue missing comparison stays blank',home.delta===null&&away.delta===null&&home.sampleStatus==='missing');
  check('venue graph and table',el('venue-chart').children.length===8&&el('venue-archive-rows').children.length===2);
  check('venue table column count',el('venue-official-rows').children[0].children.length===11&&el('venue-archive-rows').children[0].children.length===28);
@@ -89,7 +91,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  el('compare-snapshot').value=el('compare-snapshot').children[1].value;api.compareRender();
  check('compare selected',state().compareOther.season==='2025'&&el('compare-rows').children.length===2);
  const sheets=api.workbookSheets(),zip=api.xlsxWorkbook(sheets);
- check('eight-sheet export',sheets.length===8&&sheets.every(sh=>sh.rows.length>0)&&new DataView(zip.buffer).getUint32(0,true)===0x04034b50);
+ check('nine-sheet export',sheets.length===9&&sheets.every(sh=>sh.rows.length>0)&&new DataView(zip.buffer).getUint32(0,true)===0x04034b50);
  api.setView('away');check('missing away remains null',state().visible.every(r=>r.values[3]===null));api.setView('overall');
  el('team').value='Team 1';api.render();check('shared search',state().visible.length===1&&state().coverageVisible.length===1&&state().formVisible.length===1&&state().halfVisible.length===1&&state().venueVisible.length===1);
  el('team').value='';api.render();
