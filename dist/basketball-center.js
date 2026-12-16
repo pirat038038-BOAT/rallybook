@@ -1224,7 +1224,7 @@ if(typeof document==='undefined')return;
 const $=id=>document.getElementById(id),rawGet=p=>window.RallybookHubCore.get(p);
 const dataCache=archiveCache(async p=>{const d=await rawGet(p);if(!validCachedArchive(p,d))throw Error('wrong archive scope');return d;});
 const get=p=>basketballCachePath(p)?dataCache.get(p):rawGet(p);
-let leagueLoadMetrics=null,leagueLoading=false,loadedRange=null,timelineDay='';
+let leagueLoadMetrics=null,leagueLoading=false,leagueLoadError='',loadedRange=null,timelineDay='';
 let leagues=[],selected=null,index=null,rows=[],epoch=0,view='league',page=0,failed=0,loaded=0,scopeDates=[];
 let rankOverlay=null,rankOverlayRequest=null,rankOverlayUntil=0,rankOverlayGeneration=0;
 function clearRankOverlay(){rankOverlayGeneration++;rankOverlay=null;rankOverlayRequest=null;rankOverlayUntil=0;}
@@ -1987,6 +1987,7 @@ function render(){
  $('bc-scope').textContent=sourceScope(selected)?'ข้อมูล native '+selected.binding.provider+' ตามรหัสลีกที่ตรวจสอบ · โหลด '+loaded+' / '+(loaded+failed)+' วัน (ช่วงที่เลือก) · ไม่มีไฟล์/โหลดไม่ได้ '+failed+' วัน':'ยังไม่ยืนยัน Source Mapping ของลีกนี้ จึงไม่จับคู่จากชื่อหรือสร้างข้อมูลขึ้นเอง';
  const meter=$('bc-cache-health');if(meter){const c=dataCache.stats(),m=leagueLoadMetrics;meter.textContent='Archive cache: '+c.entries+'/'+c.max+' · TTL '+Math.round(c.ttl/1000)+' s · cache hits '+c.hits+' · shared requests '+c.joined+(m?.leagueId===selected?.id?' · โหลดลีกล่าสุด '+m.elapsedMs+' ms · '+m.files+' ไฟล์ · fetch '+m.loads+' · cache '+m.hits+' · shared '+m.joined:'')+' · วัดในหน้านี้ ไม่ใช่ benchmark ก่อน/หลัง';}
  if(leagueLoading){$('bc-data').textContent='กำลังโหลดคลังการแข่งขัน…';return;}
+ if(leagueLoadError){$('bc-data').textContent=leagueLoadError;return;}
  if(view==='modules'){showLeagueModules().catch(()=>{if(view==='modules')$('bc-data').textContent='อ่านรายงาน 20 ระบบไม่สำเร็จ';});return;}
  if(view==='prioritycolumns'){showPriorityColumns();return;}
  if(view==='upcomingcoverage'){showUpcomingCoverage();return;}
@@ -2034,13 +2035,14 @@ function render(){
  if(view==='rankhistory'){showLeagueRankHistory(team,opponent,scope,size,cutoff);return;}
  if(view==='leagueperiods'){showLeaguePeriods(team,opponent,scope,size,cutoff);return;}
  if(view==='league'){
-  const tiles=[['แมตช์ในคลัง',rows.length,'daily'],['ผลจบที่ตรวจสอบ',dashboard.results.length,'history'],['โปรแกรมล่วงหน้า',dashboard.upcoming.length,'upcoming'],['ทีมที่พบ',dashboard.teams,'teams'],['ผลที่มีคะแนนช่วง',dashboard.periods,'leagueperiods'],['ตารางคะแนน','เปิดดู','standings'],['คุณภาพข้อมูล','ตรวจสอบ','leaguequality']];
+  const tiles=[['แมตช์ในคลัง',rows.length,'archive'],['ผลจบที่ตรวจสอบ',dashboard.results.length,'history'],['โปรแกรมล่วงหน้า',dashboard.upcoming.length,'upcoming'],['ทีมที่พบ',dashboard.teams,'teams'],['ผลที่มีคะแนนช่วง',dashboard.periods,'leagueperiods'],['ตารางคะแนน','เปิดดู','standings'],['คุณภาพข้อมูล','ตรวจสอบ','leaguequality']];
   $('bc-data').innerHTML='<p class="muted">ช่วงคลังที่โหลด '+esc(loadedRange?.from)+' ถึง '+esc(loadedRange?.to)+' · ไม่ใช่ยอดทั้งฤดูกาล</p><div class="bc-overview-grid">'+tiles.map(([label,count,target])=>'<button type="button" data-bc-quick="'+target+'"><small>'+esc(label)+'</small><strong>'+esc(count)+'</strong></button>').join('')+'</div><h3>ผลการแข่งขันล่าสุด (สูงสุด 5 นัด)</h3>'+ (dashboard.results.length?leagueResultsTable(dashboard.results.slice(0,5)):'<p class="muted">ยังไม่พบผลที่ยืนยันได้ในช่วงคลังนี้</p>')+'<button type="button" data-bc-quick="history">ผลการแข่งขันทั้งหมด</button><h3>โปรแกรมล่วงหน้า (สูงสุด 5 นัด)</h3>'+(dashboard.upcoming.length?matchTable(dashboard.upcoming.slice(0,5)):'<p class="muted">ยังไม่พบโปรแกรมที่ยืนยันได้ในช่วงคลังนี้</p>')+'<button type="button" data-bc-quick="upcoming">โปรแกรมทั้งหมด</button> <button type="button" data-bc-quick="timeline">Timeline</button>'+leagueScheduleSummary(dashboard.days);
   wireLeagueQuick();return;
  }
  let list=view==='upcoming'?dashboard.upcoming:view==='history'?dashboard.results:view==='daily'?rows.filter(r=>r.date===$('bc-cutoff').value):rows;
+ page=Math.min(page,Math.max(0,Math.ceil(list.length/50)-1));
  const emptyNote=list.length?'':'<p class="muted">ไม่พบแมตช์ในข้อมูลที่โหลดตามตัวกรองนี้ · อาจยังไม่มีไฟล์หรือแหล่งข้อมูลไม่ครอบคลุม</p>';
- const extra=view==='upcoming'?leagueScheduleSummary(dashboard.days):view==='history'?'<p class="muted">Q1–Q4 / H1–H2 / OT แสดงเฉพาะคะแนนช่วงที่ตรวจสอบผลรวมตรงกับ FT; — หมายถึงไม่พบข้อมูลหรือไม่ใช้รูปแบบนั้น</p>':'';
+ const extra=view==='archive'?'<p>แมตช์ทุกสถานะในคลังที่โหลด · ไม่จำกัดวันที่ Daily · แยกตามฤดูกาลที่เลือก</p>':view==='upcoming'?leagueScheduleSummary(dashboard.days):view==='history'?'<p class="muted">Q1–Q4 / H1–H2 / OT แสดงเฉพาะคะแนนช่วงที่ตรวจสอบผลรวมตรงกับ FT; — หมายถึงไม่พบข้อมูลหรือไม่ใช้รูปแบบนั้น</p>':'';
  $('bc-data').innerHTML=extra+emptyNote+'<button type="button" id="bc-match-export" '+(!list.length?'disabled':'')+'>Export CSV (ทุกหน้า)</button><p>พบ '+list.length+' นัด · แสดงไม่เกิน 50 นัดต่อหน้า</p>'+(view==='history'?leagueResultsTable(list.slice(page*50,page*50+50)):matchTable(list.slice(page*50,page*50+50)))+'<div class="bc-pages"><button id="bc-prev" '+(!page?'disabled':'')+'>ก่อนหน้า</button><span>'+Math.min(page+1,Math.max(1,Math.ceil(list.length/50)))+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button id="bc-next" '+((page+1)*50>=list.length?'disabled':'')+'>ถัดไป</button></div>';
  $('bc-match-export').onclick=()=>saveHistoryFile(leagueMatchCsv(selected,list),'text/csv;charset=utf-8','basketball-'+selected.id+'-'+view+'.csv');
  $('bc-prev').onclick=()=>{page--;render()};$('bc-next').onclick=()=>{page++;render()};
@@ -2212,16 +2214,16 @@ function leagueResultsTable(list){
 function leagueMatchLink(r){return r.provider==='API-Basketball'?'Source ID '+esc(r.sourceMatchId)+' · <a href="sports.html?sport=basketball&amp;date='+esc(r.date)+'">Daily Source Board</a>':'<a href="'+esc(link(r))+'">Match / Form / H2H</a>';}
 function matchTable(list){return table(['วัน / เวลาไทย','ทีม A','ทีม B','FT / Live','สถานะ','รายละเอียด'],list.map(r=>'<tr>'+[r.date+' '+(r.time||''),r.a,r.b,Array.isArray(r.score)?r.score.map(v=>v??'—').join(' : '):'—',r.status].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td>'+(r.provider==='API-Basketball'?'Source ID '+esc(r.sourceMatchId)+' · <a href="sports.html?sport=basketball&amp;date='+esc(r.date)+'">Daily Source Board</a>':'<a href="'+esc(link(r))+'">Match / Form / H2H</a>')+'</td></tr>'));}
 async function loadLeague(preferredSeason=$('bc-season').value){
- const n=++epoch;leagueLoading=true;loadedRange=null;timelineDay='';page=0;const collected=[],started=performance.now(),beforeCache=dataCache.stats();leagueLoadMetrics=null;playerId='';playerMatchId='';playerSearch='';rows=[];allRows=[];seasons=seasonChoices(selected,[],catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');$('bc-season').value='';loaded=failed=0;scopeDates=[];populateTeams();render();
+ const n=++epoch;leagueLoading=true;leagueLoadError='';loadedRange=null;timelineDay='';page=0;const collected=[],started=performance.now(),beforeCache=dataCache.stats();leagueLoadMetrics=null;playerId='';playerMatchId='';playerSearch='';rows=[];allRows=[];seasons=seasonChoices(selected,[],catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');$('bc-season').value='';loaded=failed=0;scopeDates=[];populateTeams();render();
  if(!sourceScope(selected)){leagueLoading=false;render();return;}
  const a=$('bc-from').value,b=$('bc-to').value;
  const league=selected,apiOnly=league.binding.provider==='API-Basketball';
  const manifest=apiOnly?readiness?.archiveDates?.api:Object.keys(index?.sports?.basketball?.dates||{});
  const plan=archiveRangePlan(a,b,manifest);
- if(!plan){leagueLoading=false;$('bc-data').textContent='เลือกช่วงวันที่ไม่เกิน 366 วัน';return;}
+ if(!plan){leagueLoading=false;leagueLoadError='เลือกช่วงวันที่ให้ถูกต้อง ไม่เกิน 366 วัน แล้วกดโหลดช่วงวันที่';render();return;}
  // When an archive manifest is unavailable, retain the old bounded discovery
  // limit instead of probing hundreds of missing paths.
- if(plan.dates===null&&plan.days>45){leagueLoading=false;$('bc-data').textContent='ยังไม่มีรายการวันที่ของคลังสำหรับโหลดเกิน 45 วัน';return;}
+ if(plan.dates===null&&plan.days>45){leagueLoading=false;leagueLoadError='ยังไม่มีรายการวันที่ของคลังสำหรับโหลดเกิน 45 วัน';render();return;}
  loadedRange={from:a,to:b};
  const dates=plan.dates??Array.from({length:plan.days},(_,i)=>shift(a,i));scopeDates=dates;failed=plan.days-dates.length;
  $('bc-data').textContent='กำลังโหลดคลังการแข่งขัน…';
