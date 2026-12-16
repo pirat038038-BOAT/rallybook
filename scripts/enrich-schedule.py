@@ -30,39 +30,45 @@ def parse_event_fields(line):
  return result
 
 def parse_event_summary(heading,gender):
- # Restrict extraction to the edition header's adjacent metadata blocks.
- # A missing summary never authorizes reading prize tables or match payouts.
+ # Restrict extraction to the exact edition header's adjacent metadata blocks.
+ # Explicit split labels are eligible even when no combined summary is present.
+ # Never read payout tables, financial commitments or free-form descriptions.
  expected='women' if gender=='women' else 'men'
- candidates=[];labelled_prizes=[];gender_conflict=False
+ opposite='men' if expected=='women' else 'women'
+ candidates=[];labelled=[];gender_conflict=False
  for node in heading.xpath('following-sibling::*[position()<=3]'):
   if node.tag not in ('div','p','span') or node.xpath('.//table|.//h1|.//h2|.//h3'):break
   line=text(node).strip()
   if len(line)>250:break
+  if re.search(r',\s*'+opposite+r'\s*$',line,re.I) or re.fullmatch(r'(?:gender|draw)\s*:\s*'+opposite,line,re.I):gender_conflict=True
+  # Full-line labels only; reject arbitrary text or extra unrelated values.
+  court=re.fullmatch(r'(?:court surface|surface)\s*:\s*(hard|clay|grass|carpet|various surfaces)(?:\s+court)?(?:\s*(?:\(\s*(indoor|outdoor|indoors|outdoors)\s*\)|[,/]\s*(indoor|outdoor|indoors|outdoors)))?',line,re.I)
+  venue=re.fullmatch(r'(?:venue|court setting|indoor/outdoor)\s*:\s*(indoor|outdoor|indoors|outdoors)',line,re.I)
+  if court:labelled.append(parse_event_fields(court[1]+' '+(court[2] or court[3] or '')))
+  if venue:labelled.append(parse_event_fields(venue[1]))
   if re.fullmatch(r'(?:total prize money|total purse)\s*:\s*[^<>]{1,80}',line,re.I) and ',' not in re.sub(r'(?<=\d),(?=\d{3}\b)','',line):
    parsed=parse_event_fields(re.sub(r'^total purse\s*:', 'total prize money:',line,flags=re.I))
-   if parsed.get('prize') and parsed.get('currency'):labelled_prizes.append((parsed['prize'],parsed['currency']))
+   if parsed.get('prize') and parsed.get('currency'):labelled.append(parsed)
   for summary in re.findall(r'\(([^()]*)\)',line):
-   if re.search(r',\s*'+('men' if expected=='women' else 'women')+r'\s*$',summary,re.I):gender_conflict=True
+   if re.search(r',\s*'+opposite+r'\s*$',summary,re.I):gender_conflict=True
    if not re.search(r',\s*'+expected+r'\s*$',summary,re.I):continue
    candidates.append(parse_event_fields(summary))
- # Reject conflicting values independently. A missing value is not a conflict.
- if candidates:
-  out={}
-  for field in ('surface','venue'):
-   values={r[field] for r in candidates if r.get(field)}
-   out[field]=next(iter(values)) if len(values)==1 else None
-  prizes={(r['prize'],r['currency']) for r in candidates if r.get('prize') and r.get('currency')}
-  if not gender_conflict:prizes.update(labelled_prizes)
-  if len(prizes)==1:out['prize'],out['currency']=next(iter(prizes))
-  return out
- # Legacy unparenthesized summaries must still be a bounded adjacent
- # metadata block ending in the expected gender, not arbitrary text.
- first=heading.xpath('following-sibling::*[1]')
- if first and first[0].tag in ('div','p','span') and not first[0].xpath('.//table|.//h1|.//h2|.//h3'):
-  line=text(first[0]).strip()
-  if len(line)<=250 and re.search(r',\s*'+expected+r'\s*$',line,re.I):
-   return parse_event_fields(line)
- return {'surface':None,'venue':None}
+ # Legacy unparenthesized summary: only the first bounded adjacent block.
+ if not candidates:
+  first=heading.xpath('following-sibling::*[1]')
+  if first and first[0].tag in ('div','p','span') and not first[0].xpath('.//table|.//h1|.//h2|.//h3'):
+   line=text(first[0]).strip()
+   if len(line)<=250 and re.search(r',\s*'+expected+r'\s*$',line,re.I):
+    candidates.append(parse_event_fields(line))
+ # Standalone labels cannot be attributed when the nearby draw conflicts.
+ if not gender_conflict:candidates.extend(labelled)
+ out={}
+ for field in ('surface','venue'):
+  values={r[field] for r in candidates if r.get(field)}
+  out[field]=next(iter(values)) if len(values)==1 else None
+ prizes={(r['prize'],r['currency']) for r in candidates if r.get('prize') and r.get('currency')}
+ if len(prizes)==1:out['prize'],out['currency']=next(iter(prizes))
+ return out
 
 def event_round_observations(doc):
  rounds={};conflicts=set()
@@ -82,7 +88,7 @@ def fetch(url,kind,refresh=False):
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=9) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=10) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -96,7 +102,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':9,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':10,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
