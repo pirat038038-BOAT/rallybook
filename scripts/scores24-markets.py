@@ -77,6 +77,16 @@ def football_named_triplet(markets):
  # Prefer no candidate to selecting between multiple complete groups.
  return complete[0] if len(complete)==1 else None
 
+def basketball_named_pair(markets):
+ # Only recover a unique complete named pair when all competing selections
+ # identify their bookmaker. Unknown competing rows remain ambiguous.
+ if not isinstance(markets,list):return None
+ for m in markets:
+  if not isinstance(m,dict) or m.get('name') not in ('w1','w2'):continue
+  book=m.get('bookmaker')
+  if not isinstance(book,dict) or not BADMINTON_QUALITY['bookmaker_key'](book.get('name')) or m.get('bookmakerStatus')=='not_disclosed':return None
+ return badminton_named_pair(markets)
+
 def quote(raw,sport,ctx,checked):
  slug=ctx['source'].rstrip('/').split('/m-',1)[-1]
  if raw.get('sport_slug')!=SLUG[sport] or raw.get('slug')!=slug or str(raw.get('id'))!=ctx.get('providerMatchId'):raise ValueError('Public quote event/sport/slug identity mismatch')
@@ -86,12 +96,12 @@ def quote(raw,sport,ctx,checked):
  inputs=raw.get('markets',[])
  football_triplet=football_named_triplet(inputs) if sport=='football' else None
  if football_triplet:inputs=list(football_triplet.values())
- if sport=='badminton' and isinstance(inputs,list):
+ if sport in ('badminton','basketball') and isinstance(inputs,list):
   # Keep the ordinary single-pair path, including unattributed quotes.
   # Only resolve duplicates when exactly one named group is complete.
   by_side={k:[m for m in inputs if isinstance(m,dict) and m.get('name')==k] for k in ('w1','w2')}
   if any(v and any(m!=v[0] for m in v[1:]) for v in by_side.values()):
-   pair=badminton_named_pair(inputs)
+   pair=basketball_named_pair(inputs) if sport=='basketball' else badminton_named_pair(inputs)
    if pair is None:raise ValueError('Conflicting public market selections')
    inputs=list(pair.values())+[m for m in inputs if isinstance(m,dict) and m.get('name')=='x']
  for m in inputs:
@@ -104,7 +114,7 @@ def quote(raw,sport,ctx,checked):
   if not isinstance(value,(int,float))or not 1<value<100000:return None
   book=m.get('bookmaker')or {};name=book.get('name') if isinstance(book,dict) else None;sides.append({'price':value,'bookmaker':name.strip() if isinstance(name,str) and name.strip() else None})
  live=False
- if sport=='badminton':
+ if sport in ('badminton','basketball'):
   issue,live=badminton_selection_issue([markets['w1'],markets['w2']])
   if issue:return None
   for side,key in zip(sides,('w1','w2')):
@@ -112,7 +122,7 @@ def quote(raw,sport,ctx,checked):
  if original!=ordered:sides=sides[::-1]
  known=all(s['bookmaker']for s in sides)
  same=sides[0]['bookmaker']==sides[1]['bookmaker'] if known else None
- if sport=='badminton':
+ if sport in ('badminton','basketball'):
   names=[BADMINTON_QUALITY['bookmaker_key'](side['bookmaker']) for side in sides]
   known=all(names)
   same=names[0]==names[1] if known else None
@@ -123,7 +133,7 @@ def quote(raw,sport,ctx,checked):
  draw=markets.get('x',{}).get('value');draw=draw if isinstance(draw,(int,float))and 1<draw<100000 else None
  drawbook=markets.get('x',{}).get('bookmaker');drawname=drawbook.get('name') if isinstance(drawbook,dict) else None
  out={'sides':sides,'draw':draw,'drawBookmaker':drawname.strip() if draw and isinstance(drawname,str) and drawname.strip() else None,'market':'match_winner','phase':'source_display','sameBookmaker':same,'bookmakerStatus':'confirmed'if known else 'not_disclosed','provider':'Scores24','source':ctx['source'],'checkedAt':checked,'identityVerified':True,'sourceMatchId':str(raw['id']),'teamIds':list(ordered),'sourceTeamIds':list(original)}
- if sport=='badminton' and live:out.update(phase='live',stage='live',inPlay=True)
+ if sport in ('badminton','basketball') and live:out.update(phase='live',stage='live',inPlay=True)
  if football_triplet:
   out.update(stage='prematch',period='match',observationBasis='market_polled_at',sameBookmaker=True,bookmakerStatus='confirmed',verifiedFootballTriplet=True)
 
@@ -321,16 +331,16 @@ def badminton_market_gap(raw,q,ctx,sport='badminton'):
  selections={k:[m for m in markets if isinstance(m,dict) and m.get('name')==k] for k in ('w1','w2')}
  if not any(selections.values()):return 'no_winner_market'
  if any(len(v)>1 and any(m!=v[0] for m in v[1:]) for v in selections.values()):
-  pair=badminton_named_pair(markets) if sport=='badminton' else None
+  pair=basketball_named_pair(markets) if sport=='basketball' else badminton_named_pair(markets) if sport=='badminton' else None
   if pair is None:return 'conflicting_winner_selections'
   selections={k:[v] for k,v in pair.items()}
  if not all(selections.values()):return 'missing_winner_side'
  if not all(type(v[0].get('value')) in (int,float) and 1<v[0]['value']<100000 for v in selections.values()):return 'invalid_winner_price'
- if sport=='badminton':
+ if sport in ('badminton','basketball'):
   issue,_=badminton_selection_issue([selections[k][0] for k in ('w1','w2')])
   if issue:return issue
  if q is None:return 'invalid_identity_or_market'
- if sport=='badminton':
+ if sport in ('badminton','basketball'):
   if any(not BADMINTON_QUALITY['bookmaker_key'](side.get('bookmaker')) for side in q['sides']):return 'bookmaker_not_disclosed'
  elif any(not isinstance(side.get('bookmaker'),str) or side['bookmaker'].strip().casefold() in ('','unknown','n/a','-','not disclosed','not_disclosed','none','null','tbd','ไม่ระบุ bookmaker') for side in q['sides']):return 'bookmaker_not_disclosed'
  if q.get('sameBookmaker') is not True:return 'different_bookmakers'
@@ -372,11 +382,16 @@ def resolve_batch(data,sport,slugs,targets,checked,conflicts=None):
        q=None
       else:q['rowBinding']={k:row[k] for k in ('id','provider','aId','bId','start')}
      check['status']='ok' if q else 'no_price'
+     if sport=='basketball' and q and row.get('status') in ('scheduled','live'):
+      at=BADMINTON_QUALITY['timestamp'](checked);kick=BADMINTON_QUALITY['timestamp'](row.get('start'))
+      live=q.get('inPlay') is True
+      if not at or not kick or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or (row['status']=='live' and (not live or at<kick)) or (row['status']=='scheduled' and (live or at>=kick)):
+       q=None;check['status']='stage_mismatch'
      if sport=='badminton' and q and row.get('status') in ('scheduled','live') and not BADMINTON_QUALITY['phase_compatible'](row,q):
       q=None;check['status']='stage_mismatch'
     except (KeyError,TypeError,ValueError,AttributeError):
      check['status']='invalid_identity_or_market'
-   if sport in ('badminton','volleyball'):
+   if sport in ('badminton','volleyball','basketball'):
     status=check['status']
     # Identity conflicts take precedence over market-shape diagnostics.
     if status in ('missing_response','ambiguous_identity','conflicting_response','stage_mismatch'):reason=status
