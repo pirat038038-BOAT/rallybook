@@ -1,10 +1,13 @@
 name: Football historical season backfill
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '43 3 * * *'
   push:
     branches: [main]
     paths:
       - 'scripts/football-season-backfill.py'
+      - 'scripts/football-recovery-scheduler.py'
       - '.github/workflows/football-season-backfill.yml'
 permissions:
   contents: read
@@ -26,26 +29,41 @@ jobs:
           python-version: '3.11'
       - name: Test historical season evidence rules
         run: python scripts/football-season-backfill.py --self-test
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push'
+        with:
+          path: ${{ runner.temp }}/football-recovery-state.json
+          key: football-recovery-state-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            football-recovery-state-v1-
       - name: Collect exact native season results (maximum 12 boards)
-        run: python scripts/football-season-backfill.py --collect --output "$RUNNER_TEMP"
+        if: github.event_name != 'push'
+        run: python scripts/football-season-backfill.py --collect --budget 12 --state "$RUNNER_TEMP/football-recovery-state.json" --output "$RUNNER_TEMP"
       - name: Summarize historical evidence
+        if: github.event_name != 'push'
         run: |
           python - <<'PY'
           import json,os,pathlib
           d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'football-season-backfill-report.json').read_text())
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
               print('## Football historical season backfill',file=f)
-              for k in ('historyRows','eligibleSeasons','requests','sourceAccepted','newCandidates','canonicalWrites'):
+              for k in ('historyRows','eligibleSeasons','selectedWindows','scheduling','requests','sourceAccepted','newCandidates','canonicalWrites'):
                   print(f'- {k}: {d[k]}',file=f)
               for r in d['receipts']:
                   print('- '+r['key']+': '+str(r.get('accepted',r.get('status'))),file=f)
               print('Historical results observed now, not historical odds or pre-kickoff ranks. Candidate review only.',file=f)
           PY
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'push'
         with:
           name: football-season-backfill-review
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/football-season-backfill-report.json
             ${{ runner.temp }}/football-season-backfill-candidates.json.gz
+      - uses: actions/cache/save@v4
+        if: github.event_name != 'push'
+        with:
+          path: ${{ runner.temp }}/football-recovery-state.json
+          key: football-recovery-state-v1-${{ github.run_id }}-${{ github.run_attempt }}
