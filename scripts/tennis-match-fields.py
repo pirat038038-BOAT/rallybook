@@ -451,9 +451,9 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
                  if g in ('men','women','mixed')}
         teams=[bound_team_members(doc['players'].get(key,{})) for key in keys]
         urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
-        if len(genders)!=1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
+        if len(genders)>1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
             blocked.update(keys);continue
-        gender=next(iter(genders))
+        gender=next(iter(genders),None)
         # Mixed teams require explicit four-profile composition proof. Each
         # member then uses their own gender's same-week doubles publication.
         if gender=='mixed':
@@ -461,6 +461,15 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
                 blocked.update(keys);continue
             verified=proof['doublesTypeEvidence']['teams']
             member_genders=[[p['gender'] for p in team] for team in verified]
+        elif gender is None:
+            # A positive rank belongs to an individual, not to the draw.
+            # For an unclassified draw use both complete same-week doubles
+            # tables, requiring a unique exact profile hit per member. Do
+            # not infer the competition type, team rank or unranked status.
+            # Existing draw proof that failed validation is not an unknown draw.
+            if current_only or proof.get('doublesTypeEvidence'):
+                blocked.update(keys);continue
+            member_genders=[[None,None],[None,None]]
         else:
             if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
                 blocked.update(keys);continue
@@ -473,7 +482,23 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
             cache[week]={g:table for g,table in weekly_publications(directory,week,'doubles').items()
                 if exact_rank_publication_source(table['source'],week,g,'doubles')}
         tables=cache[week]
-        if any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
+        unknown_draw=all(g is None for team in member_genders for g in team)
+        if unknown_draw:
+            if set(tables)!={'men','women'} or any(not t['players'] for t in tables.values()):continue
+            resolved=[]
+            conflict=False
+            for team in teams:
+                team_genders=[]
+                for p in team:
+                    url=canonical_profile_url(p.get('url'))
+                    hits=[g for g,t in tables.items() if url in t['players']]
+                    if len(hits)>1 or (hits and p.get('gender') not in (None,'','unconfirmed',hits[0])):
+                        conflict=True
+                    team_genders.append(hits[0] if len(hits)==1 else None)
+                resolved.append(team_genders)
+            if conflict:continue
+            member_genders=resolved
+        elif any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
             continue
         for key,team,genders in zip(keys,teams,member_genders):
             for i,(p,gender) in enumerate(zip(team,genders)):
