@@ -263,7 +263,7 @@ def beta_normalize(game,stage,sport,checked):
   row['gender'],basis=VOLLEYBALL_GENDER['beta_gender'](game,stage,league,[a,b])
   row['genderBasis']=basis
   if row['gender']:
-   row.setdefault('fieldEvidence',{})['gender']={'provider':'Betapilive','source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':basis,'sourceTeamIds':[str(row['aId']),str(row['bId'])]}
+   row.setdefault('fieldEvidence',{})['gender']={'provider':'Betapilive','source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':basis,'gender':row['gender'],'sourceTeamIds':[str(row['aId']),str(row['bId'])]}
  if sport=='football':
   round_name=beta_football_round(game,stage,league)
   if round_name:
