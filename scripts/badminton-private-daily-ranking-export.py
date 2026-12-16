@@ -1,6 +1,5 @@
 """Build a private daily display export: official and reference ranks remain separate."""
 import argparse
-import collections
 import csv
 import datetime as dt
 import json
@@ -16,6 +15,40 @@ COLS=('date','fixtureId','kickoff','competition','category','provider','playerA'
       'officialRankA','officialRankB','officialPointsA','officialPointsB',
       'referenceRankA','referenceRankB','referencePointsA','referencePointsB',
       'referenceSourceA','referenceSourceB','referenceObservedAtA','referenceObservedAtB')
+RANK_COLUMNS=tuple(k for k in COLS if k.startswith(('officialRank','officialPoints','referenceRank','referencePoints')))
+CATEGORIES=('MS','WS','MD','WD','XD','unknown')
+
+def target(n,a):
+    if type(n) is not int or type(a) is not int or not 0<=a<=n:raise ValueError('invalid_rank_coverage')
+    required=(9*n+9)//10
+    return dict(eligible=n,available=a,coveragePct=round(100*a/n,2) if n else None,
+        targetCount=required,additionalTo90=max(0,required-a),targetMet=a>=required if n else None)
+
+def ranking_coverage(rows):
+    # The denominator is all stored fixtures, not just mapped or ranked sides.
+    # Official and reference evidence must never be combined to meet a target.
+    def measure(items):
+        n=len(items)
+        cols={k:target(n,sum(r.get(k) is not None for r in items)) for k in RANK_COLUMNS}
+        pairs={}
+        for kind in ('official','reference'):
+            for field in ('Rank','Points'):
+                k=kind+field
+                pairs[k+'Both']=target(n,sum(r.get(k+'A') is not None and r.get(k+'B') is not None for r in items))
+        return dict(fixtureRows=n,columns=cols,bothSides=pairs)
+    groups={k:[] for k in CATEGORIES}
+    for row in rows:
+        category=row.get('category')
+        groups[category if category in CATEGORIES else 'unknown'].append(row)
+    total=measure(rows)
+    categories={k:measure(v) for k,v in groups.items()}
+    for family in ('columns','bothSides'):
+        for k,m in total[family].items():
+            for count in ('eligible','available'):
+                if sum(v[family][k][count] for v in categories.values())!=m[count]:
+                    raise ValueError('rank_category_partition_mismatch')
+    return dict(**total,byCategory=categories,targetPct=90,scope='all_stored_fixtures_not_worldwide')
+
 def display(db,board,sidecar,registry,day,now=None):
     now=now or dt.datetime.now(BKK)
     audit=Q['audit'](board,sidecar,day,now)
@@ -26,7 +59,7 @@ def display(db,board,sidecar,registry,day,now=None):
     materialization,fresh=F['materialize'](db,clean,registry,day,now)
     refs={r['id']:r.get('bstatsReferenceRanks',[None,None]) for r in fresh['matches']}
     official=sidecar['matches'] if audit['rankSidecar']=='observed' else {}
-    counts=collections.Counter();rows=[]
+    rows=[]
     for r in board['matches']:
         row=dict(date=r['date'],fixtureId=r['id'],kickoff=r.get('start'),competition=r.get('competition'),
             category=Q['Q']['game_category'](r),provider=r.get('provider'),playerA=r.get('a'),playerB=r.get('b'))
@@ -47,12 +80,10 @@ def display(db,board,sidecar,registry,day,now=None):
             row['referencePoints'+side]=ref['referencePoints'] if ref else None
             row['referenceSource'+side]=ref['source'] if ref else None
             row['referenceObservedAt'+side]=ref['observedAt'] if ref else None
-            for name in ('officialRank','officialPoints','referenceRank','referencePoints'):
-                counts[name+side]+=int(row[name+side] is not None)
         rows.append(row)
-    metrics={name:dict(eligible=len(rows),available=counts[name]) for name in COLS if name.startswith(('officialRank','officialPoints','referenceRank','referencePoints'))}
+    coverage=ranking_coverage(rows)
     return dict(status='private_daily_ranking_display_export',date=day.isoformat(),fixtureRows=len(rows),
-        columns=metrics,rankingGapDiagnostics={k:materialization[k] for k in ('mappingSideReasons','mappingFixtureBlockers','archiveSideCoverage','unresolvedDistinctKeys')},
+        columns=coverage['columns'],rankingCoverage=coverage,rankingGapDiagnostics={k:materialization[k] for k in ('mappingSideReasons','mappingFixtureBlockers','archiveSideCoverage','unresolvedDistinctKeys')},
         referenceRanksAreOfficial=False,publicationEnabled=False,productionWrites=0,
         requestsAttempted=0,singleReferenceArchiveRead=True),rows
 
@@ -88,6 +119,23 @@ def self_test():
         assert r['officialRankA'] is None and r['officialRankB']==9
         assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
         assert report['columns']['officialRankA']['available']==0
+        coverage=report['rankingCoverage']
+        assert coverage['columns']['referencePointsA']['coveragePct']==100
+        assert coverage['columns']['referenceRankB']['additionalTo90']==1
+        assert coverage['bothSides']['referenceRankBoth']['available']==0
+        assert coverage['bothSides']['officialRankBoth']['available']==0
+        assert coverage['byCategory']['MS']['fixtureRows']==1
+        assert coverage['byCategory']['WS']['columns']['referenceRankA']['targetMet'] is None
+        # An unknown category remains in the denominator, and 0 points is valid.
+        mixed=ranking_coverage([r,dict(category='unknown'),dict(category='XD',referenceRankA=5,referenceRankB=6,referencePointsA=0,referencePointsB=0)])
+        assert mixed['columns']['referenceRankA']['available']==2
+        assert mixed['columns']['referenceRankA']['targetCount']==3
+        assert mixed['bothSides']['referenceRankBoth']['available']==1
+        assert mixed['byCategory']['unknown']['columns']['referenceRankA']['eligible']==1
+        assert mixed['byCategory']['XD']['bothSides']['referencePointsBoth']['available']==1
+        assert ranking_coverage([])['columns']['referenceRankA']['coveragePct'] is None
+        assert target(145,130)['additionalTo90']==1 and target(145,131)['targetMet'] is True
+        assert 'Test Alpha' not in json.dumps(coverage)
         # Offline call-count regression: the private Daily uses no sidecar.
         # It needs the fixed materialization/board audit cost, not an extra audit per fixture.
         original_audit=Q['audit'];calls=[]
