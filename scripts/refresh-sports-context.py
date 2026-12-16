@@ -399,7 +399,10 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for day in chosen:
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
- if hourly_odds:odds_jobs=RECOVERY['basketball_board_recovery_order'](odds_jobs,docs,today,state,dt.datetime.now(TZ),P['winner_coverage_gap'])
+ if hourly_odds:
+  ordering_now=dt.datetime.now(TZ)
+  odds_jobs=RECOVERY['basketball_board_recovery_order'](odds_jobs,docs,today,state,ordering_now,P['winner_coverage_gap'])
+  odds_jobs=RECOVERY['volleyball_board_recovery_order'](odds_jobs,docs,today,state,ordering_now,P['winner_coverage_gap'])
  badminton_board_health={}
  volleyball_board_health={}
  basketball_board_health={}
@@ -419,13 +422,13 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    for (sport,day),fresh,error in pool.map(get_odds,odds_jobs[offset:offset+24]):
     if error:
      checks=state.setdefault('oddsChecks',{});key=sport+'|'+day
-     if sport=='basketball' and error.get('status')=='failed' and market_failure_reason(error.get('error')) in ('source_backoff','time_budget'):
+     if sport in ('basketball','volleyball') and error.get('status')=='failed' and market_failure_reason(error.get('error')) in ('source_backoff','time_budget'):
       # A skipped request must not erase a previous observation or look like
       # a genuine new attempt. Preserve the original observation timestamp.
       prior=checks.get(key,{})
       if prior.get('status')=='deferred' and not prior.get('deferredAt'):prior={}
       checks[key]={**prior,'status':'deferred','deferredAt':error['checkedAt'],'deferredReason':market_failure_reason(error.get('error')),'source':error['source'],'attemptedAt':prior.get('attemptedAt') or prior.get('checkedAt')}
-     elif sport=='basketball':
+     elif sport in ('basketball','volleyball'):
       checks[key]={**error,'attemptedAt':error['checkedAt']}
      else:checks[key]=error
      if error.get('status') in ('failed','partial'):errors.append(error)
@@ -583,8 +586,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for key,score in football_scores.items():gap_scores[key]=max(gap_scores[key],score)
   print('Football reviewed domestic table demand:',len(football_scores),'candidate keys;',len(extra),'added jobs',flush=True)
  volleyball_today_scores=RECOVERY['volleyball_today_priority'](docs,today)
+ volleyball_forward_scores=RECOVERY['volleyball_forward_priority'](docs,today,dt.datetime.now(TZ))
  basketball_today_scores=RECOVERY['basketball_forward_priority'](docs,today)
- jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores,volleyball_forward=volleyball_forward_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
@@ -660,7 +664,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'footballDomesticPriorTargetKeys':len(football_prior_scores),'footballDomesticPriorWeightedSides':sum(football_prior_scores.values()),'footballDomesticPriorAttempts':sum(j[0] in football_prior_scores for j in prior_jobs),'footballDomesticPriorVerified':sum(j[0] in football_prior_scores and previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'volleyballForwardExactTableKeys':len(volleyball_forward_scores),'volleyballForwardPriorityGapWeight':sum(volleyball_forward_scores.values()),'volleyballForwardHorizonDays':3,'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'footballDomesticPriorTargetKeys':len(football_prior_scores),'footballDomesticPriorWeightedSides':sum(football_prior_scores.values()),'footballDomesticPriorAttempts':sum(j[0] in football_prior_scores for j in prior_jobs),'footballDomesticPriorVerified':sum(j[0] in football_prior_scores and previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
