@@ -392,6 +392,8 @@ def parse_daily_board(body,sport,day,checked,url):
   for m in group.get('matches',[]):
    try:
     row=normalize(m,group['league'],sport,checked)
+    if sport=='volleyball':
+     row['fixtureBoardObservation']={'provider':'Scores24','source':url,'date':day,'checkedAt':checked}
     if sport in ('badminton','volleyball'):
      audit={};row['priceQuotes']=badminton_board_quotes(m,row,url,checked,audit,sport=sport)
     if sport in ('badminton','volleyball','basketball'):
@@ -420,7 +422,8 @@ def parse_daily_board(body,sport,day,checked,url):
    code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get((row.get('gender'),row.get('discipline')),'unknown')
    counts[code]=counts.get(code,0)+1
   report['categoryEvidence']={'categories':counts,'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows),'scope':'accepted_provider_rows_only'}
- if sport=='volleyball':report['genderEvidence']=VOLLEYBALL_GENDER['summarize'](rows)
+ if sport=='volleyball':
+  report.update(checkedAt=checked,scope='board',genderEvidence=VOLLEYBALL_GENDER['summarize'](rows))
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  if sport in ('badminton','volleyball'):
   totals={k:0 for k in ('openFixtures','not_open_fixture','identityMismatch','noMarkets','invalidMarketContainer','noWinnerMarket','winnerMarketRecords','missingBookmakerRecords','nonCurrentRecords','invalidPriceRecords','noUsableNamedMarket','conflictingBookmakerGroups','incompleteBookmakerGroups','fixturesWithVerifiedPairs','fixturesWithoutCompleteNamedPair')}
