@@ -239,3 +239,22 @@ assert.deepEqual(c.editionCoverage(e,{'2026-05-01':{connectionStatus:'ok'},'2026
 assert.deepEqual(c.editionCoverage({...e,from:null},{}),{days:null,indexed:null,ok:null,partial:null,unknown:null});
 assert(c.finalCsv(c.archiveFinals(archiveRows,'MS')).includes('"Alice","Bob"'));
 console.log('PASS archive finals, tier statistics, strict title evidence, game scores and indexed date coverage');
+
+const gaps=c.backfillQueue([{year:'2026',event:cross},{year:'2026',event:{...cross,id:'overlap',from:'2026-05-01',to:'2026-05-05'}},{year:'2026',event:future}],{'2026-04-29':{connectionStatus:'ok',matches:4},'2026-05-01':{connectionStatus:'partial',matches:0},'2026-05-02':{connectionStatus:'unavailable'}},'2026-05-03');
+assert.equal(gaps.expected,6);
+assert.equal(gaps.indexed,5);
+assert.equal(gaps.ok,1);
+assert.equal(gaps.partial,2);
+assert.equal(gaps.other,2);
+assert.equal(gaps.dates.length,3);
+assert.equal(gaps.dates[0].date,'2026-04-30');
+assert.equal(gaps.dates.find(d=>d.date==='2026-05-01').events.length,2);
+assert.equal(gaps.dates.find(d=>d.date==='2026-05-01').boardRows,0);
+assert.equal(gaps.additionalIndexed,1);
+assert.equal(c.backfillQueue([],{},'2026-05-03').targetDays,0);
+assert.equal(c.backfillQueue([],null,'2026-05-03'),null);
+assert(c.gapCsv(gaps).includes('"2026-04-30","missing","","1"'));
+assert.equal(c.archiveEventRows([f],e).length,1);
+assert.equal(c.archiveEventRows([f,f],e).length,0);
+assert.equal(c.archiveEventRows([{...f,sourceConflicts:true}],e).length,0);
+console.log('PASS past-only deduplicated backfill date queue and event history view');

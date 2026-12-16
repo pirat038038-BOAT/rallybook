@@ -1553,19 +1553,21 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  badminton_days=badminton_write_days(days,today,badminton_sample_day,reports['badminton'],results['badminton'])
  existing_dates={}
  bwf_days=BWF_IMPORT['import_days'](set(days)|badminton_days,today,bwf)
+ historical_only=BWF_IMPORT['historical_days'](bwf_days,today,bwf,bwf_report.get('historicalWindow'))
+ bwf_days|=historical_only
  # Scan the bounded archive window, including aliases on canonical rows.
  # No additional network requests or changes to the shared board schedule.
  if bwf:
   scan_days=bwf_days|{today+dt.timedelta(days=n) for n in range(-7,BWF_IMPORT['FUTURE_HORIZON_DAYS']+1)}
   try:
-   for day in sorted(scan_days):
-    p=OUT/'badminton'/(day.isoformat()+'.json.gz')
-    if p.exists():BWF_IMPORT['archive_dates'](read(p),day.isoformat(),existing_dates)
+   for p in BWF_IMPORT['archive_scan_paths'](OUT/'badminton',scan_days,full=bool(historical_only)):
+    if p.exists():BWF_IMPORT['archive_dates'](read(p),p.name.removesuffix('.json.gz'),existing_dates)
   except (OSError,ValueError,TypeError,KeyError,AttributeError):
    bwf_report.update(status='partial',archiveScopeDeferred=len(bwf))
    bwf_report.setdefault('rejected',[]).append({'error':'Archive scope unavailable; official import deferred'})
    bwf=[]
- bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in bwf_days},existing_dates,bwf_report)
+ bwf,bwf_report=BWF_IMPORT['scope_rows'](bwf,{d.isoformat() for d in bwf_days},existing_dates,bwf_report,{d.isoformat() for d in historical_only})
+ bwf_report['historicalImportDates']=sorted({r['date'] for r in bwf if dt.date.fromisoformat(r['date']) in historical_only})
  bwf_report['parsedMatches']+=bwf_report.get('archiveScopeDeferred',0)
  bwf_report['authorizedFutureHorizonDays']=BWF_IMPORT['FUTURE_HORIZON_DAYS']
  for row in bwf:
@@ -1724,6 +1726,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
+    if day in historical_only:
+     # A local final import is not a fresh public scoreboard request.
+     doc['connectionStatus']='partial'
+     doc['coverage']='Authorized historical BWF final import and retained observations; public boards not refreshed for this date'
+     doc['sourceHealth']=[r for r in doc['sourceHealth'] if r.get('provider')=='BWF import']
+     doc['errors']=[r for r in doc['errors'] if r.get('provider')=='BWF import']
+     doc['historicalImportAt']=checked
    if sport=='volleyball':
     doc['volleyballCevFinalRecovery']=VOLLEYBALL_RETAIN['apply_cev_finals'](clean,cev_finals,day.isoformat(),now)
     doc['volleyballCvfMetadataRecovery']=VOLLEYBALL_RETAIN['apply_cvf_metadata'](clean,day.isoformat(),now)
@@ -1756,6 +1765,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['betaPaginationHints']=basketball_page_demand(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
+   if today in badminton_days:state['sports'][sport]['coverage']=read(OUT/'badminton'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['historicalGameRecoveryPriority']={'date':history_priority,'policy':'one_existing_optional_board_slot_every_third_hour','attemptedAt':checked,'boardStatus':next((r.get('status') for r in reports[sport] if history_priority and r.get('provider')=='SportsAPI' and r.get('date')==history_priority),'not_checked')}
    state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
    state['sports'][sport]['sourceObservationHistory']=badminton_source_history(old.get('sourceObservationHistory'),reports[sport],today,checked)

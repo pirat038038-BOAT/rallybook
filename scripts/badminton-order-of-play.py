@@ -75,6 +75,31 @@ def normalize(x,now):
   row.update(result)
   row['fieldEvidence']={k:{'provider':row['provider'],'source':source,'checkedAt':row['checkedAt'],'sourceMatchId':row['id'],'basis':'authorized_ordered_regular_result'} for k in ('status','winner','score','periodScores')}
  return row
+HISTORICAL_WINDOW_DAYS=31
+HISTORICAL_LOOKBACK_DAYS=366
+
+def historical_window(value,today):
+ if value is None:return None
+ if not isinstance(value,dict) or set(value)!= {'from','to'}:raise ValueError('Invalid historical window')
+ first,last=(dt.date.fromisoformat(value[k]) for k in ('from','to'))
+ if first.isoformat()!=value['from'] or last.isoformat()!=value['to'] or not today-dt.timedelta(days=HISTORICAL_LOOKBACK_DAYS)<=first<=last<today or (last-first).days>=HISTORICAL_WINDOW_DAYS:raise ValueError('Historical window outside allowed bounds')
+ return {'from':first.isoformat(),'to':last.isoformat()}
+
+def historical_days(base_days,today,rows,window):
+ window=historical_window(window,today)
+ if not window:return set()
+ return {dt.date.fromisoformat(r['date']) for r in rows if r.get('provider')=='BWF import' and r.get('status')=='completed' and window['from']<=r.get('date','')<=window['to']}-set(base_days)
+
+def archive_scan_paths(directory,days,full=False):
+ directory=pathlib.Path(directory)
+ if not full:return [directory/(d.isoformat()+'.json.gz') for d in sorted(days)]
+ paths=sorted(directory.glob('*.json.gz'))
+ if len(paths)>2000:raise ValueError('Historical archive scan limit')
+ for p in paths:
+  name=p.name.removesuffix('.json.gz')
+  if p.is_symlink() or dt.date.fromisoformat(name).isoformat()!=name:raise ValueError('Invalid historical archive path')
+ return paths
+
 def load(path,now):
  path=pathlib.Path(path)
  if not path.exists() and not path.is_symlink():return [],{'provider':'BWF import','status':'not_configured','matches':0,'date':None}
@@ -82,7 +107,8 @@ def load(path,now):
   if path.is_symlink() or not path.is_file() or path.stat().st_size>10000000:raise ValueError('Invalid export path or size')
   payload=json.loads(path.read_text(encoding='utf-8-sig'))
   if type(payload.get('schema')) is not int or payload.get('schema')!=1 or payload.get('authorized') is not True or not isinstance(payload.get('matches'),list):raise ValueError('Expected authorized schema 1 export')
- except (OSError,ValueError,TypeError,AttributeError) as e:return [],{'provider':'BWF import','status':'failed','matches':0,'date':None,'error':'Invalid authorized export: '+type(e).__name__}
+  window=historical_window(payload.get('historicalWindow'),now.astimezone(TZ).date())
+ except (OSError,ValueError,TypeError,AttributeError,OverflowError) as e:return [],{'provider':'BWF import','status':'failed','matches':0,'date':None,'error':'Invalid authorized export: '+type(e).__name__}
  # Keep invalid observations scoped to their exact event/match identity.
  # A malformed newer update cannot silently resurrect an older schedule.
  grouped=collections.defaultdict(list);invalid=collections.defaultdict(list)
@@ -123,10 +149,10 @@ def load(path,now):
   else:
    rows.append(choices[0]);continue
   blocked+=1;rejected.append({'matchId':mid,'error':reason})
- return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'blockedIdentityGroups':blocked,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
+ return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'blockedIdentityGroups':blocked,'historicalWindow':window,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
 
 
-def scope_rows(rows,allowed_days,existing_dates,report):
+def scope_rows(rows,allowed_days,existing_dates,report,historical_only=()):
  # The local export can include more dates than the bounded daily refresh.
  # Distinguish parsed observations from rows actually submitted for merging.
  report=dict(report)
@@ -134,7 +160,7 @@ def scope_rows(rows,allowed_days,existing_dates,report):
  selected=[];deferred=0;rescheduled=0
  rejected=list(report.get('rejected',[]))
  for row in rows:
-  if row['date'] not in allowed:
+  if row['date'] not in allowed or row['date'] in historical_only and row.get('status')!='completed':
    deferred+=1;continue
   if row['id'] in existing_dates and existing_dates[row['id']]!={row['date']}:
    rescheduled+=1

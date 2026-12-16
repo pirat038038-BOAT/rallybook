@@ -15,6 +15,10 @@ on:
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
+      - 'scripts/badminton-order-of-play.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-badminton-historical-import.py'
+      - 'scripts/check-badminton-league-archive.cjs'
       - 'dist/sport-center-dashboard.js'
       - 'scripts/check-sports-*.cjs'
       - 'dist/sports-match.js'
@@ -60,6 +64,10 @@ on:
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
+      - 'scripts/badminton-order-of-play.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/check-badminton-historical-import.py'
+      - 'scripts/check-badminton-league-archive.cjs'
       - 'dist/sport-center-dashboard.js'
       - 'scripts/check-sports-*.cjs'
       - 'dist/sports-match.js'
@@ -120,6 +128,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/check-badminton-historical-import.py
+      - run: node scripts/check-badminton-league-archive.cjs
       - run: python scripts/import-atp-ranking-v28.py --self-test
       - run: python scripts/preview-ranking-recovery-v32.py --self-test
       - run: python scripts/audit-ranking-source-v33.py --self-test
