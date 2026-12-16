@@ -42,6 +42,22 @@ for label,expected in [
     assert {k:parsed[k] for k in ('surface','venue') if k in parsed}==expected
     assert parsed['round']=='R16' and parsed['participants']==row[3:5]
 print('PASS: explicit court aliases, independent venue, ambiguous surface and exact identity')
+# Comma-separated court/venue in a verified match header, without
+# interpreting extra free text or a second physical surface as venue.
+for label,expected in [
+    ('hard, indoors',{'surface':'HARD','venue':'I'}),
+    ('outdoor, clay court',{'surface':'CLAY','venue':'O'}),
+    ('hard indoor, outdoor',{'surface':'HARD'}),
+    ('grass, outdoors',{'surface':'GRASS','venue':'O'}),
+]:
+    split=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:split[k] for k in ('surface','venue') if k in split}==expected
+    assert split['round']=='R16' and split['matchId']==row[0]
+for label in ('hard, clay','hard, unknown arena','hard, outdoor, indoor','unknown, indoors'):
+    assert parse(page.replace('indoors',label),row,players,stamp) is None
+assert parse(page.replace('indoors','hard, indoor').replace('123','124'),row,players,stamp) is None
+print('PASS: split match-detail court and venue, conflict isolation and exact identity.')
+
 for body in (page.replace('123','124'),page.replace('Today','02.12.2026'),page.replace('03:13','03:15'),
              page.replace('Berlin','Bangkok'),page.replace('Today','Tomorrow')):
     assert parse(body,row,players,stamp) is None
@@ -74,6 +90,25 @@ assert s('total prize money: A$25,000, indoor, outdoor, women')=={'surface':None
 assert s('25,000 CHF, grass, men')['currency']=='CHF'
 for label in ('Total Financial Commitment:','Runner-up:'):
     assert 'prize' not in s(label+' USD 25,000, men')
+# Split metadata blocks are valid only in the bounded edition header.
+from lxml import html as metadata_html
+parse_summary=runpy.run_path(str(HERE / 'enrich-schedule.py'))['parse_event_summary']
+def summary(*blocks):
+    heading=metadata_html.fromstring('<section><h1>Example 2026</h1>'+''.join(blocks)+'</section>').xpath('./h1')[0]
+    return parse_summary(heading,'women')
+assert summary('<div>Surface: Hard (Indoor)</div>','<p>Total prize money: USD 25,000</p>')=={'surface':'HARD','venue':'I','prize':25000,'currency':'USD'}
+assert summary('<p>Court surface: Clay</p>','<div>Venue: Outdoor</div>','<span>Total purse: EUR 15,000</span>')=={'surface':'CLAY','venue':'O','prize':15000,'currency':'EUR'}
+assert summary('<p>Venue: Indoor</p>')=={'surface':None,'venue':'I'}
+assert summary('<div>(hard, women)</div>','<p>Surface: Clay</p>','<p>Venue: Indoor</p>')=={'surface':None,'venue':'I'}
+assert summary('<p>Surface: Hard (Indoor)</p>','<p>Venue: Outdoor</p>')=={'surface':'HARD','venue':None}
+assert summary('<p>Total purse: USD 15,000</p>','<p>Total prize money: EUR 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Gender: Men</p>','<p>Surface: Clay</p>','<p>Total purse: USD 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Surface: Hard or clay</p>','<p>Venue: Indoor arena capacity 500</p>','<p>Total Financial Commitment: USD 25,000</p>')=={'surface':None,'venue':None}
+assert summary('<table><tr><td>Surface: Clay</td></tr></table>','<p>Total purse: USD 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Note</p>','<p>Note</p>','<p>Note</p>','<p>Surface: Clay</p>')=={'surface':None,'venue':None}
+assert summary('<p>(25,000 USD, hard, indoor, women)</p>')=={'surface':'HARD','venue':'I','prize':25000,'currency':'USD'}
+print('PASS: split edition metadata, independent venue, conflicts, opposite draw, bounded header and payout rejection.')
+
 sample={'competition':'Soma Bay 2 challenger','start':'2026-12-03T08:00:00Z','gender':'men','discipline':'singles'}
 assert 'challengersomabay' in prices['league_keys'](sample,'tennis')
 for change in ({'gender':'women'},{'discipline':'doubles'},{'start':'2027-12-03T08:00:00Z'}):
@@ -2288,6 +2323,32 @@ assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {}, {u:ranking_bio})=
 assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: ranking biography DOB fallback, exact identity, no age inference and cross-source conflict.')
 
+# Official WTA profile DOB: exact provider ID, URL and full-name binding.
+del player['birthDate']
+wta_source='https://www.wtatennis.com/players/123/alice-alpha/stats'
+wta_bio={'provider':'WTA','source':wta_source,'explorerUrl':u,
+         'name':'Alice Alpha','birthDate':'2000-01-02'}
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateSource']==wta_source
+assert player['birthDateEvidence']=='verified_wta_profile'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(0,0)
+del player['birthDate']
+for bad in ({**wta_bio,'source':wta_source.replace('/123/','/456/')},
+            {**wta_bio,'provider':'other'}, {**wta_bio,'name':'Other Alpha'},
+            {**wta_bio,'birthDate':'2027-01-02'}, {**wta_bio,'birthDate':None,'age':26},
+            {**wta_bio,'explorerUrl':'https://www.tennisexplorer.com/player/other/'}):
+    assert recover_birth(daily,{'players':{'women:123':bad}})==(0,0)
+assert recover_birth(daily,{'players':{'women:123':wta_bio,'women:456':{**wta_bio,'source':wta_source.replace('/123/','/456/')}}})==(0,1)
+assert recover_birth(daily,{'players':{'women:123':wta_bio}}, {}, {u:{**ranking_bio,'birthDate':'2001-01-02'}})==(0,1)
+assert 'birthDate' not in player
+player['gender']='men'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(0,0)
+player['gender']='women'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDateEvidence']=='retained_ranking_biography'
+print('PASS: WTA DOB fallback, source identity, ambiguity, conflicts and idempotence.')
+
+
 
 
 
@@ -2343,3 +2404,273 @@ assert 'country' not in metadata['local_metadata_for_day'](v28_url,'2026-12-15',
 assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','hostName':'Japan'},v28_obs)==0
 assert metadata['apply_exact_metadata']({'url':v28_url,'gender':'women','eventIdentity':'unlinked_source_group'},v28_obs)==0
 print('PASS V2.8: dated official country reuse, conflict isolation and existing location protection.')
+
+
+# V4: prioritize actual remaining visible metadata cells, not edition size.
+impact_day='2026-12-16'
+impact_future='2026-12-17'
+impact_url='https://www.tennisexplorer.com/test-impact/2026/atp-men/'
+impact_event={'url':impact_url,'gender':'men','prize':15000,'currency':'USD'}
+def impact_row(mid,day,detail=None):
+    return [mid,'08:00','e','player/a','player/b','scheduled',None,'',[None,None],None,
+            'singles','Thailand',day,[None,None],[],'men',{'matchFields':detail or {}}]
+impact_a=impact_row('te-99101',impact_day,{'surface':'CLAY','venue':'O','round':'R16'})
+impact_b=impact_row('te-99102',impact_day,{'surface':'CLAY'})
+impact_c=impact_row('te-99103',impact_day)
+impact_d=impact_row('te-99104',impact_future)
+impact_docs=[{'date':impact_day,'events':{'e':impact_event},'matches':[impact_a,impact_b,copy.deepcopy(impact_b),impact_c,{}]},
+             {'date':impact_future,'events':{'e':impact_event},'matches':[impact_d]}]
+# Conflicting duplicate IDs are excluded; identical duplicates count once.
+conflict=copy.deepcopy(impact_c);conflict[1]='09:00'
+impact_docs[0]['matches'].append(conflict)
+impact=metadata['metadata_request_impact'](impact_docs,impact_day,'2026-12-19')[impact_url]
+assert impact['today']=={'matches':1,'cells':2,'surface':0,'prize':0,'venue':1,'round':1}
+assert impact['upcoming']=={'matches':1,'cells':3,'surface':1,'prize':0,'venue':1,'round':1}
+assert metadata['metadata_request_impact'](impact_docs,'2026-12-18','2026-12-19')=={}
+# Current-day impact must outrank a much larger future-only gap within the
+# existing near-term reservation, without increasing the request limit.
+impact_events={};impact_rows=[];future_rows=[]
+for i in range(6):
+    eid=str(i)
+    url='https://www.tennisexplorer.com/test-impact-'+eid+'/2026/atp-men/'
+    impact_events[eid]={'url':url,'gender':'men'}
+    for n in range(1 if i<5 else 3):
+        row=impact_row('te-'+str(99200+i*10+n),impact_day)
+        row[2]=eid;impact_rows.append(row)
+    if i==0:
+        for n in range(10):
+            row=impact_row('te-'+str(99300+n),impact_future)
+            row[2]=eid;future_rows.append(row)
+impact_docs=[{'date':impact_day,'events':impact_events,'matches':impact_rows},
+             {'date':impact_future,'events':copy.deepcopy(impact_events),'matches':future_rows}]
+impact_report=metadata['hourly_metadata'](impact_docs,dt.datetime(2026,12,16,8,tzinfo=fields['TZ']),limit=4,
+    fetcher=lambda u,k:{'error':'offline test'},overrides={},retained=({},{}))
+assert impact_report['nearTermImpactPriority'][0]['edition'].endswith('/test-impact-5/2026/atp-men/')
+assert impact_report['nearTermImpactPriority'][0]['today']['cells']==12
+assert len(impact_report['attempts'])==4
+print('PASS: metadata cell impact, duplicate isolation, current-day priority and fixed request budget.')
+
+
+# Venue queue partitions the same unique fixture denominator as supplemental
+# coverage, with conflicts isolated from recoverable exact-edition requests.
+venue_day='2026-12-16'
+venue_events={'e':{'url':'https://www.tennisexplorer.com/example/2026/atp-men/','gender':'men'},
+              'u':{'url':'https://www.tennisexplorer.com/utr-pro-match-series/2026/atp-men/','gender':'men'},
+              'k':{'venue':'I'},'x':{'eventIdentity':'unlinked_source_group'}}
+venue_rows=[]
+for i,e in enumerate(('e','u','k','k','x','e')):
+    r=impact_row('te-'+str(99500+i),venue_day);r[2]=e;venue_rows.append(r)
+venue_rows[3][16]['matchFields']={'venue':'O'}
+venue_rows[4][16]['catalogueTournament']={'title':'M15 Example'}
+venue_duplicate=copy.deepcopy(venue_rows[5]);venue_duplicate[1]='09:00'
+venue_doc={'date':venue_day,'events':venue_events,'players':{},'matches':venue_rows+[venue_duplicate,copy.deepcopy(venue_rows[0])]}
+venue_report=fields['venue_recovery_queue'](venue_doc)
+assert venue_report['total']==6 and venue_report['known']==1 and venue_report['missing']==5
+assert venue_report['byLane']=={'exact_edition':1,'recurring_week_unverified':1,'venue_conflict_review':1,'catalogue_only_needs_edition':1,'conflicting_duplicate':1}
+assert fields['supplemental_column_coverage'](venue_doc)['columns']['venue']['known']==venue_report['known']
+assert sum(g['affectedMatches'] for g in venue_report['groups'])==venue_report['missing']
+print('PASS: venue recovery queue partition, conflict isolation and denominator consistency.')
+
+
+# V6: official fact sheets for the December 14–20 edition, not prior-week
+# copies or a generic prize amount inferred from an M15/M25 grade.
+week_dec14=[
+    ('M15 Santiago','M-ITF-CHI-2026-008',15000,'CLAY','O','CL'),
+    ('M25 Punta Cana','M-ITF-DOM-2026-003',30000,'CLAY','O','DO'),
+    ('M15 Monastir','M-ITF-TUN-2026-052',15000,'HARD','O','TN'),
+    ('M25 Lima','M-ITF-PER-2026-003',30000,'CLAY','O','PE'),
+    ('M15 Antalya','M-ITF-TUR-2026-033',15000,'CLAY','O','TR')]
+for title,oid,prize,surface,venue,host in week_dec14:
+    fixture=copy.deepcopy(reviewed_fixture)
+    fixture['date']='2026-12-16'
+    r=fixture['matches'][0]
+    r[12]='2026-12-16';r[1]='08:00';r[15]='men';r[16]={}
+    cat=dict(catalogue,checkedAt='2026-12-16T08:00:00+07:00',
+             sourceCatalog=[dict(entry,league=title,kickoffUtc='2026-12-16T01:00:00Z')])
+    assert fields['apply_catalogue'](fixture,cat)==1
+    assert fields['weekly_itf_review_queue'](fixture,[x for x in reviewed if x['endDate']<'2026-12-14'])['affectedMatches']==1
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==1
+    meta=r[16]['catalogueMetadata']
+    assert (meta['officialId'],meta['prize'],meta['currency'],meta['surface'],meta['venue'],meta['hostCountry'])==(oid,prize,'USD',surface,venue,host)
+    assert fields['apply_reviewed_metadata'](fixture,reviewed)==0
+    assert fields['weekly_itf_review_queue'](fixture,reviewed)['affectedMatches']==0
+    assert fields['apply_reviewed_metadata'](fixture,[x for x in reviewed if x['endDate']<'2026-12-14'])==1
+    assert 'catalogueMetadata' not in r[16]
+print('PASS: five official December 14–20 ITF editions, exact grade, amount, currency, host, court, venue and prior-week rejection.')
+
+# Replay the retained daily board in memory. This is a measured offline
+# enrichment result, never a claim that production has been published.
+import os
+archive=HERE.parent/'dist/daily/dates/2026-12-16.json.gz'
+if archive.exists():
+    replay,state=fields['read_daily_recovery_archive'](archive,'2026-12-16')
+    assert state=='ready',state
+    fingerprint=fields['daily_archive_fingerprint'](replay)
+    candidate=copy.deepcopy(replay)
+    before=fields['daily_column_coverage'](replay,include_eligible_ids=True)['columns']
+    venue_before=fields['supplemental_column_coverage'](replay)['columns']['venue']
+    changed=fields['apply_reviewed_metadata'](candidate,reviewed)
+    after=fields['daily_column_coverage'](candidate,include_eligible_ids=True)['columns']
+    venue_after=fields['supplemental_column_coverage'](candidate)['columns']['venue']
+    assert fields['daily_archive_fingerprint'](replay)==fingerprint
+    assert fields['apply_reviewed_metadata'](candidate,reviewed)==0
+    report={'snapshotUpdatedAt':replay['updatedAt'],'fixtures':len(replay['matches']),
+            'changedRows':changed,'networkRequests':0,'published':False,'columns':{}}
+    for field in ('prize','country','surface'):
+        a,b=before[field],after[field]
+        assert a['eligibleMatchIds']==b['eligibleMatchIds']
+        old,new=set(a['missingMatchIds']),set(b['missingMatchIds'])
+        report['columns'][field]={'beforeKnown':a['known'],'afterKnown':b['known'],'eligible':a['eligible'],
+            'recovered':len(old-new),'regressed':len(new-old),'afterPct':b['pct']}
+    report['columns']['venue']={'beforeKnown':venue_before['known'],'afterKnown':venue_after['known'],
+        'eligible':venue_after['total'],'recovered':len(set(venue_before['missingMatchIds'])-set(venue_after['missingMatchIds'])),
+        'regressed':len(set(venue_after['missingMatchIds'])-set(venue_before['missingMatchIds'])),'afterPct':venue_after['pct']}
+    if replay['updatedAt']=='2026-12-16T16:28:50.017736+07:00':
+        assert report['fixtures']==414
+        for field in ('prize','country','venue'):
+            assert report['columns'][field]['recovered']==23 and report['columns'][field]['regressed']==0,report
+    print('ITF OFFLINE REPLAY '+json.dumps(report,sort_keys=True))
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+            out.write('\n### ITF reviewed metadata offline replay (not published)\n\n')
+            out.write('Snapshot: '+report['snapshotUpdatedAt']+'; changed rows: '+str(changed)+'\n\n')
+            out.write('| Column | Before | After | Recovered | Regressed | After % |\n|---|---:|---:|---:|---:|---:|\n')
+            for field,v in report['columns'].items():
+                out.write('| '+field+' | '+str(v['beforeKnown'])+' | '+str(v['afterKnown'])+' | '+str(v['recovered'])+' | '+str(v['regressed'])+' | '+str(v['afterPct'])+' |\n')
+else:
+    print('ITF OFFLINE REPLAY unavailable: retained December 16 archive not present')
+
+
+# V7: consistent main/qualifying round semantics across all collection paths.
+# Earlier archive/metadata fixtures reuse the names row and stamp. Reset
+# these explicitly so the page clock and exact match identity agree.
+row=['te-123','08:00','same','player/a','player/b','completed',1,'6-2 6-2',[2,3],None,
+     'singles','Thailand','2026-12-03',[1,2],[],'men',{'matchLocalDate':'2026-12-03'}]
+stamp='2026-12-03T09:13:04+07:00'
+players={f'player/{k}':{'name':k,'url':f'https://www.tennisexplorer.com/player/{k}/'} for k in ('a','b')}
+normalize=fields['explicit_round_label']
+for label,expected in [('Qualification - 1. round','Q1'),('qualifying: 2nd round','Q2'),
+                       ('qualification – round of 16','Q-R16'),('Q-R32','Q-R32'),
+                       ('r16','R16'),('qf','QF'),('qualification final',None),
+                       ('qualifying - final',None),('Q-R12',None),('3st round',None)]:
+    assert normalize(label)==expected
+    if expected:assert parse(page.replace('round of 16',label),row,players,stamp)['round']==expected
+round_table=test_html.fromstring('''<table class="result">
+<tr><td class="round">Qualification - 1. round</td><td><a href="/match-detail/?id=123">x</a></td></tr>
+<tr><td class="round">Q1</td><td><a href="/match-detail/?id=123">x</a></td></tr>
+<tr><td class="round">R16</td><td><a href="/match-detail/?id=124">x</a></td></tr>
+<tr><td class="round">Q-R16</td><td><a href="/match-detail/?id=124">x</a></td></tr>
+<tr><td class="round">F</td><td><a href="https://example.invalid/match-detail/?id=125">x</a></td></tr>
+</table>''')
+assert round_parser(round_table)==({'te-123':'Q1'},['te-124'])
+edition='https://www.tennisexplorer.com/madrid-itf/2026/atp-men/'
+round_fixture={'date':'2026-12-03','players':players,'events':{'same':{'url':edition,'gender':'men'}},'matches':[copy.deepcopy(row)]}
+rr=round_fixture['matches'][0];rr[9]='unconfirmed';rr[16]={}
+obs={'url':edition,'source':edition,'parserVersion':11,'sourceCheckedAt':stamp,
+     'rounds':{'te-123':'Qualification - round of 16'},'roundConflicts':[]}
+assert apply_round([round_fixture],edition,obs)==1 and rr[9]=='Q-R16'
+assert apply_round([round_fixture],edition,obs)==0
+rr[16]['matchFields']={'round':'R16'}
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==0
+assert fields['round_recovery_queue'](round_fixture)['byLane']=={'conflicting_round_evidence':1}
+rr[16]['matchFields']['round']='qualification - round of 16'
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==1
+assert fields['round_recovery_queue'](round_fixture)['known']==1
+rr[9]='unknown';rr[16]={}
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==0
+print('PASS: shared round normalization, qualification/main-draw isolation, placeholder recovery, exact links and conflict-aware coverage.')
+
+
+# V8: explicitly labeled court variants, not a location-based inference.
+for label,expected in [
+    ('red clay court outdoors',{'surface':'CLAY','venue':'O'}),
+    ('Surface: green clay (indoor)',{'surface':'CLAY','venue':'I'}),
+    ('court surface: blue clay',{'surface':'CLAY'}),
+    ('outdoor-hard-court',{'surface':'HARD','venue':'O'}),
+    ('hard-court',{'surface':'HARD'}),
+    ('red court',{}),('synthetic hard court',{}),('artificial grass',{}),
+    ('various surfaces',{}),('indoor',{'venue':'I'}),
+]:
+    assert fields['explicit_court_fields'](label)==expected
+    result=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:result[k] for k in ('surface','venue') if k in result}==expected
+    assert result['matchId']==row[0]
+print('PASS: explicit surface variants and ambiguous court rejection.')
+
+
+# V9: an unclassified draw can retain independently proven individual
+# doubles ranks without labeling the draw or inventing a team ranking.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    day='2026-12-16';week='2026-12-14';today=dt.date.fromisoformat(day)
+    rr=['te-909090','08:00','e','team-a','team-b','scheduled',None,None,[None,None],None,
+        'doubles','Thailand',day,[None,None],[],'unconfirmed',{}]
+    urls=['https://www.tennisexplorer.com/player/v9-'+str(i)+'/' for i in range(4)]
+    fixture={'date':day,'events':{'e':{'gender':'unconfirmed'}},'matches':[rr],'players':{}}
+    for key,indices in zip(rr[3:5],((0,1),(2,3))):
+        fixture['players'][key]={'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join('v9-'+str(i) for i in indices)+'/',
+            'members':[{'url':urls[i]} for i in indices]}
+    def pub(gender,entries,draw='doubles'):
+        tour='atp-men' if gender=='men' else 'wta-women'
+        fields['save'](directory/f'{week}-{gender}-{draw}.json.gz',{'complete':True,'date':week,
+            'gender':gender,'discipline':draw,'source':'https://www.tennisexplorer.com/ranking/'+tour+'/?date='+week+'&t='+draw,'players':entries})
+    men={urls[0]:{'rank':101},urls[1]:{'rank':102}}
+    women={urls[2]:{'rank':201},'https://www.tennisexplorer.com/player/other-v9/':{'rank':202}}
+    pub('men',men)
+    recover=lambda d:fields['apply_doubles_rankings'](d,directory,today)
+    assert recover(fixture)==0
+    pub('women',women,'singles')
+    assert recover(fixture)==0
+    pub('women',women)
+    baseline=copy.deepcopy(fixture)
+    assert recover(fixture)==3 and recover(fixture)==0
+    assert fixture['matches'][0][15]=='unconfirmed' and fixture['matches'][0][13]==[None,None]
+    assert fixture['players']['team-a']['members'][0]['matchRank']==101
+    assert fixture['players']['team-a']['members'][1]['matchRank']==102
+    assert fixture['players']['team-b']['members'][0]['matchRank']==201
+    assert 'matchRank' not in fixture['players']['team-b']['members'][1]
+    for variant in ('conflicting_draw','duplicate','member_identity','invalid_type_proof','wrong_gender'):
+        d=copy.deepcopy(baseline)
+        if variant=='conflicting_draw':d['matches'][0][16]['catalogueTournamentConflict']=True
+        if variant=='duplicate':
+            other=copy.deepcopy(d['matches'][0]);other[7]='6-2';d['matches'].append(other)
+        if variant=='member_identity':d['players']['team-a']['members'][0]['url']=urls[2]
+        if variant=='invalid_type_proof':d['matches'][0][16]['doublesTypeEvidence']={'teams':[]}
+        if variant=='wrong_gender':d['players']['team-a']['members'][0]['gender']='women'
+        assert recover(d)==0,variant
+    pub('women',{**women,urls[0]:{'rank':999}})
+    assert recover(copy.deepcopy(baseline))==0
+    pub('women',women)
+    d=copy.deepcopy(baseline);d['players']['team-a']['members'][0]['matchRank']=0
+    assert recover(d)==2 and d['players']['team-a']['members'][0]['matchRank']==0
+    d=copy.deepcopy(baseline);d['date']='2026-12-17';d['matches'][0][12]=d['date']
+    assert fields['apply_doubles_rankings'](d,directory,today,current_only=True)==0
+print('PASS V9: unknown draw individual ranks, complete same-week tables, conflict rejection, no invented rank or draw.')
+
+# Read-only replay against the retained December 16 daily board. Report
+# numeric sides separately from individual member recovery; never publish.
+v9_archive=HERE.parent/'dist/daily/dates/2026-12-16.json.gz'
+v9_directory=HERE.parent/'dist/daily/rankings'
+if v9_archive.exists():
+    v9_doc=json.loads(gzip.decompress(v9_archive.read_bytes()))
+    v9_today=dt.date.fromisoformat(v9_doc['date'])
+    def v9_metrics(d):
+        known={'A':set(),'B':set(),'AB':set()}
+        for r in d['matches']:
+            if r[10]=='doubles':
+                flags=[len(team)==2 and all(type(p.get('matchRank')) is int and p['matchRank']>0 and '0000'<(p.get('matchRankDate') or '')<=d['date'] for p in team)
+                       for team in [fields['bound_team_members'](d['players'].get(k,{})) for k in r[3:5]]]
+            else:
+                flags=[type(v) is int and v>0 for v in r[13]] if isinstance(r[13],list) and len(r[13])==2 else [False,False]
+            for side,flag in zip(('A','B'),flags):
+                if flag:known[side].add(r[0])
+            if all(flags):known['AB'].add(r[0])
+        return known
+    before=v9_metrics(v9_doc)
+    changes=fields['apply_doubles_rankings'](v9_doc,v9_directory,v9_today)
+    after=v9_metrics(v9_doc)
+    assert all(before[k]<=after[k] for k in before)
+    assert fields['apply_doubles_rankings'](v9_doc,v9_directory,v9_today)==0
+    print('V9 RANK OFFLINE REPLAY '+json.dumps({'fixtures':len({r[0] for r in v9_doc['matches']}),'memberUpdates':changes,
+          'numericSides':{k:{'before':len(before[k]),'after':len(after[k]),'recovered':len(after[k]-before[k])} for k in before},
+          'networkRequests':0,'published':False},sort_keys=True))

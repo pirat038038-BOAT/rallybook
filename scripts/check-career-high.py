@@ -1572,6 +1572,23 @@ assert len(pair_jobs)==len(set(pair_jobs))==8 and q152_urls[19] in pair_jobs
 pair_blocked=[j[0] for j in E['select_jobs'](q152_candidates,q152_verified,{**q152_attempts,q152_urls[0]:q152_now-100},{},q152_now,daily_gaps=pair_gaps,daily_slots=5)]
 assert q152_urls[0] not in pair_blocked and len(pair_blocked)==8
 print('PASS complementary doubles lookup priority, fixed cap and cooldown')
+# A lower-slot reciprocal pair should outrank an isolated zero-gain profile
+# when both can be requested within the same existing daily budget.
+lookahead={u:dict(g) for u,g in q152_gaps.items()}
+lookahead[q152_urls[0]]['todayPartnerGaps']={q152_urls[1]:3}
+lookahead[q152_urls[1]]['todayPartnerGaps']={q152_urls[0]:3}
+def lookahead_jobs(slots,attempts=q152_attempts):
+    return [j[0] for j in E['select_jobs'](q152_candidates,q152_verified,attempts,{},q152_now,daily_gaps=lookahead,daily_slots=slots)]
+paired=lookahead_jobs(2)
+assert paired[:2]==[q152_urls[1],q152_urls[0]]
+assert len(paired)==len(set(paired))==8 and q152_urls[19] in paired
+assert lookahead_jobs(1)[0]==q152_urls[4]
+blocked=lookahead_jobs(2,{**q152_attempts,q152_urls[0]:q152_now-100})
+assert blocked[0]==q152_urls[4] and q152_urls[0] not in blocked
+lookahead[q152_urls[4]]['completableTodaySides']=1
+assert lookahead_jobs(2)[0]==q152_urls[4]
+print('PASS reciprocal pair lookahead, immediate completion, budget and cooldown.')
+
 print('PASS: five current daily career-high profiles, current-day impact, periodic recheck and cooldown.')
 
 print('PASS hourly four-slot daily recovery, periodic recheck, cooldown and eight-request cap')
