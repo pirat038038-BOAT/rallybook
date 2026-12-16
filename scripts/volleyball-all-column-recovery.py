@@ -766,6 +766,7 @@ def report(dates,now):
                                'byPrimaryProvider':provider_breakdown(audit),
                                'byCompetition':competition_breakdown(audit),
                               'metadataProvenance':audit.get('metadataProvenance',{}),
+                               'winLossAvailabilityBasis':audit.get('winLossAvailabilityBasis',{}),
                                'unresolvedTeams':audit.get('unresolvedTeams',{'matches':0,'sides':0,'fixtures':[]}),
                                'reviewedCevDuplicates':audit.get('reviewedCevDuplicates',{}),
                                'reviewedFinalCandidates':audit.get('reviewedFinalCandidates',{'count':0,'fixtures':[]}),

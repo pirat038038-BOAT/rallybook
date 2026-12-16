@@ -326,7 +326,21 @@ def score24_standings(payload,sport,slug,source,checked):
     # Direct raw fields remain authoritative (the general view parser
     # converts booleans to numbers, so explicitly restore validated values).
     views['overall'].update(rank=rank,points=points,wins=wins,losses=losses)
-    if wins is None or losses is None:views['overall']['played']=volleyball_table_count(entry.get('matchesTotal'))
+    # Keep raw played/draw evidence authoritative as well. A malformed
+    # explicit count must not disappear through the general view parser.
+    played=volleyball_table_count(entry.get('matchesTotal'))
+    draws=volleyball_table_count(entry.get('drawTotal'))
+    record_conflict=(entry.get('matchesTotal') is not None and played is None
+      or entry.get('drawTotal') is not None and draws is None
+      or draws not in (None,0)
+      or wins is not None and losses is not None and played not in (None,wins+losses)
+      or played is not None and any(v is not None and v>played for v in (wins,losses)))
+    if record_conflict:
+     wins=losses=None
+     views['overall'].update(wins=None,losses=None,played=None,draws=None)
+    else:
+     views['overall'].update(played=played if played is not None else wins+losses if wins is not None and losses is not None else None,
+                             draws=draws if draws is not None else 0 if wins is not None and losses is not None else None)
     rows.append({'teamId':str(tid),'name':name,'rank':rank,'points':points,'wins':wins,'losses':losses,'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[])),'volleyballStanding':True})
     continue
    if sport=='basketball':

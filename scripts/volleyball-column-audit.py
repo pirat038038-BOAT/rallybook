@@ -396,6 +396,7 @@ def audit(doc,form_doc,now=None):
     # Attribution of already populated metadata, separate from candidate
     # routes. A recovery count is not the same as a new available field.
     metadata_sources=Counter()
+    record_sources=Counter()
     for row in doc["matches"]:
         missing=[]
         provider=row.get("provider")
@@ -485,8 +486,13 @@ def audit(doc,form_doc,now=None):
             for k,j in (("wins",0),("losses",2)):
                 v=overall.get(k)
                 if v is None:v=s.get(k)
-                known=count(v) or (len(rec)==3 and all(count(x) for x in rec) and rec[1]==0 and sum(rec)>0 and all(overall.get(t) is None and s.get(t) is None for t in ("wins","draws","losses")))
-                mark(k+side,known)
+                standing_known=count(v)
+                form_known=(len(rec)==3 and all(count(x) for x in rec) and rec[1]==0 and sum(rec)>0 and all(overall.get(t) is None and s.get(t) is None for t in ("wins","draws","losses")))
+                mark(k+side,standing_known or form_known)
+                # Keep the legacy display-availability metric, but expose
+                # its distinct bases: a form window is not a season total.
+                bucket="standing_count" if standing_known else "history_form_count" if form_known else "missing"
+                record_sources[k+side,bucket]+=1
             mark("draws"+side,False,False)
             prices=row.get("prices")
             info=row.get("priceInfo")
@@ -507,6 +513,7 @@ def audit(doc,form_doc,now=None):
             "columnsByProvider":{p:{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys} for p,c in sorted(by_provider.items())},
             "columnsByCompetition":[{"provider":scope[0],"country":scope[1],"competition":scope[2],"gender":scope[3],"matches":c["matches","count"],"columns":{k:{s:c[k,s] for s in ("available","missing","notApplicable")} for k in keys}} for scope,c in sorted(by_competition.items())],
             "metadataProvenance":{k:{source:n for (field,source),n in sorted(metadata_sources.items()) if field==k} for k in ("gender","round")},
+            "winLossAvailabilityBasis":{k:{b:record_sources[k,b] for b in ("standing_count","history_form_count","missing")} for k in ("winsA","lossesA","winsB","lossesB")},
             "gaps":gaps,"matches":len(doc["matches"]),
             "freshPriceGaps":{"count":len(price_gaps),"byReason":dict(sorted(Counter(r["reason"] for r in price_gaps).items())),"byProvider":dict(sorted(Counter(r["provider"] for r in price_gaps).items())),"fixtures":price_gaps},
             "freshPriceMonitor":price_monitor(price_monitor_rows,now),

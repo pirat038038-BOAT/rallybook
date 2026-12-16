@@ -803,13 +803,13 @@ def retained_native_rank_pair(row,candidates,now,*,metric="rank"):
     return selected[0] if all(p==selected[0] for p in selected) else None
 
 def cached_native_metric_pair(row, tables, now, *, metric):
-    """Recover Scores24 ranks or league points from an exact native table.
+    """Recover Scores24 ranks, league points or season W/L from an exact native table.
 
     Require an explicit fixture season and a common group. Do not infer
     league identity from team names or copy a table observed after kickoff.
     """
     from volleyball_provider_discovery_v656 import native_scope
-    if metric not in ("rank", "points"):
+    if metric not in ("rank", "points", "record"):
         raise ValueError("Unsupported cached standing metric")
     if not isinstance(tables, dict) or row.get("status") not in ("scheduled", "live", "completed"):
         return None, "unsupported_fixture_or_cache"
@@ -840,16 +840,22 @@ def cached_native_metric_pair(row, tables, now, *, metric):
         if not candidates:
             return None, "missing_exact_team"
         fields = ("provider", "source", "scope", "season", "gender", "basis", "checkedAt",
-                  "teamId", metric, "volleyballStanding")
+                  "teamId", "volleyballStanding")
+        fields += ("wins", "losses") if metric == "record" else (metric,)
         if metric == "points":
             fields += ("unit",)
         for v in candidates:
             if (v.get("provider") != "Scores24" or v.get("source") != source
                 or v.get("gender") != row["gender"] or v.get("basis") != "latest_verified_table"
                 or v.get("volleyballStanding") is not True or not present(v.get("scope"))
-                or season_year_pair(v.get("season")) != season or time(v.get("checkedAt")) != seen
-                or type(v.get(metric)) is not int
-                or not (1 if metric == "rank" else 0) <= v[metric] < 1000000):
+                or season_year_pair(v.get("season")) != season or time(v.get("checkedAt")) != seen):
+                return None, "invalid_native_team_"+metric
+            if metric == "record":
+                # Require explicit native season totals, not set counts or
+                # a partial match-history sample. Zero is a valid count.
+                if v.get("unit") not in ("points", "season_record") or not valid_win_loss(v):
+                    return None, "invalid_native_team_record"
+            elif type(v.get(metric)) is not int or not (1 if metric == "rank" else 0) <= v[metric] < 1000000:
                 return None, "invalid_native_team_"+metric
             if metric == "points":
                 if v.get("unit") != "points":
@@ -878,6 +884,10 @@ def cached_native_rank_pair(row, tables, now):
 
 def cached_native_points_pair(row, tables, now):
     return cached_native_metric_pair(row, tables, now, metric="points")
+
+
+def cached_native_record_pair(row, tables, now):
+    return cached_native_metric_pair(row, tables, now, metric="record")
 
 
 def recover_rank_pair(row,pair,now):
@@ -934,7 +944,7 @@ def recover_points_pair(row,pair,now):
     for v,p in zip(raw,pair):
         if not v:continue
         if any(v.get(k)!=p.get(k) for k in (*fields,"teamId")):return 0
-        if v.get("basis") not in ("latest_verified_table","retained_pre_kickoff_native_rank","retained_pre_kickoff_native_points"):return 0
+        if v.get("basis") not in ("latest_verified_table","retained_pre_kickoff_native_rank","retained_pre_kickoff_native_points","retained_pre_kickoff_native_record"):return 0
         if v.get("unit") not in (None,"points","season_record"):return 0
         values=[v.get("points")]
         views=v.get("views")
@@ -994,6 +1004,10 @@ def recover_win_loss_pair(row,pair,now):
     for old,p in zip(raw,pair):
         if not old:continue
         if any(old.get(k)!=p.get(k) for k in (*fields,"teamId")):return 0
+        if provider=="Scores24" and old.get("basis") not in (
+            "latest_verified_table","retained_pre_kickoff_native_rank",
+            "retained_pre_kickoff_native_points","retained_pre_kickoff_native_record"):
+            return 0
         views=old.get("views")
         if views is not None and not isinstance(views,dict):return 0
         overall=views.get("overall") if isinstance(views,dict) else None
