@@ -119,6 +119,30 @@ class Tests(unittest.TestCase):
         self.assertEqual(queue(tables={key:{**table,'source':'https://example.com/standings'}}),[])
         self.assertEqual(queue(boards={('basketball',day):(None,{'matches':[{**row,'sourceConflicts':True}]})}),[])
         self.assertEqual(queue(tables={key:{**table,'rows':[{'teamId':'99','rank':1}]}}),[])
+    def test_basketball_scores24_partial_prior_retry(self):
+        today=dt.date(2026,12,16);day=today.isoformat()
+        now=dt.datetime(2026,12,16,12,tzinfo=dt.timezone.utc)
+        key='Scores24|basketball|league-one'
+        source='https://scores24.live/en/basketball/l-league-one/standings'
+        ctx={'provider':'Scores24','leagueSlug':'league-one','tableKey':key,'teamIds':['11','22']}
+        row={'id':'match-1','date':day,'status':'scheduled','sourceContexts':[ctx]}
+        table={'sport':'basketball','provider':'Scores24','source':source,'rows':[{'teamId':'11','rank':1},{'teamId':'22','rank':2}]}
+        old={'source':source+'?season=2025%2F2026','season':'2025/2026','currentSeason':'2026/2027','fixtureYears':['2026','2027'],'checkedAt':(now-dt.timedelta(days=7)).isoformat(),'teams':{'11':[[1,'Regular']]}}
+        def queue(prior=old,checks=None,rows=None,limit=1):
+            return M['basketball_scores24_prior_queue']({('basketball',day):(None,{'matches':[row] if rows is None else rows})},today,{key:table},{key:prior},checks or {},now,limit)
+        self.assertEqual(queue(),[key])
+        self.assertEqual(queue(limit=0),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[1,'Regular']],'22':[[2,'Regular']]}}),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[1,'Regular']],'22':[[2,'A'],[2,'B']]}}),[key])
+        self.assertEqual(queue({**old,'checkedAt':(now-dt.timedelta(days=6)).isoformat()}),[])
+        self.assertEqual(queue({**old,'source':'https://example.com/standings?season=2025'}),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[0,'Regular']]}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':(now-dt.timedelta(days=6)).isoformat()}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':(now-dt.timedelta(days=7)).isoformat()}}),[key])
+        self.assertEqual(queue(rows=[row,row]),[])
+        self.assertEqual(queue(rows=[{**row,'sourceConflicts':True}]),[])
+        self.assertEqual(old['teams'],{'11':[[1,'Regular']]})
+
     def test_basketball_espn_current_scope_priority_without_context(self):
         today=dt.date(2026,12,8);day=today.isoformat()
         row={'provider':'Betapilive','date':day,'start':'2026-12-08T13:00:00Z','competition':'WNCAA','country':'USA','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','status':'scheduled'}
