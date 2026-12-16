@@ -85,8 +85,13 @@ def basketball_readback_names(files,today):
  # Reports and archive days are optional observations, not fabricated if absent.
  day=dt.date.fromisoformat(today)
  days=[day.isoformat(),(day+dt.timedelta(days=1)).isoformat(),(day+dt.timedelta(days=2)).isoformat()]
- names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json'}
+ names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json',
+        'basketball-api/forward-column-targets.json','basketball-api/active-column-targets.json','basketball-api/refresh-integrity.json'}
  names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
+ # Coverage is calculated from both the board and its exact-bound form sidecar.
+ # Sample the original and active report windows, if retained.
+ coverage_days=[(day+dt.timedelta(days=i)).isoformat() for i in range(-2,8)]
+ names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','sports-detail/basketball/form/') for d in coverage_days)
  return names.intersection(files)
 
 def main():

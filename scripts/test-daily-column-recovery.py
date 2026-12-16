@@ -101,6 +101,61 @@ class Tests(unittest.TestCase):
         self.assertEqual(forward,{a['tableKey']:36,b['tableKey']:54})
         self.assertEqual(M['basketball_forward_priority']({},today),{})
         self.assertEqual(M['ordered_jobs'](jobs,scores,state,basketball_today=forward)[0][0],b['tableKey'])
+    def test_basketball_rotating_fixture_board(self):
+        # Extract the pure scheduling helpers without loading provider modules.
+        import ast,copy
+        path=Path(__file__).with_name('refresh-sports-daily.py')
+        tree=ast.parse(path.read_text())
+        names={'badminton_upcoming_jobs','badminton_board_observations'}
+        ns={'dt':dt,'copy':copy}
+        exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),str(path),'exec'),ns)
+        rotate=ns['badminton_upcoming_jobs'];ledger=ns['badminton_board_observations']
+        today=dt.date(2026,12,31);now=dt.datetime(2026,12,31,12,tzinfo=dt.timezone.utc)
+        jobs=[('scores24',sport,None,None,today+dt.timedelta(days=offset)) for offset in range(3) for sport in ('basketball','football','badminton')]
+        history={}
+        selected=[]
+        for i in range(6):
+            out,day=rotate(jobs,today,2,now,history,sport='basketball')
+            self.assertEqual(len(out),len(jobs))
+            self.assertEqual([j for j in out if j[1]!='basketball'],[j for j in jobs if j[1]!='basketball'])
+            self.assertIn(('scores24','basketball',None,None,today),out)
+            self.assertIn(('scores24','basketball',None,None,today+dt.timedelta(days=1)),out)
+            selected.append(day)
+            history=ledger(history,[{'provider':'Scores24','date':day.isoformat(),'status':'failed'}],today,now.isoformat())
+        self.assertEqual(set(selected),{today+dt.timedelta(days=i) for i in range(2,8)})
+        self.assertTrue(all('lastUsableAt' not in r for r in history.values()))
+        self.assertEqual(rotate(jobs,today,7,now,history,sport='basketball'),(jobs,None))
+        self.assertEqual(rotate(jobs,today,2,now,history,sport='football')[1] in selected,True)
+        self.assertEqual(rotate([],today,2,now,history,sport='basketball'),([],None))
+
+    def test_basketball_active_forward_lanes(self):
+        today=dt.date(2026,12,31)
+        def ctx(slug):
+            return {'provider':'Scores24','leagueSlug':slug,'tableKey':'Scores24|basketball|'+slug,'teamIds':['1','2'],'sport':'basketball'}
+        a,b,c,d,e=[ctx(x) for x in ('today','tomorrow','day-seven','history','day-eight')]
+        docs={}
+        def add(offset,context,n=1,status='scheduled'):
+            day=(today+dt.timedelta(days=offset)).isoformat()
+            rows=[{'id':day+'-'+str(i),'date':day,'status':status,'sourceContexts':[context,context]} for i in range(n)]
+            docs[('basketball',day)]=(None,{'matches':rows})
+            return rows
+        rows=add(0,a,2);rows.extend([dict(rows[0],id='duplicate'),dict(rows[0],id='duplicate'),dict(rows[0],id='conflict',sourceConflicts=True),dict(rows[0],id='tbd',kickoffConfirmed=False),dict(rows[0],id='wrong-date',date='2027-01-01')])
+        add(1,b,20);add(7,c);add(-1,d,50,'completed');add(8,e,100)
+        add(3,e,10,'completed')
+        current,future=M['basketball_forward_lanes'](docs,today)
+        self.assertEqual(current,{a['tableKey']:12})
+        self.assertEqual(future,{b['tableKey']:360,c['tableKey']:6})
+        jobs=[(v['tableKey'],v) for v in (d,e,c,b,a)]
+        ordered=M['ordered_jobs'](jobs,{d['tableKey']:99999,e['tableKey']:99999},{},basketball_today=current,basketball_future=future)
+        self.assertEqual([k for k,_ in ordered[:3]],[a['tableKey'],b['tableKey'],c['tableKey']])
+        self.assertEqual(set(k for k,_ in ordered),set(k for k,_ in jobs))
+        # Preserve shared sport interleaving and allow future-only boards.
+        football=('football-key',{'sport':'football'})
+        mixed=M['ordered_jobs'](jobs+[football],{}, {},basketball_today={},basketball_future=future)
+        self.assertEqual(mixed[0][0],b['tableKey'])
+        self.assertEqual(mixed[2],football)
+        self.assertEqual(M['basketball_forward_lanes']({},today),({},{}))
+
     def test_basketball_scores24_prior_queue(self):
         today=dt.date(2026,12,13)
         day=(today+dt.timedelta(days=1)).isoformat()
@@ -119,6 +174,53 @@ class Tests(unittest.TestCase):
         self.assertEqual(queue(tables={key:{**table,'source':'https://example.com/standings'}}),[])
         self.assertEqual(queue(boards={('basketball',day):(None,{'matches':[{**row,'sourceConflicts':True}]})}),[])
         self.assertEqual(queue(tables={key:{**table,'rows':[{'teamId':'99','rank':1}]}}),[])
+    def test_basketball_prior_active_before_history(self):
+        today=dt.date(2026,12,31);now=dt.datetime(2026,12,31,12,tzinfo=dt.timezone.utc)
+        def espn(feed):
+            key='ESPN|basketball/'+feed+'|2027'
+            return key,{'provider':'ESPN','sport':'basketball','feed':'basketball/'+feed,'seasonYear':2027}
+        history=espn('nba');future=espn('mens-college-basketball')
+        jobs=[history,future];scores={history[0]:1000,future[0]:2}
+        checks={future[0]:{'checkedAt':(now-dt.timedelta(hours=7)).isoformat()}}
+        self.assertEqual(M['prior_queue'](jobs,{},checks,now,scores,1,basketball_active={future[0]:2})[0][0],future[0])
+        checks[future[0]]={'checkedAt':now.isoformat()}
+        self.assertEqual(M['prior_queue'](jobs,{},checks,now,scores,1,basketball_active={future[0]:2})[0][0],history[0])
+        docs={};tables={}
+        def board(offset,slug,n):
+            day=(today+dt.timedelta(days=offset)).isoformat();key='Scores24|basketball|'+slug
+            ctx={'provider':'Scores24','leagueSlug':slug,'tableKey':key,'teamIds':['11','22']}
+            docs[('basketball',day)]=(None,{'matches':[{'id':slug+str(i),'date':day,'status':'scheduled' if offset>=0 else 'completed','sourceContexts':[ctx]} for i in range(n)]})
+            tables[key]={'sport':'basketball','provider':'Scores24','source':'https://scores24.live/en/basketball/l-'+slug+'/standings','rows':[{'teamId':'11','rank':1},{'teamId':'22','rank':2}]}
+            return key
+        old=board(-1,'history',100);ahead=board(7,'future',1);outside=board(8,'outside',200)
+        queue=M['basketball_scores24_prior_queue']
+        self.assertEqual(queue(docs,today,tables,{}, {},now),[ahead])
+        self.assertEqual(queue(docs,today,tables,{}, {ahead:{'checkedAt':now.isoformat()}},now),[old])
+
+    def test_basketball_scores24_partial_prior_retry(self):
+        today=dt.date(2026,12,16);day=today.isoformat()
+        now=dt.datetime(2026,12,16,12,tzinfo=dt.timezone.utc)
+        key='Scores24|basketball|league-one'
+        source='https://scores24.live/en/basketball/l-league-one/standings'
+        ctx={'provider':'Scores24','leagueSlug':'league-one','tableKey':key,'teamIds':['11','22']}
+        row={'id':'match-1','date':day,'status':'scheduled','sourceContexts':[ctx]}
+        table={'sport':'basketball','provider':'Scores24','source':source,'rows':[{'teamId':'11','rank':1},{'teamId':'22','rank':2}]}
+        old={'source':source+'?season=2025%2F2026','season':'2025/2026','currentSeason':'2026/2027','fixtureYears':['2026','2027'],'checkedAt':(now-dt.timedelta(days=7)).isoformat(),'teams':{'11':[[1,'Regular']]}}
+        def queue(prior=old,checks=None,rows=None,limit=1):
+            return M['basketball_scores24_prior_queue']({('basketball',day):(None,{'matches':[row] if rows is None else rows})},today,{key:table},{key:prior},checks or {},now,limit)
+        self.assertEqual(queue(),[key])
+        self.assertEqual(queue(limit=0),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[1,'Regular']],'22':[[2,'Regular']]}}),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[1,'Regular']],'22':[[2,'A'],[2,'B']]}}),[key])
+        self.assertEqual(queue({**old,'checkedAt':(now-dt.timedelta(days=6)).isoformat()}),[])
+        self.assertEqual(queue({**old,'source':'https://example.com/standings?season=2025'}),[])
+        self.assertEqual(queue({**old,'teams':{'11':[[0,'Regular']]}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':(now-dt.timedelta(days=6)).isoformat()}}),[])
+        self.assertEqual(queue(checks={key:{'checkedAt':(now-dt.timedelta(days=7)).isoformat()}}),[key])
+        self.assertEqual(queue(rows=[row,row]),[])
+        self.assertEqual(queue(rows=[{**row,'sourceConflicts':True}]),[])
+        self.assertEqual(old['teams'],{'11':[[1,'Regular']]})
+
     def test_basketball_espn_current_scope_priority_without_context(self):
         today=dt.date(2026,12,8);day=today.isoformat()
         row={'provider':'Betapilive','date':day,'start':'2026-12-08T13:00:00Z','competition':'WNCAA','country':'USA','gender':'women','discipline':'teams','a':'Alpha','b':'Beta','aId':'10','bId':'20','status':'scheduled'}
@@ -138,6 +240,57 @@ class Tests(unittest.TestCase):
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
+    def test_basketball_current_table_retention(self):
+        now=dt.datetime(2026,12,16,12,tzinfo=dt.timezone.utc)
+        source='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+        def table(hours,teams,season='2026/2027',scope='East'):
+            at=(now-dt.timedelta(hours=hours)).isoformat()
+            rows=[{'teamId':str(t),'provider':'ESPN','source':source,'basis':'latest_verified_table','checkedAt':at,'season':season,'scope':scope,'rank':rank,'wins':w,'losses':l,'played':w+l if w is not None and l is not None else None} for t,rank,w,l in teams]
+            return {'sport':'basketball','provider':'ESPN','source':source,'leagueName':'NBA','gender':'men','checkedAt':at,'rows':rows}
+        decide=M['basketball_current_table_decision']
+        full=[(1,1,8,2),(2,2,7,3)]
+        old=table(2,full)
+        partial=table(0,[(1,1,8,2)])
+        self.assertEqual(decide(old,partial,now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,1,None,None),(2,2,7,3)]),now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,None,8,2),(2,2,7,3)]),now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,2,8,3),(2,1,8,3)]),now),'replace')
+        self.assertEqual(decide(old,table(0,full+[(3,3,5,5)]),now),'replace')
+        self.assertEqual(decide(table(6,full),partial,now),'replace')
+        self.assertEqual(decide(old,table(3,full),now),'newer_cache_retained')
+        self.assertEqual(decide(old,table(0,[(1,1,8,2)],season='2027/2028'),now),'replace')
+        self.assertEqual(decide(old,table(0,[(1,1,8,2)],scope='West'),now),'replace')
+        self.assertEqual(decide(old,{**partial,'sport':'volleyball'},now),'replace')
+        self.assertEqual(decide(old,{**partial,'source':'https://example.com/'},now),'replace')
+        self.assertEqual(decide(None,partial,now),'replace')
+        self.assertEqual(old,table(2,full))
+        self.assertEqual(partial,table(0,[(1,1,8,2)]))
+
+    def test_basketball_multi_source_record_recovery(self):
+        stats=runpy.run_path(str(Path(__file__).with_name('sports-statistics.py')))
+        espn=stats['espn'];ai=stats['aiscore']
+        def e(**fields):
+            return espn({'stats':[{'type':k,'value':v} for k,v in fields.items()]},'basketball')['overall']
+        def a(**fields):return ai(fields,'basketball')['overall']
+        for view in (e(wins=7,gamesplayed=10,ties=0),a(won=7,total=10,draw=0)):
+            self.assertEqual((view['wins'],view['losses'],view['played']),(7,3,10))
+            self.assertEqual(view['recordRecoveryBasis'],'explicit_played_and_zero_draws')
+        for view in (e(losses=3,games=10,draws=0),a(lost=3,matches=10,draw=0)):
+            self.assertEqual((view['wins'],view['losses']),(7,3))
+        for view in (e(wins=7,gamesplayed=10),a(won=7,total=10)):
+            self.assertIsNone(view['losses'])
+            self.assertNotIn('recordRecoveryBasis',view)
+        for view in (e(wins=11,gamesplayed=10,ties=0),e(wins=True,gamesplayed=10,ties=0),a(won=11,total=10,draw=0),a(won=True,total=10,draw=0),a(won=7,loss=3,lost=4),a(won=7,loss=3,total=11),a(won=7,overall='6-4'),a(won=7,total=10,draw=1)):
+            self.assertIsNone(view['wins'])
+            self.assertIsNone(view['losses'])
+        self.assertEqual(a(overall='7-3')['played'],10)
+        self.assertEqual(a(won=7,loss=3)['played'],10)
+        self.assertEqual(a(won=0,loss=0)['played'],0)
+        split=ai({'won':7,'total':10,'draw':0,'homeWon':2,'homeTotal':4,'homeDraw':0},'basketball')
+        self.assertEqual(split['home']['losses'],2)
+        self.assertIsNone(split['away']['wins'])
+        self.assertEqual(split['overall']['losses'],3)
+
     def test_basketball_coherent_record_gap_priority(self):
         gap=M['missing_table_fields']
         side={'rank':3,'wins':6,'losses':4,'played':10,'draws':0}

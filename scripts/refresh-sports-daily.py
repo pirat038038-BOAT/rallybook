@@ -4,6 +4,7 @@ import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-daily';TZ=ZoneInfo('Asia/Bangkok')
 CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
+BASKETBALL_FRESHNESS=runpy.run_path(str(ROOT/'scripts/basketball-source-freshness.py'))
 EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
@@ -1201,13 +1202,13 @@ def football_future_rows(rows,days,today,prior_dates):
   result.append(r);extra.add(day)
  return result,extra
 
-def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False):
+def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False,sport='badminton'):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7 and bounded D+8..D+14,
  # keeping D0/D+1 and history.
  # Full/manual wider windows remain unchanged. Do not add a request.
  if ahead!=2:return jobs,None
- original=('scores24','badminton',None,None,today+dt.timedelta(days=2))
+ original=('scores24',sport,None,None,today+dt.timedelta(days=2))
  if original not in jobs:return jobs,None
  # Prefer dates never checked, then the least recently attempted date.
  # Repeated manual runs or skipped hourly schedules must not repeatedly
@@ -1235,7 +1236,7 @@ def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=Fals
  output=list(jobs);output.remove(original)
  # Put the rotating board immediately after the current badminton board,
  # before later dates exhaust the common time budget. Other jobs keep order.
- anchor=('scores24','badminton',None,None,today)
+ anchor=('scores24',sport,None,None,today)
  pos=output.index(anchor)+1 if anchor in output else min(len(output),jobs.index(original))
  output.insert(pos,replacement)
  return output,selected
@@ -1481,6 +1482,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
  jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
+ # Reuse the existing D+2 Scores24 basketball slot, never add a request.
+ jobs,basketball_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('basketball',{}).get('upcomingBoardObservations'),sport='basketball')
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
@@ -1496,6 +1499,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  basketball_old=state['sports'].get('basketball',{})
  basketball_beta_prior=basketball_page_demand(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
  jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
+ jobs=BASKETBALL_FRESHNESS['prioritize'](jobs,today,now,basketball_old.get('sourceObservationHistory'))
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
@@ -1508,7 +1512,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    elif provider=='beta':
     if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
-   elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
+   elif provider=='scores24':
+    rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
+    if sport=='basketball':report['checkedAt']=checked
    else:
     url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
@@ -1520,6 +1526,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0],source_board=url))
       except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
+    if sport=='basketball':report['checkedAt']=checked
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
@@ -1611,13 +1618,18 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    for r in read(p).get('matches',[]):
     if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
  results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
+ # Persist the sampled Bangkok date only after a usable dated source response.
+ # Failed or deferred samples retain the existing archive and its timestamp.
+ basketball_extra=set()
+ if basketball_sample_day is not None and any(r.get('provider')=='Scores24' and r.get('date')==basketball_sample_day.isoformat() and (r.get('status')=='ok' or r.get('status')=='partial' and r.get('matches',0)>0) for r in reports['basketball']):
+  basketball_extra.add(basketball_sample_day)
  # Optional providers have already completed in their independent workers.
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
-  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else sorted(set(days)|basketball_extra) if sport=='basketball' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -1790,6 +1802,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='basketball':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    state['sports'][sport]['betaPaginationHints']=basketball_page_demand(basketball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+   state['sports'][sport]['sourceObservationHistory']=BASKETBALL_FRESHNESS['update'](old.get('sourceObservationHistory'),reports[sport],results[sport],today,checked,dt.datetime.now(TZ).isoformat())
+   state['sports'][sport]['upcomingBoardObservations']=badminton_board_observations(old.get('upcomingBoardObservations'),reports[sport],today,checked)
+   if basketball_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':basketball_sample_day.isoformat(),'horizonDays':7,'policy':'one_existing_scores24_board_slot','status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==basketball_sample_day.isoformat()),'deferred')}
   if sport=='badminton':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
    if today in badminton_days:state['sports'][sport]['coverage']=read(OUT/'badminton'/(today.isoformat()+'.json.gz')).get('coverage',doc['coverage'])

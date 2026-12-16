@@ -25,6 +25,52 @@ def missing_table_fields(row,sport):
         n+=sum(not count(overall.get(k) if overall.get(k) is not None else s.get(k)) for k in keys)
     return n
 
+def basketball_current_table_decision(old,new,now):
+    """Bounded retention of a more complete, same-season source snapshot.
+
+    Never splice records across observation times. A partial response may
+    temporarily lose teams or W/L fields. Retain the whole older observation
+    for at most six hours, without claiming a new successful observation.
+    """
+    def instant(v):
+        try:
+            t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.tzinfo is not None and t<=now else None
+        except (TypeError,ValueError,AttributeError):return None
+    def evidence(table):
+        if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider') not in ('ESPN','Scores24','AiScore'):return None
+        at=instant(table.get('checkedAt'))
+        rows=table.get('rows')
+        if not at or not isinstance(rows,list) or not rows or not isinstance(table.get('source'),str) or not table['source'].startswith('https://'):return None
+        seasons=set();teams=collections.defaultdict(list)
+        for r in rows:
+            if not isinstance(r,dict) or r.get('provider')!=table['provider'] or r.get('source')!=table['source'] or r.get('basis')!='latest_verified_table' or instant(r.get('checkedAt'))!=at:return None
+            tid=r.get('teamId');scope=r.get('scope');season=r.get('season')
+            if not isinstance(tid,str) or tid.strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(scope,str) or not scope.strip() or not isinstance(season,str) or not season.strip():return None
+            if any(type(r.get(k)) not in (str,int,type(None)) for k in ('seasonYear','seasonId')):return None
+            seasons.add((season,r.get('seasonYear'),r.get('seasonId')))
+            teams[tid].append(r)
+        if len(seasons)!=1:return None
+        fields={}
+        for tid,records in teams.items():
+            # Do not count ambiguous multi-group identities as recoverable cells.
+            if len(records)!=1:continue
+            r=records[0]
+            fields[tid]=(r['scope'],int(count(r.get('rank')) and r['rank']>0)+3*int(BASKETBALL_RECORD(r)))
+        return at,seasons,fields
+    if not isinstance(old,dict) or not isinstance(new,dict):return 'replace'
+    if any(old.get(k)!=new.get(k) for k in ('sport','provider','source','leagueName','gender')):return 'replace'
+    before=evidence(old);after=evidence(new)
+    if not before or not after:return 'replace'
+    old_at,old_seasons,old_fields=before
+    new_at,new_seasons,new_fields=after
+    if old_seasons!=new_seasons or now-old_at>=dt.timedelta(hours=6):return 'replace'
+    if new_at<old_at:return 'newer_cache_retained'
+    # A stage/scope change for a shared team is not a partial refresh.
+    if any(old_fields[t][0]!=new_fields[t][0] for t in old_fields.keys()&new_fields.keys()):return 'replace'
+    if sum(v[1] for v in old_fields.values())>sum(v[1] for v in new_fields.values()):return 'partial_retained'
+    return 'replace'
+
 def table_priority(docs,today):
     scores=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
@@ -161,22 +207,60 @@ def basketball_forward_priority(docs,today):
             scores[key]+=weight*gap
     return scores
 
-def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
+def basketball_forward_lanes(docs,today):
+    """Today and next seven retained dates, without requesting additional boards."""
+    current=collections.Counter();future=collections.Counter()
+    for offset in range(8):
+        day=today+dt.timedelta(days=offset);key=('basketball',day.isoformat())
+        item=docs.get(key)
+        if not item:continue
+        rows=item[1].get('matches',[])
+        if not isinstance(rows,list):continue
+        counts=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and r['id'])
+        valid=[r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and counts[r['id']]==1
+               and r.get('date')==key[1] and r.get('kickoffConfirmed') is not False
+               and r.get('status') in (('scheduled','live','completed') if offset==0 else ('scheduled',))]
+        gaps=basketball_today_priority({key:(item[0],{'matches':valid})},day)
+        for k,n in gaps.items():
+            (current if offset==0 else future)[k]+=n*(1 if offset==0 else 3 if offset==1 else 2 if offset==2 else 1)
+    return current,future
+
+def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,basketball_future=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
     for key,ctx in jobs:lanes[ctx['sport']].append((key,ctx))
     def age(job):
         check=state.get('tableChecks',{}).get(job[0],{})
+        if job[1].get('sport')=='basketball' and check.get('status') in ('partial_retained','newer_cache_retained'):
+            return (check.get('attemptedAt') or check.get('checkedAt') or '',job[0])
         return ('' if check.get('status')=='deferred' else check.get('checkedAt') or '',job[0])
     out=[]
+    basketball_turn=0
     while lanes:
         for sport in sorted(list(lanes)):
             lane=lanes[sport]
             today_scores=(volleyball_today if sport=='volleyball' else basketball_today if sport=='basketball' else None) or {}
-            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
-            if lane:
-                job=min(lane,key=age);lane.remove(job);out.append(job)
+            if sport=='basketball' and basketball_future is not None:
+                # Rotate today's gaps, forward gaps and oldest active attempt.
+                # Historical-only tables use spare slots, not the active lane.
+                future=basketball_future
+                for _ in range(min(2,len(lane))):
+                    active=[j for j in lane if today_scores.get(j[0],0)>0 or future.get(j[0],0)>0]
+                    turn=basketball_turn%3;basketball_turn+=1
+                    preferred=today_scores if turn==0 else future
+                    candidates=[j for j in active if preferred.get(j[0],0)>0] if turn!=2 else []
+                    if turn!=2 and not candidates:
+                        preferred=future if turn==0 else today_scores
+                        candidates=[j for j in active if preferred.get(j[0],0)>0]
+                    if candidates:job=min(candidates,key=lambda j:(-preferred[j[0]],age(j)))
+                    elif active:job=min(active,key=age)
+                    else:job=min(lane,key=lambda j:(age(j),-scores.get(j[0],0)))
+                    lane.remove(job);out.append(job)
+            else:
+                job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
+                if lane:
+                    job=min(lane,key=age);lane.remove(job);out.append(job)
             if not lane:del lanes[sport]
     return out
 
@@ -311,37 +395,67 @@ def basketball_prior_jobs(docs,today,cache,jobs):
     return list(result.items())
 
 def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
-    """Schedule missing closed-season tables from already verified league scopes.
-    This selects requests only: the existing source parser validates season data.
+    """Schedule missing or partial closed-season tables from verified league scopes.
+    Keep the one-slot cap and existing parser/retention guard. A current team
+    missing from a prior table may be newly promoted: retry only after 7 days,
+    never manufacture a rank or treat a retry as a recovered side.
     """
-    scores=collections.Counter()
+    def instant(v):
+        try:
+            t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.tzinfo is not None else None
+        except (TypeError,ValueError,AttributeError):return None
+    def cached_missing(key,slug,ids):
+        if key not in cache:return set(ids)
+        prior=cache[key]
+        if not isinstance(prior,dict):return set()
+        source=prior.get('source')
+        prefix='https://scores24.live/en/basketball/l-'+slug+'/standings?season='
+        if not isinstance(source,str) or not source.startswith(prefix) or not re.fullmatch(r'(?:[0-9+/-]|%[0-9A-Fa-f]{2})+',source[len(prefix):]):return set()
+        at=instant(prior.get('checkedAt'))
+        if not at or at>now or now-at<dt.timedelta(days=7):return set()
+        teams=prior.get('teams')
+        if not isinstance(teams,dict) or not teams or not isinstance(prior.get('season'),str) or not prior['season'].strip() or not prior.get('currentSeason'):return set()
+        def unique(rows):
+            return isinstance(rows,list) and bool(rows) and all(isinstance(r,list) and len(r)==2 and type(r[0]) is int and r[0]>0 and isinstance(r[1],str) and r[1].strip() and r==rows[0] for r in rows)
+        # A corrupt cache is a separate review problem, not retry authorization.
+        if not any(unique(v) for v in teams.values()):return set()
+        return {tid for tid in ids if not unique(teams.get(tid))}
+    scores=collections.Counter();active=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
-        if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
-        for row in doc.get('matches',[]):
+        if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=7)).isoformat():continue
+        rows=doc.get('matches',[])
+        if not isinstance(rows,list):continue
+        ids_count=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        for row in rows:
             if not isinstance(row,dict) or row.get('date')!=day or row.get('status') not in ('scheduled','live','completed') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':continue
+            if isinstance(row.get('id'),str) and ids_count[row['id']]!=1:continue
             found=set()
             for ctx in row.get('sourceContexts') or []:
                 if not isinstance(ctx,dict) or ctx.get('provider')!='Scores24' or ctx.get('tableEligible') is False:continue
                 slug=ctx.get('leagueSlug');key=ctx.get('tableKey');ids=ctx.get('teamIds')
-                if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or key!='Scores24|basketball|'+slug or key in cache:continue
+                if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or key!='Scores24|basketball|'+slug:continue
                 if not isinstance(ids,list) or len(ids)!=2 or any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
                 table=tables.get(key)
                 if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='Scores24' or table.get('source')!='https://scores24.live/en/basketball/l-'+slug+'/standings':continue
-                rows=table.get('rows')
-                if not isinstance(rows,list):continue
-                # Prioritize only teams already evidenced by this current table.
-                known={str(t['teamId']) for t in rows if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
-                found.update((key,str(v)) for v in ids if str(v) in known)
-            for key,team in found:scores[key]+=3 if day==today.isoformat() else 1
+                entries=table.get('rows')
+                if not isinstance(entries,list):continue
+                known={str(t['teamId']) for t in entries if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
+                found.update((key,tid) for tid in cached_missing(key,slug,{str(v) for v in ids}&known))
+            for key,team in found:
+                offset=(dt.date.fromisoformat(day)-today).days
+                weight=4 if offset==0 else 3 if offset==1 else 2 if offset==2 else 1
+                scores[key]+=weight
+                if offset==0 or offset>0 and row.get('status')=='scheduled':active[key]+=weight
     eligible=[]
     for key,weight in scores.items():
         last=checks.get(key,{})
-        try:
-            at=dt.datetime.fromisoformat(last.get('checkedAt','').replace('Z','+00:00'))
-            if at.tzinfo is not None and (now-at).total_seconds()<21600:continue
-        except (TypeError,ValueError,AttributeError):pass
+        at=instant(last.get('checkedAt')) if isinstance(last,dict) else None
+        cooldown=dt.timedelta(days=7) if key in cache else dt.timedelta(hours=6)
+        if at and (at>now or now-at<cooldown):continue
+        # Missing entire tables take precedence over periodic partial retries.
         eligible.append((key,weight))
-    return [key for key,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:max(0,min(1,limit))]]
+    return [key for key,_ in sorted(eligible,key=lambda item:(not active[item[0]],item[0] in cache,-active[item[0]],-item[1],item[0]))[:max(0,min(1,limit))]]
 
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
@@ -366,7 +480,7 @@ def previous_table(doc,ctx,year,rows,url,stamp,now):
     if not teams:return None
     return {'season':label,'end':end_day.isoformat(),'source':url,'checkedAt':stamp,'teams':dict(teams),'currentSeason':False}
 
-def prior_queue(jobs,cache,checks,now,scores,limit=4):
+def prior_queue(jobs,cache,checks,now,scores,limit=4,basketball_active=None):
     lanes=collections.defaultdict(list)
     for key,ctx in jobs:
         job=previous_job(key,ctx,cache,now)
@@ -377,8 +491,9 @@ def prior_queue(jobs,cache,checks,now,scores,limit=4):
             if t.tzinfo and 0<=(now-t).total_seconds()<21600:continue
         except (ValueError,TypeError):pass
         lanes[ctx['sport']].append(job)
-    for lane in lanes.values():
-        lane.sort(key=lambda j:(checks.get(j[0],{}).get('checkedAt') or '',-scores.get(j[0],0),j[0]))
+    for sport,lane in lanes.items():
+        active=basketball_active if sport=='basketball' and basketball_active is not None else {}
+        lane.sort(key=lambda j:(not bool(active.get(j[0],0)),checks.get(j[0],{}).get('checkedAt') or '',-active.get(j[0],0),-scores.get(j[0],0),j[0]))
     out=[]
     while lanes and len(out)<limit:
         for sport in sorted(lanes,key=lambda k:(checks.get(lanes[k][0][0],{}).get('checkedAt') or '',k)):

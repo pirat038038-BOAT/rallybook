@@ -294,9 +294,9 @@ function hourlyCheck(now=Date.now(),reader=read){
  // zero values. Full league detail remains available in --system-check.
  return {status:r.status,scope:r.scope,checkedAt:r.checkedAt,requestedDays:r.requestedDays,measuredDays:r.measuredDays,fixtureDateRows:r.fixtureDateRows,columnSummary:r.columnSummary,columns:r.columns,qualityTargets:r.qualityTargets,fieldRecoveryPriorities:r.fieldRecoveryPriorities,statusCoverage:r.statusCoverage,days:r.days,leagueGroups:r.leagueCoverage.length,topLeagueGaps:r.leagueCoverage.slice(0,10).map(({columns,...g})=>g),requestsAttempted:0,worldwideCoveragePct:null};
 }
-function forwardDailyTargets(now=Date.now(),reader=read){
+function forwardDailyTargets(now=Date.now(),reader=read,activeOnly=false){
  const base=bangkokDate(now),start=Date.parse(base+'T00:00:00Z'),days=[];
- for(let i=-2;i<=2;i++){
+ for(let i=activeOnly?0:-2;i<=(activeOnly?7:2);i++){
   const date=new Date(start+i*86400000).toISOString().slice(0,10);
   let r;
   try{r=reader(date,now);}catch(e){days.push({date,status:'board_unavailable',coveragePct:null,columns:[],shortfallCells:null});continue;}
@@ -311,21 +311,40 @@ function forwardDailyTargets(now=Date.now(),reader=read){
   });
   const applicable=columns.filter(c=>c.eligible>0);
   const shortfall=applicable.reduce((n,c)=>n+c.additionalCellsTo90,0);
+  let recoveryRouting={status:'fixture_cells_unavailable',requestsAttempted:0};
+  if(Array.isArray(r.fixtureCells)){
+   try{
+    const summary=require('./basketball-daily-recovery-routing.cjs').summarize(r);
+    if(summary.additionalCellsTo90!==shortfall)throw Error('routing target mismatch');
+    recoveryRouting=summary;
+   }catch(e){recoveryRouting={status:'reconciliation_failed',requestsAttempted:0};}
+  }
   // Pending score/period fields are not failed pre-match statistics.
   days.push({date,status:!applicable.length?'no_eligible_cells':shortfall?'below_target':'met_for_measured_columns',
    rows:r.rows,coveragePct:r.columnSummary.eligibleCellCoveragePct,
    eligibleCells:r.columnSummary.eligibleCells,availableCells:r.columnSummary.availableCells,
-   shortfallCells:applicable.length?shortfall:null,columns,
+   shortfallCells:applicable.length?shortfall:null,columns,recoveryRouting,
    unmeasuredGroups:r.qualitySummary?.unmeasuredGroups||[],
    priority:applicable.filter(c=>c.additionalCellsTo90>0).sort((a,b)=>b.additionalCellsTo90-a.additionalCellsTo90||a.name.localeCompare(b.name)).map(c=>c.name)});
  }
- return {schema:1,sport:'basketball',scope:'per_day_measured_eligible_columns_rolling_minus2_plus2_bangkok',
+ return {schema:1,sport:'basketball',scope:activeOnly?'per_day_measured_eligible_columns_today_plus7_bangkok':'per_day_measured_eligible_columns_rolling_minus2_plus2_bangkok',
   checkedAt:new Date(now).toISOString(),targetPct:90,requestsAttempted:0,days};
 }
-function publishForwardTargets(now=Date.now(),root=ROOT,reader=read){
- const report=forwardDailyTargets(now,reader),file=path.join(root,'dist/basketball-api/forward-column-targets.json');
+function publishForwardTargets(now=Date.now(),root=ROOT,reader=(date,clock)=>read(date,clock,root,true)){
+ const cache=new Map();
+ const shared=(date,clock)=>{
+  if(!cache.has(date))cache.set(date,reader(date,clock));
+  return cache.get(date);
+ };
+ const report=forwardDailyTargets(now,shared),file=path.join(root,'dist/basketball-api/forward-column-targets.json');
  fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';
  fs.writeFileSync(tmp,JSON.stringify(report));fs.renameSync(tmp,file);
+ // Preserve the original five-day contract for existing dashboards.
+ // The active horizon is independently measured and never assumes absent
+ // boards or inapplicable result columns have reached the target.
+ const active=forwardDailyTargets(now,shared,true);
+ const activeFile=path.join(root,'dist/basketball-api/active-column-targets.json'),activeTmp=activeFile+'.tmp';
+ fs.writeFileSync(activeTmp,JSON.stringify(active));fs.renameSync(activeTmp,activeFile);
  return report;
 }
 function columnHistory(existing,report,now){
@@ -368,7 +387,7 @@ function checkpointComparison(now,baselineReader,currentReader=read){
  });
  return {scope:'same_dates_same_audit_rules_stored_snapshots_not_matched_fixture_progress',checkedAt:after.checkedAt,status:comparable?'comparable':'not_comparable',baselineStatus:before.status,currentStatus:after.status,baselineRows:before.fixtureDateRows,currentRows:after.fixtureDateRows,baseline:before.columnSummary,current:after.columnSummary,coverageDeltaPp:delta(before.columnSummary.eligibleCellCoveragePct,after.columnSummary.eligibleCellCoveragePct),fields,dates:after.days.map((d,i)=>({date:d.date,baselineStatus:before.days[i].status,currentStatus:d.status})),requestsAttempted:0};
 }
-function gitBaselineReader(sha){
+function gitBaselineReader(sha,includeCells=false){
  if(typeof sha!=='string'||!/^[a-f0-9]{40}$/.test(sha))throw Error('invalid baseline SHA');
  const exec=require('node:child_process').execFileSync;
  const git=(args)=>exec('git',args,{cwd:ROOT,maxBuffer:32000000,stdio:['ignore','pipe','pipe']});
@@ -385,7 +404,7 @@ function gitBaselineReader(sha){
   let form=null,status=null;
   try{form=load('dist/sports-detail/basketball/form/'+day+'.json.gz');if(!form)status='invalid';}
   catch(e){status=e.code==='ENOENT'?'missing':'unreadable';}
-  return audit(board,day,now,form,status);
+  return audit(board,day,now,form,status,includeCells);
  };
 }
 function selfTest(){
@@ -558,11 +577,34 @@ function selfTest(){
  assert(partialCheckpoint.fields.every(f=>f.deltaPp===null));
  assert.throws(()=>gitBaselineReader('not-a-sha'));
  const forward=forwardDailyTargets(now,(d,t)=>{if(d===day2)throw Error('missing');return {status:'observed_board',rows:10,columns:[{name:'ราคา A',eligible:10,available:8,coveragePct:80},{name:'Q1',eligible:0,available:0,coveragePct:null}],columnSummary:{eligibleCellCoveragePct:80,eligibleCells:10,availableCells:8}};});
+ const active=forwardDailyTargets(Date.parse('2026-12-31T17:00:00Z'),(d,t)=>{if(d==='2027-01-08')throw Error('missing');return {status:'observed_board',rows:10,columns:[{name:'ราคา A',eligible:10,available:8,coveragePct:80},{name:'Q1',eligible:0,available:0,coveragePct:null}],columnSummary:{eligibleCellCoveragePct:80,eligibleCells:10,availableCells:8}};},true);
+ assert.equal(active.days.length,8);
+ assert.equal(active.days[0].date,'2027-01-01');
+ assert.equal(active.days[7].date,'2027-01-08');
+ assert.equal(active.days[7].status,'board_unavailable');
+ assert.equal(active.days[7].shortfallCells,null);
+ assert.equal(active.days[0].shortfallCells,1);
+ assert.equal(active.days[0].columns[1].status,'not_applicable');
  assert.equal(forward.days.length,5);
  assert.equal(forward.days.find(d=>d.date===day2).status,'board_unavailable');
  assert.equal(forward.days.find(d=>d.date===date).shortfallCells,1);
  assert.equal(forward.days.find(d=>d.date===date).columns[1].status,'not_applicable');
  assert.equal(forward.days[4].date,'2026-12-10');
+ assert.equal(forward.days.find(d=>d.date===date).recoveryRouting.status,'fixture_cells_unavailable');
+ const routed=forwardDailyTargets(now,(day,clock)=>({
+  status:'observed_board',date:day,checkedAt:new Date(clock).toISOString(),rows:1,
+  columns:[{name:'อันดับลีก A',eligible:1,available:0,coveragePct:0}],
+  columnSummary:{eligibleCellCoveragePct:0,eligibleCells:1,availableCells:0},
+  fixtureCells:[{id:'fixture-private',provider:'ESPN',aId:'1',bId:'2',start:day+'T12:00:00Z',country:'US',competition:'NBA',
+   fields:[{name:'อันดับลีก A',eligible:1,available:0}]}]
+ }));
+ assert.equal(routed.days[0].recoveryRouting.status,'advisory_only');
+ assert.equal(routed.days[0].recoveryRouting.additionalCellsTo90,1);
+ assert.equal(routed.days[0].recoveryRouting.routes[0].route,'current_standings');
+ assert(!JSON.stringify(routed).includes('fixture-private'));
+ const badRouting=forwardDailyTargets(now,()=>({status:'observed_board',rows:1,columns:[{name:'Q1',eligible:1,available:0,coveragePct:0}],columnSummary:{eligibleCellCoveragePct:0,eligibleCells:1,availableCells:0},fixtureCells:[]}));
+ assert.equal(badRouting.days[0].recoveryRouting.status,'reconciliation_failed');
+ assert.equal(badRouting.days[0].shortfallCells,1);
  console.log('PASS basketball stored column audit: provider totals, verified quarter/half eligibility, null scores, duplicates, cross-date cell reconciliation and no writes');
 }
 module.exports={audit,read,forwardDailyTargets,publishForwardTargets,auditRange,compareDays,bangkokDate,systemCheck,aggregateLeagueCoverage,aggregateStatusCoverage,hourlyCheck,columnHistory,publishColumnHistory,checkpointComparison,gitBaselineReader,selfTest};

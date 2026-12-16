@@ -388,7 +388,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  start=time.monotonic();today=dt.datetime.now(TZ).date();state=C['read_state']();errors=[];docs={};table_jobs={};odds_jobs=[];rows_by_sport={};index=read(OUT/'index.json')
  for sport,meta in index['sports'].items():
   rows_by_sport[sport]={}
-  days=sorted(meta['dates']);chosen=[d for d in days if not recent or today-dt.timedelta(days=2)<=dt.date.fromisoformat(d)<=today+dt.timedelta(days=3)]
+  days=sorted(meta['dates']);chosen=[d for d in days if not recent or today-dt.timedelta(days=2)<=dt.date.fromisoformat(d)<=today+dt.timedelta(days=7 if sport=='basketball' else 3)]
   for day in (chosen if recent else days):
    p=OUT/sport/(day+'.json.gz');doc=read(p);docs[(sport,day)]=(p,doc)
    for row in doc['matches']:
@@ -396,7 +396,10 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
     if row.get('sourceContexts'):state.setdefault('contexts',{})[row['id']]={k:row.get(k)for k in ['aId','bId','start','sourceContexts']}
     for ctx in row.get('sourceContexts',[]):
      if ctx.get('tableKey') and ctx.get('tableEligible')is not False and (not recent or abs((dt.date.fromisoformat(day)-today).days)<=7):table_jobs[ctx['tableKey']]={'sport':sport,**ctx}
+  # Keep the existing daily odds-board request window. Extended basketball
+  # dates use exact-market and table enrichment within the shared budgets.
   for day in chosen:
+   if recent and sport=='basketball' and dt.date.fromisoformat(day)>today+dt.timedelta(days=3):continue
    for source_day in [day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()]:odds_jobs.append((sport,source_day))
  odds_jobs=sorted(set(odds_jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
  if hourly_odds:odds_jobs=RECOVERY['basketball_board_recovery_order'](odds_jobs,docs,today,state,dt.datetime.now(TZ),P['winner_coverage_gap'])
@@ -521,6 +524,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
        if isinstance(prior,dict) and prior.get('status')=='deferred' and not prior.get('deferredAt'):prior=None
        checks[row['id']]=P['deferred_market_check'](prior,ctx['source'],at,reason)
       else:checks[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
+      if sport=='basketball':
+       checks[row['id']]['priceGapReason']=reason
+       gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
       if sport=='volleyball':
        gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
        volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
@@ -542,6 +548,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      reason=check.get('priceGapReason','unclassified')
      gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
      volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
+    if sport=='basketball':
+     reason=check.get('priceGapReason','unclassified')
+     gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
     if q:
      health['verifiedQuotes']+=1
      row['priceQuotes']=row.get('priceQuotes',[])+[q]
@@ -583,21 +592,29 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for key,score in football_scores.items():gap_scores[key]=max(gap_scores[key],score)
   print('Football reviewed domestic table demand:',len(football_scores),'candidate keys;',len(extra),'added jobs',flush=True)
  volleyball_today_scores=RECOVERY['volleyball_today_priority'](docs,today)
- basketball_today_scores=RECOVERY['basketball_forward_priority'](docs,today)
- jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ basketball_today_scores,basketball_future_scores=RECOVERY['basketball_forward_lanes'](docs,today)
+ if hourly_odds:print('Basketball active standings demand:',len(basketball_today_scores),'today league keys;',len(basketball_future_scores),'next 7 days league keys',flush=True)
+ jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores,basketball_future_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
    state.setdefault('tableChecks',{})[key]={'status':'ok' if table else 'deferred' if 'budget' in str((error or {}).get('error','')).lower() else 'failed','checkedAt':table['checkedAt'] if table else (error or {}).get('checkedAt') or dt.datetime.now(TZ).isoformat(),'source':table['source'] if table else (error or {}).get('source'),'error':(error or {}).get('error')}
    if table:
-    state['tables'][key]=table
-    RANKS['capture'](state,key,table)
+    decision=RECOVERY['basketball_current_table_decision'](state['tables'].get(key),table,dt.datetime.now(TZ)) if table.get('sport')=='basketball' else 'replace'
+    if decision=='replace':
+     state['tables'][key]=table
+     RANKS['capture'](state,key,table)
+    else:
+     state['tableChecks'][key].update(status=decision,attemptedAt=dt.datetime.now(TZ).isoformat(),sourceCheckedAt=table['checkedAt'],checkedAt=state['tables'][key]['checkedAt'])
    if j%8==0:save(C['STATE'],state);print('Standing tables checked',j,'/',len(jobs),flush=True)
  # Previous-season tables use a separate cache, never the current standings alias index.
  previous_path=ROOT/'data/previous-league-tables.json.gz'
  previous=read(previous_path) if previous_path.exists() else {}
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
+ basketball_active_prior_docs={(sport,day):(path,{**doc,'matches':[r for r in doc.get('matches',[]) if day==today.isoformat() or r.get('status')=='scheduled']})
+  for (sport,day),(path,doc) in docs.items() if sport=='basketball' and today.isoformat()<=day<=(today+dt.timedelta(days=7)).isoformat()}
+ basketball_active_prior=RECOVERY['previous_targets'](basketball_active_prior_docs,today,previous)
  prior_candidates=RECOVERY['basketball_prior_jobs'](docs,today,previous,jobs) if hourly_odds else []
  football_prior_scores={}
  if hourly_odds:
@@ -608,7 +625,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for key,score in football_prior_scores.items():prior_scores[key]=max(prior_scores[key],score)
  scores24_prior_jobs=RECOVERY['basketball_scores24_prior_queue'](docs,today,state['tables'],previous,previous_checks,dt.datetime.now(TZ)) if hourly_odds else []
  # Reserve at most one of the existing four prior-season league slots.
- prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs)) if hourly_odds else []
+ prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs),basketball_active=basketball_active_prior) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:
@@ -660,7 +677,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'footballDomesticPriorTargetKeys':len(football_prior_scores),'footballDomesticPriorWeightedSides':sum(football_prior_scores.values()),'footballDomesticPriorAttempts':sum(j[0] in football_prior_scores for j in prior_jobs),'footballDomesticPriorVerified':sum(j[0] in football_prior_scores and previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'basketballForwardExactTableKeys':len(basketball_future_scores),'basketballForwardPriorityGapWeight':sum(basketball_future_scores.values()),'basketballActivePriorTargetKeys':len(basketball_active_prior),'basketballCurrentTablesRetained':sum(v.get('status') in ('partial_retained','newer_cache_retained') for k,v in state.get('tableChecks',{}).items() if k in table_jobs and table_jobs[k].get('sport')=='basketball'),'footballDomesticPriorTargetKeys':len(football_prior_scores),'footballDomesticPriorWeightedSides':sum(football_prior_scores.values()),'footballDomesticPriorAttempts':sum(j[0] in football_prior_scores for j in prior_jobs),'footballDomesticPriorVerified':sum(j[0] in football_prior_scores and previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:

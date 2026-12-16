@@ -124,13 +124,21 @@ other=dict(event,sport_slug='volleyball',markets=markets)
 vctx=dict(ctx,source='https://scores24.live/en/volleyball/m-example')
 _,_,q,check=P['resolve_batch']([other],'volleyball',['example'],{'example':[(row,vctx)]},'t')[0]
 assert q==P['quote'](other,'volleyball',vctx,'t') and check['priceGapReason']=='named_same_bookmaker_pair'
-# Football and basketball remain outside this diagnostic scope.
-for sport,slug in (('football','soccer'),('basketball','basketball')):
-    other=dict(event,sport_slug=slug,markets=markets)
-    other_ctx=dict(ctx,source='https://scores24.live/en/'+slug+'/m-example')
-    _,_,q,check=P['resolve_batch']([other],sport,['example'],{'example':[(row,other_ctx)]},'t')[0]
-    assert q and 'priceGapReason' not in check
-print('PASS: 14 exact-event badminton diagnostics; volleyball opt-in, unchanged quote policy and other sports')
+# Basketball now opts in; use an actual pre-match observation timestamp.
+# Football remains outside this diagnostic scope.
+other=dict(event,sport_slug='basketball',markets=markets)
+bctx=dict(ctx,source='https://scores24.live/en/basketball/m-example')
+brow=dict(row,id='scores24-basketball-42')
+stamp='2026-12-02T11:00:00Z'
+_,_,q,check=P['resolve_batch']([other],'basketball',['example'],{'example':[(brow,bctx)]},stamp)[0]
+assert q==P['quote'](other,'basketball',bctx,stamp) and check['priceGapReason']=='named_same_bookmaker_pair'
+_,_,q,check=P['resolve_batch']([other],'basketball',['example'],{'example':[(brow,bctx)]},row['start'])[0]
+assert q is None and check['priceGapReason']=='stage_mismatch'
+other=dict(event,sport_slug='soccer',markets=markets)
+fctx=dict(ctx,source='https://scores24.live/en/soccer/m-example')
+_,_,q,check=P['resolve_batch']([other],'football',['example'],{'example':[(row,fctx)]},'t')[0]
+assert q and 'priceGapReason' not in check
+print('PASS: exact-event badminton diagnostics; volleyball and basketball opt-in, football unchanged')
 
 # Exercise the actual fetch boundary without network, credentials or repo
 # data. A denied host cannot cause repeated requests in the same cooldown.

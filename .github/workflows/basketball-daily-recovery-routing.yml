@@ -1,0 +1,67 @@
+name: Basketball daily recovery routing regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/basketball-daily-recovery-routing.cjs'
+      - 'scripts/basketball-daily-column-audit.cjs'
+      - 'scripts/basketball-final-coverage-validation.cjs'
+      - 'scripts/basketball-refresh-integrity.cjs'
+      - 'dist/sports-daily.js'
+      - 'scripts/daily-column-recovery.py'
+      - 'scripts/refresh-sports-context.py'
+      - 'scripts/refresh-sports-daily.py'
+      - 'scripts/basketball-source-freshness.py'
+      - 'scripts/test-basketball-source-freshness.py'
+      - 'scripts/basketball-hourly-health.cjs'
+      - 'dist/basketball-center.js'
+      - 'scripts/sports-statistics.py'
+      - 'scripts/aiscore-context.py'
+      - 'scripts/scores24-markets.py'
+      - 'scripts/test-basketball-market-recovery.py'
+      - 'scripts/basketball-field-recovery.py'
+      - 'scripts/recover-basketball-native-columns.py'
+      - 'scripts/test-basketball-multi-overtime.py'
+      - 'scripts/check-basketball-native-column-recovery.py'
+      - 'scripts/backfill-basketball-retained-results.py'
+      - 'scripts/check-api-basketball-source-board.py'
+      - 'scripts/check-badminton-price-audit.py'
+      - 'scripts/test-daily-column-recovery.py'
+      - '.github/workflows/basketball-daily-recovery-routing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            dist/hub-core.js
+            dist/sports-daily.js
+            dist/basketball-center.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/basketball-daily-column-audit.cjs --self-test
+      - run: node scripts/basketball-daily-recovery-routing.cjs --self-test
+      - run: node scripts/basketball-final-coverage-validation.cjs --self-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/test-daily-column-recovery.py
+      - run: python scripts/test-basketball-source-freshness.py
+      - run: node scripts/basketball-hourly-health.cjs
+      - run: node --check dist/basketball-center.js
+      - run: python -m py_compile scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/daily-column-recovery.py scripts/sports-statistics.py scripts/aiscore-context.py
+      - run: python scripts/test-basketball-market-recovery.py
+      - run: python scripts/test-basketball-multi-overtime.py
+      - run: python scripts/check-basketball-native-column-recovery.py
+      # Full source-board regression runs in basketball-api-source-board.yml
+      # with the repository's retained mapping fixtures. Sparse checkout here
+      # exercises only the self-contained historical replay regression.
+      - run: python scripts/check-api-basketball-source-board.py SourceBoard.test_extended_history_replay
+      - run: python scripts/check-badminton-price-audit.py
