@@ -1,6 +1,6 @@
 /* Football League Center V13 — read-only view of the retained archive. */
 'use strict';
-const V13_TABS={overview:'ภาพรวม',standings:'ตารางคะแนน',history:'ประวัติอันดับ / เปรียบเทียบ',form:'ฟอร์มทีม 5–25 นัด',compare:'เปรียบเทียบทีม A/B',results:'ผลการแข่งขัน',fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทิน',teams:'ทีม',players:'นักฟุตบอล / Squad',analytics:'เปรียบเทียบผู้เล่น A/B',coverage:'ความครบถ้วน'};
+const V13_TABS={overview:'ภาพรวม',standings:'ตารางคะแนน',history:'ประวัติอันดับ / เปรียบเทียบ',form:'ฟอร์มทีม 5–25 นัด',compare:'เปรียบเทียบทีม A/B',results:'ผลการแข่งขัน',fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทิน',teams:'ทีม',players:'นักฟุตบอล / Squad',analytics:'เปรียบเทียบผู้เล่น A/B',career:'ประวัติผู้เล่นรายฤดูกาล',coverage:'ความครบถ้วน'};
 const v13Key=e=>JSON.stringify([e.country,e.category,e.name]);
 const v13Text=x=>x==null||x===''?'—':String(x);
 const v13Day=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
@@ -115,19 +115,27 @@ function v13WeeklyHistory(entry,base,view,key,now=Date.now()){
  });
 }
 function v13TeamIdentity(k,id){return typeof k==='string'&&/^ESPN\|football\|[^|]*\|\|[1-9]\d*$/.test(k)&&k.split('|').at(-1)===String(id??'')}
-function v13FormIndex(matches,snap,venue,now=Date.now()){
+function v13MatchPair(r){return Number.isFinite(v13Stamp(r))&&v13TeamIdentity(r.aKey,r.aId)&&v13TeamIdentity(r.bKey,r.bId)&&r.aKey!==r.bKey?JSON.stringify([v13Stamp(r),...[r.aKey,r.bKey].sort()]):null}
+function v13MatchAliases(r){return new Set([r.id,...(Array.isArray(r.aliasIds)?r.aliasIds.filter(x=>typeof x==='string'&&x.trim()):[])])}
+function v13ArchiveIndex(matches){
+ const ids=new Map(),pairs=new Map(),aliases=new Map(),byKey=new Map(),inc=(m,k)=>m.set(k,(m.get(k)||0)+1);
+ for(const r of matches){
+  if(!r)continue;
+  if(Array.isArray(r.tableKeys))for(const k of new Set(r.tableKeys)){if(typeof k!=='string')continue;if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(r)}
+  if(typeof r.id!=='string')continue;
+  inc(ids,r.id);const p=v13MatchPair(r);if(p)inc(pairs,p);for(const a of v13MatchAliases(r))inc(aliases,a);
+ }
+ return {ids,pairs,aliases,byKey};
+}
+function v13FormIndex(matches,snap,venue,now=Date.now(),archive=null){
  const feed=v13Feed(snap?.t),cutoff=v13ObservedTime(snap?.t);
  if(!feed||!Number.isFinite(cutoff)||cutoff>now)return null;
- const key=snap.t.key,ids=new Map(),pairs=new Map(),aliases=new Map(),teams=new Map();
- const pair=r=>Number.isFinite(v13Stamp(r))&&v13TeamIdentity(r.aKey,r.aId)&&v13TeamIdentity(r.bKey,r.bId)&&r.aKey!==r.bKey?JSON.stringify([v13Stamp(r),...[r.aKey,r.bKey].sort()]):null;
- const alias=r=>new Set([r.id,...(Array.isArray(r.aliasIds)?r.aliasIds.filter(x=>typeof x==='string'&&x.trim()):[])]);
- const inc=(m,k)=>m.set(k,(m.get(k)||0)+1);
- for(const r of matches){if(!r||typeof r.id!=='string')continue;inc(ids,r.id);const p=pair(r);if(p)inc(pairs,p);for(const a of alias(r))inc(aliases,a)}
+ const key=snap.t.key,{ids,pairs,aliases,byKey}=archive||v13ArchiveIndex(matches),teams=new Map();
  let candidates=0,accepted=0;const acceptedRows=[];
- for(const r of matches){
-  if(!Array.isArray(r?.tableKeys)||!r.tableKeys.includes(key))continue;candidates++;
-  const t=v13Stamp(r),p=pair(r);
-  if(new Set(r.tableKeys).size!==1||r.provider!=='ESPN'||r.status!=='completed'||r.supplemental||r.kickoffConfirmed===false||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:r.sourceConflicts)||!/^espn-football-[1-9]\d*$/.test(r.id)||ids.get(r.id)!==1||!p||pairs.get(p)!==1||t>=cutoff||[...alias(r)].some(a=>aliases.get(a)!==1)||v13ThaiDate(t)!==r.date)continue;
+ for(const r of byKey.get(key)||[]){
+  candidates++;
+  const t=v13Stamp(r),p=v13MatchPair(r);
+  if(new Set(r.tableKeys).size!==1||r.provider!=='ESPN'||r.status!=='completed'||r.supplemental||r.kickoffConfirmed===false||(Array.isArray(r.sourceConflicts)?r.sourceConflicts.length:r.sourceConflicts)||!/^espn-football-[1-9]\d*$/.test(r.id)||ids.get(r.id)!==1||!p||pairs.get(p)!==1||t>=cutoff||[...v13MatchAliases(r)].some(a=>aliases.get(a)!==1)||v13ThaiDate(t)!==r.date)continue;
   if(!Array.isArray(r.score)||r.score.length!==2||r.score.some(x=>v13Int(x)===null))continue;
   const [a,b]=r.score.map(Number);if(r.winner!==(a===b?'draw':a>b?1:2))continue;accepted++;acceptedRows.push(r);
   for(const [k,opponentKey,gf,ga] of [[r.aKey,r.bKey,a,b],[r.bKey,r.aKey,b,a]]){if(!teams.has(k))teams.set(k,[]);teams.get(k).push({id:r.id,t,date:r.date,opponentKey,gf,ga,result:gf>ga?'W':gf<ga?'L':'D',venue:venue(r,k)})}
@@ -234,13 +242,53 @@ function v13PlayerSeries(a,b,metric,max=25){
  // Align by recency, not calendar date or shared match identity.
  return Array.from({length:size},(_,i)=>{const offset=size-i-1,ar=a.rows[offset]??null,br=b.rows[offset]??null;return {offset:offset+1,a:ar,b:br,av:value(ar),bv:value(br)}});
 }
+function v13CareerSnapshots(entry,base,now=Date.now(),max=8){
+ const f=v13Feed(base?.t);if(!f)return {snapshots:[],ambiguous:[],omitted:0};
+ const groups=new Map();
+ for(const x of v13Snapshots(entry,'')){
+  const feed=v13Feed(x.t),t=v13ObservedTime(x.t);if(!feed||feed.league!==f.league||!Number.isFinite(t)||t>now)continue;
+  if(!groups.has(feed.season))groups.set(feed.season,[]);groups.get(feed.season).push(x);
+ }
+ const snapshots=[],ambiguous=[];
+ for(const [season,xs] of [...groups].sort((a,b)=>Number(b[0])-Number(a[0]))){
+  const t=v13ObservedTime(xs[0].t);if(xs.filter(x=>v13ObservedTime(x.t)===t).length!==1){ambiguous.push(season);continue}
+  snapshots.push(xs[0]);
+ }
+ return {snapshots:snapshots.slice(0,max),ambiguous,omitted:Math.max(0,snapshots.length-max)};
+}
+function v13CareerDirectory(models){
+ const people=new Map();
+ for(const {season,model} of models){
+  for(const p of model?.players||[]){
+   if(!/^[1-9]\d*$/.test(String(p.id)))continue;
+   if(!people.has(p.id))people.set(p.id,{id:p.id,name:p.name,latest:p.latest,clubs:new Set(),seasons:new Set()});
+   const person=people.get(p.id);if(p.latest>person.latest){person.name=p.name;person.latest=p.latest}person.clubs.add(p.club);person.seasons.add(season);
+  }
+ }
+ return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}
+function v13CareerHistory(models,id){
+ if(!/^[1-9]\d*$/.test(String(id)))return [];
+ return models.map(({season,snap,model})=>{
+  const clubs=(model?.players||[]).filter(p=>p.id===id).map(p=>({player:p,window:v13PlayerWindow(p,'all'),first:p.rows.at(-1)?.date,last:p.rows[0]?.date}));
+  // Preserve club evidence separately. Do not sum duplicated matches or infer transfer dates.
+  const all=clubs.flatMap(c=>c.player.rows),ids=new Set(),duplicate=all.some(r=>{if(ids.has(r.id))return true;ids.add(r.id);return false});
+  const combined=clubs.length&&!duplicate?v13PlayerWindow({rows:all},'all'):null;
+  return {season,snap,clubs,combined,duplicate};
+ }).sort((a,b)=>Number(a.season)-Number(b.season));
+}
+function v13CareerValue(row,metric){
+ const w=row?.combined;if(!w)return null;
+ if(metric==='goals90'||metric==='assists90')return w.rates[metric==='goals90'?'goals':'assists'].per90;
+ return w.metrics[metric]?.total??null;
+}
 function v13Csv(rows){
  return '\uFEFF'+rows.map(row=>row.map(x=>{let s=x==null?'':String(x);if(typeof x==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}).join(',')).join('\r\n');
 }
 function v13StandingRows(rows,view){
  return rows.map(r=>({name:r.name,teamKey:r.teamKey,scope:r.scope,season:r.season,v:r.views?.[view]??(view==='overall'?r:null)})).sort((a,b)=>String(a.scope??'').localeCompare(String(b.scope??''))||(Number(a.v?.rank)||Infinity)-(Number(b.v?.rank)||Infinity)||String(a.name).localeCompare(String(b.name)));
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={v13Key,v13Day,v13MatchSeason,v13Seasons,v13Snapshots,v13Scope,v13Partition,v13Filter,v13StandingRows,v13ThaiDate,v13DateAdd,v13Range,v13Calendar,v13Feed,v13HistoryChoices,v13HistoryRows,v13Compare,v13WeeklyHistory,v13FormIndex,v13FormTable,v13ClubHref,v13CompareTeams,v13AlignWeeks,v13PlayerModel,v13PlayerFilter,v13SquadRows,v13PlayerWindow,v13PlayerCompare,v13PlayerSeries,v13Csv};
+if(typeof module!=='undefined'&&module.exports)module.exports={v13Key,v13Day,v13MatchSeason,v13Seasons,v13Snapshots,v13Scope,v13Partition,v13Filter,v13StandingRows,v13ThaiDate,v13DateAdd,v13Range,v13Calendar,v13Feed,v13HistoryChoices,v13HistoryRows,v13Compare,v13WeeklyHistory,v13FormIndex,v13FormTable,v13ClubHref,v13CompareTeams,v13AlignWeeks,v13PlayerModel,v13PlayerFilter,v13SquadRows,v13PlayerWindow,v13PlayerCompare,v13PlayerSeries,v13ArchiveIndex,v13CareerSnapshots,v13CareerDirectory,v13CareerHistory,v13CareerValue,v13Csv};
 if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async()=>{
  const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
  const controls=['season','snapshot','from','to','team','view'];let entries=[],archiveMatches=[],archiveTables=[],entry=null,tab='overview',page=0,loading=false,ready=false;
@@ -305,8 +353,9 @@ if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async
   const csv=v13Csv([[...meta.map(x=>x[0]),...headers],...rows.map(r=>[...meta.map(x=>x[1]),...r])]),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=link('',url);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
 }
- let formCache=null,playerCache=null,rosterDirectory=null,rosterState='idle',rosterRequest=0;
- function formIndexFor(snap){if(!formCache||formCache.entry!==entry||formCache.snap!==snap?.t){formCache={entry,snap:snap?.t,index:v13FormIndex(archiveMatches,snap,footballVerifiedVenue)}}return formCache.index}
+ let formCache=null,playerCache=null,archiveIndex=null,careerCache=null,rosterDirectory=null,rosterState='idle',rosterRequest=0;
+ function archiveIndexFor(){if(!archiveIndex)archiveIndex=v13ArchiveIndex(archiveMatches);return archiveIndex}
+ function formIndexFor(snap){if(!formCache||formCache.entry!==entry||formCache.snap!==snap?.t){formCache={entry,snap:snap?.t,index:v13FormIndex(archiveMatches,snap,footballVerifiedVenue,Date.now(),archiveIndexFor())}}return formCache.index}
  function showForm(snap){
  const root=$('content'),view=$('view').value,n=Number($('form-limit').value),old=$('form-scope').value;
  const scopes=[...new Set([...v13HistoryRows(snap,'overall').values()].map(r=>r.scope))].sort();options('form-scope',scopes.map(x=>[x,x]),'ทุกกลุ่ม');if(scopes.includes(old))$('form-scope').value=old;
@@ -436,6 +485,53 @@ if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async
  exportRows($('export-series'),'rallybook-football-player-compare-matches.csv',['ฝั่ง','รหัสผู้เล่น','รหัสทีม',...detailHeads],details.map(d=>[d.side.toUpperCase(),d.p.id,d.p.clubKey,...vals(d)]),meta);
  $('export-series').textContent='ส่งออกประวัติ A/B CSV';
  }
+ function careerModelsFor(snap){
+ const feed=v13Feed(snap?.t);if(!feed)return null;
+ if(careerCache?.entry===entry&&careerCache.feed===feed.league)return careerCache;
+ const chosen=v13CareerSnapshots(entry,snap),idx=archiveIndexFor(),models=chosen.snapshots.map(s=>({season:v13Feed(s.t).season,snap:s,model:v13PlayerModel(v13FormIndex(archiveMatches,s,footballVerifiedVenue,Date.now(),idx),s,footballExplicitPlayerStats)}));
+ careerCache={entry,feed:feed.league,chosen,models,directory:v13CareerDirectory(models)};return careerCache;
+}
+ function careerChart(rows,metric){
+ const values=rows.map(r=>v13CareerValue(r,metric)),known=values.filter(Number.isFinite);if(!known.length)return note('ยังไม่มีหลักฐานสำหรับกราฟนี้');
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),w=Math.max(440,rows.length*100+70),max=Math.max(...known,1),step=(w-70)/rows.length,y=v=>36+(max-v)/max*165;
+ const node=(tag,attrs,txt,parent=svg)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(txt!=null)n.textContent=txt;parent.append(n);return n};
+ svg.setAttribute('viewBox','0 0 '+w+' 250');svg.setAttribute('class','history-chart');svg.setAttribute('role','img');svg.setAttribute('aria-label','กราฟผลงานตามฤดูกาลที่มีหลักฐาน');
+ const rate=metric.endsWith('90'),fmt=v=>rate?v.toFixed(2):String(v);
+ for(const v of [...new Set([0,rate?max/2:Math.round(max/2),max])]){node('line',{x1:48,y1:y(v),x2:w-12,y2:y(v),stroke:'#d6e0e8'});node('text',{x:43,y:y(v)+4,'text-anchor':'end','font-size':11},fmt(v))}
+ rows.forEach((r,i)=>{const x=50+(i+.5)*step,v=values[i];node('text',{x,y:230,'text-anchor':'middle','font-size':12},r.season);
+ if(v===null){node('text',{x,y:193,'text-anchor':'middle','font-size':13},'—');return}
+ const bar=node('rect',{x:x-18,y:y(v),width:36,height:Math.max(1,201-y(v)),fill:'#164d86',rx:3});node('title',{},r.season+' · '+fmt(v)+' · '+r.combined.rows.length+' รายชื่อแมตช์',bar);node('text',{x,y:y(v)-8,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#164d86'},fmt(v));
+ });
+ const wrap=el('div',null,'scroll');wrap.append(svg);return wrap;
+ }
+ function showCareer(snap){
+ const root=$('content'),cache=careerModelsFor(snap);if(!cache){root.append(note('เลือกชุดตาราง ESPN ที่ระบุฤดูกาลชัดเจนก่อน','notice'));return}
+ const {chosen,models,directory}=cache,q=$('career-query').value.trim().toLocaleLowerCase(),old=$('career-player').value,people=directory.filter(p=>!q||[p.name,p.id,...p.clubs].some(v=>String(v??'').toLocaleLowerCase().includes(q)));
+ options('career-player',people.map(p=>[p.id,p.name+' · ID '+p.id+' · '+p.seasons.size+' ฤดูกาล']),'เลือกนักฟุตบอล');if(people.some(p=>p.id===old))$('career-player').value=old;else if(people.length)$('career-player').value=people[0].id;
+ const person=people.find(p=>p.id===$('career-player').value);
+ root.append(note('ประวัติจากคีย์ลีก '+cache.feed+' · ใช้ชุดตารางล่าสุดที่ไม่กำกวมของแต่ละฤดูกาล สูงสุด 8 ฤดูกาล · ไม่ใช่ประวัติอาชีพครบทุกลีก'),note('พบ '+models.length+' ฤดูกาลที่ใช้ตรวจได้ · '+directory.length+' รหัสผู้เล่น · ตัดชุดล่าสุดที่กำกวม '+chosen.ambiguous.length+' ฤดูกาล'+(chosen.ambiguous.length?' ('+chosen.ambiguous.join(', ')+')':'')+' · นอกช่วงแสดง '+chosen.omitted+' ฤดูกาล'));
+ if(!person){options('career-a',[],'เลือกฤดูกาล');options('career-b',[],'เลือกฤดูกาล');root.append(note('ไม่พบผู้เล่นที่มีหลักฐานรายชื่อในแมตช์'));return}
+ const rows=v13CareerHistory(models,person.id),available=rows.filter(r=>r.combined),seasons=available.map(r=>r.season).reverse(),select=(id,defaultValue)=>{const prior=$(id).value;options(id,seasons.map(s=>[s,s]),'เลือกฤดูกาล');$(id).value=seasons.includes(prior)?prior:defaultValue||'';return $(id).value},a=select('career-a',seasons[0]),b=select('career-b',seasons[1]);
+ root.append(el('h3',person.name+' · ID '+person.id,'section-gap'),note('— = ไม่มีหลักฐาน ไม่ใช่ 0 · ยอดรวมเฉพาะแมตช์ที่พบชื่อ · รวมสโมสรภายในลีกเดียวกันเมื่อ Match ID ไม่ซ้ำ · ไม่ยืนยันวันที่ย้ายทีมจากการพบชื่อ'));
+ const fmt=(w,k)=>!w||w.metrics[k].total===null?'—':w.metrics[k].total+' ('+w.metrics[k].known+'/'+w.rows.length+')',rate=(w,k)=>w?.rates[k].per90==null?'—':w.rates[k].per90.toFixed(2)+' ('+w.rates[k].known+' นัด / '+w.rates[k].minutes+' นาที)';
+ const heads=['ฤดูกาล','สโมสรที่พบชื่อ','แมตช์ที่พบชื่อ',...V13_PLAYER_METRICS.map(x=>x[1]),'ประตู / 90','Assist / 90','เวลาตรวจตาราง'];
+ const vals=r=>[r.season,r.clubs.map(c=>c.player.club).join(' / '),r.combined?.rows.length,...V13_PLAYER_METRICS.map(([k])=>fmt(r.combined,k)),rate(r.combined,'goals'),rate(r.combined,'assists'),r.snap.t.checkedAt];
+ root.append(table(heads,rows.map(vals)));
+ if(rows.some(r=>r.duplicate))root.append(note('พบ Match ID ซ้ำข้ามสโมสร: งดรวมยอดของฤดูกาลนั้น','notice'));
+ const meta=[['ลีก',entry.name],['คีย์ลีก',cache.feed],['รหัสผู้เล่น',person.id],['ชื่อ',person.name]];
+ const csvHeads=['ฤดูกาล','สโมสรที่พบชื่อ','แมตช์ที่พบชื่อ',...V13_PLAYER_METRICS.flatMap(([k,l])=>[l,l+' จำนวนแมตช์ที่มีข้อมูล']),'ประตู / 90','นาทีที่ใช้คำนวณประตู / 90','Assist / 90','นาทีที่ใช้คำนวณ Assist / 90','เวลาตรวจตาราง'];
+ exportRows($('export-main'),'rallybook-football-player-seasons.csv',csvHeads,rows.map(r=>{const w=r.combined;return [r.season,r.clubs.map(c=>c.player.club).join(' / '),w?.rows.length,...V13_PLAYER_METRICS.flatMap(([k])=>[w?.metrics[k].total,w?.metrics[k].known]),w?.rates.goals.per90,w?.rates.goals.minutes,w?.rates.assists.per90,w?.rates.assists.minutes,r.snap.t.checkedAt]}),meta);
+ const ra=rows.find(r=>r.season===a),rb=rows.find(r=>r.season===b);
+ if(ra?.combined&&rb?.combined&&a!==b){
+  const wa=ra.combined,wb=rb.combined,delta=(x,y)=>x==null||y==null?'—':(x-y>0?'+':'')+String(Math.round((x-y)*100)/100);
+  root.append(el('h3','เปรียบเทียบฤดูกาล A/B','section-gap'),note('ผลต่าง A − B ของยอดที่มีหลักฐานเท่านั้น · จำนวนแมตช์และความครบถ้วนอาจไม่เท่ากัน'),table(['สถิติ',a,b,'ผลต่างยอดที่พบ'],[['พบชื่อ',wa.rows.length,wb.rows.length,delta(wa.rows.length,wb.rows.length)],...V13_PLAYER_METRICS.map(([k,l])=>[l,fmt(wa,k),fmt(wb,k),delta(wa.metrics[k].total,wb.metrics[k].total)]),['ประตู / 90',rate(wa,'goals'),rate(wb,'goals'),delta(wa.rates.goals.per90,wb.rates.goals.per90)],['Assist / 90',rate(wa,'assists'),rate(wb,'assists'),delta(wa.rates.assists.per90,wb.rates.assists.per90)]]));
+ }else root.append(note('เลือกสองฤดูกาลที่มีหลักฐานและไม่ซ้ำกันเพื่อเปรียบเทียบ'));
+ const metric=$('career-metric').value;root.append(el('h3','กราฟพัฒนาการตามฤดูกาล','section-gap'),careerChart(rows,metric));
+ const clubs=rows.flatMap(r=>r.clubs.map(c=>({r,c}))),clubHeads=['ฤดูกาล','สโมสร','รหัสทีม','พบชื่อครั้งแรก','พบชื่อครั้งล่าสุด','แมตช์ที่พบชื่อ','ประตู','Assist','นาที'];
+ const clubVals=({r,c})=>[r.season,c.player.club,c.player.clubKey,c.first,c.last,c.window.rows.length,fmt(c.window,'goals'),fmt(c.window,'assists'),fmt(c.window,'minutesPlayed')];
+ root.append(el('h3','ประวัติสโมสรที่พบหลักฐาน','section-gap'),note('ช่วงวันที่คือวันที่พบชื่อในแมตช์ที่เก็บไว้ ไม่ใช่วันเซ็นสัญญาหรือวันย้ายทีม'),table(clubHeads,clubs.map(x=>{const v=clubVals(x);v[1]=clubLink(x.r.snap,x.c.player.clubKey,x.c.player.club);return v})));
+ exportRows($('export-series'),'rallybook-football-player-clubs.csv',clubHeads,clubs.map(clubVals),meta);$('export-series').textContent='ส่งออกประวัติสโมสร CSV';
+ }
  function showHistory(snap){
  const root=$('content'),view=$('view').value,mode=$('history-mode').value,ref=$('history-reference').value,team=$('history-team').value;
  const choices=v13HistoryChoices(entry,snap,mode),teams=[...v13HistoryRows(snap,view).values()].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
@@ -457,7 +553,7 @@ if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async
  root.append(note('อันดับดีที่สุดที่พบ: '+(valid.length?Math.min(...valid.map(r=>r.rank)):'—')+' · ต่ำที่สุดที่พบ: '+(valid.length?Math.max(...valid.map(r=>r.rank)):'—')+' · สัปดาห์ที่มีอันดับ '+valid.length+'/'+series.length+' (ไม่ใช่สถิติครบฤดูกาล)'),rankChart(series,$('history-chart-mode').value),table(['สัปดาห์เริ่ม','เวลาตรวจ','อันดับ','คะแนน','แข่ง'],series.slice().reverse().map(r=>[r.week,r.checkedAt,r.rank,r.points,r.played])));exportRows($('export-series'),'rallybook-football-weekly-history.csv',['สัปดาห์เริ่ม','เวลาตรวจ','อันดับ','คะแนน','แข่ง'],series.map(r=>[r.week,r.checkedAt,r.rank,r.points,r.played]),[['ลีก',entry.name],['ฤดูกาล',v13Feed(snap.t).season],['รหัสทีม',key],['มุมมอง',view]]);
  }
  function render(){
-  const root=$('content');root.replaceChildren();$('metrics').replaceChildren();$('tabs').replaceChildren();$('pager').hidden=true;$('match-filters').hidden=!['results','fixtures','calendar'].includes(tab);$('export-controls').hidden=true;$('export-series').textContent='ส่งออกประวัติรายสัปดาห์ CSV';$('compare-controls').hidden=tab!=='compare';$('player-controls').hidden=tab!=='players';$('analytics-controls').hidden=tab!=='analytics';for(const id of ['export-main','export-series']){$(id).hidden=true;$(id).onclick=null}$('form-controls').hidden=tab!=='form';$('standing-filters').hidden=!['standings','history','form','compare'].includes(tab);$('history-controls').hidden=tab!=='history';$('calendar-controls').hidden=tab!=='calendar';
+  const root=$('content');root.replaceChildren();$('metrics').replaceChildren();$('tabs').replaceChildren();$('pager').hidden=true;$('match-filters').hidden=!['results','fixtures','calendar'].includes(tab);$('export-controls').hidden=true;$('export-series').textContent='ส่งออกประวัติรายสัปดาห์ CSV';$('compare-controls').hidden=tab!=='compare';$('player-controls').hidden=tab!=='players';$('analytics-controls').hidden=tab!=='analytics';$('career-controls').hidden=tab!=='career';for(const id of ['export-main','export-series']){$(id).hidden=true;$(id).onclick=null}$('form-controls').hidden=tab!=='form';$('standing-filters').hidden=!['standings','history','form','compare'].includes(tab);$('history-controls').hidden=tab!=='history';$('calendar-controls').hidden=tab!=='calendar';
   for(const [id,label] of Object.entries(V13_TABS)){const a=link(label,href(entry,id));if(id===tab)a.setAttribute('aria-current','page');a.onclick=ev=>{if(ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;ev.preventDefault();tab=id;page=0;render();sync()};$('tabs').append(a)}
   if(!entry){$('league-title').textContent='เลือกลีกจากเมนูด้านซ้าย';root.append(note('เลือกประเทศและลีกเพื่อดูข้อมูล'));return}
   const season=$('season').value,rows=v13Scope(entry,season),p=v13Partition(rows,Date.now(),footballConfirmedResult,footballValidScore),ss=v13Snapshots(entry,season),snap=ss.find(x=>String(x.i)===$('snapshot').value);
@@ -471,6 +567,7 @@ if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async
   if(tab==='compare'){showCompare(snap);return}
   if(tab==='players'){showPlayers(snap);return}
   if(tab==='analytics'){showAnalytics(snap);return}
+  if(tab==='career'){showCareer(snap);return}
   if(tab==='standings'){
    if(!snap){root.append(note('ยังไม่มีชุดตารางจากต้นทางสำหรับลีก/ฤดูกาลนี้ · ฟุตบอลถ้วยบางรอบไม่มีตารางคะแนน','notice'));return}
    const stamp=Date.parse(snap.t.checkedAt),age=Date.now()-stamp;
@@ -485,9 +582,9 @@ if(typeof document!=='undefined'&&document.getElementById('football-v13'))(async
  async function load(){if(loading)return;loading=true;$('reload').disabled=true;$('load-status').textContent='กำลังโหลดคลังข้อมูล…';const prior=url();
   try{const [h,t]=await Promise.allSettled([RallybookHubCore.get('sports-detail/football/history.json.gz'),RallybookHubCore.get('sports-detail/football/tables.json.gz')]);const hm=h.status==='fulfilled'&&Array.isArray(h.value?.matches),tm=t.status==='fulfilled'&&Array.isArray(t.value?.tables);
    if(!hm&&!tm)throw Error('โหลดคลังแมตช์และตารางไม่สำเร็จ');if(ready&&(!hm||!tm))throw Error('โหลดข้อมูลบางส่วนไม่สำเร็จ');
-   formCache=null;playerCache=null;rosterRequest++;rosterState='idle';rosterDirectory=null;archiveMatches=hm?h.value.matches:[];archiveTables=tm?t.value.tables:[];entries=footballLeagueDirectory(archiveMatches,archiveTables);ready=true;tab=Object.hasOwn(V13_TABS,prior.get('tab'))?prior.get('tab'):'overview';choose(entries.find(e=>v13Key(e)===prior.get('league'))||entries.find(e=>e.country==='England'&&e.name==='Premier League')||entries[0]||null,prior.get('season')||'');sync();
+   formCache=null;playerCache=null;archiveIndex=null;careerCache=null;rosterRequest++;rosterState='idle';rosterDirectory=null;archiveMatches=hm?h.value.matches:[];archiveTables=tm?t.value.tables:[];entries=footballLeagueDirectory(archiveMatches,archiveTables);ready=true;tab=Object.hasOwn(V13_TABS,prior.get('tab'))?prior.get('tab'):'overview';choose(entries.find(e=>v13Key(e)===prior.get('league'))||entries.find(e=>e.country==='England'&&e.name==='Premier League')||entries[0]||null,prior.get('season')||'');sync();
    $('load-status').textContent='ทะเบียน '+entries.length+' ลีก · '+new Set(entries.map(e=>e.country)).size+' ประเทศ/กลุ่ม · มีแมตช์ '+entries.filter(e=>e.matches).length+' ลีก · มีตาราง '+entries.filter(e=>e.tables).length+' ลีก'+(!hm?' · โหลดแมตช์ไม่สำเร็จ':'')+(!tm?' · โหลดตารางไม่สำเร็จ':'')+' · รวมรายการเป้าหมายที่ยังไม่มีข้อมูล';
   }catch(e){$('load-status').textContent=String(e.message||e)+(ready?' · คงข้อมูลจากครั้งก่อน':'')}finally{loading=false;$('reload').disabled=false}
  }
- $('search').oninput=tree;$('favorites-only').onchange=tree;$('favorite').onclick=()=>{if(!entry)return;const key=v13Key(entry),next=new Set(favorites);if(next.has(key))next.delete(key);else next.add(key);try{localStorage.setItem(favKey,JSON.stringify([...next]));favorites=next;$('favorite-note').textContent=' บันทึกในเบราว์เซอร์นี้';favoriteButton();tree()}catch{$('favorite-note').textContent=' ไม่สามารถบันทึกในเบราว์เซอร์'}};$('range').onchange=()=>{[$('from').value,$('to').value]=v13Range($('range').value);page=0;render()};$('calendar-mode').onchange=()=>{page=0;render()};$('history-mode').onchange=()=>{$('history-reference').value='';render()};$('history-reference').onchange=render;$('history-team').onchange=render;$('history-chart-mode').onchange=render;$('form-limit').onchange=render;$('form-scope').onchange=render;$('form-query').oninput=render;$('player-query').oninput=render;for(const id of ['analytics-query-a','analytics-query-b'])$(id).oninput=render;for(const id of ['analytics-a','analytics-b','analytics-limit','analytics-metric'])$(id).onchange=render;for(const id of ['player-club','player-mode','player-sort','player-detail'])$(id).onchange=render;for(const id of ['compare-a','compare-b','compare-limit','compare-chart'])$(id).onchange=render;$('season').onchange=()=>{snapshots();page=0;render();sync()};$('snapshot').onchange=render;for(const id of ['from','to','team','view'])$(id).oninput=()=>{if(id==='from'||id==='to')$('range').value='';page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};$('reload').onclick=load;await load();
+ $('search').oninput=tree;$('favorites-only').onchange=tree;$('favorite').onclick=()=>{if(!entry)return;const key=v13Key(entry),next=new Set(favorites);if(next.has(key))next.delete(key);else next.add(key);try{localStorage.setItem(favKey,JSON.stringify([...next]));favorites=next;$('favorite-note').textContent=' บันทึกในเบราว์เซอร์นี้';favoriteButton();tree()}catch{$('favorite-note').textContent=' ไม่สามารถบันทึกในเบราว์เซอร์'}};$('range').onchange=()=>{[$('from').value,$('to').value]=v13Range($('range').value);page=0;render()};$('calendar-mode').onchange=()=>{page=0;render()};$('history-mode').onchange=()=>{$('history-reference').value='';render()};$('history-reference').onchange=render;$('history-team').onchange=render;$('history-chart-mode').onchange=render;$('form-limit').onchange=render;$('form-scope').onchange=render;$('form-query').oninput=render;$('player-query').oninput=render;$('career-query').oninput=render;for(const id of ['career-player','career-a','career-b','career-metric'])$(id).onchange=render;for(const id of ['analytics-query-a','analytics-query-b'])$(id).oninput=render;for(const id of ['analytics-a','analytics-b','analytics-limit','analytics-metric'])$(id).onchange=render;for(const id of ['player-club','player-mode','player-sort','player-detail'])$(id).onchange=render;for(const id of ['compare-a','compare-b','compare-limit','compare-chart'])$(id).onchange=render;$('season').onchange=()=>{snapshots();page=0;render();sync()};$('snapshot').onchange=render;for(const id of ['from','to','team','view'])$(id).oninput=()=>{if(id==='from'||id==='to')$('range').value='';page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};$('reload').onclick=load;await load();
 })();
