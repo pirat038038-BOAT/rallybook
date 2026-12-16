@@ -3,7 +3,11 @@ import hashlib,json,pathlib,time,urllib.request,urllib.error,urllib.parse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def fetch(origin,path):
  req=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-Release-Check/1'})
- with urllib.request.urlopen(req,timeout=60) as r:
+ try:
+  response=urllib.request.urlopen(req,timeout=60)
+ except urllib.error.HTTPError as exc:
+  raise RuntimeError(f'HTTP {exc.code} reading {path.split(chr(63),1)[0]}') from exc
+ with response as r:
   if urllib.parse.urlsplit(r.url).netloc!=urllib.parse.urlsplit(origin).netloc:raise RuntimeError('Unexpected redirect away from independent site')
   return r.read()
 def verify(plan):
