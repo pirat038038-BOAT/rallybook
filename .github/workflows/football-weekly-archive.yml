@@ -1,0 +1,95 @@
+name: Football weekly archive retention
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/football-weekly-standings.py'
+      - '.github/workflows/football-weekly-archive.yml'
+permissions:
+  contents: read
+jobs:
+  retain:
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: football-weekly-retention
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.capture.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test source-observed archive rules
+        run: python scripts/football-weekly-standings.py --self-test
+      - name: Retain only derived weekly standings from committed tables
+        id: capture
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import pathlib,runpy,json
+          m=runpy.run_path('scripts/football-weekly-standings.py')
+          root=pathlib.Path('dist/sports-detail/football')
+          source=m['read'](root/'tables.json.gz')
+          assert source.get('sport')=='football' and isinstance(source.get('tables'),list)
+          result=m['capture'](root/'weekly-standings',source['tables'])
+          assert result['weeks']>0 and result['observations']>0, 'No observed standings to retain'
+          print('FOOTBALL_WEEKLY_RETAINED '+json.dumps(result))
+          PY
+          git add -- dist/sports-detail/football/weekly-standings
+          if ! git diff --cached --quiet; then
+            git config user.name "rallybook-weekly-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Retain observed football weekly standings"
+            # No force push or automatic binary conflict resolution.
+            python scripts/push-verified-main.py
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: retain
+    if: needs.retain.outputs.commit != ''
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 100
+          persist-credentials: false
+      - name: Verify retained commit ancestry
+        env:
+          RETAINED_COMMIT: ${{ needs.retain.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$RETAINED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$RETAINED_COMMIT" HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check release identity
+        id: release
+        env:
+          RALLYBOOK_SITE_URL: ${{ vars.RALLYBOOK_SITE_URL }}
+        run: python scripts/independent-deploy-needed.py
+      - name: Test weekly staging and readback
+        if: steps.release.outputs.needed == 'true'
+        run: python scripts/check-independent.py
+      - uses: ./.github/actions/deploy-independent
+        if: steps.release.outputs.needed == 'true'
+        with:
+          site-url: ${{ vars.RALLYBOOK_SITE_URL }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
