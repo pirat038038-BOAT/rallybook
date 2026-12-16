@@ -65,7 +65,7 @@ def activation_blockers(prior,doc,detail):
             break
     return blockers
 
-def plan(old_index, new_index, day, now, read_old, read_new):
+def plan(old_index, new_index, day, now, read_old, read_new, activation_only=False):
     merged=copy.deepcopy(old_index)
     reports=[]
     assets={}
@@ -83,7 +83,10 @@ def plan(old_index, new_index, day, now, read_old, read_new):
             report=P['preflight'](sport,day,now,meta,doc,detail,prior)
             if report['state']=='candidate_checks_passed':
                 report['activationBlockers']=activation_blockers(prior,doc,detail)
-                if len(new_raw)>4*1024*1024:
+                if activation_only and report['activationBlockers']:
+                    report['blockers'].extend(report['activationBlockers'])
+                    report['state']='blocked'
+                elif len(new_raw)>4*1024*1024:
                     report['blockers'].append('candidate_asset_too_large')
                     report['state']='blocked'
                 else:
@@ -129,6 +132,8 @@ def self_test():
     assert all(r['publicationAuthorized'] is False for r in reports)
     assert all('sports-detail/' not in p and 'daily/tennis' not in p for p in assets)
     assert old['sports']['football']['dates'][day]['checkedAt']=='old'
+    _,strict_assets,strict_reports=plan(old,new,day,now,old_assets.__getitem__,new_assets.__getitem__,activation_only=True)
+    assert strict_assets==assets and strict_reports[1]['state']=='blocked'
     # New fixture without a committed detail route cannot be staged.
     path=f'sports-daily/football/{day}.json.gz'
     board=decode(new_assets[path],True)
@@ -147,7 +152,7 @@ def self_test():
     assert 'new_fixture_requires_full_detail_build' in activation_blockers(prior,{'matches':[dict(row,id='new')]},detail)
     assert loss_paths({'rank':0},{'rank':None})==['.rank']
     assert not loss_paths({'observedAt':'old','rank':None},{'observedAt':'new','rank':2})
-    print('PASS: 18 recovery bundle isolation and activation assertions')
+    print('PASS: 19 recovery bundle isolation and activation assertions')
 
 def main():
     parser=argparse.ArgumentParser()
