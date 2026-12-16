@@ -5,6 +5,7 @@ on:
       - 'scripts/refresh-daily.py'
       - 'scripts/explorer-data.py'
       - 'scripts/test-tennis-listing-layout.py'
+      - 'scripts/live-tennis-free-collect.py'
       - 'scripts/review-football-daily-id-recovery.py'
       - 'scripts/review-volleyball-detail-recovery.py'
       - 'scripts/test-tennis-listing-failures.py'
@@ -21,6 +22,7 @@ on:
       - 'scripts/refresh-daily.py'
       - 'scripts/explorer-data.py'
       - 'scripts/test-tennis-listing-layout.py'
+      - 'scripts/live-tennis-free-collect.py'
       - 'scripts/review-football-daily-id-recovery.py'
       - 'scripts/review-volleyball-detail-recovery.py'
       - 'scripts/test-tennis-listing-failures.py'
@@ -46,6 +48,7 @@ jobs:
             scripts/refresh-daily.py
             scripts/explorer-data.py
             scripts/test-tennis-listing-layout.py
+            scripts/live-tennis-free-collect.py
             scripts/review-football-daily-id-recovery.py
             scripts/review-volleyball-detail-recovery.py
             scripts/test-tennis-listing-failures.py
@@ -71,5 +74,6 @@ jobs:
       - run: python scripts/commit-independent-sports-recovery.py --self-test
       - run: python -m pip install lxml
       - run: python scripts/test-tennis-listing-layout.py -v
+      - run: python scripts/live-tennis-free-collect.py --self-test
       - run: python scripts/review-football-daily-id-recovery.py --self-test
       - run: python scripts/review-volleyball-detail-recovery.py --self-test
