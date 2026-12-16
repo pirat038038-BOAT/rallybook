@@ -7,6 +7,8 @@ on:
       - 'scripts/tennis-match-fields.py'
       - 'scripts/tennis-round-labels.py'
       - 'scripts/refresh-market-odds.py'
+      - 'scripts/refresh-daily.py'
+      - 'scripts/test-tennis-listing-failures.py'
       - 'scripts/check-market-refresh.py'
       - 'scripts/enrich-schedule.py'
       - 'scripts/enrich-daily.py'
@@ -44,3 +46,5 @@ jobs:
           python scripts/check-tennis-match-fields.py
           python scripts/check-career-high.py
           python scripts/check-market-refresh.py
+          python -m py_compile scripts/refresh-daily.py
+          python scripts/test-tennis-listing-failures.py
