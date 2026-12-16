@@ -71,11 +71,33 @@ def materialize(db,board,registry,day,now=None):
     # Only reference fields may differ from the input board.
     for old,new in zip(board['matches'],clone['matches']):
         if {k:v for k,v in old.items() if k!='bstatsReferenceRanks'}!={k:v for k,v in new.items() if k!='bstatsReferenceRanks'}:raise ValueError('unexpected_board_mutation')
+    # Count only values matching a currently reviewed archive candidate.
+    # Existing non-null but conflicting reference values are not coverage.
+    verified={k:0 for k in metrics}
+    for c in candidates:
+        i=('A','B').index(c['side'])
+        pair=rows[c['fixtureId']].get('bstatsReferenceRanks')
+        item=pair[i] if isinstance(pair,list) and len(pair)==2 else None
+        if not isinstance(item,dict) or item.get('officialRankingVerified') is not False or any(item.get(k)!=c[k] for k in PROVENANCE):continue
+        for field in FIELDS:
+            if type(item.get(field)) is int and item[field]==c[field]:
+                verified[field+c['side']]+=1
+    coverage={}
+    for key,metric in metrics.items():
+        n=metric['eligible'];after=verified[key]
+        before=after-metric['filled_private_reference']
+        if not 0<=before<=after<=n:raise ValueError('reference_coverage_count_mismatch')
+        target=(9*n+9)//10
+        coverage[key]=dict(eligible=n,before=before,after=after,
+            beforePct=round(100*before/n,2) if n else None,
+            afterPct=round(100*after/n,2) if n else None,
+            targetCount=target,additionalTo90=max(0,target-after),
+            targetMet=after>=target if n else None)
     report=dict(status='private_reference_board_materialization',date=day.isoformat(),fixtureRows=len(rows),
         fullMappedFixtures=len(full),partialMappedFixtures=len(partial),registryBindings=mapping_report['registryBindings'],
         mappingSideReasons=mapping_report['sideReasons'],mappingFixtureBlockers=mapping_report['fixtureBlockers'],
         archiveSideCoverage=review_report['sideCoverage'],unresolvedDistinctKeys=mapping_report['unresolvedDistinctKeys'],
-        columns={k:dict(v) for k,v in metrics.items()},filledPrivateReferenceCells=filled,filledPrivateReferenceSides=filled_sides,
+        columns={k:dict(v) for k,v in metrics.items()},verifiedReferenceCoverage=coverage,filledPrivateReferenceCells=filled,filledPrivateReferenceSides=filled_sides,
         actualOfficialRankWrites=0,productionWrites=0,requestsAttempted=0,publicationEnabled=False,officialRankingVerified=False)
     return report,clone
 
@@ -106,6 +128,8 @@ def self_test():
         original=json.dumps(board,sort_keys=True);before=db.read_bytes()
         r,c=materialize(db,board,registry,day,now)
         assert r['partialMappedFixtures']==1 and r['filledPrivateReferenceCells']==2
+        assert r['verifiedReferenceCoverage']['referenceRankA']==dict(eligible=1,before=0,after=1,beforePct=0.0,afterPct=100.0,targetCount=1,additionalTo90=0,targetMet=True)
+        assert r['verifiedReferenceCoverage']['referenceRankB']['additionalTo90']==1
         assert r['mappingSideReasons']=={'A':{'mapped':1},'B':{'unmapped_side':1}}
         assert r['archiveSideCoverage']['A']['candidateRows']==1
         assert r['archiveSideCoverage']['B']['blockerCounts']=={'opposite_side_unmapped':1}
@@ -113,13 +137,17 @@ def self_test():
         assert c['matches'][0]['bstatsReferenceRanks'][0]['referencePoints']==0
         assert c['matches'][0]['bstatsReferenceRanks'][1] is None
         assert c['matches'][0]['bwfRanks']==row['bwfRanks']
-        assert materialize(db,c,registry,day,now)[0]['filledPrivateReferenceCells']==0
+        repeat=materialize(db,c,registry,day,now)[0]
+        assert repeat['filledPrivateReferenceCells']==0
+        assert repeat['verifiedReferenceCoverage']['referencePointsA']['before']==1
         full=dict(registry,bindings=[binding('a','101'),binding('b','202')])
         assert materialize(db,board,full,day,now)[0]['filledPrivateReferenceCells']==4
         assert materialize(db,board,dict(registry,bindings=[]),day,now)[0]['filledPrivateReferenceCells']==0
         prior=dict(c['matches'][0]['bstatsReferenceRanks'][0],referenceRank=99,referencePoints=None)
         conflicting=dict(board,matches=[dict(row,bstatsReferenceRanks=[prior,None])])
-        assert materialize(db,conflicting,registry,day,now)[0]['filledPrivateReferenceCells']==0
+        conflict=materialize(db,conflicting,registry,day,now)[0]
+        assert conflict['filledPrivateReferenceCells']==0
+        assert conflict['verifiedReferenceCoverage']['referenceRankA']['after']==0
         invalid=dict(board,matches=[dict(row,bstatsReferenceRanks=[{'officialRankingVerified':True},None])])
         assert materialize(db,invalid,registry,day,now)[0]['filledPrivateReferenceCells']==0
         out=pathlib.Path(td)/'private-board.json'
