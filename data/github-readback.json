@@ -1,12 +1,12 @@
 {
   "site": "https://rallybook-wta-th.primebead25.chatgpt.site",
-  "revision": "49727839310-1-f4396c34c5bb4ccf",
-  "commit": "aad2f316ce0f29c120f5fdfbc2c2dfb722218271",
-  "changedFiles": 348,
-  "readbackFiles": 391,
+  "revision": "49730439020-1-bd1e9d6f10e24938",
+  "commit": "aa8c09710098a77ed8669c14e95f882d0271d751",
+  "changedFiles": 2,
+  "readbackFiles": 78,
   "verifiedThrough": "2026-12-16",
   "sourceUpdatedAt": "2026-12-16T12:38:38.905153+07:00",
-  "activatedAt": "2026-12-16T05:53:10.548Z",
+  "activatedAt": "2026-12-16T06:01:02.844Z",
   "workRequired": true,
   "dataPublicationVerified": false,
   "pendingProfileAssets": [
@@ -253,6 +253,14 @@
     "missingAssets": [],
     "allDashboardAssetsVerified": true,
     "browserRenderingVerified": false
+  },
+  "footballLeagueMaster": {
+    "path": "sports-detail/football/league-master.json.gz",
+    "readerPath": "football-coverage-center.js",
+    "sha256": "8a79bb819a832fd32905c5fb8afd6e7c8f1d9d93840da7d25f5b9a9b8a4c3086",
+    "readerSha256": "562510242bc6569681222dad2c40be1526eae5daf95bd90637976195619defd7",
+    "verifiedEspnNative": 90,
+    "readbackVerified": true
   },
   "sportApiAiFootballBoard": {
     "enabled": true,
@@ -24395,6 +24403,6 @@
   },
   "oddsReadbackVerified": true,
   "currentDayOddsReadbackVerified": true,
-  "readbackAt": "2026-12-16T05:54:46.247834+00:00",
-  "runId": "49727839310"
+  "readbackAt": "2026-12-16T06:01:18.827147+00:00",
+  "runId": "49730439020"
 }
