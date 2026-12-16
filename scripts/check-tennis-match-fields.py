@@ -2573,3 +2573,20 @@ assert fields['round_recovery_queue'](round_fixture)['known']==1
 rr[9]='unknown';rr[16]={}
 assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==0
 print('PASS: shared round normalization, qualification/main-draw isolation, placeholder recovery, exact links and conflict-aware coverage.')
+
+
+# V8: explicitly labeled court variants, not a location-based inference.
+for label,expected in [
+    ('red clay court outdoors',{'surface':'CLAY','venue':'O'}),
+    ('Surface: green clay (indoor)',{'surface':'CLAY','venue':'I'}),
+    ('court surface: blue clay',{'surface':'CLAY'}),
+    ('outdoor-hard-court',{'surface':'HARD','venue':'O'}),
+    ('hard-court',{'surface':'HARD'}),
+    ('red court',{}),('synthetic hard court',{}),('artificial grass',{}),
+    ('various surfaces',{}),('indoor',{'venue':'I'}),
+]:
+    assert fields['explicit_court_fields'](label)==expected
+    result=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:result[k] for k in ('surface','venue') if k in result}==expected
+    assert result['matchId']==row[0]
+print('PASS: explicit surface variants and ambiguous court rejection.')
