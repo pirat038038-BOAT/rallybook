@@ -383,6 +383,12 @@ jobs:
         run: |
           python3 scripts/review-football-daily-id-recovery.py --self-test
           python3 scripts/review-football-daily-id-recovery.py
+      - name: Preview volleyball detail route recovery against committed history
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          python3 scripts/review-volleyball-detail-recovery.py --self-test
+          python3 scripts/review-volleyball-detail-recovery.py
       - name: Plan narrow four-sport recovery against committed baseline
         if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
         continue-on-error: true
