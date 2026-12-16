@@ -1,0 +1,51 @@
+name: Football historical season backfill
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/football-season-backfill.py'
+      - '.github/workflows/football-season-backfill.yml'
+permissions:
+  contents: read
+concurrency:
+  group: football-season-backfill-review
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test historical season evidence rules
+        run: python scripts/football-season-backfill.py --self-test
+      - name: Collect exact native season results (maximum 12 boards)
+        run: python scripts/football-season-backfill.py --collect --output "$RUNNER_TEMP"
+      - name: Summarize historical evidence
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'football-season-backfill-report.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('## Football historical season backfill',file=f)
+              for k in ('historyRows','eligibleSeasons','requests','sourceAccepted','newCandidates','canonicalWrites'):
+                  print(f'- {k}: {d[k]}',file=f)
+              for r in d['receipts']:
+                  print('- '+r['key']+': '+str(r.get('accepted',r.get('status'))),file=f)
+              print('Historical results observed now, not historical odds or pre-kickoff ranks. Candidate review only.',file=f)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-season-backfill-review
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/football-season-backfill-report.json
+            ${{ runner.temp }}/football-season-backfill-candidates.json.gz
