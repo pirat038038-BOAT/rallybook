@@ -40,3 +40,5 @@
 .bl-tl-live{background:#ffe0e4;color:#a32132;border-color:#e49aa4}
 .bl-tl-other{background:#ecefee;color:#45534d;border-color:#aebdb6}
 .bl-tl-mixed{background:#fff0c6;color:#76500b;border-color:#d3b05e}
+
+#bl-content button[data-view=players]{font-weight:650}#bl-content .bl-controls select{max-width:min(100%,440px)}#bl-content .bl-table td button{white-space:normal;text-align:left}#bl-tabs button[data-view=players]{border-color:#5295b9}

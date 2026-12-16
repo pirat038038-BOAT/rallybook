@@ -397,3 +397,29 @@ console.log('PASS country / level / series navigation');
  const csv=c.tournamentTimelineCsv(timeline,day,'partial');assert(csv.includes('"hour_23_live"'));assert(csv.includes('"unknown_time_total"'));assert(csv.includes('"partial"'));
  console.log('PASS 24-hour tournament timeline, hourly drilldown and unknown-time handling');
 }
+
+{
+ const a={...final,id:'profile-a',date:'2026-05-01',a:'Alice'};
+ const b={...final,id:'profile-b',date:'2026-05-02',a:'Alice New',winner:2,score:[0,2]};
+ const future={...final,id:'profile-future',date:'2026-05-03',status:'scheduled'};
+ const other={...final,id:'profile-other',provider:'Other'};
+ const bad={...final,id:'profile-bad',sourceConflicts:['x']};
+ const dup={...final,id:'profile-dup'};
+ const roster=c.playerRoster([a,b,future,other,bad,dup,dup]);
+ assert.equal(roster.length,4);
+ const p=roster.find(r=>r.id==='a1'&&r.provider==='Scores24');
+ assert.equal(p.observed,3);assert.equal(p.played,2);assert.equal(p.wins,1);assert.equal(p.losses,1);assert.equal(p.scheduled,1);assert.equal(p.winRate,50);
+ assert.deepEqual(p.aliases,['Alice','Alice New']);
+ const f=c.playerProfile([a,b,future,other,bad,dup,dup],p,'2026-05-01',10);
+ assert.equal(f.total,1);assert.equal(f.wins,1);assert.equal(f.rows[0].match.id,a.id);
+ assert.equal(c.playerProfile([a,b],p,'2026-05-02',10).winRate,50);
+ assert.equal(c.playerProfile([a,b],p,'2026-04-30',10).winRate,null);
+ assert.equal(c.playerProfile([a],p,'2026-02-30',10),null);
+ assert(c.playerProfileCsv(p,f.rows,'event','2026-05-01').includes('"profile-a"'));
+ const archive={schema:1,discipline:'MS',dates:['2025-12-23','2025-12-30','2026-04-28','2026-05-05','2026-05-12'],participants:{'123':[['2025-12-23',5,100],['2025-12-30',6,100],['2026-04-28',3,120],['2026-05-12',1,200]]}};
+ const rank=c.profileRankSummary(archive,'MS','123','2026-05-05');
+ assert.equal(rank.latest,null);assert.equal(rank.latestDate,'2026-05-05');assert.equal(rank.lastObserved.rank,3);assert.equal(rank.best.rank,3);assert.equal(rank.yearEnd.rank,6);assert.equal(rank.count,3);
+ assert.equal(c.profileRankSummary(archive,'WS','123','2026-05-05'),null);
+ assert.equal(c.profileRankSummary({...archive,participants:{'123':[...archive.participants['123'],['2026-04-28',4,120]]}},'MS','123','2026-05-05').status,'conflict');
+ console.log('PASS player and pair roster, scoped profile and archived ranking snapshots');
+}
