@@ -27,7 +27,7 @@ print('PASS basketball ESPN explicit display counts and coherent records; contra
 v=copy.deepcopy(F['volleyball']);item=v['tables'][0]['items'][0];item.update(positionTotal=None,position=1,pointsTotal=0);vr=C['score24_standings'](v,'volleyball',v['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)[0];assert vr['rank']==1 and vr['points']==0
 # A source can publish wins/losses/points before assigning a rank.
 partial=copy.deepcopy(v);item=partial['tables'][0]['items'][0]
-item.update(positionTotal=None,position=None,pointsTotal=0,winTotal=2,lossTotal=1,seasonName='2026/27')
+item.update(positionTotal=None,position=None,pointsTotal=0,winTotal=2,lossTotal=1,matchesTotal=3,drawTotal=0,seasonName='2026/27')
 partial['tables'][0]['leagueTableName']='Regular season'
 pr=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)
 p=next(x for x in pr if x['teamId']==str(item['team']['id']))
@@ -35,6 +35,11 @@ assert (p['rank'],p['points'],p['wins'],p['losses'])==(None,0,2,1)
 assert p['views']['overall']['rank'] is None and p['views']['overall']['wins']==2
 assert C['unique_record']([p,dict(p,wins=3)],p['teamId']) is None
 assert C['unique_record']([p,dict(p)],p['teamId'])==p
+# A conflicting explicit played count must suppress W/L, not points.
+item['matchesTotal']=4
+conflict=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)
+bad=next(x for x in conflict if x['teamId']==p['teamId'])
+assert (bad['points'],bad['wins'],bad['losses'])==(0,None,None)
 item.update(positionTotal=1.5,pointsTotal=True,winTotal=-1,lossTotal=2.5)
 invalid=C['score24_standings'](partial,'volleyball',partial['uniqueTournament'],'https://scores24.live/en/volleyball/standings',stamp)
 assert not any(x['teamId']==p['teamId'] and x.get('scope')=='Regular season' for x in invalid)
