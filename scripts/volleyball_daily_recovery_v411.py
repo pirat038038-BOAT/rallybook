@@ -138,6 +138,8 @@ def espn_fields(row, event, source, observed):
 
 
 def fill_missing(row, field, value, proof):
+    if field=="gender" and gender_blocked(row):
+        return False
     if value is None or present(row.get(field)) or row.get(field) not in (None, "", [], [[], []], "—", "-", "unknown"):
         return False
     evidence = row.get("fieldEvidence")
