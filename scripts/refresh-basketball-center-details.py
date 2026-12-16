@@ -79,11 +79,14 @@ def collect_jobs(dist,now,attempts,hints=None):
         day=(today-dt.timedelta(days=offset)).isoformat()
         try:
             board=BOX['read'](dist/'sports-daily'/'basketball'/(day+'.json.gz'))
+            # Count recognizable IDs even on a malformed board before rejecting
+            # its fixtures. An ambiguous duplicate must not authorize a fetch.
+            if isinstance(board,dict) and isinstance(board.get('matches'),list):
+                for candidate in board['matches']:
+                    mid=candidate.get('id') if isinstance(candidate,dict) else None
+                    if isinstance(mid,str):
+                        counts[mid]=counts.get(mid,0)+1
             fixtures=BOX['canonical_rows'](board,day,now)
-            for candidate in board['matches']:
-                mid=candidate.get('id')
-                if isinstance(mid,str):
-                    counts[mid]=counts.get(mid,0)+1
             file=dist/'sports-detail'/'basketball'/'boxscores'/(day+'.json.gz')
             saved=BOX['read'](file) if file.exists() else {'schema':1,'sport':'basketball','date':day,'matches':{}}
             if not isinstance(saved,dict) or saved.get('schema')!=1 or saved.get('sport')!='basketball' or saved.get('date')!=day or not isinstance(saved.get('matches'),dict):continue
@@ -103,7 +106,7 @@ def collect_jobs(dist,now,attempts,hints=None):
                          'mid':mid,'day':day,'feed':feed,'historical':offset>=RECENT_DAYS,
                          'hintFields':fields,'hintPriority':sum(HINTS['WEIGHTS'][f] for f in fields)})
     # Do not select an event observed on multiple daily boards.
-    return [j for j in jobs if counts[j['mid']]==1]
+    return [j for j in jobs if counts.get(j['mid'])==1]
 
 def choose(dist,now,attempts):
     return rank_jobs(collect_jobs(dist,now,attempts),attempts,now)
