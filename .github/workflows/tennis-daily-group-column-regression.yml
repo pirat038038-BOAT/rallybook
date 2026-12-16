@@ -8,6 +8,7 @@ on:
       - 'scripts/enrich-schedule.py'
       - 'scripts/enrich-daily.py'
       - 'scripts/check-tennis-match-fields.py'
+      - 'scripts/reviewed-tennis-catalogue-metadata.json'
       - 'scripts/refresh-explorer-career-high.py'
       - 'scripts/check-career-high.py'
       - '.github/workflows/tennis-daily-group-column-regression.yml'
