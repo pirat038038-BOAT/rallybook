@@ -177,7 +177,7 @@ def beta_espn_regulation_halves(target,source,now=None):
     total=final(target)
     if total is None or total!=final(source):return False
     breakdown=periods(source,total)
-    if not breakdown or len(breakdown[0]) not in (4,5) or periods(target,total)!=breakdown:return False
+    if not breakdown or not 4<=len(breakdown[0])<=14 or periods(target,total)!=breakdown:return False
     start=instant(source.get('start'));observed=instant(source.get('checkedAt'));target_at=instant(target.get('checkedAt'))
     now=now or dt.datetime.now(dt.timezone.utc)
     if not start or not observed or not target_at or not start<=observed<=now or not start<=target_at<=now:return False
@@ -224,8 +224,10 @@ def retained_beta_espn_halves(target,source,now=None):
     total=final(target)
     if total is None or total!=final(source):return False
     breakdown=periods(source,total)
-    if not breakdown or len(breakdown[0]) not in (4,5) or periods(target,total)!=breakdown:return False
-    if len(breakdown[0])==5 and sum(breakdown[0][:4])!=sum(breakdown[1][:4]):return False
+    if not breakdown or not 4<=len(breakdown[0])<=14 or periods(target,total)!=breakdown:return False
+    extra=len(breakdown[0])-4
+    if extra>=2 and (type(proof.get('overtimePeriods')) is not int or proof['overtimePeriods']!=extra):return False
+    if any(sum(breakdown[0][:end])!=sum(breakdown[1][:end]) for end in range(4,4+extra)):return False
     halves=[[sum(side[:2]) for side in breakdown],[sum(side[2:4]) for side in breakdown]]
     if source.get('halfScores')!=halves:return False
     target['halfScores']=copy.deepcopy(halves);target['halfScoreBasis']='verified_quarter_sum'
@@ -432,6 +434,7 @@ def espn_regulation_halves(row):
     if not breakdown or len(breakdown[0])<regular:
         return False
     extra=len(breakdown[0])-regular
+    if extra>10:return False
     expected='Final' if extra==0 else 'Final/OT' if extra==1 else f'Final/{extra}OT'
     if row.get('statusDetail')!=expected:
         return False
@@ -443,4 +446,5 @@ def espn_regulation_halves(row):
     row['halfScoreBasis']='reported_halves' if regular==2 else 'verified_quarter_sum'
     row.setdefault('fieldEvidence',{})['halfScores']={'provider':'ESPN','source':ctx['source'],'sourceMatchId':game[1],
         'checkedAt':row['checkedAt'],'periodBasis':'reported_halves' if regular==2 else 'verified_quarter_sum','overtimeExcluded':True}
+    if extra>=2:row['fieldEvidence']['halfScores']['overtimePeriods']=extra
     return True
