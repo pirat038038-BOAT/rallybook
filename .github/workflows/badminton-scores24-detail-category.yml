@@ -11,6 +11,13 @@ on:
         description: 'Stored Bangkok board date'
         required: true
         type: string
+      field:
+        description: 'Missing daily field to review'
+        type: choice
+        options:
+          - category
+          - round
+        default: category
       live:
         description: 'One public match page diagnostic'
         default: false
@@ -37,23 +44,27 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; fi
           python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" | tee detail-plan.json
+          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --field round | tee round-plan.json
       - name: One bounded detail request
         if: (github.event_name == 'workflow_dispatch' && inputs.live == true) || (github.event_name == 'pull_request' && github.event.action == 'opened' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'badminton/v5-detail-stratified-sample' && github.run_attempt == 1)
         env:
           AUDIT_DATE: ${{ inputs.date }}
           EVENT_NAME: ${{ github.event_name }}
+          FIELD: ${{ inputs.field }}
         run: |
           set -euo pipefail
+          FIELD=${FIELD:-category}
           GAP=any
           INDEX=0
           if [ "$EVENT_NAME" = pull_request ]; then AUDIT_DATE=2026-12-10; GAP=gender; INDEX=1; fi
-          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --gap "$GAP" --competition-index "$INDEX" --live | tee detail-review.json
+          python3 scripts/badminton-scores24-detail-category.py --date "$AUDIT_DATE" --field "$FIELD" --gap "$GAP" --competition-index "$INDEX" --live | tee detail-review.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: badminton-scores24-detail-category
           path: |
             detail-plan.json
+            round-plan.json
             detail-review.json
           if-no-files-found: ignore
           retention-days: 7
