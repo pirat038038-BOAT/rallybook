@@ -38,7 +38,7 @@ function sourceFreshness(history,date,now){
    const count=row?.lastUsableRows,status=row?.lastUsableStatus;
    const valid=Number.isSafeInteger(count)&&count>=0&&(status==='ok'||status==='partial'&&count>0)&&!(key==='AiScore'&&count===0);
    if(!valid||!observation.at)observation={state:observation.state==='invalid'||row?.lastUsableAt!=null?'invalid':'missing',at:null,ageMinutes:null};
-   return {key,attempt,latestStatus:row?.status??'not_checked',observation,observedRows:observation.at?count:null,observationStatus:observation.at?status:null};
+   return {key,scope:key==='AiScore'?'rolling_board_exact_date_rows':'dated_board',attempt,latestStatus:row?.status??'not_checked',observation,observedRows:observation.at?count:null,observationStatus:observation.at?status:null};
   });
   return {date:day,offset,thresholdMinutes,sources,freshSources:sources.filter(s=>s.observation.state==='fresh').length,
    completeFreshSources:sources.filter(s=>s.observation.state==='fresh'&&s.observationStatus==='ok').length,
@@ -70,6 +70,7 @@ function build(index,receipt,integrity,now=Date.now(),extra={}){
  if(attempt.state!=='fresh')warnings.push('attempt_'+attempt.state);
  if(sourceWindows.slice(0,2).some(d=>d.freshSources<d.expectedSources))warnings.push('today_or_tomorrow_source_observation_not_fresh');
  if(sourceWindows.slice(0,2).some(d=>d.completeFreshSources<d.freshSources))warnings.push('today_or_tomorrow_source_observation_partial');
+ if(sourceWindows.slice(0,2).some(d=>d.sources.some(s=>['failed','deferred','ambiguous_attempt','retained_observation','unverified_observation'].includes(s.latestStatus))))warnings.push('today_or_tomorrow_latest_source_attempt_unusable');
  if(snapshot.state!=='fresh'||matches===null)warnings.push('board_not_verified_fresh');
  if(board?.connectionStatus!=='ok')warnings.push('board_connection_'+(board?.connectionStatus==='partial'?'partial':'unverified'));
  if(Object.values(providers).some(p=>p.failed))warnings.push('provider_partial_failure');
