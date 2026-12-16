@@ -12,6 +12,9 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/football-leagues.*'
       - 'dist/football.js'
+      - 'dist/football-standings.html'
+      - 'scripts/check-football-standings.cjs'
+      - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
@@ -61,6 +64,9 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/football-leagues.*'
       - 'dist/football.js'
+      - 'dist/football-standings.html'
+      - 'scripts/check-football-standings.cjs'
+      - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
@@ -120,6 +126,14 @@ jobs:
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
+      - name: Audit retained football standings coverage
+        run: node scripts/audit-football-standings-target.cjs --output "$RUNNER_TEMP/football-standings-coverage.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-standings-coverage-target
+          path: ${{ runner.temp }}/football-standings-coverage.json
+          retention-days: 7
+          if-no-files-found: error
       - run: node scripts/check-sports-dashboard.cjs
       - run: node scripts/check-sports-quality.cjs
       - run: node scripts/check-rank-history-charts.cjs
