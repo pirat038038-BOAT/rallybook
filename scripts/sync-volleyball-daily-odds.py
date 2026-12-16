@@ -109,6 +109,9 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         sid=r.get("sourceMatchId")
         if sid is not None and (type(sid) not in (str,int) or isinstance(sid,str) and not sid.strip()):
             reject(r,"invalidSourceMatchId");continue
+        gid=r.get("sourceMarketGroupId")
+        if gid is not None and (type(gid) not in (str,int) or not str(gid).strip()):
+            reject(r,"invalidSourceMarketGroupId");continue
         basis=r.get("observationBasis")
         if basis is not None and not isinstance(basis,str):
             reject(r,"invalidObservationBasis");continue
@@ -119,13 +122,13 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         # a bound pair with an unbound opposite side.
         binding=r.get("dailyBinding")
         binding_key=json.dumps(binding,sort_keys=True,separators=(",",":")) if binding is not None else ""
-        key=(m["id"],t,provider,source,label.casefold(),st,r["period"],str(sid) if sid is not None else "",basis or "",binding_key)
+        key=(m["id"],t,provider,source,label.casefold(),st,r["period"],str(sid) if sid is not None else "",basis or "",binding_key,str(gid) if gid is not None else "")
         groups[key][side].add(p)
         labels[key].add(label)
         eligible.add(m['id'])
     best={}
     for key,sides in sorted(groups.items()):
-        mid,t,provider,source,book,st,period,sid,basis,binding_key=key
+        mid,t,provider,source,book,st,period,sid,basis,binding_key,gid=key
         if any(len(v)!=1 for v in sides.values()):
             conflicting.add(mid);continue
         if set(sides)!={"A","B"}:
@@ -139,8 +142,13 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
         if isinstance(fixture.get("provider"),str) and fixture["provider"].strip():q["rowBinding"]["provider"]=fixture["provider"]
         q["archiveBindingBasis"]="explicit_daily_binding" if binding_key else "legacy_ordered_names"
         if sid:q["sourceMatchId"]=sid
+        if gid:q["sourceMarketGroupId"]=gid
         if basis:q["archiveObservationBasis"]=basis
-        if mid not in best or t>instant(best[mid]["checkedAt"]): best[mid]=q
+        # Prefer the more strongly bound observation only at the same clock;
+        # never choose by price or merge across sources.
+        old=best.get(mid)
+        if not old or (t,bool(binding_key))>(instant(old["checkedAt"]),old["archiveBindingBasis"]=="explicit_daily_binding"):
+            best[mid]=q
     if diagnostics is not None or segments is not None:
         active={m['id'] for m in matches if m.get('status') in ('scheduled','live')}
         reasons=Counter()
