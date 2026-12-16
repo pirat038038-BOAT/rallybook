@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
+    TH, before_kickoff_table, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
     previous_table, reconcile_placeholders, recover_points_pair, recover_rank_pair, recover_win_loss_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
 )
 
@@ -36,7 +36,7 @@ def checked_board(doc, day):
     return doc
 
 
-def recovery(docs, history, observations, days, now, saved_tables=(), previous_tables=None):
+def recovery(docs, history, observations, days, now, saved_tables=(), previous_tables=None, context_tables=None):
     """Mutate only selected day boards. Return timestamped field and conflict evidence."""
     active = {day: docs[day] for day in days if day in docs}
     retired = reconcile_placeholders(active, now)
@@ -82,6 +82,19 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
             table = before_kickoff_table(row, tables, now)
             rank_pair = table if row.get("provider") == "ESPN" else retained_native_rank_pair(row, retained.get(row["id"], []), now)
             counts["nativeRankSides"] += recover_rank_pair(row, rank_pair, now)
+            current = row.get("standings")
+            missing_rank = not isinstance(current,list) or len(current)!=2 or any(
+                not isinstance(s,dict) or type(s.get("rank")) not in (int,float)
+                or not 0<s["rank"]<1000000 or int(s["rank"])!=s["rank"] for s in current)
+            if missing_rank and row.get("provider")=="Scores24" and context_tables is not None:
+                cached, reason = cached_native_rank_pair(row, context_tables, now)
+                if cached:
+                    added = recover_rank_pair(row, cached, now)
+                    counts["nativeRankSides"] += added
+                    counts["cachedNativeRankSides"] += added
+                    if not added:review["cached_rank_existing_evidence_mismatch"] += 1
+                else:
+                    review["cached_rank_"+reason] += 1
             points_pair = retained_native_rank_pair(row, retained.get(row["id"], []), now, metric="points")
             counts["nativePointsSides"] += recover_points_pair(row, points_pair, now)
             record_pair = table if row.get("provider") == "ESPN" else retained_native_rank_pair(row, retained.get(row["id"], []), now, metric="record")
@@ -169,7 +182,9 @@ def run(root, now, apply=False, out=None):
     saved_tables = read(snapshot_path)["observations"] if snapshot_path.exists() else []
     prior_path = root / "data/previous-league-tables.json.gz"
     previous_tables = read(prior_path) if prior_path.exists() else {}
-    reports, retired, tables, conflicts = recovery(docs, history.values(), observations, days, now, saved_tables, previous_tables)
+    from volleyball_cached_season_review_v659 import read_cache
+    context_tables = read_cache(root / "data/sports-context.json.gz").get("tables", {})
+    reports, retired, tables, conflicts = recovery(docs, history.values(), observations, days, now, saved_tables, previous_tables, context_tables)
     report = {"version": "4.11", "date": str(today), "checkedAt": now.isoformat(), "days": reports,
               "standingsConflicts": conflicts, "superseded": [{k: v for k, v in s.items() if k != "original"} for s in retired],
               "standingsSnapshots": sum(map(len, tables.values()))}
