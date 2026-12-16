@@ -229,6 +229,22 @@ function careerFor(r,side,resolver=globalThis.RallybookCareerHigh,data=careerDat
  const gender=r.type==='MS'?'men':'women';if(p.gender&&['men','women'].includes(p.gender)&&p.gender!==gender)return null;
  return resolver.resolve({...p,gender},'singles',data,index)||null;
 }
+function careerSlots(r,side,resolver=globalThis.RallybookCareerHigh,data=careerData,index=careerIndex){
+ const p=side===1?r.playerA:r.playerB;
+ if(['MS','WS'].includes(r.type))return [{name:side===1?r.a:r.b,rank:side===1?r.rankA:r.rankB,rankDate:'',high:careerFor(r,side,resolver,data,index)}];
+ if(!['MD','WD','XD'].includes(r.type))return [];
+ const members=Array.isArray(p?.members)&&p.members.length===2?p.members:[null,null];
+ const expected=r.type==='MD'?'men':r.type==='WD'?'women':null;
+ const canonical=m=>resolver?.url?.(m?.url||m?.explorerUrl||m?.profileUrl)||'';
+ const ids=members.map(canonical),duplicate=ids[0]&&ids[0]===ids[1];
+ return members.map((m,i)=>{
+  const actual=['men','women'].includes(m?.gender)?m.gender:null,gender=expected||actual,compatible=!!gender&&(!actual||!expected||actual===expected);
+  const rankDate=m?.matchRankDate,rank=Number.isSafeInteger(m?.matchRank)&&m.matchRank>=0&&typeof rankDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(rankDate)&&rankDate<=r.date&&m.matchRankSource?m.matchRank:null;
+  return {name:m?.name||'ยังไม่ยืนยันสมาชิก '+(i+1),rank:compatible&&!duplicate?rank:null,rankDate:compatible&&!duplicate&&rank!==null?rankDate:'',high:compatible&&!duplicate&&m&&data&&resolver?.resolve?resolver.resolve({...m,gender},'doubles',data,index)||null:null};
+ });
+}
+function memberRankCells(slots){return slots.map(m=>'<div class="career-member">'+esc(m.name)+'<br>'+rankCell(m.rank)+(m.rankDate?'<small class="prize-source">ประกาศ '+esc(m.rankDate)+'</small>':'')+'</div>').join('')}
+function memberHighCells(slots){return slots.map(m=>'<div class="career-member">'+esc(m.name)+'<br>'+careerCell(m.high)+'</div>').join('')}
 function careerCell(v){
  if(!v)return '—';
  return '<span class="'+(v.confirmed?'career-confirmed':'career-archive')+'">#'+esc(v.rank)+'</span><small class="prize-source">'+esc(v.confirmed?'ตลอดอาชีพ · '+v.source:'ดีที่สุดในคลังเท่านั้น')+'</small><small>'+esc(v.date||'ไม่ระบุวันที่')+'</small>'+(v.needsReview?'<small class="prize-source career-review">รอตรวจข้อขัดแย้ง</small>':'');
@@ -311,13 +327,13 @@ function draw(){
  view.innerHTML=table(['กลุ่ม','Match','จบตามปกติ','A ชนะ','B ชนะ','A Win %','อันดับดีกว่าชนะ','ราคาต่ำกว่าชนะ','ราคา A/B ครบ'],data.map(g=>[esc(g.label),g.n,g.done,g.a,g.b,rateCell(g.a,g.done),rateCell(g.rankWins,g.rankN),rateCell(g.favWins,g.favN),rateCell(g.odds,g.n)]));return
  }
  if(tab==='career'){
- const eligible=rs.filter(r=>['MS','WS'].includes(r.type));
- $('note').textContent='อันดับสูงสุดจากฐานข้อมูลนักกีฬาเดิม · เป็นข้อมูลตลอดอาชีพ ณ snapshot ปัจจุบัน ไม่ใช่อันดับสูงสุด ณ วันแข่งในอดีต · รอบนี้รองรับเดี่ยว MS/WS เท่านั้น · ใช้ตัวตนตรงกันตาม resolver เดิม ไม่เดาจากชื่อ';
+ const eligible=rs.filter(r=>['MS','WS','MD','WD','XD'].includes(r.type));
+ $('note').textContent='อันดับสูงสุดจากฐานข้อมูลนักกีฬาเดิม · เป็นข้อมูลตลอดอาชีพ ณ snapshot ปัจจุบัน ไม่ใช่อันดับสูงสุด ณ วันแข่งในอดีต · เดี่ยว MS/WS และสมาชิกคู่ MD/WD/XD แยกคน · XD ต้องมีเพศสมาชิกที่ยืนยันได้ · ไม่ใช้อันดับเดี่ยวแทนอันดับคู่ · ใช้ตัวตนตรงกันตาม resolver เดิม ไม่เดาจากชื่อ';
  $('career-status').textContent=careerPending?'กำลังโหลด…':(careerData?'โหลดแล้ว '+new Date(careerLoadedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})+' (เวลาไทย)':'ยังไม่ได้โหลด')+(careerError?' · '+careerError:'');
  if(!careerData){view.innerHTML='<p>กดโหลดอันดับสูงสุดเพื่ออ่านฐานข้อมูลโปรไฟล์เดิม</p>';return}
- const data=eligible.map(r=>({r,a:careerFor(r,1),b:careerFor(r,2)})),slots=data.length*2,confirmed=data.reduce((n,g)=>n+Number(!!g.a?.confirmed&&!g.a.needsReview)+Number(!!g.b?.confirmed&&!g.b.needsReview),0);
+ const data=eligible.map(r=>({r,a:careerSlots(r,1),b:careerSlots(r,2)})),allSlots=data.flatMap(g=>[...g.a,...g.b]),slots=allSlots.length,confirmed=allSlots.filter(m=>m.high?.confirmed&&!m.high.needsReview).length;
  $('note').textContent+=' · ยืนยันไม่มีข้อขัดแย้ง '+confirmed+'/'+slots+' ช่อง'+(slots?' ('+(100*confirmed/slots).toFixed(2)+'%)':'');
- view.innerHTML=data.length?table(['วันที่','รายการ','A','อันดับ A ณ Match','สูงสุด A','B','อันดับ B ณ Match','สูงสุด B'],data.map(({r,a,b})=>[esc(r.date),esc(r.title),esc(r.a),rankCell(r.rankA),careerCell(a),esc(r.b),rankCell(r.rankB),careerCell(b)])):'<p>ไม่พบ Match เดี่ยวในตัวกรอง</p>';return
+ view.innerHTML=data.length?table(['วันที่','รายการ','ประเภท','A','อันดับ A ณ Match','สูงสุด A','B','อันดับ B ณ Match','สูงสุด B'],data.map(({r,a,b})=>[esc(r.date),esc(r.title),esc(r.type),esc(r.a),memberRankCells(a),memberHighCells(a),esc(r.b),memberRankCells(b),memberHighCells(b)])):'<p>ไม่พบ Match ที่ยืนยันประเภทในตัวกรอง</p>';return
  }
  if(tab==='profile'){
  const data=profileRows(rs);
