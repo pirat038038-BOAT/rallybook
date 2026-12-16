@@ -381,14 +381,24 @@ function masterObserved(days){
  return [...map.values()].map(({metadata,playerSet,prizeMap,players,prizes,rankSum,...g})=>({...g,metadataConflict:metadata.size>1,participants:playerSet.size,rankAverage:g.rankN?Math.round(rankSum/g.rankN*100)/100:null,prize:prizeMap.size===1?[...prizeMap.values()][0]:null,prizeConflict:prizeMap.size>1,finals:[...new Map(g.finals.map(f=>[JSON.stringify([f.id,f.date,f.winner,f.runner,f.status]),f])).values()]})).sort((a,b)=>b.season.localeCompare(a.season)||a.title.localeCompare(b.title)||a.type.localeCompare(b.type));
 }
 function validArchive(a){
- const int=n=>Number.isSafeInteger(n)&&n>=0,date=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s);
- return a?.schema===1&&typeof a.generatedAt==='string'&&Array.isArray(a.rows)&&a.rows.length<=100000&&int(a.indexDays)&&int(a.loadedDays)&&a.loadedDays<=a.indexDays&&Array.isArray(a.failedDays)&&a.failedDays.every(date)&&a.loadedDays+a.failedDays.length===a.indexDays&&a.rows.every(r=>r&&typeof r.key==='string'&&typeof r.title==='string'&&typeof r.type==='string'&&typeof r.season==='string'&&date(r.first)&&date(r.last)&&r.first<=r.last&&int(r.n)&&int(r.priced)&&r.priced<=r.n&&int(r.finished)&&r.finished<=r.n&&int(r.days)&&int(r.participants)&&int(r.rankN)&&Array.isArray(r.finals)&&r.finals.every(f=>f&&date(f.date)&&typeof f.winner==='string'&&typeof f.runner==='string')&&(!r.prize||(Number.isFinite(r.prize.amount)&&r.prize.amount>0&&typeof r.prize.currency==='string')));
+ const int=n=>Number.isSafeInteger(n)&&n>=0,date=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(Date.parse(s)).toISOString().slice(0,10)===s;
+ const str=s=>typeof s==='string'&&s.length<=4000,rank=n=>Number.isFinite(n)&&n>0;
+ if(a?.schema!==1||!str(a.generatedAt)||!Number.isFinite(Date.parse(a.generatedAt))||!Array.isArray(a.rows)||a.rows.length>100000||!int(a.indexDays)||!int(a.loadedDays)||a.loadedDays>a.indexDays||!Array.isArray(a.failedDays)||!a.failedDays.every(date)||new Set(a.failedDays).size!==a.failedDays.length||a.loadedDays+a.failedDays.length!==a.indexDays)return false;
+ const seen=new Set();
+ for(const r of a.rows){
+ if(!r||![r.key,r.title,r.type,r.season,r.country,r.continent,r.tour,r.level].every(str)||!/^20\d{2}$/.test(r.season)||!date(r.first)||!date(r.last)||r.first>r.last||!int(r.n)||r.n===0||!int(r.priced)||r.priced>r.n||!int(r.finished)||r.finished>r.n||!int(r.days)||r.days===0||r.days>r.n||r.days>a.loadedDays||!int(r.participants)||r.participants>r.n*2||!int(r.rankN)||r.rankN>r.n*2)return false;
+ if(r.rankN?( !['MS','WS'].includes(r.type)||!Number.isSafeInteger(r.rankBest)||!rank(r.rankBest)||!rank(r.rankAverage)||r.rankAverage<r.rankBest ):(r.rankBest!==null||r.rankAverage!==null))return false;
+ if(!Array.isArray(r.finals)||r.finals.length>r.finished||!r.finals.every(f=>f&&date(f.date)&&f.date>=r.first&&f.date<=r.last&&str(f.winner)&&str(f.runner)&&['completed','retired','walkover'].includes(f.status)))return false;
+ if(r.prize&&(!Number.isFinite(r.prize.amount)||r.prize.amount<=0||!str(r.prize.currency)||! /^[A-Z]{3}$/.test(r.prize.currency)||!str(r.prize.source)||!r.prize.source||r.prizeConflict))return false;
+ const k=JSON.stringify([r.key,r.type]);if(seen.has(k))return false;seen.add(k);
+ }
+ return true;
 }
 async function loadArchive(){
- if(archiveBusy)return;archiveBusy=true;archiveError='';$('archive-load').disabled=true;$('archive-status').textContent='กำลังโหลดทะเบียนถาวร…';
+ if(archiveBusy)return;archiveBusy=true;archiveError='';$('archive-load').disabled=true;$('editions-load').disabled=true;$('archive-status').textContent=$('editions-status').textContent='กำลังโหลดทะเบียนถาวร…';
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
  try{const a=await get('daily/tournament-master.json',ctl.signal);if(!validArchive(a))throw Error('invalid archive schema');archiveData=a}
- catch(e){archiveError='ยังโหลดทะเบียนถาวรไม่ได้: '+(e.message||'unknown error')}finally{clearTimeout(timer);archiveBusy=false;$('archive-load').disabled=false;draw()}
+ catch(e){archiveError='ยังโหลดทะเบียนถาวรไม่ได้: '+(e.message||'unknown error')}finally{clearTimeout(timer);archiveBusy=false;$('archive-load').disabled=false;$('editions-load').disabled=false;draw()}
 }
 function calendarMaster(input){
  // Calendar records without a tournament URL are not merged with Daily by title.
