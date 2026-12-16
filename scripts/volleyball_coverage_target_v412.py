@@ -37,6 +37,37 @@ def gap_worklist(source,columns):
     return {"providers":providers,"competitions":competitions,
         "note":"Provider target counts use applicable rows; competition counts are missing fields for globally below-target columns, not per-league coverage or unique matches."}
 
+# The current daily audit contract. Missing a measured column is not N/A.
+FOCUS_COLUMNS=frozenset("a b competition country date discipline drawsA drawsB freshPrice gender lossesA lossesB periodScores pointsA pointsB prediction previousRankA previousRankB priceA priceB rankA rankB round score source status time winsA winsB".split())
+
+def focus_target(days,today):
+    """Both Bangkok days must independently meet every applicable column."""
+    result={}
+    for offset in (0,1):
+        day=(today+timedelta(days=offset)).isoformat()
+        row=days.get(day,{})
+        columns=row.get("columns",{})
+        missing=sorted(FOCUS_COLUMNS-set(columns))
+        gaps=sorted((k for k,v in columns.items() if v["state"]=="below_target"),
+                    key=lambda k:(-columns[k]["additionalNeeded"],k))
+        applicable=sum(v["applicable"] for v in columns.values())
+        available=sum(v["available"] for v in columns.values())
+        if row.get("state") in (None,"missing_report"):state="missing_report"
+        elif not row.get("reportFresh"):state="stale_report"
+        elif not row.get("matches") or not applicable:state="no_applicable_data"
+        elif missing:state="incomplete_audit"
+        elif gaps:state="below_target"
+        else:state="target_met"
+        result[day]={"offset":offset,"state":state,"matches":row.get("matches"),
+            "reportFresh":bool(row.get("reportFresh")),"applicableFields":applicable,
+            "availableFields":available,"coveragePct":round(100*available/applicable,2) if applicable else None,
+            "passingColumns":sum(v["state"]=="target_met" for v in columns.values()),
+            "belowTargetColumns":len(gaps),"notApplicableColumns":sum(v["state"]=="not_applicable" for v in columns.values()),
+            "unmeasuredColumns":missing,"additionalFieldsTo90":sum(columns[k]["additionalNeeded"] for k in gaps),
+            "priority":[{"column":k,**columns[k]} for k in gaps]}
+    return {"targetPct":90,"timezone":"Asia/Bangkok","state":"target_met" if all(v["state"]=="target_met" for v in result.values()) else "not_verified",
+        "days":result,"basis":"Independent daily per-column availability; not worldwide fixture completeness. Missing/stale/empty audits cannot pass."}
+
 def build(report, now):
     generated=datetime.fromisoformat(report["generatedAt"].replace("Z","+00:00"))
     if generated.utcoffset() is None or now.utcoffset() is None:
@@ -80,7 +111,7 @@ def build(report, now):
         else:
             days[day]["freshPriceMonitor"]={"state":"missing_monitor","reportFresh":False}
     return {"version":"6.28","generatedAt":now.isoformat(),"sourceGeneratedAt":generated.isoformat(),
-        "targetPct":90,"days":days,"basis":"Per-column applicable counts from existing audit; not worldwide coverage."}
+        "targetPct":90,"days":days,"focusTodayTomorrow":focus_target(days,today),"basis":"Per-column applicable counts from existing audit; not worldwide coverage."}
 
 def main():
     source=ROOT/"data/volleyball-column-coverage.json"
