@@ -74,6 +74,25 @@ assert s('total prize money: A$25,000, indoor, outdoor, women')=={'surface':None
 assert s('25,000 CHF, grass, men')['currency']=='CHF'
 for label in ('Total Financial Commitment:','Runner-up:'):
     assert 'prize' not in s(label+' USD 25,000, men')
+# Split metadata blocks are valid only in the bounded edition header.
+from lxml import html as metadata_html
+parse_summary=runpy.run_path(str(HERE / 'enrich-schedule.py'))['parse_event_summary']
+def summary(*blocks):
+    heading=metadata_html.fromstring('<section><h1>Example 2026</h1>'+''.join(blocks)+'</section>').xpath('./h1')[0]
+    return parse_summary(heading,'women')
+assert summary('<div>Surface: Hard (Indoor)</div>','<p>Total prize money: USD 25,000</p>')=={'surface':'HARD','venue':'I','prize':25000,'currency':'USD'}
+assert summary('<p>Court surface: Clay</p>','<div>Venue: Outdoor</div>','<span>Total purse: EUR 15,000</span>')=={'surface':'CLAY','venue':'O','prize':15000,'currency':'EUR'}
+assert summary('<p>Venue: Indoor</p>')=={'surface':None,'venue':'I'}
+assert summary('<div>(hard, women)</div>','<p>Surface: Clay</p>','<p>Venue: Indoor</p>')=={'surface':None,'venue':'I'}
+assert summary('<p>Surface: Hard (Indoor)</p>','<p>Venue: Outdoor</p>')=={'surface':'HARD','venue':None}
+assert summary('<p>Total purse: USD 15,000</p>','<p>Total prize money: EUR 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Gender: Men</p>','<p>Surface: Clay</p>','<p>Total purse: USD 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Surface: Hard or clay</p>','<p>Venue: Indoor arena capacity 500</p>','<p>Total Financial Commitment: USD 25,000</p>')=={'surface':None,'venue':None}
+assert summary('<table><tr><td>Surface: Clay</td></tr></table>','<p>Total purse: USD 15,000</p>')=={'surface':None,'venue':None}
+assert summary('<p>Note</p>','<p>Note</p>','<p>Note</p>','<p>Surface: Clay</p>')=={'surface':None,'venue':None}
+assert summary('<p>(25,000 USD, hard, indoor, women)</p>')=={'surface':'HARD','venue':'I','prize':25000,'currency':'USD'}
+print('PASS: split edition metadata, independent venue, conflicts, opposite draw, bounded header and payout rejection.')
+
 sample={'competition':'Soma Bay 2 challenger','start':'2026-12-03T08:00:00Z','gender':'men','discipline':'singles'}
 assert 'challengersomabay' in prices['league_keys'](sample,'tennis')
 for change in ({'gender':'women'},{'discipline':'doubles'},{'start':'2027-12-03T08:00:00Z'}):
