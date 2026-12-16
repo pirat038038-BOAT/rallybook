@@ -98,6 +98,16 @@ function index(report) {
       const nativeKey = JSON.stringify([league.provider, row?.id]);
       if (!row?.id || seen.has(nativeKey)) throw Error('Missing or duplicate match identity');
       seen.add(nativeKey);
+      if (['otExpected','otIndividualCount','otIndividualVerified'].some(k => Object.hasOwn(row,k))) {
+        if (![true,false,null].includes(row.otExpected) || typeof row.observedOT !== 'boolean' ||
+            typeof row.otIndividualVerified !== 'boolean' ||
+            (row.otIndividualCount !== null && (!Number.isSafeInteger(row.otIndividualCount) ||
+              row.otIndividualCount < 1 || row.otIndividualCount > 18 || row.otExpected !== true || league.provider !== 'ESPN')) ||
+            (row.observedOT && (row.otExpected !== true || row.period !== true)) ||
+            (row.otIndividualVerified && (!row.observedOT || row.otIndividualCount === null))) {
+          throw Error('Invalid overtime evidence');
+        }
+      }
       const key = fixtureKey(league, row, checkedAt);
       const cells = {};
       if (key) { fixtures.set(key, cells); local.fixtures.set(key, cells); }
