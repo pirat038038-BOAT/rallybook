@@ -2,7 +2,8 @@
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ตารางคะแนนฟุตบอล · Rallybook</title><script src="/runtime-data.js?v=github-20261127"></script><link rel="stylesheet" href="sports-navigation.css?v=2"><script defer src="/api/data/sports-navigation.js?v=19"></script><style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#17362e;font:15px/1.6 system-ui,sans-serif}header{background:#123f31;color:white;padding:18px 24px}header a{color:white;margin-left:16px}main{max-width:1400px;margin:auto;padding:24px}h1{margin:0;font-size:clamp(24px,4vw,36px)}section{background:white;border:1px solid #cfddd6;border-radius:12px;padding:18px;margin:16px 0}.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}label{display:grid;gap:5px;font-weight:600;min-width:0}select,input,button{font:inherit;padding:9px;border:1px solid #a9c9bb;border-radius:6px;min-width:0;background:white;color:#17362e}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.scroll{overflow:auto;max-height:72vh}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:10px;border-bottom:1px solid #dce7e1;text-align:right;font-variant-numeric:tabular-nums}th{position:sticky;top:0;background:#123f31;color:white}td:nth-child(2),td:nth-child(3),th:nth-child(2),th:nth-child(3){text-align:left}tbody tr:nth-child(even){background:#f3f7f5}.em{font-weight:700;color:#174b87}.win{color:#1556a0}.loss{color:#a52b35}a{color:#14563f}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
  .form-badge{display:inline-block;min-width:24px;text-align:center;padding:2px 4px;margin:1px;border-radius:4px;font-weight:700}.form-W{background:#dceeff;color:#174b87}.form-D{background:#ffe5c8;color:#222}.form-L{background:#ffe1e8;color:#a52b35}#form-section td:first-child,#form-section th:first-child{text-align:left}#form-section td:nth-child(3),#form-section th:nth-child(3){text-align:right}
-</style></head><body><header><b>Rallybook · Football</b><a href="sports-home.html">หน้าแรกกีฬา</a><a href="football.html">ศูนย์ข้อมูลฟุตบอล</a></header><main><h1>ตารางคะแนนฟุตบอล · League Standings</h1><p>เลือกประเทศ ลีก ฤดูกาล และชุดข้อมูลจากต้นทาง โดยไม่คำนวณอันดับทดแทนข้อมูลที่หายไป</p><p><a href="football.html#football-league-center">League Center · ฟอร์มทีม 5–25 นัด / ประวัติการแข่งขัน →</a></p><section><div class="filters"><label>ประเทศ<select id="country"></select></label><label>ลีก<select id="league"></select></label><label>ฤดูกาล<select id="season"></select></label><label>ชุดตาราง / แหล่งข้อมูล<select id="snapshot"></select></label><label>มุมมอง<select id="view"><option value="overall">รวม (Overall)</option><option value="home">เหย้า (Home)</option><option value="away">เยือน (Away)</option></select></label><label>กลุ่ม<select id="scope"></select></label><label>ค้นหาทีม<input id="team" type="search" placeholder="ชื่อทีม"></label></div><div class="actions"><button id="reload" type="button">โหลดข้อมูลใหม่</button><button id="export" type="button" disabled>Export CSV</button></div><p id="load-note" role="status"></p><p id="count"></p></section><section><p id="source"></p><p id="status" role="status">กำลังโหลด…</p><div class="scroll"><table><thead><tr><th scope="col">อันดับ</th><th scope="col">ทีม</th><th scope="col">กลุ่ม</th><th scope="col">แข่ง</th><th scope="col">ชนะ</th><th scope="col">เสมอ</th><th scope="col">แพ้</th><th scope="col">ได้</th><th scope="col">เสีย</th><th scope="col">ผลต่าง</th><th scope="col">คะแนน</th></tr></thead><tbody id="rows"></tbody></table></div><noscript>ต้องเปิด JavaScript เพื่อดูตารางคะแนน</noscript></section><section id="form-section"><h2>ฟอร์มทีมย้อนหลัง · Recent Form Table</h2><p>ใช้แมตช์ที่ยืนยันผลและผูกคีย์ฤดูกาลตรงกันเท่านั้น · ชนะ 3 เสมอ 1 แพ้ 0 · เป็นแต้มฟอร์มจากคลัง ไม่ใช่ตารางคะแนนทางการหรือผลทำนาย · ใช้ตัวกรองลีก ฤดูกาล กลุ่ม ทีม และเหย้า/เยือนด้านบน</p><div class="filters"><label>จำนวนนัดล่าสุด<select id="form-limit"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option></select></label><label>ถึงวันที่ (เวลาไทย)<input type="date" id="form-until"></label></div><div class="actions"><button id="form-load" type="button">โหลดประวัติ / คำนวณใหม่</button><button id="form-export" type="button" disabled>Export CSV ฟอร์ม</button></div><p id="form-load-note" role="status"></p><p id="form-status" role="status">กดโหลดประวัติเพื่อคำนวณฟอร์ม</p><div class="scroll"><table><thead><tr><th scope="col">ทีม</th><th scope="col">กลุ่ม</th><th scope="col">แข่ง</th><th scope="col">ชนะ</th><th scope="col">เสมอ</th><th scope="col">แพ้</th><th scope="col">ได้</th><th scope="col">เสีย</th><th scope="col">ผลต่าง</th><th scope="col">แต้มฟอร์ม</th><th scope="col">ฟอร์มล่าสุด → เก่าสุด</th><th scope="col">เริ่ม</th><th scope="col">ล่าสุด</th></tr></thead><tbody id="form-rows"></tbody></table></div></section></main><script src="/api/data/hub-core.js"></script><script>
+#rank-section .rank-chart{overflow:auto;max-width:100%}#rank-chart svg{display:block;height:auto}#rank-section .rank-legend{display:flex;flex-wrap:wrap;gap:16px}#rank-section .rank-legend span{font-weight:600}#rank-section td:nth-child(2),#rank-section th:nth-child(2){text-align:left}
+</style></head><body><header><b>Rallybook · Football</b><a href="sports-home.html">หน้าแรกกีฬา</a><a href="football.html">ศูนย์ข้อมูลฟุตบอล</a></header><main><h1>ตารางคะแนนฟุตบอล · League Standings</h1><p>เลือกประเทศ ลีก ฤดูกาล และชุดข้อมูลจากต้นทาง โดยไม่คำนวณอันดับทดแทนข้อมูลที่หายไป</p><p><a href="football.html#football-league-center">League Center · ฟอร์มทีม 5–25 นัด / ประวัติการแข่งขัน →</a></p><section><div class="filters"><label>ประเทศ<select id="country"></select></label><label>ลีก<select id="league"></select></label><label>ฤดูกาล<select id="season"></select></label><label>ชุดตาราง / แหล่งข้อมูล<select id="snapshot"></select></label><label>มุมมอง<select id="view"><option value="overall">รวม (Overall)</option><option value="home">เหย้า (Home)</option><option value="away">เยือน (Away)</option></select></label><label>กลุ่ม<select id="scope"></select></label><label>ค้นหาทีม<input id="team" type="search" placeholder="ชื่อทีม"></label></div><div class="actions"><button id="reload" type="button">โหลดข้อมูลใหม่</button><button id="export" type="button" disabled>Export CSV</button></div><p id="load-note" role="status"></p><p id="count"></p></section><section><p id="source"></p><p id="status" role="status">กำลังโหลด…</p><div class="scroll"><table><thead><tr><th scope="col">อันดับ</th><th scope="col">ทีม</th><th scope="col">กลุ่ม</th><th scope="col">แข่ง</th><th scope="col">ชนะ</th><th scope="col">เสมอ</th><th scope="col">แพ้</th><th scope="col">ได้</th><th scope="col">เสีย</th><th scope="col">ผลต่าง</th><th scope="col">คะแนน</th></tr></thead><tbody id="rows"></tbody></table></div><noscript>ต้องเปิด JavaScript เพื่อดูตารางคะแนน</noscript></section><section id="form-section"><h2>ฟอร์มทีมย้อนหลัง · Recent Form Table</h2><p>ใช้แมตช์ที่ยืนยันผลและผูกคีย์ฤดูกาลตรงกันเท่านั้น · ชนะ 3 เสมอ 1 แพ้ 0 · เป็นแต้มฟอร์มจากคลัง ไม่ใช่ตารางคะแนนทางการหรือผลทำนาย · ใช้ตัวกรองลีก ฤดูกาล กลุ่ม ทีม และเหย้า/เยือนด้านบน</p><div class="filters"><label>จำนวนนัดล่าสุด<select id="form-limit"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option></select></label><label>ถึงวันที่ (เวลาไทย)<input type="date" id="form-until"></label></div><div class="actions"><button id="form-load" type="button">โหลดประวัติ / คำนวณใหม่</button><button id="form-export" type="button" disabled>Export CSV ฟอร์ม</button></div><p id="form-load-note" role="status"></p><p id="form-status" role="status">กดโหลดประวัติเพื่อคำนวณฟอร์ม</p><div class="scroll"><table><thead><tr><th scope="col">ทีม</th><th scope="col">กลุ่ม</th><th scope="col">แข่ง</th><th scope="col">ชนะ</th><th scope="col">เสมอ</th><th scope="col">แพ้</th><th scope="col">ได้</th><th scope="col">เสีย</th><th scope="col">ผลต่าง</th><th scope="col">แต้มฟอร์ม</th><th scope="col">ฟอร์มล่าสุด → เก่าสุด</th><th scope="col">เริ่ม</th><th scope="col">ล่าสุด</th></tr></thead><tbody id="form-rows"></tbody></table></div></section><section id="rank-section"><h2>กราฟอันดับก่อนแข่งขัน · Rank History</h2><p>ใช้เฉพาะอันดับที่ต้นทางบันทึกก่อนเริ่มแข่งไม่เกิน 7 วัน ในลีก ฤดูกาล และกลุ่มเดียวกัน · ไม่ใช่อันดับหลังจบแมตช์ · ใช้ช่วง 5–25 นัดและวันที่สิ้นสุดจากฟอร์มทีมด้านบน</p><div class="filters"><label>เลือกทีม<select id="rank-team"></select></label></div><div class="actions"><button id="rank-load" type="button">โหลดประวัติการแข่งขัน</button><button id="rank-export" type="button" disabled>Export CSV อันดับ</button></div><p id="rank-status" role="status"></p><p class="rank-legend"><span style="color:#1767c5">● อันดับทีม (แกนขวา)</span><span style="color:#a52b35">● อันดับคู่แข่ง (แกนขวา)</span><span>▥ ผลต่างอันดับคู่แข่ง − ทีม (แกนซ้าย)</span></p><div id="rank-chart" class="rank-chart"></div><div class="scroll"><table><thead><tr><th scope="col">วันที่</th><th scope="col">คู่แข่ง</th><th scope="col">สนาม</th><th scope="col">ผล</th><th scope="col">สกอร์</th><th scope="col">อันดับทีม</th><th scope="col">อันดับคู่แข่ง</th><th scope="col">ผลต่างอันดับ</th><th scope="col">เปลี่ยนจากจุดก่อน</th><th scope="col">เวลาที่บันทึก</th></tr></thead><tbody id="rank-rows"></tbody></table></div></section></main><script src="/api/data/hub-core.js"></script><script>
 const countries={eng:'England',esp:'Spain',ger:'Germany',ita:'Italy',fra:'France',sco:'Scotland',por:'Portugal',ned:'Netherlands',bel:'Belgium',aut:'Austria',den:'Denmark',nor:'Norway',swe:'Sweden',gre:'Greece',tur:'Turkey',arg:'Argentina',bra:'Brazil',chi:'Chile',col:'Colombia',crc:'Costa Rica',aus:'Australia',jpn:'Japan',mex:'Mexico',par:'Paraguay',per:'Peru',uru:'Uruguay',usa:'USA',bol:'Bolivia',ecu:'Ecuador',gua:'Guatemala',hon:'Honduras',ksa:'Saudi Arabia',slv:'El Salvador',ven:'Venezuela',ind:'India',rsa:'South Africa',tha:'Thailand',uefa:'International',afc:'International',caf:'International',concacaf:'International',conmebol:'International',fifa:'International'};
 const unknown='ไม่ระบุ', str=v=>v==null||v===''?unknown:String(v);
 const fields=['rank','played','wins','draws','losses','for','against','difference','points'];
@@ -41,6 +42,27 @@ function formVenue(r,side){
  if(!m||m.provider!=='ESPN'||r.id!=='espn-football-'+m.eventId||m.start!==r.start||m.homeAwayVerified!==true||!Array.isArray(m.teamIds)||m.teamIds.length!==2||m.teamIds[0]!==String(r.aId)||m.teamIds[1]!==String(r.bId))return 'unknown';
  return m.neutralSite===true?'neutral':m.neutralSite===false?(side===0?'home':'away'):'unknown';
 }
+
+function observedRanks(r,entry,side){
+ const p=r.preKickoffRanks;
+ if(!p||p.basis!=='observed_pre_kickoff'||p.matchId!==r.id||p.start!==r.start||p.tableKey!==entry.tableKey||String(p.season)!==entry.season||typeof p.scope!=='string'||!p.scope.trim()||!p.source||!Array.isArray(p.teamIds)||p.teamIds.length!==2||p.teamIds[0]!==String(r.aId)||p.teamIds[1]!==String(r.bId)||!Array.isArray(p.ranks)||p.ranks.length!==2||!p.ranks.every(n=>Number.isSafeInteger(n)&&n>0&&n<=10000)||p.ranks[0]===p.ranks[1])return null;
+ const t=typeof p.checkedAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(p.checkedAt)?Date.parse(p.checkedAt):NaN,start=formStamp(r);
+ if(!Number.isFinite(t)||!Number.isFinite(start)||t>=start||start-t>7*86400000)return null;
+ return {own:p.ranks[side],opponent:p.ranks[1-side],scope:p.scope,checkedAt:p.checkedAt,source:p.source};
+}
+function rankTimeline(index,entry,key,view,limit,cutoff=Infinity){
+ const teams=(entry?.rows||[]).filter(r=>r.teamKey===key);
+ if(!index||teams.length!==1||!formTeamKey(key,teams[0].teamId))return [];
+ const scope=str(teams[0].scope);
+ const selected=(index.teams.get(key)||[]).filter(r=>r.t<cutoff&&(view==='overall'||r.venue===view)).slice(0,[5,10,15,20,25].includes(limit)?limit:10).reverse();
+ let prev=null;
+ return selected.map(r=>{
+  const ranks=r.ranks&&r.ranks.scope===scope?r.ranks:null;
+  const out={...r,ranks,difference:ranks?ranks.opponent-ranks.own:null,change:ranks&&prev?prev.own-ranks.own:null};
+  prev=ranks;return out;
+ });
+}
+
 function formIndex(history,entry,now=Date.now()){
  if(!formBinding(entry))return null;
  const ids=new Map(),pairs=new Map(),aliases=new Map(),teams=new Map();
@@ -62,7 +84,7 @@ function formIndex(history,entry,now=Date.now()){
   for(const side of [0,1]){
    const key=side?r.bKey:r.aKey,gf=side?b:a,ga=side?a:b;
    if(!teams.has(key))teams.set(key,[]);
-   teams.get(key).push({id:r.id,t,date:r.date,gf,ga,result:gf>ga?'W':gf<ga?'L':'D',venue:formVenue(r,side)});
+   teams.get(key).push({id:r.id,t,date:r.date,gf,ga,result:gf>ga?'W':gf<ga?'L':'D',venue:formVenue(r,side),opponent:side?r.a:r.b,ranks:observedRanks(r,entry,side)});
   }
  }
  for(const rows of teams.values())rows.sort((a,b)=>b.t-a.t||a.id.localeCompare(b.id));
@@ -140,6 +162,7 @@ $('export').onclick=()=>{if(!current||!visible.length)return;const rows=[['ล�
 let formHistory=null,formBusy=false,formCache=null,formVisible=[];
 const formHeaders=['ทีม','กลุ่ม','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','ผลต่าง','แต้มฟอร์ม','ฟอร์มล่าสุด → เก่าสุด','เริ่ม','ล่าสุด'];
 function formRender(){
+ try{
  const body=$('form-rows');body.replaceChildren();formVisible=[];$('form-export').disabled=true;
  if(formBusy){$('form-status').textContent='กำลังโหลดประวัติการแข่งขัน…';return}
  if(!formHistory){$('form-status').textContent='กดโหลดประวัติเพื่อคำนวณฟอร์ม';return}
@@ -156,6 +179,7 @@ function formRender(){
   if(!r.verified)tr.title='รหัสทีมยังไม่ยืนยันหรือซ้ำในชุดตาราง';body.append(tr);
  }
  $('form-export').disabled=!withData;
+ }finally{rankRender()}
 }
 async function loadForm(){
  if(formBusy)return;formBusy=true;$('form-load').disabled=true;formRender();
@@ -170,6 +194,55 @@ $('form-export').onclick=()=>{
  const rows=[['ลีก','ฤดูกาล','คีย์ต้นทาง','มุมมอง','จำนวนที่ขอ','ถึงวันที่ไทย',...formHeaders,'รหัสทีมยืนยัน'],...formVisible.map(r=>[current.league,current.season,current.tableKey,$('view').value,$('form-limit').value,$('form-until').value,r.name,r.scope,r.played||null,...[r.w,r.d,r.l,r.gf,r.ga,r.gd,r.points].map(v=>r.played?v:null),r.form.join(' '),r.from,r.to,r.verified?'yes':'no'])];
  const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-recent-form.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 };
+
+
+let rankVisible=[];
+const rankHeaders=['วันที่','คู่แข่ง','สนาม','ผล','สกอร์','อันดับทีม','อันดับคู่แข่ง','ผลต่างอันดับ','เปลี่ยนจากจุดก่อน','เวลาที่บันทึก'];
+const rankVenue={home:'เหย้า',away:'เยือน',neutral:'กลาง',unknown:'ไม่ยืนยัน'};
+function rankCells(r){return [r.date,r.opponent,rankVenue[r.venue]||'ไม่ยืนยัน',r.result,r.gf+' : '+r.ga,r.ranks?.own,r.ranks?.opponent,r.difference,r.change,r.ranks?.checkedAt]}
+function signed(v){return v==null?'—':v>0?'+'+v:String(v)}
+function rankGraph(rows){
+ const root=$('rank-chart');root.replaceChildren();
+ const valid=rows.filter(r=>r.ranks);if(!valid.length)return;
+ const ns='http://www.w3.org/2000/svg',w=Math.max(650,rows.length*74+130),h=330,left=64,right=w-64,top=38,bottom=254,mid=(top+bottom)/2;
+ const maxRank=Math.max(2,...valid.flatMap(r=>[r.ranks.own,r.ranks.opponent])),maxDiff=Math.max(1,...valid.map(r=>Math.abs(r.difference)));
+ const x=i=>left+(i+.5)*(right-left)/rows.length,yRank=v=>top+(v-1)*(bottom-top)/(maxRank-1),yDiff=v=>mid-v*(bottom-top)/2/maxDiff;
+ function node(tag,attrs={},txt,parent=svg){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(txt!=null)n.textContent=String(txt);parent.append(n);return n}
+ const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('width',String(w));svg.setAttribute('role','img');svg.setAttribute('aria-label','กราฟผลต่างอันดับและอันดับก่อนแข่งตามลำดับแมตช์');
+ node('text',{x:left,y:16,'text-anchor':'middle','font-size':11,fill:'currentColor'},'ผลต่าง');
+ node('text',{x:right,y:16,'text-anchor':'middle','font-size':11,fill:'currentColor'},'อันดับ');
+ for(const v of [maxDiff,0,-maxDiff]){const y=yDiff(v);node('line',{x1:left,x2:right,y1:y,y2:y,stroke:'#8da99b','stroke-dasharray':v===0?'0':'4 4'});node('text',{x:left-8,y:y+4,'text-anchor':'end','font-size':11,fill:'currentColor'},signed(v))}
+ for(const v of [...new Set([1,Math.ceil(maxRank/2),maxRank])])node('text',{x:right+8,y:yRank(v)+4,'font-size':11,fill:'currentColor'},v);
+ rows.forEach((r,i)=>{
+  const px=x(i);node('text',{x:px,y:bottom+22,'text-anchor':'middle','font-size':11,fill:'currentColor'},String(r.date||'').slice(5));node('text',{x:px,y:bottom+40,'text-anchor':'middle','font-size':12,'font-weight':700,fill:{W:'#1767c5',D:'#865000',L:'#a52b35'}[r.result]},r.result);
+  if(!r.ranks){node('text',{x:px,y:mid-6,'text-anchor':'middle','font-size':11,fill:'currentColor'},'—');return}
+  const py=yDiff(r.difference),height=Math.abs(py-mid),bar=node('rect',{x:px-15,y:Math.min(py,mid),width:30,height:Math.max(1,height),fill:r.difference>0?'#b5d9ff':'#ffc6d1',rx:2});
+  node('title',{},r.date+' · '+String(r.opponent||'')+' · ผลต่าง '+signed(r.difference),bar);
+  node('text',{x:px,y:(py+mid)/2+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#203047'},signed(r.difference));
+ });
+ for(const [k,color,offset] of [['own','#1767c5',-9],['opponent','#a52b35',15]]){
+  let prev=null;rows.forEach((r,i)=>{if(!r.ranks){prev=null;return}const px=x(i),py=yRank(r.ranks[k]);if(prev)node('line',{x1:prev[0],y1:prev[1],x2:px,y2:py,stroke:color,'stroke-width':2});const dot=node('circle',{cx:px,cy:py,r:4,fill:color});node('title',{},r.date+' · '+String(r.opponent||'')+' · อันดับ '+r.ranks[k]+' · '+r.ranks.checkedAt,dot);node('text',{x:px,y:py+offset,'text-anchor':'middle','font-size':12,'font-weight':700,fill:color},r.ranks[k]);prev=[px,py]});
+ }
+ root.append(svg);
+}
+function rankRender(){
+ const root=$('rank-rows');root.replaceChildren();$('rank-chart').replaceChildren();rankVisible=[];$('rank-export').disabled=true;
+ const rows=current?.rows||[],scope=$('scope').value,q=$('team').value.trim().toLocaleLowerCase(),counts=new Map();
+ for(const r of rows)counts.set(r.teamKey,(counts.get(r.teamKey)||0)+1);
+ const choices=rows.filter(r=>formTeamKey(r.teamKey,r.teamId)&&counts.get(r.teamKey)===1&&(!scope||str(r.scope)===scope)&&(!q||String(r.name||'').toLocaleLowerCase().includes(q))).map(r=>[r.teamKey,str(r.name)+' · '+str(r.scope)]).sort((a,b)=>a[1].localeCompare(b[1]));
+ options('rank-team',choices,'เลือกทีม');
+ if(!$('rank-team').value&&choices.length)$('rank-team').value=choices[0][0];
+ if(formBusy||!formHistory||!formBinding(current)||!formCache||formCache.entry!==current){$('rank-status').textContent=formBusy?'กำลังโหลดประวัติ…':!formHistory?'โหลดประวัติก่อนดูกราฟ':'ยังไม่มีคีย์ฤดูกาลที่ยืนยันได้';return}
+ const day=$('form-until').value,cutoff=day?Date.parse(day+'T00:00:00+07:00')+86400000:Infinity;
+ if(day&&!Number.isFinite(cutoff)){$('rank-status').textContent='วันที่ไม่ถูกต้อง';return}
+ rankVisible=rankTimeline(formCache.index,current,$('rank-team').value,$('view').value,Number($('form-limit').value),cutoff);
+ const valid=rankVisible.filter(r=>r.ranks).length;
+ $('rank-status').textContent='มีหลักฐานอันดับ '+valid+' / '+rankVisible.length+' นัด · ผลต่างบวก = ทีมอันดับดีกว่า · เปลี่ยนจากจุดก่อนบวก = อันดับดีขึ้น · ไม่เชื่อมเส้นข้ามข้อมูลที่ขาด'+(!valid?' · ยังไม่มีอันดับย้อนหลังที่เข้าเงื่อนไข':'');
+ for(const r of rankVisible){const tr=document.createElement('tr');rankCells(r).forEach((v,i)=>{const td=document.createElement('td');td.textContent=i===7||i===8?signed(v):v==null||v===''?'—':String(v);if(i===5||i===6)td.className='em';if(i===3)td.className=r.result==='W'?'win':r.result==='L'?'loss':'';tr.append(td)});root.append(tr)}
+ rankGraph(rankVisible);$('rank-export').disabled=!rankVisible.length;
+}
+$('rank-team').onchange=rankRender;$('rank-load').onclick=loadForm;
+$('rank-export').onclick=()=>{if(!current||!rankVisible.length)return;const rows=[['ลีก','ฤดูกาล','คีย์ทีม','มุมมอง',...rankHeaders,'แหล่งหลักฐาน'],...rankVisible.map(r=>[current.league,current.season,$('rank-team').value,$('view').value,...rankCells(r),r.ranks?.source])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-rank-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 load();
 </script></body></html>
