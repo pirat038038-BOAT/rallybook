@@ -49,7 +49,10 @@ def basketball_alias_blocker(row,target,detail,form):
         return 'alias_membership_unverified'
     if row.get('sourceConflicts') or target.get('sourceConflicts') or row.get('kickoffConfirmed') is False or target.get('kickoffConfirmed') is False:
         return 'alias_conflicting_evidence'
-    reverse=mid in detail.get('reversedAliases',[])
+    reversed_ids=detail.get('reversedAliases',[])
+    if not isinstance(reversed_ids,list) or detail['lookup'].get(target['id'])!=target['id']:
+        return 'alias_membership_unverified'
+    reverse=mid in reversed_ids
     def aligned(value):
         return value[::-1] if reverse and isinstance(value,list) and len(value)==2 else value
     keys=aligned([target.get('aKey'),target.get('bKey')])
@@ -57,7 +60,7 @@ def basketball_alias_blocker(row,target,detail,form):
     def known(v):
         return type(v) in (str,int) and str(v).strip().casefold() not in ('','0','-1','-2','none','null','unknown','undefined')
     binding=(form or {}).get('matches',{}).get(mid,{})
-    if not all(known(v) for v in ids+keys) or ids[0]==ids[1] or keys[0]==keys[1] or binding.get('ids')!=ids or binding.get('keys')!=keys or binding.get('start')!=row.get('start'):
+    if not all(known(v) for v in ids+keys) or str(ids[0])==str(ids[1]) or keys[0]==keys[1] or binding.get('ids')!=ids or binding.get('keys')!=keys or binding.get('start')!=row.get('start'):
         return 'alias_form_identity_unverified'
     if not row.get('start') or any(row.get(k)!=target.get(k) for k in ('date','start','status','gender','discipline','competition')):
         return 'alias_detail_context_mismatch'
@@ -204,13 +207,14 @@ def self_test():
     daily=dict(row,aId='a1',bId='b1',start=day+'T12:00:00+07:00',
                gender='men',discipline='teams',competition='League',periodScores=[[1,1],[0,0]],halfScores=[[1,0],[1,0]])
     canonical=dict(daily,id='canonical',aKey='keyA',bKey='keyB',aliasIds=['x','canonical'])
-    history={'sport':'basketball','matches':[canonical],'lookup':{'x':'canonical'},'reversedAliases':[]}
+    history={'sport':'basketball','matches':[canonical],'lookup':{'x':'canonical','canonical':'canonical'},'reversedAliases':[]}
     form={'matches':{'x':{'ids':['a1','b1'],'keys':['keyA','keyB'],'start':daily['start']}}}
     board={'matches':[daily]}
     def check(h=history,f=form,d=board,p=board):
         return activation_review(p,d,h,f)
     assert check()['blockers']==[] and check()['verifiedBasketballAliases']==1
     assert check(f=None)['blockers']==['alias_form_identity_unverified']
+    assert check(h=dict(history,lookup={'x':'canonical'}))['blockers']==['alias_membership_unverified']
     assert check(h=dict(history,matches=[dict(canonical,aliasIds=['canonical'])]))['blockers']==['alias_membership_unverified']
     assert check(h=dict(history,matches=[dict(canonical,sourceConflicts=True)]))['blockers']==['alias_conflicting_evidence']
     assert check(h=dict(history,matches=[dict(canonical,competition='Other')]))['blockers']==['alias_detail_context_mismatch']
@@ -224,7 +228,7 @@ def self_test():
     assert check(d={'matches':[daily,dict(daily,id='new')]})['counts']=={'new_fixture_requires_full_detail_build':1}
     assert check(d={'matches':[dict(daily,score=[0,2]),dict(daily,id='new')]})['counts']=={'existing_fixture_field_changed_or_lost':1,'new_fixture_requires_full_detail_build':1}
     assert check(h=dict(history,sport='volleyball'))['blockers']==['alias_requires_full_detail_build']
-    print('PASS: 33 recovery bundle isolation and activation assertions')
+    print('PASS: 34 recovery bundle isolation and activation assertions')
 
 def main():
     parser=argparse.ArgumentParser()
@@ -244,5 +248,10 @@ def main():
             f.write('\n## Narrow independent recovery bundle (dry run only)\n\n')
             for r in reports:
                 f.write(f"- {r['sport']}: {r['state']} — {', '.join(r['blockers']) or 'candidate ready for further review'}\n")
+                if r.get('unresolvedDetailCount'):
+                    f.write(f"  - Unresolved committed detail routes: {r['unresolvedDetailCount']}\n")
+                if r.get('activationReview'):
+                    review=r['activationReview']
+                    f.write(f"  - Activation blockers: {review['counts']}; verified basketball aliases: {review['verifiedBasketballAliases']}\n")
             f.write(f"Candidate assets: {len(assets)}; uploaded: 0.\n")
 if __name__=='__main__':main()
