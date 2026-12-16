@@ -589,8 +589,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for key,score in football_scores.items():gap_scores[key]=max(gap_scores[key],score)
   print('Football reviewed domestic table demand:',len(football_scores),'candidate keys;',len(extra),'added jobs',flush=True)
  volleyball_today_scores=RECOVERY['volleyball_today_priority'](docs,today)
- basketball_today_scores=RECOVERY['basketball_forward_priority'](docs,today)
- jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
+ basketball_today_scores,basketball_future_scores=RECOVERY['basketball_forward_lanes'](docs,today)
+ if hourly_odds:print('Basketball active standings demand:',len(basketball_today_scores),'today league keys;',len(basketball_future_scores),'next 7 days league keys',flush=True)
+ jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores,basketball_future_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
  with concurrent.futures.ThreadPoolExecutor(max_workers=6)as pool:
   for j,(key,table,error) in enumerate(pool.map(table_fetch,jobs),1):
    if error:errors.append(error)
