@@ -298,6 +298,41 @@ def apply_observed_edition_rounds(documents,edition,observation):
     return changed
 
 
+def metadata_request_impact(documents,today,future_limit):
+    """Estimate missing visible cells recoverable by an existing edition request.
+    This is queue priority, not coverage or a promise that the provider has data.
+    Count unique day/match IDs, excluding conflicting duplicate fixture rows.
+    """
+    by_day={}
+    for doc in documents:
+        day=doc.get('date')
+        if not isinstance(day,str) or not today<=day<=future_limit:continue
+        for row in doc.get('matches',[]):
+            if not isinstance(row,list) or len(row)<17 or not re.fullmatch(r'te-\d+',str(row[0])):continue
+            event=doc.get('events',{}).get(row[2],{})
+            by_day.setdefault((day,row[0]),[]).append((row,event))
+    result={}
+    for (day,mid),records in by_day.items():
+        row,event=records[0]
+        if any(r!=row or e!=event for r,e in records):continue
+        edition=exact_edition(event)
+        if not edition or '/utr-' in edition:continue
+        proof=row[16] if isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {}
+        if not isinstance(detail,dict):detail={}
+        missing={
+            'surface':not (verified_surface(event) or detail.get('surface') in COURTS),
+            'prize':not valid_prize(event),
+            'venue':not (event.get('venue') in ('I','O') or detail.get('venue') in ('I','O')),
+            'round':row[9] in (None,'','-','—','unknown','unconfirmed') and not detail.get('round')}
+        if not any(missing.values()):continue
+        lane='today' if day==today else 'upcoming'
+        entry=result.setdefault(edition,{k:{'matches':0,'cells':0,'surface':0,'prize':0,'venue':0,'round':0} for k in ('today','upcoming')})[lane]
+        entry['matches']+=1
+        entry['cells']+=sum(missing.values())
+        for key,value in missing.items():entry[key]+=int(value)
+    return result
+
 def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=None):
     # Cover current and historical dated fixtures, with one lookup per exact
     # edition, a bounded batch and retry clock saved in the dated records.
@@ -438,11 +473,16 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     near=[v for v in ready if v[2] in recent];history=[v for v in ready if v[2] not in recent]
     # Reserve up to half of the recent lane for today's actual missing
     # matches, keeping the other slots oldest-first for fair rotation.
-    today_ready=sorted((v for v in near if today_gap.get(v[2],0)),
-                       key=lambda v:(-today_gap[v[2]],-len(today_round_gaps.get(v[2],())),
-                                     -today_venue_gaps.get(v[2],0),v[0],v[2]))
+    impact=metadata_request_impact(documents,today,future_limit)
+    def impact_key(v):
+        counts=impact[v[2]]
+        return (not bool(counts['today']['cells']),-counts['today']['cells'],
+                -counts['today']['matches'],-counts['upcoming']['cells'],v[0],v[2])
+    near_ready=sorted((v for v in near if v[2] in impact),key=impact_key)
     reserve=min(2,metadata_limit//4,len(history));near_limit=metadata_limit-reserve
-    priority=today_ready[:near_limit//2]
+    priority=near_ready[:near_limit//2]
+    report['nearTermImpactPriority']=[{'edition':v[2],**impact[v[2]]} for v in priority]
+    report['nearTermImpactBasis']='Potential missing match cells after retained metadata reuse; unique day/match IDs, current day before next three days. Not confirmed recovery. Existing request cap, cooldown and historical reservation retained.'
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
     remaining=[v for v in near+history if v not in chosen]
     chosen+=remaining[:max(0,metadata_limit-len(chosen))]
