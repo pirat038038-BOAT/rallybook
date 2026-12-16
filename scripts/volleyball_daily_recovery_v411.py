@@ -241,7 +241,8 @@ def gender_blocked(row):
     from volleyball_native_gender_v674 import title_claims
     claims=title_claims(row.get("competition"))
     return (str(row.get("genderBasis","")).startswith("conflicting_")
-            or "mixed" in claims or len(claims)>1)
+            or "mixed" in claims or len(claims)>1
+            or (row.get("gender") in ("men","women") and bool(claims) and claims!={row["gender"]}))
 
 
 def retain_native_gender(row, candidates, now):
@@ -362,6 +363,10 @@ def fill_gender(row, index, now):
     if evidence[0]["gender"] != evidence[1]["gender"]:
         return False
     latest = max(evidence, key=lambda m: time(m["checkedAt"]))
+    from volleyball_native_gender_v674 import title_claims
+    claims=title_claims(row.get("competition"))
+    if claims and claims!={latest["gender"]}:
+        return False
     return fill_missing(row, "gender", latest["gender"],
         {"provider": latest["provider"], "source": latest["source"], "checkedAt": latest["checkedAt"],
          "sourceMatchId": latest["id"], "basis": "retained_exact_two_native_team_identities",
