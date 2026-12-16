@@ -483,6 +483,19 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
     near_ready=sorted((v for v in near if v[2] in impact),key=impact_key)
     reserve=min(2,metadata_limit//4,len(history));near_limit=metadata_limit-reserve
     priority=near_ready[:near_limit//2]
+    # Give tomorrow a dedicated metadata opportunity within the existing
+    # near-term budget. An edition shared with today can satisfy both.
+    tomorrow=(now.date()+dt.timedelta(days=1)).isoformat()
+    tomorrow_impact=metadata_request_impact(documents,tomorrow,tomorrow)
+    tomorrow_ready=sorted((v for v in near if v[2] in tomorrow_impact),
+                          key=lambda v:(-tomorrow_impact[v[2]]['today']['cells'],v[0],v[2]))
+    tomorrow_reserved=None
+    if near_limit>=2 and tomorrow_ready and not any(v[2] in tomorrow_impact for v in priority):
+        tomorrow_reserved=tomorrow_ready[0]
+        if len(priority)<near_limit:
+            priority.append(tomorrow_reserved)
+    report['tomorrowMetadataReserved']=tomorrow_reserved[2] if tomorrow_reserved else None
+    report['tomorrowMetadataPriority']=[v[2] for v in priority if v[2] in tomorrow_impact]
     report['nearTermImpactPriority']=[{'edition':v[2],**impact[v[2]]} for v in priority]
     report['nearTermImpactBasis']='Potential missing match cells after retained metadata reuse; unique day/match IDs, current day before next three days. Not confirmed recovery. Existing request cap, cooldown and historical reservation retained.'
     chosen=priority+[v for v in near if v not in priority][:near_limit-len(priority)]+history[:reserve]
