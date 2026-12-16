@@ -23,6 +23,22 @@ def inventory(root,tracked):
  if {'release-status.json','career-high.json.gz'} & files.keys():raise ValueError('Reserved generated path')
  if len(files)+2>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
  return files,excluded
+def validate_basketball_queue(report):
+ if report.get('schema')!=1 or report.get('sport')!='basketball' or report.get('basis')!='eligible_retained_espn_summary_jobs_after_cooldown':raise ValueError('Invalid basketball summary queue identity')
+ groups=report.get('groups')
+ if not isinstance(groups,list):raise ValueError('Invalid basketball summary queue groups')
+ seen=set();total=0
+ for group in groups:
+  key=(group.get('window'),group.get('feed'))
+  if key in seen or key[0] not in ('historical','recent') or not isinstance(key[1],str) or not key[1].startswith('basketball/'):raise ValueError('Invalid or duplicate basketball queue group')
+  seen.add(key)
+  for field in ('new','repair'):
+   count=group.get(field)
+   if type(count) is not int or count<0:raise ValueError('Invalid basketball queue count')
+   total+=count
+ if type(report.get('eligibleJobs')) is not int or report['eligibleJobs']!=total:raise ValueError('Basketball queue total mismatch')
+ if report.get('maxSummaryAttempts')!=1 or type(report.get('summaryAttempts')) is not int or not 0<=report['summaryAttempts']<=1:raise ValueError('Basketball summary attempt budget mismatch')
+
 def stage_profile(public):
  raw=(public/'career-high.json').read_bytes()
  data=json.loads(raw)
@@ -37,6 +53,7 @@ def main():
  tracked=subprocess.check_output(['git','ls-files','-z','dist'],cwd=ROOT).decode().strip('\0').split('\0')
  files,excluded=inventory(ROOT,tracked)
  print(json.dumps({'files':len(files)+2,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
+ validate_basketball_queue(json.loads(files['basketball-api/summary-recovery-queue.json'].read_text()))
  if check:return
  origin=site_url(os.environ.get('RALLYBOOK_SITE_URL',''))
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
