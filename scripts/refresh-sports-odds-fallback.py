@@ -146,6 +146,38 @@ def winner_gap(row,sport,now):
  # Both missing and stale fixtures need another look; missing gets first priority.
  return 1 if has_old else 2
 
+def recover_selected_football(row,now):
+ # A newer incomplete offer can displace a valid triplet in the generic
+ # selector. Restore only a fresh, independently bound full observation.
+ if not football_active(row,now) or winner_gap(row,'football',now)==0:return False
+ offers=row.get('priceQuotes')
+ if not isinstance(offers,list):return False
+ groups={}
+ for q in offers:
+  if not isinstance(q,dict) or q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+  binding=q.get('rowBinding')
+  keys=('id','provider','aId','bId','start')
+  if not isinstance(binding,dict) or set(binding)!=set(keys) or any(binding[k]!=row.get(k) for k in keys):continue
+  if not isinstance(q.get('source'),str) or not q['source'].startswith('https://') or not isinstance(q.get('provider'),str) or not q['provider'].strip():continue
+  sides=q.get('sides')
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):continue
+  prices=[s.get('price') for s in sides]
+  probe={**row,'priceInfo':q,'prices':prices}
+  if winner_gap(probe,'football',now)!=0:continue
+  t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  book=sides[0]['bookmaker'].strip().casefold()
+  key=(t,q['provider'],book)
+  groups.setdefault(key,[]).append((tuple(prices+[q['draw']]),q))
+ candidates=[]
+ for key,observations in groups.items():
+  if len({v for v,_ in observations})!=1:continue
+  candidates.append((key,observations[0][1]))
+ if not candidates:return False
+ _,best=max(candidates,key=lambda item:item[0])
+ row['priceInfo']=best
+ row['prices']=[s['price'] for s in best['sides']]
+ return True
+
 def football_forward_gap_rows(rows,now):
  days={(now.astimezone(TZ).date()+dt.timedelta(days=i)).isoformat() for i in (1,2)}
  forward=[r for r in rows if isinstance(r,dict) and r.get('date') in days and r.get('status')=='scheduled']
@@ -324,9 +356,12 @@ def refresh(seconds=80,pages=128):
   if sport=='football'and event['countrySlug']=='mexico'and event['leagueSlug']=='liga-tdp'and proof['finalScoreVerified']:
    state.setdefault('eventMetadata',{})[row['id']]={'rowBinding':fresh[0]['rowBinding'],'competition':'Liga TDP','source':fresh[0]['source'],'checkedAt':stamp};corrections+=1
  C['save'](C['C']['STATE'],state)
- coverage={};daily={}
+ coverage={};daily={};football_selected_recovered=0
  for (sport,day),(path,doc)in docs.items():
-  for row in doc['matches']:C['C']['apply'](row,state,sport)
+  for row in doc['matches']:
+   C['C']['apply'](row,state,sport)
+   if sport=='football' and day in basketball_days and recover_selected_football(row,dt.datetime.now(TZ)):
+    football_selected_recovered+=1
   actual=[r['priceInfo']['checkedAt']for r in doc['matches']if r.get('priceInfo',{}).get('checkedAt')]
   if doc.get('enrichedAt'):actual.append(doc['enrichedAt'])
   if actual:doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
@@ -349,7 +384,7 @@ def refresh(seconds=80,pages=128):
   a,b=football_before[day],football_after[day]
   fresh=sum(v==0 for v in b.values())
   football_recovery.append({'date':day,'beforeEligible':len(a),'afterEligible':len(b),'beforeFresh':sum(v==0 for v in a.values()),'afterFresh':fresh,'afterMissing':sum(v==2 for v in b.values()),'afterStale':sum(v==1 for v in b.values()),'afterFreshPct':round(100*fresh/len(b),2) if b else None,'tripletsTo90':max(0,(9*len(b)+9)//10-fresh) if b else None,**recovery_metrics(a,b)})
- report={'footballForwardGapFixtures':len(football_forward),'footballDailyRecovery':football_recovery,'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_football_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'basketballDailyRecovery':basketball_recovery,'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ report={'footballSelectedTripletsRecovered':football_selected_recovered,'footballForwardGapFixtures':len(football_forward),'footballDailyRecovery':football_recovery,'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_football_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'basketballDailyRecovery':basketball_recovery,'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
