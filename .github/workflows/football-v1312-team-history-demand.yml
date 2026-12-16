@@ -1,0 +1,35 @@
+name: Football V13.12 team history demand
+on:
+  pull_request:
+    paths:
+      - 'scripts/football-history-demand.py'
+      - 'scripts/check-football-history-demand.py'
+      - 'scripts/refresh-sports-histories.py'
+      - '.github/workflows/football-v1312-team-history-demand.yml'
+permissions:
+  contents: read
+jobs:
+  history-demand:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install lxml
+      - run: python -m py_compile scripts/football-history-demand.py scripts/refresh-sports-histories.py
+      - run: python scripts/check-football-history-demand.py
+      - name: Current and next two daily snapshots (read-only)
+        run: |
+          mkdir -p /tmp/football-team-history
+          for offset in 0 1 2; do
+            day=$(TZ=Asia/Bangkok date -d "+$offset day" +%F)
+            if [ -f "dist/sports-daily/football/$day.json.gz" ]; then
+              python scripts/football-history-demand.py --date "$day" > "/tmp/football-team-history/$day.json"
+              python -c 'import json,sys; d=json.load(open(sys.argv[1])); print("TEAM_HISTORY",json.dumps(dict(date=d["date"],eligibleFixtures=d["eligibleFixtures"],columns=d["columns"])))' "/tmp/football-team-history/$day.json"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-team-history-demand
+          path: /tmp/football-team-history
