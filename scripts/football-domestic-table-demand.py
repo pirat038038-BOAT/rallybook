@@ -11,7 +11,7 @@ import runpy
 R = runpy.run_path(str(Path(__file__).with_name('football-daily-field-recovery.py')))
 D = runpy.run_path(str(Path(__file__).with_name('daily-column-recovery.py')))
 
-def plan(docs, today, now, jobs, max_new=4):
+def plan(docs, today, now, jobs, max_new=4, checks=None):
     demand = Counter()
     labels = {}
     for offset, weight in ((0,3),(1,2),(2,1)):
@@ -41,6 +41,8 @@ def plan(docs, today, now, jobs, max_new=4):
             from copy import deepcopy
             probe=deepcopy(row)
             probe['gender']=''
+            if isinstance(probe.get('fieldEvidence'),dict):
+                probe['fieldEvidence'].pop('gender',None)
             R['recover_verified_competition_type'](probe,now)
             if not code or probe.get('gender')!='men':
                 continue
@@ -55,7 +57,12 @@ def plan(docs, today, now, jobs, max_new=4):
     # Keep the existing table jobs; only add a bounded number of new requests.
     # Both possible season keys remain candidates, not a season assignment.
     extra={}
-    for key in sorted(demand,key=lambda k:(-demand[k],k)):
+    checks=checks or {}
+    def priority(key):
+        at=R['instant'](checks.get(key,{}).get('checkedAt'))
+        recent=bool(at and dt.timedelta(0)<=now-at<dt.timedelta(hours=1))
+        return (recent,-demand[key],key)
+    for key in sorted(demand,key=priority):
         if key not in jobs and len(extra)<max_new:
             extra[key]=labels[key]
     return extra,demand
@@ -81,6 +88,7 @@ def self_test():
         assert not run([{**row,**patch}])[0],patch
     assert not run([row,row])[0]
     assert not row.get('standings') and not row.get('gender')
+    assert len(run([{**row,'gender':'men','fieldEvidence':{'gender':{'basis':'retained'}}}])[0])==2
     print('Football domestic standings demand tests passed')
 
 if __name__=='__main__':
