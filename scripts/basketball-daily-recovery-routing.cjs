@@ -62,6 +62,19 @@ function build(report){
   scope:'canonical_display_audit_only_not_worldwide_or_all_possible_fields',worldwideFixtureCoverage:null,requestsAttempted:0,
   columns,unmeasured,additionalCellsTo90:below.reduce((n,c)=>n+c.additionalCellsTo90,0),candidateCount:tasks.length,routes,tasks};
 }
+function summarize(report){
+ const plan=build(report);
+ const routes=Object.entries(plan.routes).map(([route,v])=>{
+  const tasks=plan.tasks.filter(t=>t.route===route);
+  const ready=tasks.filter(t=>t.status==='candidate_requires_source_and_quota_review');
+  return {route,candidates:v.candidates,missingCells:v.missingCells,identityReview:v.identityReview,
+   sourceReviewCandidates:ready.length,sourceReviewMissingCells:ready.reduce((n,t)=>n+t.fields.length,0),
+   startingWithin60Minutes:ready.filter(t=>t.minutesUntilStart!==null&&t.minutesUntilStart<=60).length};
+ }).sort((a,b)=>b.sourceReviewMissingCells-a.sourceReviewMissingCells||a.route.localeCompare(b.route));
+ return {status:'advisory_only',scope:'below_target_cells_not_authorized_requests',candidateCount:plan.candidateCount,
+  additionalCellsTo90:plan.additionalCellsTo90,identityReview:plan.tasks.filter(t=>t.status==='identity_review').length,
+  unmeasured:plan.unmeasured,routes,requestsAttempted:0};
+}
 function selfTest(){
  const date='2026-12-16',checkedAt=date+'T10:00:00Z';
  const row={id:'a',provider:'ESPN',country:'US',competition:'NBA',aId:'1',bId:'2',start:date+'T10:30:00Z',
@@ -72,12 +85,17 @@ function selfTest(){
  assert.equal(r.tasks[0].route,'winner_market');assert.equal(r.tasks[0].minutesUntilStart,30);
  assert.equal(r.routes.winner_market.identityReview,1);assert.equal(r.columns[2].status,'not_applicable');
  assert.equal(JSON.stringify(report),before);assert.equal(r.requestsAttempted,0);
+ const summary=summarize(report),market=summary.routes.find(v=>v.route==='winner_market');
+ assert.equal(summary.candidateCount,4);assert.equal(summary.identityReview,2);
+ assert.equal(market.sourceReviewCandidates,1);assert.equal(market.sourceReviewMissingCells,1);
+ assert.equal(market.startingWithin60Minutes,1);assert.equal(summary.requestsAttempted,0);
+ assert(!JSON.stringify(summary).includes('matchId'));assert(!JSON.stringify(summary).includes('aId'));
  assert.throws(()=>build({...report,fixtureCells:[row,row]}),/identity/);
  assert.throws(()=>build({...report,columns:report.columns.map(f=>({...f,available:f.eligible}))}),/reconciliation/);
  assert.equal(build({...report,rows:0,fixtureCells:[],columns:[]}).status,'no_eligible_cells');
  console.log('PASS basketball daily recovery routing');
 }
-module.exports={build,selfTest};
+module.exports={build,summarize,selfTest};
 if(require.main===module){
  if(process.argv[2]==='--self-test')selfTest();
  else{
