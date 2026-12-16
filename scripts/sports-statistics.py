@@ -56,9 +56,17 @@ def basketball_espn_record(entry,prefix,record):
   rw,rl=next(iter(pairs))
   if (w is not None and w!=rw) or (l is not None and l!=rl):invalid=True
   w=rw if w is None else w;l=rl if l is None else l
+ # Only explicit played and zero draws from this scope authorize subtraction.
+ recovered=False
+ if not invalid and d==0 and p is not None and 0<p<=1000000 and (w is None)!=(l is None):
+  known=w if w is not None else l
+  if known<=p:
+   w=p-l if w is None else w;l=p-w if l is None else l
+   recovered=True
+  else:invalid=True
  if invalid or w is None or l is None or not 0<w+l<=1000000 or d not in (None,0) or p not in (None,w+l):
   return dict(wins=None,losses=None,draws=None,played=None)
- return dict(wins=w,losses=l,draws=0,played=w+l)
+ return dict(wins=w,losses=l,draws=0,played=w+l,**({'recordRecoveryBasis':'explicit_played_and_zero_draws'} if recovered else {}))
 
 def football_espn_view(entry,prefix,record):
  """Use explicit integer source values and display counts, rejecting conflicts.
@@ -127,6 +135,47 @@ def espn(entry,sport):
   views[name]=finish(view,sport)
  return views
 
+def basketball_aiscore_record(raw,name,prefix):
+ """Validate explicit AiScore counts and W-L text before deriving totals."""
+ def integer(v):
+  if type(v) in (int,float) and math.isfinite(v) and 0<=v<=1000000 and int(v)==v:return int(v)
+  if isinstance(v,str) and re.fullmatch(r'[0-9]{1,7}',v.strip()) and int(v)<=1000000:return int(v)
+  return None
+ invalid=False
+ def read(*keys):
+  nonlocal invalid
+  vals=set()
+  for k in keys:
+   key=prefix+k[0].upper()+k[1:] if prefix else k
+   v=raw.get(key)
+   if v is None or v=='':continue
+   n=integer(v)
+   if n is None:invalid=True
+   else:vals.add(n)
+  if len(vals)>1:invalid=True
+  return next(iter(vals)) if len(vals)==1 else None
+ w=read('won');l=read('loss','lost');d=read('draw');p=read('total','matches')
+ text=raw.get(name)
+ if isinstance(text,str) and text.strip():
+  pair=counts(text,'basketball')
+  if pair:
+   rw,rl=pair['wins'],pair['losses']
+   if (w is not None and w!=rw) or (l is not None and l!=rl):invalid=True
+   w=rw if w is None else w;l=rl if l is None else l
+  elif re.fullmatch(r'[0-9\s-]+',text.strip()):invalid=True
+ recovered=False
+ if not invalid and d==0 and p is not None and 0<p<=1000000 and (w is None)!=(l is None):
+  known=w if w is not None else l
+  if known<=p:
+   w=p-l if w is None else w;l=p-w if l is None else l
+   recovered=True
+  else:invalid=True
+ if invalid or d not in (None,0) or (w is not None and l is not None and (w+l>1000000 or p not in (None,w+l))):
+  return dict(wins=None,losses=None,draws=None,played=None)
+ if w is not None and l is not None:
+  return dict(wins=w,losses=l,draws=0,played=w+l,**({'recordRecoveryBasis':'explicit_played_and_zero_draws'} if recovered else {}))
+ return dict(wins=w,losses=l,draws=d,played=p)
+
 def aiscore(raw,sport):
  views={}
  for name,prefix in [('overall',''),('home','home'),('away','away')]:
@@ -140,6 +189,7 @@ def aiscore(raw,sport):
   if sport=='basketball' and name=='overall':view.update(forAverage=num(raw.get('pointsAvg')),againstAverage=num(raw.get('pointsAgainst')))
   for k,v in counts(raw.get(name),sport).items():
    if view.get(k)is None:view[k]=v
+  if sport=='basketball':view.update(basketball_aiscore_record(raw,name,prefix))
   views[name]=finish(view,sport)
  return views
 
