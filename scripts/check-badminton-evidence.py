@@ -1620,11 +1620,14 @@ assert not fallback(work,day,clock,None,{score_key:dict(empty,date=next_day.isof
 assert not fallback(work,day,clock,None,{score_key:dict(empty,lastUsableRows=True)})[1]['active']
 assert fallback(work,day,clock,None,{beta_key:dict(beta,lastUsableAt=clock.isoformat())})[1]['active']
 assert fallback(work,day,clock,blocked,{key:dict(fresh[key],lastUsableAt=(clock-dt.timedelta(minutes=61)).isoformat())})[1]['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
-retained=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':7,'retainedObservation':True}],today,stamp2)
-assert retained['2026-12-04']['lastUsableAt']==stamp1 and retained['2026-12-04']['lastUsableRows']==0
-dated=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':2,'checkedAt':'2026-12-01T08:30:00Z'}],today,stamp2)
+obs_day=dt.date(2026,12,1)
+obs_start='2026-12-01T08:00:00Z';obs_end='2026-12-01T09:00:00Z'
+obs_prior=observations({},[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':0}],obs_day,obs_start)
+retained=observations(obs_prior,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':7,'retainedObservation':True}],obs_day,obs_end)
+assert retained['2026-12-04']['lastUsableAt']==obs_start and retained['2026-12-04']['lastUsableRows']==0
+dated=observations(obs_prior,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':2,'checkedAt':'2026-12-01T08:30:00Z'}],obs_day,obs_end)
 assert dated['2026-12-04']['lastUsableAt']=='2026-12-01T08:30:00Z'
-future=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':9,'checkedAt':'2026-12-01T10:00:00Z'}],today,stamp2)
-assert future['2026-12-04']['lastUsableAt']==stamp1
+future=observations(obs_prior,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':9,'checkedAt':'2026-12-01T10:00:00Z'}],obs_day,obs_end)
+assert future['2026-12-04']['lastUsableAt']==obs_start
 print('PASS: empty-board recovery, exact-day evidence, one-hour freshness and retained timestamps')
 
