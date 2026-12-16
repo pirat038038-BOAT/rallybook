@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const c=require('../dist/badminton-league-center.js');
+const e={id:'badmintonapi-tr_test',name:'2026 Thailand Open',country:'THA',level:'senior',from:'2026-05-01',to:'2026-05-03'};
+const m={id:'m1',date:'2026-05-02',status:'completed',discipline:'MS',tournamentCalendar:{id:e.id,provider:'Badminton API',source:'https://badmintonapi.com/documentation/calendar',associationBasis:'exact_event_title_season_and_confirmed_date_range',from:e.from,to:e.to}};
+assert.equal(c.validDay('2026-02-30'),false);
+assert.equal(c.editions({seasons:{2026:{events:[e,e,null]}}},'2026').length,1);
+assert.deepEqual(c.filterEvents([e],{country:'THA',q:'thailand'}),[e]);
+assert.deepEqual(c.filterEvents([e],{country:'JPN'}),[]);
+assert.deepEqual(c.eventDays(e,{'2026-05-02':{},'2026-05-04':{}}),['2026-05-02']);
+assert(c.linked(m,e,m.date));
+assert(!c.linked({...m,sourceConflicts:['x']},e,m.date));
+assert(!c.linked({...m,tournamentCalendar:{...m.tournamentCalendar,id:'wrong'}},e,m.date));
+assert(!c.linked({...m,date:'2026-05-04'},e,'2026-05-04'));
+assert.equal(c.selectMatches([m],'results','MS').length,1);
+assert.equal(c.selectMatches([m],'fixtures','').length,0);
+assert.equal(c.selectMatches([m],'results','WS').length,0);
+console.log('PASS badminton tournament center core');
