@@ -26,6 +26,45 @@ def decode(raw, compressed=False):
 def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
+# Preserve every previously recorded non-empty field, including scores,
+# rankings, prices and source evidence. Only observation timestamps may
+# change without a matching committed detail value.
+OBSERVATION_FIELDS={'observedAt','checkedAt','lastSeenAt'}
+def loss_paths(old,new,prefix=''):
+    if old is None or old=='' or old==[] or old=={}:
+        return []
+    if isinstance(old,dict):
+        if not isinstance(new,dict):
+            return [prefix]
+        return [p for k,v in old.items() if k not in OBSERVATION_FIELDS
+                for p in loss_paths(v,new.get(k),prefix+'.'+k)]
+    if old!=new or type(old)!=type(new):
+        return [prefix]
+    return []
+
+def activation_blockers(prior,doc,detail):
+    old={r['id']:r for r in prior['matches']}
+    new={r['id']:r for r in doc['matches']}
+    targets={r['id']:r for r in detail['matches']}
+    blockers=[]
+    for mid,row in new.items():
+        if mid not in old:
+            blockers.append('new_fixture_requires_full_detail_build')
+            break
+        if loss_paths(old[mid],row):
+            blockers.append('existing_fixture_field_changed_or_lost')
+            break
+        # No changed score, winner, odds or status can be published against
+        # a stale detail record. Require an exact canonical ID for activation.
+        target=detail['lookup'].get(mid)
+        if target!=mid:
+            blockers.append('alias_requires_full_detail_build')
+            break
+        if any(row.get(k)!=targets[target].get(k) for k in ('date','a','b','status','score','winner','prices')):
+            blockers.append('daily_detail_core_mismatch')
+            break
+    return blockers
+
 def plan(old_index, new_index, day, now, read_old, read_new):
     merged=copy.deepcopy(old_index)
     reports=[]
@@ -43,6 +82,7 @@ def plan(old_index, new_index, day, now, read_old, read_new):
             meta=new_index['sports'][sport]
             report=P['preflight'](sport,day,now,meta,doc,detail,prior)
             if report['state']=='candidate_checks_passed':
+                report['activationBlockers']=activation_blockers(prior,doc,detail)
                 if len(new_raw)>4*1024*1024:
                     report['blockers'].append('candidate_asset_too_large')
                     report['state']='blocked'
@@ -97,7 +137,17 @@ def self_test():
     new['sports']['football']['dates'][day]['matches']=2
     _,assets,reports=plan(old,new,day,now,old_assets.__getitem__,new_assets.__getitem__)
     assert reports[0]['state']=='blocked' and path not in assets
-    print('PASS: 10 recovery bundle isolation assertions')
+    row={'id':'x','date':day,'a':'A','b':'B','status':'completed','score':[2,0],'winner':1,'prices':[1.5,2.5]}
+    prior={'matches':[row]};detail={'matches':[row],'lookup':{'x':'x'}}
+    assert not activation_blockers(prior,prior,detail)
+    assert 'existing_fixture_field_changed_or_lost' in activation_blockers(prior,{'matches':[dict(row,prices=[None,None])]},detail)
+    assert 'existing_fixture_field_changed_or_lost' in activation_blockers(prior,{'matches':[dict(row,score=[0,2])]},detail)
+    assert 'daily_detail_core_mismatch' in activation_blockers(prior,prior,{'matches':[dict(row,winner=2)],'lookup':{'x':'x'}})
+    assert 'alias_requires_full_detail_build' in activation_blockers(prior,prior,{'matches':[row],'lookup':{'x':'alias'}})
+    assert 'new_fixture_requires_full_detail_build' in activation_blockers(prior,{'matches':[dict(row,id='new')]},detail)
+    assert loss_paths({'rank':0},{'rank':None})==['.rank']
+    assert not loss_paths({'observedAt':'old','rank':None},{'observedAt':'new','rank':2})
+    print('PASS: 18 recovery bundle isolation and activation assertions')
 
 def main():
     parser=argparse.ArgumentParser()
