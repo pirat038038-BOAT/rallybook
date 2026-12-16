@@ -2539,3 +2539,37 @@ if archive.exists():
                 out.write('| '+field+' | '+str(v['beforeKnown'])+' | '+str(v['afterKnown'])+' | '+str(v['recovered'])+' | '+str(v['regressed'])+' | '+str(v['afterPct'])+' |\n')
 else:
     print('ITF OFFLINE REPLAY unavailable: retained December 16 archive not present')
+
+
+# V7: consistent main/qualifying round semantics across all collection paths.
+normalize=fields['explicit_round_label']
+for label,expected in [('Qualification - 1. round','Q1'),('qualifying: 2nd round','Q2'),
+                       ('qualification – round of 16','Q-R16'),('Q-R32','Q-R32'),
+                       ('r16','R16'),('qf','QF'),('qualification final',None),
+                       ('qualifying - final',None),('Q-R12',None),('3st round',None)]:
+    assert normalize(label)==expected
+    if expected:assert parse(page.replace('round of 16',label),row,players,stamp)['round']==expected
+round_table=test_html.fromstring('''<table class="result">
+<tr><td class="round">Qualification - 1. round</td><td><a href="/match-detail/?id=123">x</a></td></tr>
+<tr><td class="round">Q1</td><td><a href="/match-detail/?id=123">x</a></td></tr>
+<tr><td class="round">R16</td><td><a href="/match-detail/?id=124">x</a></td></tr>
+<tr><td class="round">Q-R16</td><td><a href="/match-detail/?id=124">x</a></td></tr>
+<tr><td class="round">F</td><td><a href="https://example.invalid/match-detail/?id=125">x</a></td></tr>
+</table>''')
+assert round_parser(round_table)==({'te-123':'Q1'},['te-124'])
+edition='https://www.tennisexplorer.com/madrid-itf/2026/atp-men/'
+round_fixture={'date':'2026-12-03','players':players,'events':{'same':{'url':edition,'gender':'men'}},'matches':[copy.deepcopy(row)]}
+rr=round_fixture['matches'][0];rr[9]='unconfirmed';rr[16]={}
+obs={'url':edition,'source':edition,'parserVersion':11,'sourceCheckedAt':stamp,
+     'rounds':{'te-123':'Qualification - round of 16'},'roundConflicts':[]}
+assert apply_round([round_fixture],edition,obs)==1 and rr[9]=='Q-R16'
+assert apply_round([round_fixture],edition,obs)==0
+rr[16]['matchFields']={'round':'R16'}
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==0
+assert fields['round_recovery_queue'](round_fixture)['byLane']=={'conflicting_round_evidence':1}
+rr[16]['matchFields']['round']='qualification - round of 16'
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==1
+assert fields['round_recovery_queue'](round_fixture)['known']==1
+rr[9]='unknown';rr[16]={}
+assert fields['daily_column_coverage'](round_fixture)['columns']['round']['known']==0
+print('PASS: shared round normalization, qualification/main-draw isolation, placeholder recovery, exact links and conflict-aware coverage.')
