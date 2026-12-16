@@ -11,8 +11,18 @@ Q=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))
 T=runpy.run_path(str(ROOT/'scripts/badminton-coverage-target-plan.py'))
 BKK=Q['BKK']
 FRESH=('priceA','priceB','freshVerifiedWinner')
-CORE=('category','round','rankA','rankB','rankPointsA','rankPointsB',
-      'prizeMoneyWithCurrency','verifiedKickoff','score','winner','gameScores')
+# Include every audited non-price column in the weighted baseline.
+# Fresh prices belong to their own observation time, not a multi-day average.
+def target_columns(columns):
+    return {c['column']:T['target'](c['eligible'],c['available']) for c in columns}
+
+def summarize(columns):
+    measured=[c for c in columns.values() if c['targetMet'] is not None]
+    return dict(measuredColumns=len(measured),passedColumns=sum(c['targetMet'] is True for c in measured),
+        belowTargetColumns=sum(c['targetMet'] is False for c in measured),
+        notApplicableColumns=len(columns)-len(measured),
+        additionalCellsTo90=sum(c['additionalRequired'] for c in measured),
+        allMeasuredColumnsMet=all(c['targetMet'] for c in measured) if measured else None)
 
 def stamp(value):
     if not isinstance(value,str):return None
@@ -32,31 +42,52 @@ def monitor(boards,sidecars,day,now,days=7):
         if board is None:
             daily.append(dict(date=date.isoformat(),status='board_missing'))
             unavailable['board_missing']+=1;continue
-        attempted=stamp(board.get('attemptedAt'))
+        attempted=stamp(board.get('attemptedAt')) if isinstance(board,dict) else None
         # Historical prices are evaluated relative to the retained board's
         # own attempt, not the current wall clock. Never invent a timestamp.
         if attempted is None or attempted>now:
             daily.append(dict(date=date.isoformat(),status='invalid_board_attempt_timestamp'))
             unavailable['invalid_board_attempt_timestamp']+=1;continue
         effective=now if date==day else attempted
-        report=Q['audit'](board,sidecars.get(date),date,effective)
-        cols={c['column']:T['target'](c['eligible'],c['available']) for c in report['columns']}
+        try:
+            report=Q['audit'](board,sidecars.get(date),date,effective)
+        except ValueError:
+            daily.append(dict(date=date.isoformat(),status='invalid_daily_board'))
+            unavailable['invalid_daily_board']+=1;continue
+        cols=target_columns(report['columns'])
+        groups=[dict(category=g['category'],fixtureRows=g['rows'],columns=target_columns(g['columns']),
+            targetSummary=summarize(target_columns(g['columns']))) for g in report['categories']]
+        summary=summarize(cols)
         if date==day:
             current=dict(boardAgeSeconds=int((now-attempted).total_seconds()),fixtureRows=report['rows'],
                 boardAttemptedAt=attempted.isoformat(),rankSidecar=report['rankSidecar'],
-                columns=cols,providers=[dict(provider=p['provider'],fixtureRows=p['rows'],
-                    columns={c['column']:T['target'](c['eligible'],c['available']) for c in p['columns']}) for p in report['providers']])
+                columns=cols,targetSummary=summary,categories=groups,datedBoardHealth=report['datedBoardHealth'],
+                providers=[dict(provider=p['provider'],fixtureRows=p['rows'],
+                    columns=target_columns(p['columns']),targetSummary=summarize(target_columns(p['columns']))) for p in report['providers']])
         daily.append(dict(date=date.isoformat(),status='observed',fixtureRows=report['rows'],
             boardAttemptedAt=attempted.isoformat(),evaluatedAt=effective.isoformat(),rankSidecar=report['rankSidecar'],
-            columns={k:cols[k] for k in (*CORE,*FRESH)}))
+            columns=cols,targetSummary=summary,datedBoardHealth=report['datedBoardHealth'],
+            categories=[dict(category=g['category'],fixtureRows=g['fixtureRows'],targetSummary=g['targetSummary']) for g in groups]))
         if date!=day:
-            for k in CORE:
-                history[k]['eligible']+=cols[k]['eligible'];history[k]['available']+=cols[k]['available']
+            for k,c in cols.items():
+                if k in FRESH:continue
+                history[k]['eligible']+=c['eligible'];history[k]['available']+=c['available']
     baseline={k:T['target'](v['eligible'],v['available']) for k,v in history.items()}
     flags=[]
     if current is None:flags.append(dict(code='current_board_unavailable'))
     else:
         if current['boardAgeSeconds']>3600:flags.append(dict(code='board_attempt_older_than_one_hour',ageSeconds=current['boardAgeSeconds']))
+        if not current['fixtureRows']:flags.append(dict(code='empty_stored_board_not_global_no_matches'))
+        if current['datedBoardHealth']['status']!='fresh_dated_board':
+            flags.append(dict(code='no_verified_fresh_dated_provider_board'))
+        # A fresh archive attempt alone cannot prove the source was refreshed.
+        # The audit's source freshness window is 90 minutes, distinct from
+        # the hourly attempt SLA above.
+        for g in current['categories']:
+            if g['targetSummary']['belowTargetColumns']:
+                flags.append(dict(code='discipline_below_target',category=g['category'],
+                    belowTargetColumns=g['targetSummary']['belowTargetColumns'],
+                    additionalCellsTo90=g['targetSummary']['additionalCellsTo90']))
         if current['rankSidecar']!='observed':flags.append(dict(code='rank_sidecar_unavailable',state=current['rankSidecar']))
         for name,col in current['columns'].items():
             if col['targetMet'] is False:flags.append(dict(code='column_below_target',column=name,additionalRequired=col['additionalRequired']))
@@ -68,7 +99,8 @@ def monitor(boards,sidecars,day,now,days=7):
                     differencePercentagePoints=round(col['coveragePct']-prior['coveragePct'],2)))
     return dict(status='retained_badminton_daily_quality_monitor',date=day.isoformat(),checkedAt=now.isoformat(),
         requestedDates=days,observedDates=sum(r['status']=='observed' for r in daily),unavailableDates=dict(unavailable),
-        current=current,priorDateWeightedCoverage=baseline,dateReports=daily,flags=flags,
+        current=current,priorDateWeightedCoverage=baseline,priorDateWeightedTargetSummary=summarize(baseline),
+        dateReports=daily,flags=flags,worldwideCoveragePct=None,
         historicalPricesExcludedFromWeightedBaseline=True,comparisonScope='different_retained_date_populations_not_same_fixture_regression',
         boardAttemptFreshnessNotIndividualProviderFreshness=True,requestsAttempted=0,productionWrites=0,publicationEnabled=False)
 
@@ -88,6 +120,23 @@ def self_test():
     assert any(f['code']=='board_attempt_older_than_one_hour' for f in r['flags'])
     assert any(f['code']=='below_prior_date_weighted_coverage' and f['column']=='category' for f in r['flags'])
     assert not set(FRESH)&set(r['priorDateWeightedCoverage'])
+    assert set(r['priorDateWeightedCoverage'])==set(r['current']['columns'])-set(FRESH)
+    assert 'venue' in r['priorDateWeightedCoverage'] and 'game3' in r['priorDateWeightedCoverage']
+    assert r['current']['targetSummary']['measuredColumns']+r['current']['targetSummary']['notApplicableColumns']==len(r['current']['columns'])
+    assert sum(g['fixtureRows'] for g in r['current']['categories'])==1
+    assert any(f['code']=='discipline_below_target' and f['category']=='unknown' for f in r['flags'])
+    assert any(f['code']=='no_verified_fresh_dated_provider_board' for f in r['flags'])
+    empty=monitor({day:dict(boards[day],matches=[])},{},day,now,2)
+    assert empty['current']['targetSummary']['allMeasuredColumnsMet'] is None
+    assert any(f['code']=='empty_stored_board_not_global_no_matches' for f in empty['flags'])
+    assert monitor({day:dict(boards[day],matches=[boards[day]['matches'][0]]*2)},{},day,now,2)['unavailableDates']['invalid_daily_board']==1
+    # Weighted counts, not an average of percentages: 9/10 across two days.
+    older=old-dt.timedelta(days=1)
+    many=board(older,'men',now-dt.timedelta(days=2))
+    many['matches']=[dict(many['matches'][0],id=str(i),gender='men' if i<8 else None) for i in range(9)]
+    weighted=monitor({**boards,older:many},{},day,now,3)
+    assert weighted['priorDateWeightedCoverage']['category']['coveragePct']==90
+    assert weighted['priorDateWeightedCoverage']['category']['targetMet'] is True
     assert monitor({}, {},day,now,2)['flags']==[{'code':'current_board_unavailable'}]
     assert monitor({day:board(day,'men',now+dt.timedelta(hours=1))},{},day,now,2)['unavailableDates']['invalid_board_attempt_timestamp']==1
     assert json.dumps(list(boards.values()),sort_keys=True)==before and 'Test Alpha' not in json.dumps(r)
