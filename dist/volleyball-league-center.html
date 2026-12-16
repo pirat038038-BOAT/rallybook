@@ -711,7 +711,7 @@ function nativeLeagueLead(m,now){
  return typeof slug==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(slug)&&c.tableEligible!==false&&c.tableKey==='Scores24|volleyball|'+slug&&c.leagueName===m.competition&&c.source===m.source&&JSON.stringify(c.sourceTeamIds)===ids&&JSON.stringify(c.teamIds)===ids?slug:'';
 }
 function mappingInventory(report,targets,now=Date.now()){
- const names=new Map(),byId=new Map(),bad=new Set(),groups=new Map(),nativeScopes=new Map();
+ const names=new Map(),byId=new Map(),bad=new Set(),groups=new Map(),nativeScopes=new Map(),targetByKey=new Map(targets.map(t=>[t.key,t]));
  const key=(country,name,gender)=>JSON.stringify([countryKey(country),norm(name),gender]);
  for(const t of targets){for(const name of [t.league,...(mappingHints[t.key]||[])]){const k=key(t.country,name,t.gender==='M'?'men':'women');if(!names.has(k))names.set(k,new Set());names.get(k).add(t.key)}}
  let unidentified=0,invalidScope=0,duplicates=0;
@@ -728,7 +728,7 @@ function mappingInventory(report,targets,now=Date.now()){
  const result=[...groups.values()].map(g=>{
   const conflict=!!g.native&&nativeScopes.get(JSON.stringify([g.provider,g.native])).size>1;
   const state=conflict?'native_conflict':g.candidates.length>1?'ambiguous':!g.candidates.length?'unassigned':g.native?'native_candidate':'name_candidate';
-  const basis=g.candidates.length===1&&norm(targets.find(t=>t.key===g.candidates[0])?.league)===norm(g.league)?'exact_name':g.candidates.length===1?'explicit_alias_hint':'—';
+  const basis=g.candidates.length===1&&norm(targetByKey.get(g.candidates[0])?.league)===norm(g.league)?'exact_name':g.candidates.length===1?'explicit_alias_hint':'—';
   return {...g,dates:[...g.dates].sort(),seasons:[...g.seasons].sort(),state,basis,providerSeasonId:null};
  }).sort((a,b)=>a.state.localeCompare(b.state)||b.rows-a.rows||a.provider.localeCompare(b.provider)||a.league.localeCompare(b.league));
  return {groups:result,unidentified,invalidScope,duplicates,conflicts:bad.size};
@@ -753,13 +753,12 @@ function mappingControl(bar,label,opts,value,change){const l=el('label',label),s
 function drawMapping(){
  const root=$('mapping-body'),pr=$('priority-body');root.replaceChildren();pr.replaceChildren();
  if(!auditData){$('mapping-status').textContent=$('priority-status').textContent='ตรวจ Coverage ก่อน';return}
- const {mapping,priority,report}=auditData,groups=mapping.groups,list=mappingFiltered(),pages=Math.max(1,Math.ceil(list.length/100));mappingPage=Math.min(mappingPage,pages);
+ const {mapping,priority,report}=auditData,groups=mapping.groups,providers=[...new Set(groups.map(g=>g.provider))].sort();if(mappingProvider&&!providers.includes(mappingProvider))mappingProvider='';const list=mappingFiltered(),pages=Math.max(1,Math.ceil(list.length/100));mappingPage=Math.min(mappingPage,pages);
  $('mapping-status').textContent='หลักฐานช่วง '+report[0].date+' ถึง '+report.at(-1).date+' · ไม่ได้อนุมัติ ID';
  analysisCards(root,[['กลุ่มชื่อ/ID ต้นทาง',groups.length],['Native ID leads',groups.filter(g=>g.state==='native_candidate').length],['ชื่อผู้สมัคร',groups.filter(g=>g.state==='name_candidate').length],['ชื่อไม่ตรงทะเบียน',groups.filter(g=>g.state==='unassigned').length],['กลุ่มขัดแย้ง/กำกวม',groups.filter(g=>['native_conflict','ambiguous'].includes(g.state)).length]]);
  root.append(el('p','ตัด ID ขัดแย้ง '+mapping.conflicts+' · ขาด ID '+mapping.unidentified+' · scope ไม่ผ่าน '+mapping.invalidScope+' · ซ้ำตรงกัน '+mapping.duplicates+' · Native ID ตรวจรูปแบบ Scores24 เท่านั้น · Season label ไม่ใช่ Season ID · ไม่ใช้ fuzzy match'));
  const bar=el('div');bar.className='controls';
  mappingControl(bar,'สถานะ',[['all','ทั้งหมด'],['native_candidate','Native ID lead'],['name_candidate','ชื่อผู้สมัคร'],['unassigned','ไม่ตรงทะเบียน'],['ambiguous','หลายลีก'],['native_conflict','Native ID ขัดแย้ง']],mappingState,v=>{mappingState=v;mappingPage=1;drawMapping()});
- const providers=[...new Set(groups.map(g=>g.provider))].sort();if(mappingProvider&&!providers.includes(mappingProvider))mappingProvider='';
  mappingControl(bar,'Provider',[['','ทั้งหมด'],...providers.map(v=>[v,v])],mappingProvider,v=>{mappingProvider=v;mappingPage=1;drawMapping()});
  const l=el('label','ค้นหาชื่อ / ID'),q=el('input');q.type='search';q.value=mappingQuery;q.onchange=()=>{mappingQuery=q.value;mappingPage=1;drawMapping()};l.append(q);bar.append(l);root.append(bar);
  tableInto(root,mappingHeaders,list.slice((mappingPage-1)*100,mappingPage*100).map(g=>{const row=mappingValues(g);if(g.sample?.source){const a=el('a','หลักฐาน');a.href=g.sample.source;a.target='_blank';a.rel='noopener noreferrer';row[row.length-1]=a}return row}));
