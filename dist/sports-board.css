@@ -14,7 +14,7 @@
 #sports-results td.rb-rank-previous,#sports-results td.rb-rank-previous :is(b,strong,a){color:#006400!important}
 #sports-results td.rb-stat-win,#sports-results td.rb-stat-win :is(b,strong,a){color:#0000FF!important}
 #sports-results td.rb-stat-draw,#sports-results td.rb-stat-draw :is(b,strong,a){color:#000000!important}
-#sports-results td.rb-stat-loss,#sports-results td.rb-stat-loss :is(b,strong,a){color:#FF0000!important}
+#sports-results td.rb-stat-loss,#sports-results td.rb-stat-loss :is(b,strong,a){color:#000000!important}
 #sports-results td.rb-odds-win{background:#D6EEFF!important}
 #sports-results td.rb-odds-draw{background:#FFE4CC!important}
 #sports-results td.rb-odds-loss{background:#FFD6E0!important}
