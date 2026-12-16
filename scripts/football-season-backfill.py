@@ -1,7 +1,7 @@
 """Recover historical football results from exact ESPN native season boards.
 Read-only canonical inputs; bounded source requests; candidate artifact only.
 """
-import argparse,collections,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,time,urllib.request,urllib.error
+import argparse,collections,datetime as dt,gzip,hashlib,json,pathlib,re,runpy,time,urllib.request,urllib.error,urllib.parse
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
@@ -45,6 +45,11 @@ def pair(r):
 def roster(t,now):
     k=t.get('key');stamp=instant(t.get('checkedAt'));rows=t.get('rows')
     if not isinstance(k,str) or not KEY.fullmatch(k) or t.get('provider')!='ESPN' or not stamp or stamp>now or not isinstance(rows,list) or not rows:return None
+    try:
+        url=urllib.parse.urlsplit(t.get('source',''));feed,year=KEY.fullmatch(k).groups()
+        params=urllib.parse.parse_qs(url.query,keep_blank_values=True)
+        if url.scheme!='https' or url.hostname not in ('site.api.espn.com','site.web.api.espn.com') or url.username or url.password or url.port or url.fragment or not url.path.endswith('/'+feed+'/standings') or params.get('season')!=[year] or set(params)-{'season','groups','limit'}:return None
+    except (ValueError,TypeError):return None
     if not all(isinstance(r,dict) and isinstance(r.get('scope'),str) and r['scope'].strip() and r.get('season') not in (None,'') for r in rows):return None
     if len({r['scope'] for r in rows})!=1 or len({str(r['season']) for r in rows})!=1 or rows[0]['scope'].strip().casefold() in ('unknown','ไม่ระบุ','-'):return None
     out={}
@@ -57,11 +62,12 @@ def roster(t,now):
 def make_plan(tables,history,now):
     groups=collections.defaultdict(list);by_key=collections.defaultdict(list)
     ids=collections.Counter(r.get('id') for r in history)
+    pairs=collections.Counter(pair(r) for r in history if pair(r))
     for t in tables:
         if isinstance(t.get('key'),str) and KEY.fullmatch(t['key']):groups[t['key']].append(t)
     for r in history:
         b=bound(r,now)
-        if b and ids[r['id']]==1 and r.get('status')=='completed' and score(r) is not None and b[1]<now:by_key[b[0]].append((r,b[1]))
+        if b and ids[r['id']]==1 and pair(r) and pairs[pair(r)]==1 and r.get('status')=='completed' and score(r) is not None and b[1]<now:by_key[b[0]].append((r,b[1]))
     queue=[];skipped=collections.Counter()
     for key,group in groups.items():
         valid=[t for t in group if instant(t.get('checkedAt')) and instant(t['checkedAt'])<=now]
@@ -160,13 +166,15 @@ def collect(g,normalize):
 def self_test():
     now=dt.datetime.fromisoformat('2026-12-16T12:00:00+00:00');key='ESPN|soccer/eng.1|2026';stamp='2026-12-16T10:00:00Z'
     tk=lambda i:'ESPN|football|men||'+str(i)
-    table=dict(key=key,provider='ESPN',leagueName='Test',checkedAt=stamp,rows=[dict(teamId=i,teamKey=tk(i),scope='League',season='2026',played=3) for i in (1,2)])
+    table=dict(key=key,provider='ESPN',leagueName='Test',source='https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings?season=2026',checkedAt=stamp,rows=[dict(teamId=i,teamKey=tk(i),scope='League',season='2026',played=3) for i in (1,2)])
     row=dict(id='espn-football-1',provider='ESPN',source='https://www.espn.com/soccer/match/_/gameId/1',aId='1',bId='2',aKey=tk(1),bKey=tk(2),tableKeys=[key],start='2026-12-10T10:00:00Z',date='2026-12-10',checkedAt=stamp,status='completed',score=['2','1'],winner=1)
     q,skip=make_plan([table],[row],now);g=q[0]
     assert g['deficit']==4 and g['end']=='2026-12-09'
     assert 'dates=20261126-20261209' in url_for(g)
     assert not make_plan([table,table],[row],now)[0]
     assert not make_plan([table],[],now)[0]
+    assert not make_plan([dict(table,source='https://example.com')],[row],now)[0]
+    assert not make_plan([table],[row,dict(row,id='espn-football-9',source='https://www.espn.com/soccer/match/_/gameId/9')],now)[0]
     assert not make_plan([table],[dict(row,winner=2)],now)[0]
     assert not make_plan([table],[row,row],now)[0]
     event=dict(id='2',date='2026-12-01T10:00:00Z',season={'year':2026},competitions=[dict(id='2',date='2026-12-01T10:00:00Z',status={'type':{'completed':True,'name':'STATUS_FULL_TIME'}},competitors=[dict(id=str(i),homeAway=s,team={'id':str(i)}) for i,s in [(1,'home'),(2,'away')]])])
@@ -182,7 +190,16 @@ def self_test():
     assert not select_new(rows,[dict(row,aliasIds=['espn-football-2'])])[0]
     assert not select_new(rows+rows,[])[0]
     assert not select_new(rows,[dict(rows[0],id='other')])[0]
-    print('PASS historical season backfill: 15 checks')
+    # Exercise the real shared daily normalizer, not only a synthetic adapter.
+    real=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))['normalize']
+    event['links']=[{'href':'https://www.espn.com/soccer/match/_/gameId/2'}]
+    for i,p in enumerate(event['competitions'][0]['competitors']):
+        p['team']['displayName']='Team '+p['id'];p['score']=str(2-i);p['winner']=i==0
+    event['competitions'][0]['neutralSite']=False
+    actual,errors=validate_board(g,doc,stamp,real)
+    assert len(actual)==1 and not errors and actual[0]['score']==['2','1'],errors
+    assert actual[0]['matchMetadata']['neutralSite'] is False
+    print('PASS historical season backfill: 19 checks including real shared normalizer')
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--self-test',action='store_true');p.add_argument('--collect',action='store_true');p.add_argument('--output',type=pathlib.Path)
