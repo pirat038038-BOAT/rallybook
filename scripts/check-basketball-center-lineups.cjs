@@ -120,3 +120,36 @@ assert.equal(apiSlice.metrics.PTS.available,11);
 assert.equal(Object.hasOwn(apiSlice.metrics,'FGM'),false);
 assert.deepEqual(A.playerCoverageRows(apiProfile,'','metric:FGM'),[]);
 console.log('PASS player season coverage, missing-field filtering, DNP exclusion and unsupported metric separation');
+
+
+// V8.57: season/team scope, observed continuity and explicit team-game units.
+const lineA={...inv.teams[0],id:'101',season:'2026',name:'Alpha',eligible:4,verified:3,benchObserved:2,dnpObserved:1,adjacentPairs:3,comparablePairs:2,retainedStarterCounts:[0,0,0,0,1,1],distinctFives:2};
+const lineB={...lineA,id:'102',name:'Beta',eligible:4,verified:4,benchObserved:4,dnpObserved:0,comparablePairs:3,retainedStarterCounts:[0,0,0,0,0,3],distinctFives:1};
+const lineC={...lineA,season:'2027',eligible:2,verified:0,benchObserved:0,dnpObserved:0,adjacentPairs:1,comparablePairs:0,retainedStarterCounts:[0,0,0,0,0,0],distinctFives:0};
+const lineReport={provider:'ESPN',teams:[lineA,lineB,lineC]};
+const lineSeason=A.lineupCoverageSlice(lineReport,'2026');
+assert.equal(lineSeason.teamSeasonPairs,2);
+assert.equal(lineSeason.uniqueTeams,2);
+assert.equal(lineSeason.startingFive.eligible,8);
+assert.equal(lineSeason.startingFive.available,7);
+assert.equal(lineSeason.startingFive.pct,87.5);
+assert.equal(lineSeason.startingFive.additionalTo90,1);
+assert.equal(lineSeason.benchObserved.available,6);
+assert.equal(lineSeason.continuity.eligible,6);
+assert.equal(lineSeason.continuity.available,5);
+assert.equal(lineSeason.sameFive.pct,80);
+assert.deepEqual(lineSeason.retainedStarterCounts,[0,0,0,0,1,4]);
+assert.equal(lineSeason.dnpObservedTeamGames,1);
+assert.equal(A.lineupCoverageSlice(lineReport).startingFive.eligible,10);
+assert.equal(A.lineupCoverageSlice(lineReport).uniqueTeams,2);
+assert.equal(A.lineupCoverageSlice(lineReport,'2027').sameFive.pct,null);
+assert.equal(A.lineupCoverageSlice(lineReport,'unknown').startingFive.additionalTo90,null);
+assert.equal(A.lineupCoverageSlice({...lineReport,provider:'API-Basketball'}).dnpObservedTeamGames,null);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2026','missing').map(t=>t.id),['101']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2026','continuity').map(t=>t.id),['101']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2026','bench').map(t=>t.id),['101']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2026','changed').map(t=>t.id),['101']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2026','',' BETA ').map(t=>t.id),['102']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2027','','101').map(t=>t.id),['101']);
+assert.deepEqual(A.lineupCoverageRows(lineReport,'2027','changed'),[]);
+console.log('PASS lineup season coverage, team-game denominators, retention histogram and team gap filters');
