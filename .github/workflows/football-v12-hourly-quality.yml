@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'scripts/football-v11-refresh-reliability.py'
+      - 'scripts/football-v12-league-master.cjs'
+      - 'scripts/check-football-v12-league-master.cjs'
+      - 'dist/football-coverage-center.js'
+      - 'dist/sports-detail/football/league-master.json.gz'
       - '.github/workflows/football-v12-hourly-quality.yml'
   schedule:
     - cron: '12 * * * *'
@@ -32,6 +36,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
+      - run: node scripts/check-football-v12-league-master.cjs --retained
   audit:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -100,6 +105,9 @@ jobs:
           upstream = read(p/"refresh-reliability.json")
           if upstream.get("status") != "observed":
               alerts.append("upstream_job_metadata_unavailable")
+          delivery = upstream.get("scheduleDelivery", {})
+          if delivery.get("status") == "no_scheduled_run_in_last_hour":
+              alerts.append("no_scheduled_run_in_last_hour")
           conclusion = os.environ["REFRESH_CONCLUSION"]
           if conclusion not in ("success", "not_applicable"):
               alerts.append("upstream_refresh_"+conclusion)
