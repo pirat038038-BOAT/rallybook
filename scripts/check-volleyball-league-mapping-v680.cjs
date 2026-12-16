@@ -15,8 +15,10 @@ const code=[
  section('function textValue(','// V6.76:'),
  section('function validLocalId(','function teamInventory('),
  section('function kickoffMinute(','function timelineGroups('),
- section('function auditPresent(','function auditInventory('),
- section('const mappingHints=','let mappingPage=')
+ section('function auditPresent(','function auditStats('),
+ section('const mappingHints=','let mappingPage='),
+ section('function prioritySelection(','function mappingControl('),
+ section('function upcomingState(','function auditPct(')
 ].join('\n');
 vm.runInContext(code,c);
 const now=Date.parse('2026-12-16T15:00:00Z');
@@ -48,6 +50,34 @@ if(fs.existsSync(dir)){
   report.push({date:day,rows:doc.matches.filter(m=>m&&m.date===day)});
  }
 }
+// V6.81: registry counts are discovery only and match the source registry.
+const expected={};
+for(const file of ['volleyball-priority-a-v6.json','volleyball-priority-b-v632.json','volleyball-priority-c-v633.json','volleyball-priority-d-v634.json']){
+ for(const t of JSON.parse(fs.readFileSync('data/'+file,'utf8')).targets)expected[t.key]={leadCount:(t.providerLeads||[]).length,bindingCount:(t.providerBindings||[]).length};
+}
+assert.deepEqual(snapshot.registryDiscovery,expected);
+const ab=c.priorityReadiness(snapshot.targets,[],{groups:[]},['A','B'],expected);
+assert.equal(ab.length,100);assert.equal(c.prioritySelection(ab,'A').length,33);assert.equal(c.prioritySelection(ab,'B').length,67);
+assert.equal(c.readinessSummary(ab).registry,snapshot.targets.filter(t=>['A','B'].includes(t.priority)&&expected[t.key].leadCount>0).length);
+assert.equal(c.prioritySelection(ab,'B','','','','registry').length, snapshot.targets.filter(t=>t.priority==='B'&&expected[t.key].leadCount>0).length);
+assert.equal(c.prioritySelection(ab,'B','Asia','M').length,snapshot.targets.filter(t=>t.priority==='B'&&t.continent==='Asia'&&t.gender==='M').length);
+assert.equal(c.prioritySelection(ab,'AB','','','VB_GER_M_01').length,1);
+assert.equal(c.prioritySelection([...ab,{...ab[0],t:{...ab[0].t,priority:'C'}}],'AB').length,100);
+// V6.82: classify only scheduled rows with explicit time evidence, and distinguish missing days.
+const scheduled={...a,competition:'Bundesliga',status:'scheduled',start:'2026-12-16T16:00:00Z',time:'23:00'};
+assert.equal(c.upcomingState(scheduled,now),'future');
+assert.equal(c.upcomingState({...scheduled,start:'2026-12-16T12:00:00Z',time:'19:00'},now),'past_due');
+assert.equal(c.upcomingState({...scheduled,start:null},now),'time_only');
+for(const change of [{time:'25:00'},{time:'22:00'},{kickoffConfirmed:false},{timeValid:false},{sourceConflicts:['time']},{start:'invalid'}])assert.equal(c.upcomingState({...scheduled,...change},now),'review');
+assert.equal(c.upcomingState({...scheduled,status:'completed'},now),'other');
+const schedRows=[scheduled,{...scheduled,id:'2',start:null},{...scheduled,id:'3',status:'completed'},{...scheduled,id:'4',date:'2026-12-15'},{...scheduled,id:'5',date:'2026-12-17'}];
+const days=[{date:'2026-12-17',kind:'missing',rows:[]},{date:'2026-12-16',kind:'loaded',partial:true,rows:schedRows},{date:'2026-12-15',kind:'loaded',rows:[]}];
+const upcoming=c.upcomingInventory(days,c.auditInventory(schedRows,targets),targets,now);
+assert.equal(upcoming.days.length,2);assert.equal(upcoming.days[0].date,'2026-12-16');assert.equal(upcoming.rows.length,2);
+assert.equal(c.upcomingSummary(upcoming.rows).future,1);assert.equal(c.upcomingSummary(upcoming.rows).timeOnly,1);
+assert.equal(c.upcomingSelection(upcoming.rows,'B').length,0);assert.equal(c.upcomingSelection(upcoming.rows,'AB','Scores24','future','Germany').length,1);
+assert.equal(c.upcomingDayRows(upcoming,upcoming.rows)[1][2],null);
+assert.equal(c.upcomingDayRows(upcoming,upcoming.rows)[0][2],2);
 const rows=report.reduce((n,d)=>n+d.rows.length,0);
 assert(rows<=50000,'retained test range exceeds web audit limit');
 const retained=c.mappingInventory(report,snapshot.targets,Date.now());
