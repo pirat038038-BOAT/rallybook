@@ -61,7 +61,7 @@ def measure(rows,forms,day,now):
         add("time",not conflict and r.get("kickoffConfirmed") is not False and local and local.date().isoformat()==day and r.get("time")==local.strftime("%H:%M"))
         for k in ("country","competition","round","a","b"):
             add(k,not conflict and not (k=="round" and r.get("roundConflict")) and text(r.get(k)))
-        add("gender",not conflict and r.get("gender") in ("men","women","mixed"))
+        add("gender",not conflict and not r.get("genderConflict") and r.get("gender") in ("men","women","mixed"))
         add("discipline",not conflict and r.get("discipline")=="teams")
         add("status",r.get("status") in ("scheduled","live","completed","postponed","cancelled","abandoned"))
         add("source",text(r.get("provider")) and str(r.get("source","")).startswith("https://") and stamp(r.get("checkedAt")) and stamp(r.get("checkedAt"))<=now)
