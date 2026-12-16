@@ -362,6 +362,20 @@ def score24_standings(payload,sport,slug,source,checked):
     record={'teamId':str(tid),'name':name,'rank':rank,'points':None,'wins':overall['wins'],'losses':overall['losses'],'scope':scope,'league':entry.get('leagueTableName'),'season':season,'unit':'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[])),'basketballStanding':True}
     if rank is None and (not isinstance(scope,str) or not scope.strip() or not isinstance(season,str) or not season.strip() or not STATS['basketball_verified_record'](record)):continue
     rows.append(record);continue
+   if sport in ('soccer','football'):
+    tid=team.get('id');name=team.get('name');scope=table.get('leagueTableName') or entry.get('leagueTableName')
+    season=entry.get('seasonName') or str(payload.get('season') or '')
+    views=STATS['scores24'](entry,'football');overall=views['overall']
+    if (type(tid) not in (str,int) or str(tid).strip().casefold() in ('','0','-1','-2','none','null','unknown','undefined')
+        or not isinstance(name,str) or not name.strip() or not isinstance(scope,str) or not scope.strip()
+        or not isinstance(season,str) or not season.strip() or overall['rank'] is None):continue
+    record={'teamId':str(tid),'name':name,'scope':scope,'league':entry.get('leagueTableName'),'season':season,
+            'unit':'points' if overall['points'] is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,
+            'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),
+            'basis':'latest_verified_table','slug':team.get('slug'),'views':views,'recentMatches':STATS['recent'](entry.get('matches',[]))}
+    for k in ('rank','points','played','wins','draws','losses'):record[k]=overall[k]
+    for k,raw_key in (('goalsFor','for'),('goalsAgainst','against'),('goalDifference','difference')):record[k]=overall[raw_key]
+    rows.append(record);continue
    if not team.get('id') or not rank or rank<=0:continue
    rows.append({'teamId':str(team['id']),'name':team.get('name'),'rank':int(rank),'points':points,'wins':number(entry.get('winTotal')),'losses':number(entry.get('lossTotal')),'scope':table.get('leagueTableName') or entry.get('leagueTableName'),'league':entry.get('leagueTableName'),'season':entry.get('seasonName') or str(payload.get('season','')),'unit':'points' if points is not None else 'season_record','provider':'Scores24','source':source,'checkedAt':checked,'gender':{'male':'men','female':'women','M':'men','F':'women'}.get(team.get('gender')),'basis':'latest_verified_table','slug':team.get('slug'),'views':STATS['scores24'](entry,'football'if sport=='soccer'else sport),'recentMatches':STATS['recent'](entry.get('matches',[]))})
  return rows
