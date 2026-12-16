@@ -695,13 +695,15 @@ def retained_native_rank_pair(row,candidates,now,*,metric="rank"):
     selected=[p for t,p in pairs if t==newest]
     return selected[0] if all(p==selected[0] for p in selected) else None
 
-def cached_native_rank_pair(row, tables, now):
-    """Recover Scores24 ranks from an exact, recent native league table.
+def cached_native_metric_pair(row, tables, now, *, metric):
+    """Recover Scores24 ranks or league points from an exact native table.
 
     Require an explicit fixture season and a common group. Do not infer
     league identity from team names or copy a table observed after kickoff.
     """
     from volleyball_provider_discovery_v656 import native_scope
+    if metric not in ("rank", "points"):
+        raise ValueError("Unsupported cached standing metric")
     if not isinstance(tables, dict) or row.get("status") not in ("scheduled", "live", "completed"):
         return None, "unsupported_fixture_or_cache"
     slug = native_scope(row, row.get("date"), now)
@@ -731,21 +733,44 @@ def cached_native_rank_pair(row, tables, now):
         if not candidates:
             return None, "missing_exact_team"
         fields = ("provider", "source", "scope", "season", "gender", "basis", "checkedAt",
-                  "teamId", "rank", "volleyballStanding")
+                  "teamId", metric, "volleyballStanding")
+        if metric == "points":
+            fields += ("unit",)
         for v in candidates:
             if (v.get("provider") != "Scores24" or v.get("source") != source
                 or v.get("gender") != row["gender"] or v.get("basis") != "latest_verified_table"
                 or v.get("volleyballStanding") is not True or not present(v.get("scope"))
                 or season_year_pair(v.get("season")) != season or time(v.get("checkedAt")) != seen
-                or type(v.get("rank")) is not int or not 0 < v["rank"] < 1000000):
-                return None, "invalid_native_team_rank"
+                or type(v.get(metric)) is not int
+                or not (1 if metric == "rank" else 0) <= v[metric] < 1000000):
+                return None, "invalid_native_team_"+metric
+            if metric == "points":
+                if v.get("unit") != "points":
+                    return None, "invalid_league_points_unit"
+                views = v.get("views")
+                if views is not None and not isinstance(views, dict):
+                    return None, "invalid_league_points_view"
+                overall = views.get("overall") if isinstance(views, dict) else None
+                if overall is not None and not isinstance(overall, dict):
+                    return None, "invalid_league_points_view"
+                total = overall.get("points") if isinstance(overall, dict) else None
+                if total is not None and (type(total) is not int or total != v["points"]):
+                    return None, "conflicting_league_points"
         normalized = [{k: v[k] for k in fields} for v in candidates]
         if any(v != normalized[0] for v in normalized):
-            return None, "ambiguous_native_team_rank"
+            return None, "ambiguous_native_team_"+metric
         pair.append(normalized[0])
-    if any(pair[0][k] != pair[1][k] for k in ("scope", "season", "checkedAt")) or pair[0]["rank"] == pair[1]["rank"]:
-        return None, "incompatible_native_rank_pair"
+    if any(pair[0][k] != pair[1][k] for k in ("scope", "season", "checkedAt")) or (metric == "rank" and pair[0]["rank"] == pair[1]["rank"]):
+        return None, "incompatible_native_"+metric+"_pair"
     return pair, "verified_cached_pair"
+
+
+def cached_native_rank_pair(row, tables, now):
+    return cached_native_metric_pair(row, tables, now, metric="rank")
+
+
+def cached_native_points_pair(row, tables, now):
+    return cached_native_metric_pair(row, tables, now, metric="points")
 
 
 def recover_rank_pair(row,pair,now):
