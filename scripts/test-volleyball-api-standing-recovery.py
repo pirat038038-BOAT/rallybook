@@ -4,6 +4,7 @@ M=runpy.run_path(str(Path(__file__).with_name("volleyball-api-standing-recovery.
 
 def row(**kw):
     return dict(dict(id="m",a="Alpha",b="Beta",start="2026-11-30T12:00:00Z",status="scheduled",gender="women",discipline="teams",competition="Example League",standings=[None,None]),**kw)
+OBSERVED="2026-11-30T11:59:00Z"
 COMP=dict(id="cp_a",name="Example League",season=2026,gender="women",discipline="indoor")
 def match(**kw):
     return dict(dict(id="mt_a",team_a=dict(id="tm_a",name="Alpha"),team_b=dict(id="tm_b",name="Beta"),start_utc="2026-11-30T12:00:00Z",gender="women",discipline="indoor",competition=COMP),**kw)
@@ -20,16 +21,30 @@ class Tests(unittest.TestCase):
         self.assertEqual(M["bind"]([row(),row(id="m2")],[match()]),{})
         self.assertEqual(M["bind"]([row()],[match(),match(id="mt_b")]),{})
     def test_fill_only_empty(self):
-        r=row(standings=[{"rank":3},None]);doc={"matches":[r]}
-        self.assertEqual(M["fill"](doc,M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
-        self.assertEqual(r["standings"][0]["rank"],3)
+        t=table()
+        source=M["BASE"]+"/competitions/"+COMP["id"]+"/standings"
+        existing=M["record"](t["rows"][0],COMP,"League / A",OBSERVED,source)
+        self.assertIsNotNone(existing)
+        r=row(standings=[existing,None])
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),OBSERVED),1)
+        self.assertIs(r["standings"][0],existing)
         self.assertEqual(r["standings"][1]["points"],0)
+
+    def test_refuse_incompatible_existing_standings_and_at_kickoff(self):
+        payload=dict(competition=COMP,tables=[table()])
+        for r,observed in ((row(standings=[{"rank":3},None]),OBSERVED),
+                           (row(),"2026-11-30T12:00:00Z"),
+                           (row(),"2026-11-30T12:01:00Z"),
+                           (row(status="live"),OBSERVED)):
+            before=r["standings"].copy()
+            self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),payload,observed),0)
+            self.assertEqual(r["standings"],before)
     def test_ambiguous_pool(self):
         r=row()
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table(),table()]),"2026-11-30T12:00:00Z"),0)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table(),table()]),OBSERVED),0)
     def test_invalid_counts(self):
         t=table();t["rows"][0]["won"]=3;r=row()
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),"2026-11-30T12:00:00Z"),0)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),OBSERVED),0)
 
     def test_completed_result_recovery(self):
         r=row(status="unconfirmed")
@@ -131,16 +146,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(M["bind"]([row()],[match(id="mt_bad",team_a=True),match()])),{"m"})
 
     def test_recover_one_missing_standings_side(self):
-        r=row(standings=[{"rank":3}])
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[table()]),"2026-11-30T12:00:00Z"),1)
-        self.assertEqual(r["standings"][0]["rank"],3)
-        self.assertEqual(r["standings"][1]["points"],0)
+        t=table()
+        source=M["BASE"]+"/competitions/"+COMP["id"]+"/standings"
+        home=M["record"](t["rows"][0],COMP,"League / A",OBSERVED,source)
+        away=M["record"](t["rows"][1],COMP,"League / A",OBSERVED,source)
+        self.assertIsNotNone(home)
+        self.assertIsNotNone(away)
+        r=row(standings=[None,away])
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[t]),OBSERVED),1)
+        self.assertEqual(r["standings"][0],home)
+        self.assertIs(r["standings"][1],away)
 
     def test_bad_table_rows_do_not_block_valid_table(self):
         r=row()
         t=table()
         t["rows"].extend([True,{"team":True}])
-        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[True,t]),"2026-11-30T12:00:00Z"),2)
+        self.assertEqual(M["fill"]({"matches":[r]},M["bind"]([r],[match()]),dict(competition=COMP,tables=[True,t]),OBSERVED),2)
         self.assertIsNone(M["final_result"](match(status="finished",sets_complete=True,score=True)))
 
     def test_gap_detection_consistency_and_disputes(self):

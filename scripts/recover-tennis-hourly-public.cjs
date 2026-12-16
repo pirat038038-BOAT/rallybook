@@ -13,11 +13,11 @@ const eligibleTrigger=(event,ref)=>['schedule','push','workflow_dispatch'].inclu
 const day=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
 const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
 function validSaved(index,attempt,report,now){
- const s=index?.lastSuccessAt,t=stamp(s),finished=stamp(attempt?.finishedAt),today=day(now);
- return t!==null&&finished!==null&&t<=finished&&finished<=now&&now-t<SAVED_FRESH_MS&&day(t)===today&&index?.verifiedThrough===today&&
+ const s=index?.lastSuccessAt,t=stamp(s),finished=stamp(attempt?.finishedAt),reconciled=stamp(report?.finishedAt),today=day(now);
+ return t!==null&&finished!==null&&reconciled!==null&&t<=reconciled&&reconciled<=finished&&finished<=now&&now-t<SAVED_FRESH_MS&&day(t)===today&&index?.verifiedThrough===today&&
    attempt?.startedAt===s&&attempt?.status==='updated'&&report?.startedAt===s&&
    Number.isSafeInteger(report?.freshMatches)&&report.freshMatches>0&&attempt?.freshMatches===report.freshMatches&&
-   Array.isArray(report.sourceFailures)&&Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
+   Array.isArray(report.sourceFailures)&&Number.isSafeInteger(attempt.sourceFailures)&&attempt.sourceFailures===report.sourceFailures.length&&Array.isArray(report.sourcePages)&&report.sourcePages.some(p=>p?.sourceDate===today&&!p.error&&Number.isSafeInteger(p.matches)&&p.matches>0);
 }
 function isVerifiedGateOnly(r){
  // Unknown jobs, failures, cancellations and explicit recovery dispatches
@@ -78,8 +78,8 @@ function selfTest(){
  const now=Date.parse('2026-12-15T08:45:00+07:00'),today=day(now),s='2026-12-15T08:15:00+07:00';
  const old={lastSuccessAt:'2026-12-15T07:30:00+07:00',verifiedThrough:today};
  const fresh={lastSuccessAt:s,verifiedThrough:today};
- const attempt={startedAt:s,finishedAt:'2026-12-15T08:16:00+07:00',status:'updated',freshMatches:10};
- const report={startedAt:s,freshMatches:10,sourceFailures:[],sourcePages:[{sourceDate:today,matches:10}]};
+ const attempt={startedAt:s,finishedAt:'2026-12-15T08:16:00+07:00',status:'updated',freshMatches:10,sourceFailures:0};
+ const report={startedAt:s,finishedAt:'2026-12-15T08:15:30+07:00',freshMatches:10,sourceFailures:[],sourcePages:[{sourceDate:today,matches:10}]};
  const run=(status,age)=>({status,created_at:new Date(now-age*60000).toISOString()});
  assert.deepEqual(decision(old,fresh,attempt,report,[],now),{action:'dispatch',scope:'publish_only',reason:'newer_verified_saved_snapshot'});
  assert.equal(decision(old,null,null,null,[],now).scope,'hourly');
@@ -90,6 +90,16 @@ function selfTest(){
    assert.equal(decision(old,fresh,{...attempt,finishedAt},report,[],now).scope,'hourly');
  }
  assert.equal(validSaved(fresh,attempt,{...report,sourceFailures:null},now),false);
+ for(const finishedAt of [null,'2026-12-15T08:14:59+07:00','2026-12-15T08:16:01+07:00','2026-12-15T08:15:30']){
+   assert.equal(validSaved(fresh,attempt,{...report,finishedAt},now),false);
+   assert.equal(decision(old,fresh,attempt,{...report,finishedAt},[],now).scope,'hourly');
+ }
+ for(const sourceFailures of [null,true,-1,1,'0']){
+   assert.equal(validSaved(fresh,{...attempt,sourceFailures},report,now),false);
+ }
+ const partial={...report,sourceFailures:[{error:'source unavailable'}]};
+ assert.equal(validSaved(fresh,attempt,partial,now),false);
+ assert.equal(validSaved(fresh,{...attempt,sourceFailures:1},partial,now),true);
  assert.equal(decision(old,fresh,attempt,report,[],now+10*60000).scope,'hourly');
  assert.equal(decision(old,fresh,attempt,{...report,sourcePages:[]},[],now).scope,'hourly');
  const blocked=decision(old,fresh,attempt,report,[{...run('in_progress',90),id:123,event:'schedule'},{...run('queued',5),id:124,event:'push'}],now);
@@ -133,7 +143,7 @@ function selfTest(){
  assert.equal(decision({...old,lastSuccessAt:'2026-12-15T09:00:00+07:00'},fresh,attempt,report,[],now).reason,'public_timestamp_unverified');
  assert.equal(decision({...old,lastSuccessAt:'2026-12-15T07:45:00+07:00'},fresh,attempt,report,[],now).reason,'public_source_recent');
  assert.equal(decision(old,fresh,{...attempt,freshMatches:9},report,[],now).scope,'hourly');
- console.log('PASS recovery: fresh/stale, active run, separate publication/provider cooldowns, saved source and outage guards');
+ console.log('PASS recovery: fresh/stale, active run, separate publication/provider cooldowns, saved source chronology, failure counts and outage guards');
 }
 function read(p){try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}}
 function summary(result){

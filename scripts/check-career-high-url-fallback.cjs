@@ -1,0 +1,23 @@
+// Regression checks for shared profile URL fallbacks and coverage accounting.
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const context=vm.createContext({window:{},Intl,Date});
+vm.runInContext(read('dist/career-high-resolver.js'),context);
+const daily=read('dist/daily.js'),start=daily.indexOf('function careerHighURL('),end=daily.indexOf('function dailyCareerHighCoverageHTML(',start);
+if(start<0||end<0)throw Error('Daily lookup entry points missing');
+vm.runInContext(daily.slice(start,end)+';window.auditLookup={dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage}',context);
+const resolver=context.window.RallybookCareerHigh,api=context.window.auditLookup,{audit}=require('./audit-daily-career-high-local.cjs');
+const url='https://www.tennisexplorer.com/player/test-player/';
+const data={explorerPlayers:{[url]:{name:'Test Player',tour:'women',provider:'TennisExplorer',source:url,records:{singles:{rank:12,date:'2024-01-01'}}}}};
+const p={name:'Test Player',url:'https://example.com/match',explorerUrl:url,gender:'women'};
+const index=api.buildCareerHighWtaIndex(data);
+const check=(ok,label)=>{if(!ok)throw Error(label);console.log('PASS '+label)};
+check(api.dailyCareerHigh(p,'singles',data,index)?.rank===12,'valid fallback URL');
+check(api.dailyCareerHigh({...p,name:'Player T.'},'singles',data,index)?.rank===12,'abbreviated name with fallback URL');
+check(api.dailyCareerHigh({...p,name:'Wrong Player'},'singles',data,index)===null,'reject unrelated name');
+check(api.dailyCareerHigh({...p,gender:'men'},'singles',data,index)===null,'reject wrong tour');
+check(api.dailyCareerHigh(p,'doubles',data,index)===null,'no singles-to-doubles substitution');
+const coverage=api.dailyCareerHighCoverage([{a:p,b:{...p,name:'Wrong Player'},discipline:'singles',event:{gender:'women'}}],data,index).total;
+check(coverage.confirmed===1&&coverage.missing===1&&coverage.unlinked===0,'daily coverage agrees with lookup');
+const report=audit(data,{players:{one:{...p,name:'Wrong Player'}}},{},resolver,api,true);
+check(report.total.storedButUnresolved===1&&report.total.noStoredRank===1&&report.total.unlinked===0,'audit identifies stored evidence rather than unlinked');

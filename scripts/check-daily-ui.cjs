@@ -844,7 +844,7 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 // Simulate native HTML without the new resolver and a stalled career-high download.
 (async()=>{
  const calls=[],corePaths=['daily/index.json','daily/edition-surfaces.json'];
- const mockFetch=async path=>{calls.push(path);if(path==='career-high.json'||path==='career-high.json.gz')return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
+ const mockFetch=async path=>{calls.push(path);if(/^(?:\/api\/data\/)?career-high\.json(?:\.gz)?$/.test(path))return new Promise(()=>{});if(!corePaths.includes(path))throw Error('Unexpected profile download '+path);return {ok:true,json:async()=>({dates:{},events:[]})}};
  const legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
  const legacy={...context,window:{addEventListener(){}},document:legacyDoc,fetch:mockFetch};
  vm.createContext(legacy);vm.runInContext(source,legacy);
@@ -855,13 +855,13 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const stalled={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:mockFetch};
  vm.createContext(stalled);vm.runInContext(source,stalled);
  assert.equal(await stalled.window.dailyTest.ensure(),true);
- assert(calls.includes('career-high.json.gz'));
+ assert(calls.includes('/api/data/career-high.json.gz'));
  assert(!calls.some(p=>p.startsWith('singles-data/')||p.startsWith('doubles-data/')));
  // Successful saved profile data must survive a later failed refresh.
  let failures=false;
  const retry={...context,window:{addEventListener(){},RallybookCareerHigh:context.window.RallybookCareerHigh},document:legacyDoc,fetch:async path=>{
-  if(path==='career-high.json.gz')throw Error('compressed route not yet published');
-  if(path==='career-high.json'){if(failures)throw Error('offline');return {ok:true,json:async()=>highData}}
+  if(path.endsWith('career-high.json.gz'))throw Error('compressed route not yet published');
+  if(path.endsWith('career-high.json')){if(failures)throw Error('offline');if(path.startsWith('/api/data/'))return new Response('unavailable',{status:404});return new Response(JSON.stringify(highData))}
   return {ok:true,json:async()=>({dates:{},events:[]})};
  }};
  vm.createContext(retry);vm.runInContext(source,retry);
@@ -872,6 +872,29 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
  console.log('TENNIS_DAILY_LEGACY_HTML_AND_NONBLOCKING_PROFILE_REGRESSION passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+// Browser without gzip transport: recover the exact rank from plain JSON.
+(async()=>{
+ const calls=[],legacyDoc={hidden:false,getElementById:id=>id==='section-select'?{value:'history'}:null};
+ const compact={...highData,transport:'daily-career-high-v1',combinedCoverage:{checkedAt:'2026-12-15T12:00:00Z'}};
+ let stale=false;
+ const env={...context,window:{addEventListener(){}},document:legacyDoc,fetch:async path=>{
+  calls.push(path);
+  if(path==='/api/data/career-high-daily.json')return new Response(JSON.stringify(stale?{...compact,combinedCoverage:{checkedAt:'2026-12-14T12:00:00Z'}}:compact));
+  return new Response('unavailable',{status:503});
+ }};
+ vm.createContext(env);
+ vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),env);
+ vm.runInContext(source,env);
+ const R=env.window.dailyTest;
+ assert.equal(await R.refreshCareerHigh(1000000),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
+ assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high-daily.json']);
+ stale=true;
+ assert.equal(await R.refreshCareerHigh(1120001),true);
+ assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,12);
+ console.log('PASS plain JSON rank recovery and stale snapshot retention');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 // Read actual gzip bytes, not just mocked parsed JSON. A failed newer refresh must
@@ -885,8 +908,8 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const gz=gzipSync(JSON.stringify(fresh));
  const env={...context,window:{addEventListener(){}},document:legacyDoc,fetch:async path=>{
   calls.push(path);
-  if(path==='career-high.json.gz')return fail?new Response('unavailable',{status:503}):new Response(gz);
-  if(path==='career-high.json')return new Response(JSON.stringify(highData));
+  if(path.endsWith('career-high.json.gz'))return fail?new Response('unavailable',{status:503}):new Response(gz);
+  if(path.endsWith('career-high.json'))return new Response(JSON.stringify(highData));
   throw Error('Unexpected fixture request '+path);
  }};
  vm.createContext(env);
@@ -895,11 +918,11 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const R=env.window.dailyTest;
  assert.equal(await R.refreshCareerHigh(1000000),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
- assert.deepEqual(calls,['career-high.json.gz']);
+ assert.deepEqual(calls,['/api/data/career-high.json.gz']);
  fail=true;
  assert.equal(await R.refreshCareerHigh(1120001),true);
  assert.equal(R.dailyCareerHigh(highPlayer,'singles').rank,9);
- assert.deepEqual(calls,['career-high.json.gz','career-high.json.gz']);
+ assert.deepEqual(calls,['/api/data/career-high.json.gz','/api/data/career-high.json.gz','/api/data/career-high-daily.json','career-high.json.gz']);
  assert(R.rank({},'2026-12-08',31).includes('#31'));
  console.log('PASS actual gzip Career High decode, no stale JSON downgrade, retained rank, original match rank');
 })().catch(e=>{console.error(e);process.exitCode=1});
@@ -1051,15 +1074,15 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
   if(url===path)return new Promise(resolve=>{release=()=>resolve({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify({date:day,matches:[]})).buffer})});
   if(url==='daily/index.json')return {ok:true,json:async()=>({dates:{[day]:{matches:1}}})};
   if(url==='daily/edition-surfaces.json')return {ok:true,json:async()=>({})};
-  if(url==='career-high.json.gz')return new Promise(()=>{});
+  if(url.endsWith('career-high.json.gz'))return new Promise(()=>{});
   throw Error('unexpected '+url);
  }};
  vm.createContext(slow);vm.runInContext(source,slow);
  await slow.window.dailyTest.ensure(day);
  assert(calls.some(x=>x.url===path&&x.priority==='high'));
- assert(!calls.some(x=>x.url.startsWith('career-high.')));
+ assert(!calls.some(x=>x.url.includes('career-high.')));
  release();await new Promise(resolve=>setImmediate(resolve));
- assert(calls.some(x=>x.url==='career-high.json.gz'&&x.priority==='low'));
+ assert(calls.some(x=>x.url==='/api/data/career-high.json.gz'&&x.priority==='auto'));
  console.log('PASS Daily priority transport: saved profile download waits for exact-day shard');
 })().catch(e=>{console.error(e);process.exitCode=1});
 

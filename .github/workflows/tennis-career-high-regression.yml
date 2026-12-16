@@ -1,0 +1,63 @@
+name: Tennis career high database regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/career-high-resolver.js'
+      - 'dist/daily.js'
+      - 'dist/career-high.json'
+      - 'dist/daily/upcoming-registry.json'
+      - 'dist/ranking-history.json'
+      - 'scripts/check-career-high-url-fallback.cjs'
+      - 'scripts/audit-daily-career-high-local.cjs'
+      - '.github/workflows/tennis-career-high-regression.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dist/career-high-resolver.js'
+      - 'dist/daily.js'
+      - 'dist/career-high.json'
+      - 'dist/daily/upcoming-registry.json'
+      - 'dist/ranking-history.json'
+      - 'scripts/check-career-high-url-fallback.cjs'
+      - 'scripts/audit-daily-career-high-local.cjs'
+      - '.github/workflows/tennis-career-high-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: tennis-career-high-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify URL fallback and identity safeguards
+        run: node scripts/check-career-high-url-fallback.cjs
+      - name: Audit retained player database without provider requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/audit-daily-career-high-local.cjs | tee "$RUNNER_TEMP/career-high-audit.txt"
+          node - <<'NODE'
+          const fs=require('node:fs');
+          const prefix='TENNIS_DAILY_CAREER_HIGH_LOCAL_AUDIT ';
+          const line=fs.readFileSync(process.env.RUNNER_TEMP+'/career-high-audit.txt','utf8').split('\n').find(x=>x.startsWith(prefix));
+          if(!line)throw Error('Coverage audit did not produce a report');
+          const report=JSON.parse(line.slice(prefix.length));
+          const rows=[['All',report.total],...Object.entries(report.byType)];
+          const pct=v=>v===null?'N/A':v+'%';
+          const lines=['## Tennis career high — saved database audit','',report.scope,'','Registry entries: '+report.checkedRegistryEntries,'Source checked at: '+(report.sourceCheckedAt||'Unknown'),'','| Group | Slots | Confirmed | Archive only | Review | Stored unresolved | History candidate | No stored rank | Unlinked | Available | Stored link |','|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
+          for(const [name,c] of rows)lines.push('| '+[name,c.slots,c.confirmed,c.archiveOnly,c.review,c.storedButUnresolved,c.historyCandidate,c.noStoredRank,c.unlinked,pct(c.availablePct),pct(c.storedLinkPct)].join(' | ')+' |');
+          lines.push('','Available includes archive-only and review entries; it is not confirmed coverage. Both disciplines are audited separately, not actual daily match slots.');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+          if(report.total.storedButUnresolved>0)console.log('::warning::Saved rank evidence requires player identity review: '+report.total.storedButUnresolved);
+          NODE

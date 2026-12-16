@@ -35,18 +35,44 @@ const get=(path,signal)=>fetch(path.startsWith('daily/dates/')?path+'.gz':path,{
 });
 // Native HTML may still be from an earlier deployment; this optional module must not block fixtures.
 function ensureCareerHighResolver(){
- if(window.RallybookCareerHigh?.resolve)return Promise.resolve(window.RallybookCareerHigh);
+ if(window.RallybookCareerHigh?.resolve&&window.RallybookCareerHigh?.savedRecord)return Promise.resolve(window.RallybookCareerHigh);
  if(window.RallybookCareerHighLoading)return window.RallybookCareerHighLoading;
  const request=new Promise(resolve=>{
   if(!document.head?.appendChild||!document.createElement){resolve(null);return}
-  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r23';
+  const script=document.createElement('script');script.fetchPriority='low';script.src='/api/data/career-high-resolver.js?v=20261215-r28';
   let timer,finished=false;
-  const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve?window.RallybookCareerHigh:null)};
+  const done=()=>{if(finished)return;finished=true;if(timer)window.clearTimeout?.(timer);resolve(window.RallybookCareerHigh?.resolve&&window.RallybookCareerHigh?.savedRecord?window.RallybookCareerHigh:null)};
   script.onload=done;script.onerror=done;
   timer=window.setTimeout?.(done,10000);
   try{document.head.appendChild(script)}catch{done()}
  }).finally(()=>{if(window.RallybookCareerHighLoading===request)delete window.RallybookCareerHighLoading});
  window.RallybookCareerHighLoading=request;return request;
+}
+// Use the same API route as the published reader. Each fallback gets its own
+// timeout so a failed gzip request cannot abort the legacy JSON request.
+async function fetchCareerHighAsset(path){
+ const routes=path==='career-high.json.gz'?['/api/data/'+path,'/api/data/career-high-daily.json',path]:['/api/data/'+path,path];
+ let error;
+ for(const route of routes){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  const timer=controller&&window.setTimeout?.(()=>controller.abort(),30000);
+  try{
+   const response=await fetch(route,{cache:'no-store',priority:'auto',...(controller?{signal:controller.signal}:{})});
+   if(!response.ok)throw Error('HTTP '+response.status+' '+route);
+   const bytes=await response.arrayBuffer(),header=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));
+   const data=header[0]===31&&header[1]===139?
+    await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():
+    JSON.parse(new TextDecoder().decode(bytes));
+   if(!data||typeof data!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>data[k]&&typeof data[k]==='object'&&Object.keys(data[k]).length))throw Error('Invalid saved career-high dataset '+route);
+   if(route.endsWith('/career-high-daily.json')&&data.transport!=='daily-career-high-v1')throw Error('Invalid Daily rank projection');
+   // Never downgrade a successfully loaded snapshot to older or undated data.
+   const previous=Date.parse(careerHighData?.combinedCoverage?.checkedAt||'');
+   const incoming=Date.parse(data?.combinedCoverage?.checkedAt||'');
+   if(highLoaded&&Number.isFinite(previous)&&(!Number.isFinite(incoming)||incoming<previous))throw Error('Older career-high snapshot');
+   return data;
+  }catch(e){error=e}finally{if(timer)window.clearTimeout?.(timer)}
+ }
+ throw error||Error('Career high asset unavailable');
 }
 function refreshCareerHigh(now=Date.now()){
  if(highRequest)return highRequest;
@@ -56,14 +82,11 @@ function refreshCareerHigh(now=Date.now()){
   try{
    const resolver=await ensureCareerHighResolver();
    if(!resolver)throw Error('career high resolver unavailable');
-   const controller=typeof AbortController==='function'?new AbortController():null;
-   const timer=controller&&window.setTimeout?.(()=>controller.abort(),15000);
-   let h;
-   try{h=await (resolver.readProfileData?resolver.readProfileData(path=>get(path,controller?.signal)):get('career-high.json',controller?.signal))}finally{if(timer)window.clearTimeout?.(timer)}
+   const h=await (resolver.readProfileData?resolver.readProfileData(fetchCareerHighAsset):fetchCareerHighAsset('career-high.json'));
    if(!h||typeof h!=='object'||!['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(k=>h[k]&&typeof h[k]==='object'&&Object.keys(h[k]).length))throw Error('invalid saved career-high dataset');
    const nextIndex=resolver.buildCareerHighWtaIndex(h);
    careerHighData=h;careerHighWtaByURL=nextIndex;highLoaded=true;highState='ready';
-  }catch{highState=highLoaded?'retained':'unavailable'}
+  }catch(e){highState=highLoaded?'retained':'unavailable';console.warn('Career high profile load failed',e)}
   return highLoaded;
  })().finally(()=>{
   highRequest=null;
@@ -156,7 +179,7 @@ async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
  publish(data,extra,true);
 }
 function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
-function careerHighURL(value){const u=String(value||'').split('?')[0].replace(/\/?$/,'/');return /^https:\/\/www\.tennisexplorer\.com\/player\/[^/#]+\/$/.test(u)?u:''}
+function careerHighURL(value){return window.RallybookCareerHigh?.url(value)||''}
 function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh?.buildCareerHighWtaIndex(data)||{}}
 // Fixtures may abbreviate given names or omit middle names. Use the exact
 // saved player URL as the identity anchor; never search for a similar name globally.
@@ -165,7 +188,7 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
  if(!resolver)return null;
  const exact=resolver.resolve(p,discipline,data,wtaIndex);
  if(exact)return exact;
- const url=careerHighURL(p?.url||p?.explorerUrl||p?.profileUrl);
+ const url=[p?.explorerUrl,p?.url,p?.profileUrl].map(careerHighURL).find(Boolean)||'';
  if(!url||!['singles','doubles'].includes(discipline))return null;
  const normalize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/['’]/g,'').trim();
  const year=s=>normalize(s).match(/\s*\((\d{4})\)$/)?.[1];
@@ -177,12 +200,12 @@ function dailyCareerHigh(p,discipline,data=careerHighData,wtaIndex=careerHighWta
   for(const t of part){const i=rest.indexOf(t);if(i<0)return null;rest.splice(i,1)}
   return rest;
  };
- const wta=wtaIndex?.[url],atp=data?.atpPlayers?.[url],te=data?.explorerPlayers?.[url],archive=data?.archiveBestPlayers?.[url];
+ const wta=wtaIndex?.[url],atp=resolver.savedRecord(data,'atpPlayers',url),te=resolver.savedRecord(data,'explorerPlayers',url),archive=resolver.savedRecord(data,'archiveBestPlayers',url);
  const candidates=[
   wta?.provider==='WTA'&&careerHighURL(wta.explorerUrl)===url?{r:wta,tour:'women'}:null,
-  atp?.provider==='ATP'&&atp.source===url&&atp.tour==='men'?{r:atp,tour:'men'}:null,
-  te?.provider==='TennisExplorer'&&te.source===url?{r:te,tour:te.tour}:null,
-  archive?.source===url?{r:archive,tour:archive.tour}:null
+  atp?.provider==='ATP'&&careerHighURL(atp.source)===url&&atp.tour==='men'?{r:atp,tour:'men'}:null,
+  te?.provider==='TennisExplorer'&&careerHighURL(te.source)===url?{r:te,tour:te.tour}:null,
+  careerHighURL(archive?.source)===url?{r:archive,tour:archive.tour}:null
  ].filter(c=>c&&['men','women'].includes(c.tour)&&key(c.r.name));
  if(!candidates.length||new Set(candidates.map(c=>key(c.r.name))).size!==1||new Set(candidates.map(c=>c.tour)).size!==1)return null;
  const {r,tour}=candidates[0],births=new Set(candidates.map(c=>c.r.birthDate).filter(Boolean));
@@ -221,7 +244,7 @@ function dailyCareerHighCoverage(rows,data=careerHighData,wtaIndex=careerHighWta
    const players=kind==='doubles'?(Array.isArray(p?.members)?p.members.slice(0,2):[]):[p];
    if(kind==='doubles')while(players.length<2)players.push(null);
    return players.map(m=>{
-    if(r.supplemental||kind==='unknown'||!careerHighURL(m?.url))return 'unlinked';
+    if(r.supplemental||kind==='unknown'||![m?.explorerUrl,m?.url,m?.profileUrl].some(v=>careerHighURL(v)))return 'unlinked';
     const h=dailyCareerHigh({...m,gender:m.gender||r.event?.gender},kind,data,wtaIndex);
     return h?.needsReview?'review':h?.confirmed?'confirmed':h?'archiveOnly':'missing';
    });

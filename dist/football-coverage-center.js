@@ -352,6 +352,110 @@ const footballCoverageCenter = (() => {
     if (section.open) initialize();
   }
 
+  function leagueMasterRows(leagues, query='', priorityOnly=false) {
+    const key = query.normalize('NFKC').trim().toLowerCase();
+    return leagues.filter(league => (!priorityOnly || league.priority === 'A') && (!key ||
+      [league.leagueName, league.providerLeagueId, ...league.observedCountries, ...league.alternativeNames]
+        .some(value => value.normalize('NFKC').toLowerCase().includes(key))));
+  }
+
+  function mountLeagueMaster(doc, anchor, get) {
+    if (!anchor || doc.getElementById('football-league-master')) return;
+    const box = doc.createElement('details');
+    box.id = 'football-league-master';
+    box.className = 'notice';
+    box.innerHTML = '<summary><strong>ทะเบียนลีกฟุตบอล V12</strong></summary>'
+      + '<p role="status">เปิดเพื่อโหลดทะเบียนจากคลังฟุตบอล</p>'
+      + '<form class="football-master-filters" hidden><label>ค้นหาลีกหรือประเทศ <input type="search" name="query"></label>'
+      + '<label><input type="checkbox" name="priority"> เฉพาะ Priority A</label></form>'
+      + '<div data-leagues class="scroll"></div>'
+      + '<button type="button" data-previous hidden>ก่อนหน้า</button> '
+      + '<button type="button" data-next hidden>ถัดไป</button>';
+    anchor.after(box);
+    const style=doc.createElement('style');
+    style.textContent='#football-league-master .football-master-filters:not([hidden]){display:flex;gap:12px;flex-wrap:wrap;margin-block:8px}'
+      + '#football-league-master button{margin-block:6px}';
+    doc.head.append(style);
+    const status = box.querySelector('[role="status"]'), form = box.querySelector('form');
+    const holder = box.querySelector('[data-leagues]');
+    const previous = box.querySelector('[data-previous]'), next = box.querySelector('[data-next]');
+    let data, pending, page=0;
+    const pageSize=25;
+    const node = (name, text) => {
+      const el=doc.createElement(name);
+      el.textContent=text;
+      return el;
+    };
+    const measure = value => value.verified+'/'+value.eligible+(value.pct==null?'':' ('+pct(value.pct)+')');
+    function renderLeague(league) {
+      const row=doc.createElement('tr');
+      const name=doc.createElement('td'), detail=doc.createElement('details');
+      detail.append(node('summary',league.leagueName),node('p',league.leagueId));
+      const seasons=doc.createElement('ul');
+      for (const season of league.seasons) {
+        const {status,teamRows}=season.standings;
+        seasons.append(node('li',season.seasonYear+' · '+season.fixtures+' นัด · '+(
+          status==='retained'?'ตารางคะแนนในคลัง '+teamRows+' ทีม':
+          status==='conflict'?'หลักฐานตารางคะแนนขัดแย้ง':'ยังไม่มีตารางที่ตรวจได้')));
+      }
+      detail.append(seasons);
+      if (typeof league.sourceUrl==='string' && /^https:\/\/www\.espn\.com\/soccer\/match\//.test(league.sourceUrl)) {
+        const link=node('a','ตรวจหลักฐานการแข่งขัน ESPN');
+        link.href=league.sourceUrl;
+        link.target='_blank';link.rel='noopener noreferrer';
+        detail.append(link);
+      }
+      name.append(detail);
+      row.append(name,node('td',league.observedCountries.join(', ')||'—'),
+        node('td',league.priority==='A'?'A':'รอตรวจ'),node('td',league.coverage.fixtures),
+        node('td',measure(league.coverage.results)),node('td',measure(league.coverage.rankPairs)));
+      return row;
+    }
+    function draw() {
+      const rows=leagueMasterRows(data.leagues,form.elements.query.value,form.elements.priority.checked);
+      const pages=Math.max(1,Math.ceil(rows.length/pageSize));
+      page=Math.min(page,pages-1);
+      const table=doc.createElement('table'), head=doc.createElement('thead'), body=doc.createElement('tbody'), labels=doc.createElement('tr');
+      labels.append(...['ลีก / ฤดูกาล','ประเทศที่พบในคลัง','ลำดับงาน','แมตช์','ผลจบที่ยืนยัน','อันดับก่อนแข่ง'].map(label=>node('th',label)));
+      head.append(labels);
+      body.append(...rows.slice(page*pageSize,(page+1)*pageSize).map(renderLeague));
+      table.append(head,body);
+      holder.replaceChildren(table);
+      previous.disabled=page===0;next.disabled=page+1>=pages;
+      const totals=data.totals;
+      status.textContent='ทะเบียนเดิม '+totals.registered+' รายการ · รหัสการแข่งขัน ESPN ที่เชื่อมกับแมตช์ตรวจแล้ว '
+        +totals.verifiedEspnNative+' รายการ · Priority A '+totals.priorityAVerifiedEspn
+        +' รายการ · ผลค้นหา '+rows.length+' รายการ · หน้า '+(page+1)+' / '+pages;
+    }
+    form.addEventListener('submit',e=>e.preventDefault());
+    form.addEventListener('input',()=>{page=0;draw();});
+    previous.addEventListener('click',()=>{page--;draw();});
+    next.addEventListener('click',()=>{page++;draw();});
+    box.addEventListener('toggle',()=>{
+      if (!box.open || data || pending) return;
+      status.textContent='กำลังโหลดทะเบียนลีก…';
+      pending=get('sports-detail/football/league-master.json.gz').then(value=>{
+        if (value?.version!=='12.0'||value.sport!=='football'||!Array.isArray(value.leagues)||
+          value.leagues.length!==value.totals?.verifiedEspnNative) throw Error('invalid football master');
+        data=value;
+        draw();
+        form.hidden=false;previous.hidden=false;next.hidden=false;
+      }).catch(()=>{
+        data=null;
+        status.textContent='โหลดทะเบียนลีกไม่ได้ ปิดและเปิดหัวข้อนี้เพื่อลองใหม่';
+      }).finally(()=>{pending=null;});
+    });
+    const nav=doc.querySelector('main nav');
+    if (nav) {
+      const link=node('a','ทะเบียนลีก V12');
+      link.href='#'+box.id;
+      link.addEventListener('click',()=>{box.open=true;});
+      nav.append(link);
+    }
+    if (doc.defaultView?.location.hash==='#'+box.id) box.open=true;
+    return box;
+  }
+
   function mount(doc) {
     const nav = doc.querySelector('main nav');
     let section = doc.getElementById('football-coverage-center');
@@ -409,10 +513,13 @@ const footballCoverageCenter = (() => {
     return section;
   }
 
-  return {classify, describe, collect, counts, summarize, group, bounds, mount, start};
+  return {classify, describe, collect, counts, summarize, group, bounds, mount, start, leagueMasterRows, mountLeagueMaster};
 })();
 if (typeof module !== 'undefined') module.exports = footballCoverageCenter;
 if (typeof document !== 'undefined') {
   const section = footballCoverageCenter.mount(document);
-  if (section) footballCoverageCenter.start(section);
+  if (section) {
+    footballCoverageCenter.start(section);
+    if (window.RallybookHubCore?.get) footballCoverageCenter.mountLeagueMaster(document, section, window.RallybookHubCore.get);
+  }
 }

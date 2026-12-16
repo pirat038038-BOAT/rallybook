@@ -188,6 +188,27 @@ def resolve_multipart_approval(mode, baseline, remote, files, *, verify, verify_
  return True,'verified_auto'
 
 PROFILE_GZIP='career-high.json.gz'
+PROFILE_DAILY='career-high-daily.json'
+def daily_profile_bytes(raw):
+ """Minimal rank-only projection for Daily; no browser gzip support required."""
+ data=json.loads(raw)
+ out={'transport':'daily-career-high-v1','combinedCoverage':data.get('combinedCoverage')}
+ for key in ('players','atpPlayers','explorerPlayers','archiveBestPlayers'):
+  rows={}
+  for ident,p in (data.get(key) or {}).items():
+   if not isinstance(p,dict):continue
+   row={f:p[f] for f in ('name','birthDate','source','provider','tour','explorerUrl','checkedAt') if f in p}
+   row['records']={}
+   for kind,r in (p.get('records') or {}).items():
+    if not isinstance(r,dict):continue
+    record={f:r[f] for f in ('rank','date','checkedAt') if f in r}
+    if isinstance(r.get('observedHigh'),dict):
+     record['observedHigh']={f:r['observedHigh'][f] for f in ('rank','date') if f in r['observedHigh']}
+    row['records'][kind]=record
+   rows[ident]=row
+  out[key]=rows
+ return json.dumps(out,ensure_ascii=False,separators=(',',':')).encode('utf-8')
+
 def pack_profile_index(files, staging):
  """Lossless transport of the same saved profile bytes; legacy JSON stays intact."""
  source=files.get('career-high.json')
@@ -198,7 +219,11 @@ def pack_profile_index(files, staging):
  if len(packed)>6*1024*1024:raise RuntimeError('Compressed profile exceeds safe batch size')
  path=staging/PROFILE_GZIP
  path.write_bytes(packed)
- return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path)}
+ daily=daily_profile_bytes(raw)
+ if len(daily)>4*1024*1024:raise RuntimeError('Daily rank-only profile exceeds safe transport size')
+ daily_path=staging/PROFILE_DAILY
+ daily_path.write_bytes(daily)
+ return {**files,PROFILE_GZIP:(hashlib.sha256(packed).hexdigest(),len(packed),path),PROFILE_DAILY:(hashlib.sha256(daily).hexdigest(),len(daily),daily_path)}
 
 GAP_REPORT='tennis11-career-high-gaps.json'
 GAP_GZIP=GAP_REPORT+'.gz'
@@ -240,13 +265,23 @@ def defer_oversized_gap_report(files,remote,*,verify):
 
 def retain_oversized_profile(files, remote, *, verify):
  """Allow sports publication to proceed while retaining verified old profile bytes.
- Only the optional tennis profile index qualifies; never defer daily fixtures,
- reader JS or missing/unverified remote copies. Local data remains untouched.
+ Only the optional tennis profile index qualifies; never defer daily fixtures or
+ reader JS. A missing legacy copy is allowed only with a lossless gzip replacement.
  """
  path='career-high.json'
  local=files.get(path)
  if not local or local[1]<=6*1024*1024:return files,[]
  old=remote['files'].get(path)
+ if old is None and remote.get('revision'):
+  compressed=files.get(PROFILE_GZIP)
+  if compressed and compressed[2] and 0<compressed[1]<=6*1024*1024:
+   packed=compressed[2].read_bytes()
+   raw=gzip.decompress(packed)
+   if len(packed)!=compressed[1] or hashlib.sha256(packed).hexdigest()!=compressed[0] or len(raw)!=local[1] or hashlib.sha256(raw).hexdigest()!=local[0]:
+    raise RuntimeError('Profile gzip transport does not match source')
+   item={'path':path,'localSha256':local[0],'localBytes':local[1],
+         'replacementPath':PROFILE_GZIP,'replacementSha256':compressed[0],'legacyState':'not_verified'}
+   return {p:v for p,v in files.items() if p!=path},[item]
  if not isinstance(old,dict) or not remote.get('revision') or not re.fullmatch(r'[a-f0-9]{64}',str(old.get('sha256',''))) or type(old.get('size')) is not int or not 0<old['size']<=6*1024*1024:
   raise RuntimeError('Oversized profile index has no verified-size remote copy: '+path)
  verify(path,old['sha256'],remote['revision'])
@@ -285,9 +320,11 @@ def publication_readback_hashes(files, paths, plan):
  packed=plan['multipartArchives']
  gaps=plan.get('pendingGapAssets',[])
  retained={item['path']:item['retainedSha256'] for item in plan['pendingHistoricalAssets']+plan.get('pendingProfileAssets',[])+gaps if 'retainedSha256' in item}
- unavailable={item['path'] for item in gaps if 'retainedSha256' not in item}
+ replacements=gaps+plan.get('pendingProfileAssets',[])
+ unavailable={item['path'] for item in replacements if 'retainedSha256' not in item}
  result={p:retained.get(p,files[p][0]) for p in paths if p in files and p not in packed and p not in unavailable and not native_asset(p)}
- for item in gaps:result[item['replacementPath']]=item['replacementSha256']
+ for item in replacements:
+  if 'replacementPath' in item:result[item['replacementPath']]=item['replacementSha256']
  result.update(retained)
  result.update({p:entry[0] for p,entry in plan['multipartReadback'].items()})
  return result
@@ -324,6 +361,27 @@ def basketball_dashboard_readback(files, hashes):
          'missingAssets':missing,
          'allDashboardAssetsVerified':not missing,
          'browserRenderingVerified':False}
+
+FOOTBALL_MASTER = 'sports-detail/football/league-master.json.gz'
+FOOTBALL_MASTER_READER = 'football-coverage-center.js'
+
+
+def football_master_readback(files, hashes):
+ """Record the verified football directory and its reader after public readback."""
+ if FOOTBALL_MASTER not in files:
+  return None
+ required = (FOOTBALL_MASTER, FOOTBALL_MASTER_READER)
+ if any(p not in files or hashes.get(p) != files[p][0] for p in required):
+  raise RuntimeError('Football league master assets not checksum verified')
+ doc = json.loads(gzip.decompress(files[FOOTBALL_MASTER][2].read_bytes()))
+ leagues = doc.get('leagues')
+ if (doc.get('sport') != 'football' or doc.get('version') != '12.0'
+     or not isinstance(leagues, list) or len(leagues) != doc.get('totals', {}).get('verifiedEspnNative')):
+  raise RuntimeError('Invalid Football league master')
+ return {'path':FOOTBALL_MASTER, 'readerPath':FOOTBALL_MASTER_READER,
+         'sha256':hashes[FOOTBALL_MASTER], 'readerSha256':hashes[FOOTBALL_MASTER_READER],
+         'verifiedEspnNative':len(leagues), 'readbackVerified':True}
+
 
 def sportapi_board_readback(files, hashes, today):
  """Report only checksum-verified assets, not browser rendering or unique matches."""
@@ -418,8 +476,9 @@ def publish(staging):
  mandatory.update(p for p in [f'markets/dates/{today}.json.gz',*[f'odds-history/{sport}/{today}.json.gz' for sport in ('tennis',*sports)]] if p in files)
 
  mandatory.add('sports-daily.js')
- mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,GAP_GZIP) if p in files)
+ mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,PROFILE_DAILY,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
+ if FOOTBALL_MASTER in files:mandatory.update((FOOTBALL_MASTER,FOOTBALL_MASTER_READER))
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
@@ -436,7 +495,7 @@ def publish(staging):
  pending_gaps=plan.get('pendingGapAssets',[])
  for item in pending_gaps:print('Optional gap report uses lossless gzip; legacy JSON '+item['legacyState']+': '+item['path'],flush=True)
  for item in pending_profiles:
-  print('Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: '+item['path'],flush=True)
+  print(('Tennis profile uses lossless gzip; no verified legacy JSON: ' if 'replacementPath' in item else 'Tennis profile update deferred; previous public checksum verified; full index remains in GitHub: ')+item['path'],flush=True)
  if pending_html:print('Native HTML publication still required (not uploaded by data workflow): '+', '.join(pending_html),flush=True)
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
  start=request('/api/updates/start',{'parent':remote['revision'],'commit':commit},True)
@@ -487,6 +546,8 @@ def publish(staging):
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
  summary['basketballDashboard']=basketball_dashboard_readback(files,hashes)
+ football_master = football_master_readback(files,hashes)
+ if football_master is not None:summary['footballLeagueMaster']=football_master
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
