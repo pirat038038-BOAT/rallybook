@@ -486,7 +486,7 @@ const footballCoverageCenter = (() => {
     const box=doc.createElement('details');box.id='football-column-audit';box.className='notice';
     box.innerHTML='<summary><strong>ตรวจทุก Column · เป้าหมาย 90% (V13.13)</strong></summary>'
       +'<p>รายงานจากฐานข้อมูลที่บันทึกจริง วันนี้และล่วงหน้า 2 วัน แยกจากตัวกรองช่วงวันที่ด้านบน ไม่รวมข้อมูลเสริมบนหน้าจอ</p>'
-      +'<p role="status">เปิดเพื่อโหลดรายงาน</p><form class="filters" hidden>'
+      +'<p role="status">เปิดเพื่อโหลดรายงาน</p><button type="button" data-refresh-audit>โหลดรายงานล่าสุด</button><form class="filters" hidden>'
       +'<label>วันที่ <select name="day"></select></label>'
       +'<label>กลุ่ม <select name="mode"><option value="all">ทุกลีก</option><option value="league">ประเทศ / ลีก</option><option value="provider">ผู้ให้บริการแมตช์</option></select></label>'
       +'<label data-country hidden>ประเทศ <select name="country"></select></label>'
@@ -524,7 +524,7 @@ const footballCoverageCenter = (() => {
       }
       const scope=mode==='all'?day:list[Number(form.elements.scope.value)];
       if(!scope){summary.textContent='ไม่พบกลุ่ม';holder.replaceChildren();displayHolder.replaceChildren();return;}
-      const universe=[...new Set(report.days.flatMap(d=>Object.keys(d.fields||{})))];
+      const universe=[...new Set(report.days.flatMap(d=>[...Object.keys(d.fields||{}),...Object.values(d.displayColumns||{}).flatMap(v=>v.components||[])]))];
       const all=auditColumnRows(scope.fields,universe);
       const rows=auditColumnRows(scope.fields,universe,form.elements.query.value,form.elements.below.checked);
       const fresh=scope.freshness||{};
@@ -548,17 +548,19 @@ const footballCoverageCenter = (() => {
     }
     form.addEventListener('submit',e=>e.preventDefault());
     form.addEventListener('input',e=>{if(report)draw(['day','mode','country'].includes(e.target.name));});
-    function load(){
-      if(!box.open||pending||report)return;
+    function load(force=false){
+      if(!box.open||pending)return;
+      if(report&&!force&&Date.now()-timestamp(report.checkedAt)<=3600000){draw();return;}
       status.textContent='กำลังโหลดรายงานทุก Column…';
       pending=get('sports-detail/football/column-dashboard.json.gz').then(value=>{
         if(value?.version!=='13.13'||value.sport!=='football'||!Array.isArray(value.days)||value.days.length!==3||
           !value.days.every(d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)))throw Error('invalid report');
         report=value;fill(form.elements.day,value.days.map(d=>[d.date,d.date]));form.hidden=false;draw(true);
-      }).catch(()=>{report=null;status.textContent='ยังไม่มีรายงาน V13.13 ที่อ่านได้ รอรอบเผยแพร่ถัดไป หรือปิดและเปิดเพื่อลองใหม่';})
+      }).catch(()=>{if(report){draw();status.textContent+=' · โหลดรอบใหม่ไม่สำเร็จ แสดงรายงานเดิม';}else status.textContent='ยังไม่มีรายงาน V13.13 ที่อ่านได้ รอรอบเผยแพร่ถัดไป หรือปิดและเปิดเพื่อลองใหม่';})
         .finally(()=>{pending=null;});
     }
-    box.addEventListener('toggle',load);
+    box.addEventListener('toggle',()=>load());
+    box.querySelector('[data-refresh-audit]').addEventListener('click',()=>load(true));
     const nav=doc.querySelector('main nav');
     if(nav){const link=doc.createElement('a');link.href='#'+box.id;link.textContent='ตรวจทุก Column 90%';link.onclick=()=>{box.open=true;};nav.append(link);}
     if(doc.defaultView?.location.hash==='#'+box.id){box.open=true;load();}
