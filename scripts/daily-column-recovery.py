@@ -69,6 +69,29 @@ def volleyball_today_priority(docs,today):
         for key in keys:scores[key]+=gap
     return scores
 
+def volleyball_forward_priority(docs,today,now):
+    """Exact existing table demand for upcoming fixtures, Bangkok D+1..D+3."""
+    from zoneinfo import ZoneInfo
+    scores=collections.Counter()
+    for offset in (1,2,3):
+        day=today+dt.timedelta(days=offset)
+        key=('volleyball',day.isoformat())
+        if key not in docs:continue
+        path,doc=docs[key]
+        rows=doc.get('matches',[])
+        ids=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        eligible=[]
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('id'),str) or not row['id'].strip() or ids[row['id']]!=1 or row.get('date')!=key[1] or row.get('status')!='scheduled' or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('timeValid') is False:continue
+            try:
+                kickoff=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                if kickoff.tzinfo is None or kickoff<=now or kickoff.astimezone(ZoneInfo('Asia/Bangkok')).date()!=day:continue
+            except (KeyError,TypeError,ValueError,AttributeError):continue
+            eligible.append(row)
+        for table,gap in volleyball_today_priority({key:(path,{'matches':eligible})},day).items():
+            scores[table]+=(4-offset)*gap
+    return scores
+
 def basketball_espn_demand_key(row,today):
     """Known official table scope for scheduling only, not team mapping."""
     if row.get('provider') not in ('ESPN','Scores24','Betapilive','AiScore') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('discipline')!='teams' or row.get('date')!=today.isoformat():return None
@@ -111,13 +134,21 @@ def basketball_today_priority(docs,today):
     return scores
 
 def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
-    """Prioritize existing board jobs by current/forward gaps and real attempt age."""
+    """Preserve the existing basketball scheduler contract."""
     original=sorted(set(jobs),key=lambda j:(abs((dt.date.fromisoformat(j[1])-today).days),j))
+    return _board_recovery_order(original,docs,today,state,now,winner_gap,'basketball',2)
+
+def volleyball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
+    """Reorder volleyball slots only; preserve all other sports and request limits."""
+    return _board_recovery_order(list(jobs),docs,today,state,now,winner_gap,'volleyball',3)
+
+def _board_recovery_order(original,docs,today,state,now,winner_gap,target_sport,ahead):
+    """Prioritize existing board jobs by current/forward gaps and real attempt age."""
     weights=collections.Counter();urgent=collections.Counter()
     from zoneinfo import ZoneInfo
     tz=ZoneInfo('Asia/Bangkok')
     for (sport,day),(_,doc) in docs.items():
-        if sport!='basketball' or not today.isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
+        if sport!=target_sport or not today.isoformat()<=day<=(today+dt.timedelta(days=ahead)).isoformat():continue
         rows=doc.get('matches',[])
         counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
         for row in rows:
@@ -126,7 +157,7 @@ def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
                 start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
                 if start.tzinfo is None or start.astimezone(tz).date().isoformat()!=day or (row['status']=='scheduled' and start<=now) or (row['status']=='live' and (start>now or day!=today.isoformat())):continue
             except (KeyError,ValueError,TypeError,AttributeError):continue
-            gap=winner_gap(row,'basketball',now)
+            gap=winner_gap(row,target_sport,now)
             if gap not in (1,2):continue
             # The source board can use the preceding date for early Bangkok games.
             for source_day in (day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()):
@@ -136,7 +167,7 @@ def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
                 if row['status']=='scheduled' and 0<(start-now).total_seconds()<=10800:
                     urgent[source_day]+=gap*(3 if (start-now).total_seconds()<=3600 else 1)
     def priority(job):
-        day=job[1];check=state.get('oddsChecks',{}).get('basketball|'+day,{})
+        day=job[1];check=state.get('oddsChecks',{}).get(target_sport+'|'+day,{})
         at=check.get('attemptedAt') or check.get('checkedAt') or ''
         if check.get('status')=='deferred' and not check.get('attemptedAt'):at=''
         try:
@@ -148,9 +179,9 @@ def basketball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
         if now.astimezone(tz).hour%2==0:
             return (-int(weights[day]>0),-urgent[day],age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
         return (-int(weights[day]>0),age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
-    # Reorder only basketball slots; other sports retain their exact order.
-    ranked=iter(sorted((j for j in original if j[0]=='basketball'),key=priority))
-    return [next(ranked) if j[0]=='basketball' else j for j in original]
+    # Reorder only the selected sport; other sports retain their exact order.
+    ranked=iter(sorted((j for j in original if j[0]==target_sport),key=priority))
+    return [next(ranked) if j[0]==target_sport else j for j in original]
 
 def basketball_forward_priority(docs,today):
     """Keep a current-day priority lane while preparing tomorrow and day +2."""
@@ -161,7 +192,7 @@ def basketball_forward_priority(docs,today):
             scores[key]+=weight*gap
     return scores
 
-def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
+def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,volleyball_forward=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
@@ -174,7 +205,8 @@ def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
         for sport in sorted(list(lanes)):
             lane=lanes[sport]
             today_scores=(volleyball_today if sport=='volleyball' else basketball_today if sport=='basketball' else None) or {}
-            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
+            forward=(volleyball_forward or {}) if sport=='volleyball' else {}
+            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-forward.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
             if lane:
                 job=min(lane,key=age);lane.remove(job);out.append(job)
             if not lane:del lanes[sport]
