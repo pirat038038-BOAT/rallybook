@@ -18,7 +18,7 @@ const html=fs.readFileSync(path.join(dist,'tennis-league-center.html'),'utf8');
 const start=html.indexOf("'use strict';");
 const end=html.indexOf("$('archive-load').onclick=loadArchive;");
 if(start<0||end<=start)throw new Error('Tennis center normalization boundary changed; update builder before publishing');
-const api=new Function(html.slice(start,end)+';return {unpack,unique,recordMaster,masterObserved,validArchive};')();
+const api=new Function(html.slice(start,end)+';return {unpack,unique,recordMaster,masterObserved,validArchive,editionFamilies,titleRecords,recordStats,recordIdentity};')();
 const readJSON=file=>{
  const bytes=fs.readFileSync(file);
  return JSON.parse((bytes[0]===31&&bytes[1]===139?gunzipSync(bytes):bytes).toString('utf8'));
@@ -57,6 +57,17 @@ function selfTest(){
  assert.throws(()=>makeArchive(index,()=>{throw new Error('missing')}),/not replaced/);
  const b=makeArchive({dates:{[date]:{matches:1},'2026-01-02':{matches:1}}},d=>{if(d!==date)throw new Error('missing');return shard},{allowPartial:true});
  assert.equal(b.loadedDays,1);assert.deepEqual(b.failedDays,['2026-01-02']);console.log('Tournament master self-test passed');
+ // Verified player identity, cumulative counters, unknown data and schema compatibility.
+ const verified={...shard,players:{'player/a':{name:'Same name',gender:'men',url:'https://www.tennisexplorer.com/player/a/'},'player/b':{name:'Same name',gender:'men',url:'https://www.tennisexplorer.com/player/b/'}},matches:[['test-2','10:00',key,'player/a','player/b','completed',2,'0:2',[1.5,2.5],'F','singles','TH',date,[10,20],null,'men']]};
+ const v=makeArchive(index,()=>verified),r=v.rows[0],titles=api.titleRecords(api.editionFamilies(v.rows)),stats=api.recordStats(v.rows,'surface');
+ assert.equal(titles.eligible,1);assert.equal(titles.rows.length,2);assert.equal(titles.rows[0].key,'player/b');assert.equal(titles.rows[0].titles,1);assert.equal(titles.rows[1].runners,1);
+ assert.deepEqual(stats.rows,[['HARD',[1,1,1,1,1,1,1,1,1]]]);
+ assert.equal(api.recordIdentity({...api.unpack(verified,date)[0],playerA:{url:'https://example.com/player/a/'}},1),null);
+ assert.equal(api.titleRecords(api.editionFamilies([{...r,finals:[{...r.finals[0],winnerKey:null}]}])).missingIdentity,1);
+ assert.equal(api.titleRecords(api.editionFamilies([{...r,finals:[r.finals[0],{...r.finals[0],id:'conflict'}]}])).eligible,0);
+ assert.equal(api.validArchive({...v,rows:[{...r,breakdown:{...r.breakdown,surface:[['HARD',1,1,1,2,1,1,1,1,1]]}}]}),false);
+ const {breakdown,...legacy}=r;assert.equal(api.validArchive({...v,rows:[legacy]}),true);assert.equal(api.recordStats([legacy],'surface').missing,1);
+ console.log('Tournament records self-test passed');
 }
 if(args.includes('--self-test'))selfTest();
 else{
