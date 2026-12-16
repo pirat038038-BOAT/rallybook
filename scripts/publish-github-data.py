@@ -362,6 +362,27 @@ def basketball_dashboard_readback(files, hashes):
          'allDashboardAssetsVerified':not missing,
          'browserRenderingVerified':False}
 
+FOOTBALL_MASTER = 'sports-detail/football/league-master.json.gz'
+FOOTBALL_MASTER_READER = 'football-coverage-center.js'
+
+
+def football_master_readback(files, hashes):
+ """Record the verified football directory and its reader after public readback."""
+ if FOOTBALL_MASTER not in files:
+  return None
+ required = (FOOTBALL_MASTER, FOOTBALL_MASTER_READER)
+ if any(p not in files or hashes.get(p) != files[p][0] for p in required):
+  raise RuntimeError('Football league master assets not checksum verified')
+ doc = json.loads(gzip.decompress(files[FOOTBALL_MASTER][2].read_bytes()))
+ leagues = doc.get('leagues')
+ if (doc.get('sport') != 'football' or doc.get('version') != '12.0'
+     or not isinstance(leagues, list) or len(leagues) != doc.get('totals', {}).get('verifiedEspnNative')):
+  raise RuntimeError('Invalid Football league master')
+ return {'path':FOOTBALL_MASTER, 'readerPath':FOOTBALL_MASTER_READER,
+         'sha256':hashes[FOOTBALL_MASTER], 'readerSha256':hashes[FOOTBALL_MASTER_READER],
+         'verifiedEspnNative':len(leagues), 'readbackVerified':True}
+
+
 def sportapi_board_readback(files, hashes, today):
  """Report only checksum-verified assets, not browser rendering or unique matches."""
  path='sportapi-ai-football-board.json'
@@ -457,6 +478,7 @@ def publish(staging):
  mandatory.add('sports-daily.js')
  mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,PROFILE_DAILY,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
+ if FOOTBALL_MASTER in files:mandatory.update((FOOTBALL_MASTER,FOOTBALL_MASTER_READER))
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
@@ -524,6 +546,8 @@ def publish(staging):
  summary['sportsIndexUpdatedAt']=board.get('updatedAt')
  summary['sportsDailyLayout']=sports_daily_layout_readback(files,hashes,pending_html)
  summary['basketballDashboard']=basketball_dashboard_readback(files,hashes)
+ football_master = football_master_readback(files,hashes)
+ if football_master is not None:summary['footballLeagueMaster']=football_master
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())
