@@ -358,9 +358,10 @@ def refresh(seconds=80,pages=128):
  C['save'](C['C']['STATE'],state)
  coverage={};daily={};football_selected_recovered=0
  for (sport,day),(path,doc)in docs.items():
+  eligible_recovery=active_gap_map(doc['matches'],'football',dt.datetime.now(TZ)) if sport=='football' and day in basketball_days else {}
   for row in doc['matches']:
    C['C']['apply'](row,state,sport)
-   if sport=='football' and day in basketball_days and recover_selected_football(row,dt.datetime.now(TZ)):
+   if row.get('id') in eligible_recovery and recover_selected_football(row,dt.datetime.now(TZ)):
     football_selected_recovered+=1
   actual=[r['priceInfo']['checkedAt']for r in doc['matches']if r.get('priceInfo',{}).get('checkedAt')]
   if doc.get('enrichedAt'):actual.append(doc['enrichedAt'])
