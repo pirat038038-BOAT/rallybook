@@ -1,6 +1,7 @@
 """Public HTML sports lists: parse serialized data, never run source scripts."""
 import concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
 from lxml import html
+VOLLEYBALL_ROUND=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_round_v673.py')))
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
 SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();BETA_WIRE_LOCK=threading.Lock();SOURCE_ERRORS={}
@@ -267,10 +268,11 @@ def beta_normalize(game,stage,sport,checked):
    row['round']=round_name
    row['roundBasis']='explicit_native_stage_title_suffix'
  if sport=='volleyball':
-  round_name=beta_volleyball_numbered_round(stage,league)
+  round_name,basis=VOLLEYBALL_ROUND['beta_round'](game,stage,league,suffix=beta_volleyball_numbered_round(stage,league))
+  if basis:row['roundBasis']=basis
   if round_name:
    row['round']=round_name
-   row['roundBasis']='explicit_numbered_native_stage_title'
+   row.setdefault('fieldEvidence',{})['round']={'provider':'Betapilive','source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':basis,'sourceTeamIds':[str(row['aId']),str(row['bId'])]}
  return row
 
 def volleyball_followup_order(pages, previous=None):
