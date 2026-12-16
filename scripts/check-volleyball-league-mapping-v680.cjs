@@ -78,6 +78,29 @@ assert.equal(c.upcomingSummary(upcoming.rows).future,1);assert.equal(c.upcomingS
 assert.equal(c.upcomingSelection(upcoming.rows,'B').length,0);assert.equal(c.upcomingSelection(upcoming.rows,'AB','Scores24','future','Germany').length,1);
 assert.equal(c.upcomingDayRows(upcoming,upcoming.rows)[1][2],null);
 assert.equal(c.upcomingDayRows(upcoming,upcoming.rows)[0][2],2);
+// V6.83: strict A/B selected pair, no fresh status for unbound/old/contradictory evidence.
+const q={market:'match_winner',period:'match',phase:'prematch',checkedAt:'2026-12-16T14:30:00Z',provider:'Example',source:'https://example.invalid/quote',sameBookmaker:true,sides:[{bookmaker:'Book',price:1.9},{bookmaker:'Book',price:2.1}]};
+const priced={...scheduled,prices:[1.9,2.1],priceInfo:q};
+assert.equal(c.oddsPairReason(priced,now),'fresh');
+assert.equal(c.oddsPairReason({...priced,priceInfo:{...q,checkedAt:'2026-12-16T14:00:00Z'}},now),'fresh');
+assert.equal(c.oddsPairReason({...priced,priceInfo:{...q,checkedAt:'2026-12-16T13:59:59Z'}},now),'expired_quote');
+for(const [patch,reason] of [
+ [{priceInfo:null},'no_selected_quote'],[{sourceConflicts:['x']},'fixture_conflict'],[{time:'22:00'},'invalid_kickoff'],[{aId:'-1'},'identity_mismatch'],
+ [{prices:[1.9,null]},'invalid_price_pair'],[{priceInfo:{...q,market:'sets'}},'wrong_market'],[{priceInfo:{...q,sameBookmaker:false}},'bookmaker_missing'],
+ [{priceInfo:{...q,sides:[q.sides[0],{bookmaker:'Other',price:2.1}]}},'bookmaker_missing'],[{priceInfo:{...q,sides:[q.sides[0],{bookmaker:'Book',price:2.2}]}},'quote_conflict'],
+ [{priceInfo:{...q,source:'javascript:alert(1)'}},'source_missing'],[{priceInfo:{...q,checkedAt:'2026-12-16T15:01:00Z'}},'invalid_observation_time'],
+ [{priceInfo:{...q,phase:'close'}},'historical_quote'],[{priceInfo:{...q,phase:'unknown'}},'phase_mismatch'],[{priceInfo:{...q,phase:'live'}},'phase_mismatch'],
+ [{priceInfo:{...q,rowBinding:{id:'other',aId:priced.aId,bId:priced.bId,start:priced.start}}},'identity_mismatch']
+])assert.equal(c.oddsPairReason({...priced,...patch},now),reason);
+assert.equal(c.oddsPairReason({...priced,priceInfo:{...q,rowBinding:{id:priced.id,aId:priced.aId,bId:priced.bId,start:priced.start,provider:priced.provider}}},now),'fresh');
+assert.equal(c.oddsPairReason({...priced,status:'live',start:'2026-12-16T14:00:00Z',time:'21:00',priceInfo:{...q,phase:'live',period:'match-inplay'}},now),'fresh');
+const oddsRows=[priced,{...priced,id:'2',priceInfo:null},{...priced,id:'3',competition:'Unmapped'},{...priced,id:'4',status:'completed'},{...priced,id:'5'},{...priced,id:'5',status:'completed'},{...priced,id:null}];
+const oddsReport=[{date:priced.date,kind:'loaded',rows:oddsRows},{date:'2026-12-17',kind:'missing',rows:[]}];
+const oi=c.oddsInventory(oddsReport,c.auditInventory(oddsRows,targets),targets,now),os=c.oddsSummary(oi.rows);
+assert.equal(os.n,3);assert.equal(os.fresh,2);assert.equal(os.additional,1);assert.equal(oi.conflicts,1);assert.equal(oi.missing,1);
+assert.equal(c.oddsSelection(oi.rows,'unmapped').length,1);assert.equal(c.oddsSelection(oi.rows,'all','','all','gap').length,1);
+assert.equal(c.oddsSummary([]).percent,null);assert.equal(c.oddsDayValues(oi,oi.rows)[1][2],null);
+assert.equal(c.oddsGroups(oi.rows,x=>x.m.provider)[0].fresh,2);
 const rows=report.reduce((n,d)=>n+d.rows.length,0);
 assert(rows<=50000,'retained test range exceeds web audit limit');
 const retained=c.mappingInventory(report,snapshot.targets,Date.now());
