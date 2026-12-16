@@ -968,8 +968,16 @@ def badminton_board_observations(previous,reports,today,checked):
   status=report.get('status')
   entry.update(attemptedAt=checked,status=status)
   count=report.get('matches')
-  if type(count) is int and (status=='ok' and count>=0 or status=='partial' and count>0):
-   entry['lastUsableAt']=checked
+  if not report.get('retainedObservation') and type(count) is int and (status=='ok' and count>=0 or status=='partial' and count>0):
+   stamp=report.get('checkedAt') or checked
+   try:
+    observed=dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))
+    limit=dt.datetime.fromisoformat(checked.replace('Z','+00:00'))
+    prior=entry.get('lastUsableAt')
+    if observed.utcoffset() is None or limit.utcoffset() is None or observed>limit:continue
+    if prior and observed<dt.datetime.fromisoformat(prior.replace('Z','+00:00')):continue
+   except (TypeError,ValueError,AttributeError,OverflowError):continue
+   entry['lastUsableAt']=stamp
    entry['lastUsableStatus']=status
    entry['lastUsableRows']=count
   # Do not convert a failed attempt or an empty page into worldwide coverage.
@@ -1277,10 +1285,15 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  inactive={'active':False,'prioritizedDates':[]}
  if anchor not in jobs or current not in jobs:return jobs,inactive
  history=history if isinstance(history,dict) else {}
- def fresh(entry):
+ def fresh(entry,positive=False):
   try:
    stamp=dt.datetime.fromisoformat(entry['lastUsableAt'].replace('Z','+00:00'))
-   return stamp.utcoffset() is not None and dt.timedelta(0)<=now-stamp<dt.timedelta(hours=2) and entry.get('lastUsableStatus')=='ok'
+   attempt=dt.datetime.fromisoformat(entry['attemptedAt'].replace('Z','+00:00'))
+   count=entry.get('lastUsableRows')
+   return (stamp.utcoffset() is not None and attempt.utcoffset() is not None
+           and stamp<=attempt<=now and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=1)
+           and entry.get('lastUsableStatus')=='ok' and type(count) is int
+           and count>=(1 if positive else 0))
   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return False
  def exact_entry(provider,day):
   entry=history.get(provider+'|'+day.isoformat()+'|board')
@@ -1293,17 +1306,22 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
    attempt=dt.datetime.fromisoformat(beta['attemptedAt'].replace('Z','+00:00'))
    beta_blocked=attempt.utcoffset() is not None and dt.timedelta(0)<=now-attempt<=dt.timedelta(hours=3)
   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):pass
- if not cooldown and not beta_blocked:return jobs,inactive
+ # A recent empty public board is only an observation of that source.
+ # If Beta is not supplying positive evidence, prioritize the existing
+ # independent current-day slot even when AiScore has no active cooldown.
+ scores=exact_entry('Scores24',today)
+ empty_gap=fresh(scores) and scores.get('lastUsableRows')==0 and not fresh(beta,positive=True)
+ if not cooldown and not beta_blocked and not empty_gap:return jobs,inactive
  # Do not displace a usable AiScore request on Beta-only deferral; insert
  # directly after its existing slot. Keep all other sports in original order.
  tomorrow=today+dt.timedelta(days=1)
  next_job=('scores24','badminton',None,None,tomorrow)
  promote=[current]
- if not fresh(history.get('Scores24|'+tomorrow.isoformat()+'|board',{})) and next_job in jobs:promote.append(next_job)
+ if not fresh(exact_entry('Scores24',tomorrow)) and next_job in jobs:promote.append(next_job)
  ordered=[j for j in jobs if j not in promote]
  pos=ordered.index(anchor)+(0 if cooldown else 1)
  ordered[pos:pos]=promote
- return ordered,{'active':True,'reason':'aiscore_access_denied' if cooldown else 'recent_beta_failure_or_deferral_with_stale_board','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
+ return ordered,{'active':True,'reason':'aiscore_access_denied' if cooldown else 'recent_beta_failure_or_deferral_with_stale_board' if beta_blocked else 'empty_current_board_without_positive_beta_evidence','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
 def badminton_column_recovery_order(jobs,today,folder,now):
  # Reorder only existing Scores24 badminton slots for nearby dates.
