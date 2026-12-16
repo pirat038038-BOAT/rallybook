@@ -1114,7 +1114,12 @@ function leagueFormTable(items,league,scope,size,cutoff,now=Date.now()){
  }).filter(t=>t.matches);
  // Incomplete samples are displayed separately, without assigning a rank.
  teams.sort((a,b)=>Number(b.complete)-Number(a.complete)||b.winPct-a.winPct||b.margin-a.margin||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
- return teams.map((t,i)=>({...t,position:t.complete?i+1:null}));
+ let position=0;
+ return teams.map((t,i)=>{
+  const prev=teams[i-1];
+  if(t.complete&&(!prev||prev.winPct!==t.winPct||prev.margin!==t.margin))position=i+1;
+  return {...t,position:t.complete?position:null};
+ });
 }
 function leagueSeasonCompare(items,league,a,b,cutoff,now=Date.now()){
  if(!a||!b||a===b||a==='unknown'||b==='unknown')return null;
