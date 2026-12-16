@@ -1,4 +1,4 @@
-"""Bounded read-only Scores24 detail category review of one stored fixture."""
+"""Bounded read-only Scores24 detail category or round review of one stored fixture."""
 import argparse
 import collections
 import datetime as dt
@@ -23,9 +23,18 @@ def stamp(value):
     if t.utcoffset() is None:raise ValueError('missing_timezone')
     return t
 
-def eligible(row,day,now):
+def eligible(row,day,now,field='category'):
     try:
-        if row['provider']!='Scores24' or Q['Q']['game_category'](row) in CATS or row.get('sourceConflicts') or row.get('supplemental') or str(row.get('categoryBasis','')).startswith('conflicting_native_'):return False
+        if row['provider']!='Scores24' or row.get('sourceConflicts') or row.get('supplemental') or str(row.get('categoryBasis','')).startswith('conflicting_native_'):return False
+        if field=='category':
+            if Q['Q']['game_category'](row) in CATS:return False
+        elif field=='round':
+            # Only missing round cells; do not overwrite a stored value or
+            # attempt to resolve a quarantined conflicting native claim.
+            value=row.get('round')
+            if value is not None and (not isinstance(value,str) or value.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล')):return False
+            if str(row.get('roundBasis','')).startswith('conflicting_native_'):return False
+        else:raise ValueError('unsupported_field')
         if not re.fullmatch(r'scores24-badminton-[A-Za-z0-9_-]{1,120}',row['id']):return False
         if not all(isinstance(row.get(k),str) and row[k].strip() for k in ('aId','bId','a','b','competition')) or row['aId']==row['bId']:return False
         url=urlsplit(row['source'])
@@ -38,9 +47,9 @@ def gap_kind(row):
     d=row.get('discipline') in ('singles','doubles')
     return 'both' if not g and not d else 'gender' if not g else 'discipline' if not d else 'unsupported_combination'
 
-def plan(board,day,now):
+def plan(board,day,now,field='category'):
     Q['audit'](board,None,day,now)
-    rows=[r for r in board['matches'] if eligible(r,day,now)]
+    rows=[r for r in board['matches'] if eligible(r,day,now,field)]
     # Prefer a fixture with one explicit partial category field; then stable
     # identity order. This is a single diagnostic, not a full crawl.
     rows.sort(key=lambda r:(not bool(r.get('gender') or r.get('discipline')),r['id']))
@@ -67,11 +76,36 @@ def select_target(rows,gap,competition_index=0):
     if competition_index>=len(labels):return None,len(labels)
     return sorted(groups[labels[competition_index]],key=lambda r:r['id'])[0],len(labels)
 
-def review(html,row,day,now):
-    if not eligible(row,day,now):raise ValueError('ineligible_fixture')
+def round_review(exact,row,now):
+    # Exact native match objects are already bound to ID, both sides,
+    # kickoff and URL. Also require the same tournament edition and no
+    # contradictory category claims. Do not inherit a league round.
+    outcomes=collections.Counter();rounds=set()
+    base=P['D']['badminton_competition_key'](row['competition'])
+    for obj in exact:
+        title=obj.get('uniqueTournamentName')
+        if not isinstance(title,str) or not base or P['D']['badminton_competition_key'](title)!=base:
+            outcomes['tournament_label_unconfirmed']+=1;continue
+        try:normalized=S['normalize'](obj,{'name':title},'badminton',now.isoformat())
+        except (ValueError,TypeError,KeyError,AttributeError,IndexError):
+            outcomes['detail_shape_unconfirmed']+=1;continue
+        if str(normalized.get('categoryBasis','')).startswith('conflicting_native_') or not P['D']['badminton_exact_association'](row,normalized):
+            outcomes['category_or_fixture_conflict']+=1;continue
+        value,basis=S['badminton_native_round'](obj)
+        if not value or normalized.get('round')!=value or basis!='explicit_native_round_fields':
+            outcomes[basis or 'round_missing']+=1;continue
+        rounds.add(value);outcomes['explicit_round_candidate']+=1
+    candidate=next(iter(rounds)) if len(rounds)==1 and outcomes['explicit_round_candidate']==len(exact) and exact else None
+    return dict(status='detail_round_review_candidate' if candidate else 'detail_round_unconfirmed',
+        exactIdentityObjects=len(exact),outcomes=dict(outcomes),roundCandidate=candidate,
+        actualRoundsWritten=0,publicationEnabled=False)
+
+def review(html,row,day,now,field='category'):
+    if not eligible(row,day,now,field):raise ValueError('ineligible_fixture')
+    candidate_key='roundCandidate' if field=='round' else 'categoryCandidate'
     if len(html.encode('utf-8'))>CAP:raise ValueError('size_limit')
     match=re.search(r'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',html)
-    if not match:return dict(status='detail_state_missing',exactIdentityObjects=0,categoryCandidate=None)
+    if not match:return dict(status='detail_state_missing',exactIdentityObjects=0,**{candidate_key:None})
     state=json.loads(json.loads(match[1]))
     if not isinstance(state,dict) or not isinstance(state.get('queries'),list):raise ValueError('invalid_state')
     stack=[q.get('state',{}).get('data') for q in state['queries'] if isinstance(q,dict) and isinstance(q.get('state'),dict)]
@@ -93,7 +127,8 @@ def review(html,row,day,now):
                 if S['BASE']+'/en/badminton/m-'+obj['slug']!=row['source']:continue
             except (ValueError,TypeError,KeyError,AttributeError):continue
             exact.append(obj)
-    if not exact:return dict(status='detail_identity_not_confirmed',exactIdentityObjects=0,categoryCandidate=None)
+    if not exact:return dict(status='detail_identity_not_confirmed',exactIdentityObjects=0,**{candidate_key:None})
+    if field=='round':return round_review(exact,row,now)
     outcomes=collections.Counter();categories=set();signals=collections.Counter()
     base=P['D']['badminton_competition_key'](row['competition'])
     for obj in exact:
@@ -130,17 +165,18 @@ def review(html,row,day,now):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
-def live(row,day,now):
+def live(row,day,now,field='category'):
+    candidate_key='roundCandidate' if field=='round' else 'categoryCandidate'
     try:
         req=urllib.request.Request(row['source'],headers={'User-Agent':'Rallybook-source-diagnostic/1.0','Accept':'text/html'})
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as r:
-            if r.status!=200 or r.geturl()!=row['source'] or r.headers.get_content_type()!='text/html':return dict(status='unexpected_response',categoryCandidate=None)
+            if r.status!=200 or r.geturl()!=row['source'] or r.headers.get_content_type()!='text/html':return dict(status='unexpected_response',**{candidate_key:None})
             raw=r.read(CAP+1)
-            if len(raw)>CAP:return dict(status='response_too_large',categoryCandidate=None)
+            if len(raw)>CAP:return dict(status='response_too_large',**{candidate_key:None})
             enc=r.headers.get_content_charset() or 'utf-8'
-        return review(raw.decode(enc),row,day,now)
-    except urllib.error.HTTPError as e:return dict(status='http_error',httpStatus=e.code,categoryCandidate=None)
-    except (OSError,ValueError,TypeError,KeyError,LookupError,OverflowError):return dict(status='fetch_or_validation_failed',categoryCandidate=None)
+        return review(raw.decode(enc),row,day,now,field)
+    except urllib.error.HTTPError as e:return dict(status='http_error',httpStatus=e.code,**{candidate_key:None})
+    except (OSError,ValueError,TypeError,KeyError,LookupError,OverflowError):return dict(status='fetch_or_validation_failed',**{candidate_key:None})
 
 def self_test():
     day=dt.date(2026,12,10);now=dt.datetime(2026,12,10,12,tzinfo=BKK)
@@ -173,27 +209,48 @@ def self_test():
     assert select_target([other,duplicate,row],'gender',2)==(None,2)
     assert select_target([row],'both',0)==(None,0)
     assert 'Test A' not in json.dumps(incomplete)
-    print('PASS: exact native match detail binding, explicit category, conflict and same-origin URL guards')
+    # Round mode is independent of a missing category, but never overrides
+    # an existing round or accepts conflicting/partial native evidence.
+    rr=dict(row,gender='women',discipline='singles')
+    ro=dict(obj,round='Quarterfinal')
+    assert len(plan(dict(board,matches=[rr]),day,now,'round'))==1
+    assert not plan(dict(board,matches=[rr]),day,now)
+    assert review(html(ro),rr,day,now,'round')['roundCandidate']=='Quarter-final'
+    assert review(html(ro,dict(ro,roundName='Quarter-final')),rr,day,now,'round')['roundCandidate']=='Quarter-final'
+    assert review(html(ro,dict(ro,round='Final')),rr,day,now,'round')['roundCandidate'] is None
+    assert review(html(ro,obj),rr,day,now,'round')['roundCandidate'] is None
+    assert review(html(dict(ro,roundName='Final')),rr,day,now,'round')['roundCandidate'] is None
+    assert review(html(dict(ro,uniqueTournamentName='Synthetic Open 2025, WS')),rr,day,now,'round')['roundCandidate'] is None
+    assert review(html(dict(ro,uniqueTournamentName='Synthetic Open 2026, MS')),rr,day,now,'round')['roundCandidate'] is None
+    assert review(html(dict(ro,matchDate='2026-12-10T21:00:00+07:00')),rr,day,now,'round')['roundCandidate'] is None
+    assert not eligible(dict(rr,round='Final'),day,now,'round')
+    assert not eligible(dict(rr,roundBasis='conflicting_native_round_fields'),day,now,'round')
+    assert 'Test A' not in json.dumps(review(html(ro),rr,day,now,'round'))
+    print('PASS: exact native match detail binding, explicit category and round, conflict and same-origin URL guards')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,required=True)
     p.add_argument('--live',action='store_true')
+    p.add_argument('--field',choices=('category','round'),default='category')
     p.add_argument('--gap',choices=('any','both','gender','discipline','unsupported_combination'),default='any')
     p.add_argument('--competition-index',type=int,default=0)
     a=p.parse_args()
     if a.competition_index<0:p.error('competition index must be nonnegative')
+    if a.field=='round' and a.gap!='any':p.error('round mode requires --gap any')
     now=dt.datetime.now(BKK)
     board=Q['read'](ROOT.parent/'dist/sports-daily/badminton'/f'{a.date}.json.gz')
-    rows=plan(board,a.date,now)
+    rows=plan(board,a.date,now,a.field)
     report=dict(status='detail_plan',date=a.date.isoformat(),fixtureRows=len(board['matches']),boardAttemptedAt=board.get('attemptedAt'),eligibleDetailTargets=len(rows),requestsAttempted=0,actualCategoriesWritten=0,publicationEnabled=False)
-    report.update(plan_summary(rows))
+    report.update(field=a.field,actualRoundsWritten=0)
+    if a.field=='category':report.update(plan_summary(rows))
+    else:report.update(roundMissingEligibleTargets=len(rows),distinctCompetitionLabels=len({r['competition'] for r in rows}))
     targets=[r for r in rows if a.gap=='any' or gap_kind(r)==a.gap]
     target,strata=select_target(rows,a.gap,a.competition_index)
     report.update(selectedGap=a.gap,eligibleSelectedGapTargets=len(targets),
         eligibleCompetitionStrata=strata,selectedCompetitionIndex=a.competition_index,selectedTargetAvailable=target is not None)
     if a.live and target is not None:
-        report.update(detail=live(target,a.date,now),requestsAttempted=1,status='detail_diagnostic_complete')
+        report.update(detail=live(target,a.date,now,a.field),requestsAttempted=1,status='detail_diagnostic_complete')
     print(json.dumps(report,sort_keys=True))
     return 0
 
