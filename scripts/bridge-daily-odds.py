@@ -85,12 +85,12 @@ def active_double_chance_leg(row,q,now):
 
 
 def verified_double_chance(rows,records,now,prior=None):
-    """Attach fresh, independently bound source proof without withdrawing legacy prices."""
+    """Attach fresh or bounded retained exact source proof; never advance its clock."""
     prior=prior or {}
     counts=collections.Counter(r.get('id') for r in rows)
     fixtures={r['id']:r for r in rows if isinstance(r.get('id'),str) and counts[r['id']]==1 and not PENDING_ESPN(r) and r.get('status') in ('scheduled','live')}
     groups=collections.defaultdict(list);observations=collections.defaultdict(list)
-    stats=collections.Counter(eligibleFixtures=0,verifiedCandidates=0,verifiedSelected=0,filled=0,refreshed=0,evidenceAttached=0,retainedNewerOrDifferent=0)
+    stats=collections.Counter(eligibleFixtures=0,verifiedCandidates=0,verifiedSelected=0,filled=0,refreshed=0,evidenceAttached=0,retainedNewerOrDifferent=0,retainedPrematchSelected=0,ambiguousLatest=0,freshSelected=0)
     keys={'id','provider','aId','bId','start'}
     required={'1X','12','X2'}
     def token(v):
@@ -104,7 +104,7 @@ def verified_double_chance(rows,records,now,prior=None):
         r=fixtures.get(q.get('matchId'))
         if not r or (q.get('a'),q.get('b'))!=(r.get('a'),r.get('b')):continue
         t=R['instant'](q.get('checkedAt'));book=R['named_book'](q)
-        if not t or not book or not dt.timedelta(0)<=now-t<=dt.timedelta(hours=1) or (q.get('source'),q.get('observationBasis'))!=FOOTBALL_QUOTE_SOURCES['MoviOdds']:continue
+        if not t or not book or not dt.timedelta(0)<=now-t<=dt.timedelta(hours=24 if r['status']=='scheduled' else 1) or (q.get('source'),q.get('observationBasis'))!=FOOTBALL_QUOTE_SOURCES['MoviOdds']:continue
         if q.get('period') not in ('match','match-inplay') or q.get('selection') not in required or not valid_price(q.get('price')) or q.get('unit')!='winner' or q.get('line') not in (None,''):continue
         # Include otherwise usable legacy legs in the conflict veto.
         obs=(r['id'],t,book)
@@ -125,10 +125,11 @@ def verified_double_chance(rows,records,now,prior=None):
         if len({v[1] for v in values.values()})!=3:continue
         # Never select between conflicting same-book observations, including
         # an incomplete legacy observation or a different source market group.
-        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or q.get('sourceMarketGroupId') not in (None,'',gid) or ('sourceReversed' in q and q['sourceReversed']!=rev) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observations[key[:3]]):continue
+        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or q.get('sourceMarketGroupId') not in (None,'',gid) or ('sourceReversed' in q and q['sourceReversed']!=rev) or ('dailyBinding' in q and q['dailyBinding']!=legs[0]['dailyBinding']) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observations[key[:3]]):continue
         quote=dict(prices={k:v[0] for k,v in values.items()},checkedAt=t.isoformat(),bookmaker=book,provider='MoviOdds',sourceMatchId=sid,period=period,stage=stage,
                    identityVerified=True,sourceIdentityBasis='unique_exact_league_team_kickoff',dailyBinding=dict(legs[0]['dailyBinding']),sourceReversed=rev,sourceMarketGroupId=gid,
-                   sourceSelectionIds={k:v[1] for k,v in values.items()},observationBasis='market_polled_at',source=legs[0]['source'])
+                   sourceSelectionIds={k:v[1] for k,v in values.items()},sourceMarketName='double chance',observationBasis='market_polled_at',source=legs[0]['source'])
+        if now-t>dt.timedelta(hours=1):quote['retainedPrematch']=True
         candidates[mid].append((t,book,quote))
     def comparable(q):
         return isinstance(q,dict) and all(k in q for k in ('prices','checkedAt','bookmaker','provider','sourceMatchId','period','stage'))
@@ -137,17 +138,29 @@ def verified_double_chance(rows,records,now,prior=None):
     for mid,options in candidates.items():
         latest=max(t for t,_,_ in options)
         pool=[q for t,_,q in options if t==latest]
-        if len(pool)!=1:continue
-        q=pool[0];r=fixtures[mid];stats['verifiedCandidates']+=1
-        old=r.get('doubleChanceQuote');previous=prior.get(mid)
+        r=fixtures[mid];old=r.get('doubleChanceQuote');previous=prior.get(mid)
+        # If several books share the newest clock, only an exact existing
+        # displayed observation may disambiguate; never choose by price.
+        if len(pool)!=1:
+            pool=[q for q in pool if same(old,q) or same(previous,q)]
+        if len(pool)!=1:
+            stats['ambiguousLatest']+=1;continue
+        q=pool[0];stats['verifiedCandidates']+=1
+        retained=q.get('retainedPrematch') is True
+        # A stale observation may fill an empty cell or attach proof to
+        # the identical legacy value, never replace a different price.
+        if retained and any(v is not None and not same(v,q) for v in (old,previous)):
+            stats['retainedNewerOrDifferent']+=1;continue
         def safe(v):
             if v is None:return True
             if not comparable(v):return False
             t=R['instant'](v['checkedAt'])
+            if t==latest and any(k in v and v[k]!=q.get(k) for k in ('dailyBinding','sourceMarketGroupId','sourceSelectionIds','sourceReversed')):return False
             return bool(t and (t<latest or same(v,q)))
         if not safe(old) or not safe(previous):
             stats['retainedNewerOrDifferent']+=1;continue
         stats['verifiedSelected']+=1
+        stats['retainedPrematchSelected' if retained else 'freshSelected']+=1
         if old==q:continue
         if old is None:stats['filled']+=1
         elif same(old,q):stats['evidenceAttached']+=1
