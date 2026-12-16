@@ -1003,7 +1003,7 @@ function lineupCoverageSlice(inv,season=''){
   startingFive:cell(sum('eligible'),sum('verified')),
   benchObserved:cell(sum('eligible'),sum('benchObserved')),
   continuity:cell(sum('adjacentPairs'),sum('comparablePairs')),
-  sameFive:cell(sum('comparablePairs'),retainedStarterCounts[5]),
+  sameFive:{eligible:sum('comparablePairs'),available:retainedStarterCounts[5],pct:sum('comparablePairs')?Math.round(10000*retainedStarterCounts[5]/sum('comparablePairs'))/100:null},
   dnpObservedTeamGames:inv.provider==='ESPN'?sum('dnpObserved'):null,
   retainedStarterCounts};
 }
@@ -1885,7 +1885,7 @@ async function showLeagueModules(){
   const draw=()=>{
    const scope=lineupCoverageSlice(lineupInv,season.value);
    const cells=[['Starting five (team-games)',scope.startingFive],['Bench observed (team-games)',scope.benchObserved],['Adjacent pairs',scope.continuity]];
-   $('bc-lineup-inv-summary').innerHTML='<h5>Season coverage — '+esc(season.value||'ทุกฤดูกาล')+'</h5><p>ทีม-ฤดูกาล '+scope.teamSeasonPairs+' · ทีม '+scope.uniqueTeams+' · ตัวหารเป็นทีม-นัด (หนึ่งแมตช์มีสองทีม) · สรุปทั้งฤดูกาล ไม่เปลี่ยนตามตัวกรองทีม</p>'+table(['Metric','Eligible','Available','Missing','Coverage %','To 90%'],cells.map(([k,v])=>'<tr>'+[k,v.eligible,v.available,v.missing,v.pct,v.additionalTo90].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'))+'<p>ตัวจริงเหมือนเดิมทั้ง 5 คน '+esc(scope.sameFive.available)+' / '+esc(scope.sameFive.eligible)+' คู่ ('+esc(scope.sameFive.pct)+'%) · DNP ที่พบ (ทีม-นัด) '+esc(scope.dnpObservedTeamGames)+'</p>'+table(['จำนวนตัวจริงที่คงเดิม','คู่แข่งขันที่เปรียบเทียบได้','%'],scope.retainedStarterCounts.map((n,i)=>'<tr>'+[i,n,scope.continuity.available?Math.round(10000*n/scope.continuity.available)/100:null].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'));
+   $('bc-lineup-inv-summary').innerHTML='<h5>Season coverage — '+esc(season.value||'ทุกฤดูกาล')+'</h5><p>ทีม-ฤดูกาล '+scope.teamSeasonPairs+' · ทีม '+scope.uniqueTeams+' · ตัวหารเป็นทีม-นัด (หนึ่งแมตช์มีสองทีม) · สรุปทั้งฤดูกาล ไม่เปลี่ยนตามตัวกรองทีม</p>'+table(['Metric','Eligible','Available','Missing','Coverage %','To 90%'],cells.map(([k,v])=>'<tr>'+[k,v.eligible,v.available,v.missing,v.pct,v.additionalTo90].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'))+'<p>ตัวจริงเหมือนเดิมทั้ง 5 คน '+esc(scope.sameFive.available)+' / '+esc(scope.sameFive.eligible)+' คู่ ('+(scope.sameFive.pct===null?'—':esc(scope.sameFive.pct)+'%')+') · DNP ที่พบ (ทีม-นัด) '+esc(scope.dnpObservedTeamGames)+'</p>'+table(['จำนวนตัวจริงที่คงเดิม','คู่แข่งขันที่เปรียบเทียบได้','%'],scope.retainedStarterCounts.map((n,i)=>'<tr>'+[i,n,scope.continuity.available?Math.round(10000*n/scope.continuity.available)/100:null].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>'));
    const list=lineupCoverageRows(lineupInv,season.value,filter.value,query.value);
    $('bc-lineup-inv-rows').innerHTML='<p>'+list.length+' ทีม-ฤดูกาล · แสดงสูงสุด 200 · CSV ครบตามตัวกรอง</p>'+table(heads,list.slice(0,200).map(t=>'<tr>'+vals(t).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
    $('bc-lineup-inv-csv').onclick=()=>{const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};saveHistoryFile('\ufeff'+[['League ID','Provider','Checked at',...heads],...list.map(t=>[league.id,lineupInv.provider,lineupInv.checkedAt,...vals(t)])].map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8','basketball-lineup-coverage-'+league.id+'.csv');};
