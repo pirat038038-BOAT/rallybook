@@ -3,7 +3,7 @@ import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys
 from urllib.parse import urlsplit
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'.rallybook-deploy'
-REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json'}
+REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json','basketball-center.html','basketball-center.js','basketball-api/league-master-priority-a.json'}
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
@@ -45,6 +45,14 @@ def stage_tournament_master(public, capacity):
   target.unlink(missing_ok=True)
   print('Optional tournament master generation failed: '+str(e),file=sys.stderr)
   return {'status':'unavailable'}
+def basketball_readback_names(files,today):
+ # Reports and archive days are optional observations, not fabricated if absent.
+ day=dt.date.fromisoformat(today)
+ days=[day.isoformat(),(day+dt.timedelta(days=1)).isoformat(),(day+dt.timedelta(days=2)).isoformat()]
+ names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json'}
+ names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
+ return names.intersection(files)
+
 def main():
  check='--check-only' in sys.argv
  if not check and (os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main'):raise SystemExit('Authorized main workflow only')
@@ -76,6 +84,7 @@ def main():
  if master_ready:names.add('daily/tournament-master.json')
  if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ names.update(basketball_readback_names(files,today))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
  (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')
 if __name__=='__main__':main()

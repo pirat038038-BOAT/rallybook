@@ -764,6 +764,7 @@ def deduplicate(rows):
   else:
    old=next((x for x in choices if x['provider']!=m['provider'] and not (x.get('gender') and m.get('gender') and x['gender']!=m['gender'])),None)
   if old:
+   football_gender_conflict='-football-' in m['id'] and bool(old.get('genderConflict') or m.get('genderConflict'))
    if name_key(m['a'])==name_key(old['b']) and name_key(m['b'])==name_key(old['a']):
     m={**m,'a':old['a'],'b':old['b'],'aId':m.get('bId'),'bId':m.get('aId'),'score':m['score'][::-1],'periodScores':m.get('periodScores',[[],[]])[::-1],'prices':m.get('prices',[None,None])[::-1],'winner':3-m['winner'] if m.get('winner') in (1,2) else m.get('winner')}
     if '-basketball-' in m['id'] and isinstance(m.get('halfScores'),list) and len(m['halfScores'])==2 and all(isinstance(p,list) and len(p)==2 for p in m['halfScores']):
@@ -786,6 +787,7 @@ def deduplicate(rows):
    contexts=old.get('sourceContexts',[])+m.get('sourceContexts',[]);quotes=old.get('priceQuotes',[])+m.get('priceQuotes',[]);ranks=old.get('standings') or [None,None]
    proofs={(p['provider'],p['source']):p for p in old.get('alsoReportedBy',[])};proofs[(m['provider'],m['source'])]={'provider':m['provider'],'source':m['source'],'checkedAt':m['checkedAt']}
    if badminton:proofs=badminton_merge_proofs(old,m)
+   football_round_conflict='-football-' in m['id'] and (bool(old.get('roundConflict') or m.get('roundConflict')) or (FOOTBALL_FILL['key'](old) is not None and FOOTBALL_FILL['key'](old)==FOOTBALL_FILL['key'](m) and FOOTBALL_FILL['round_disagreement'](old,m)))
    conflict=old['status']=='completed' and m['status']=='completed' and old['score']!=m['score']
    if conflict:old.setdefault('sourceConflicts',[]).append({'provider':m['provider'],'score':m['score'],'source':m['source']});old['winner']=None
    elif m['status']=='completed' and old['status'] not in ['completed','cancelled']:
@@ -803,6 +805,7 @@ def deduplicate(rows):
      proofs[(old['provider'],old['source'])]={'provider':old['provider'],'source':old['source'],'checkedAt':old['checkedAt']}
      old.clear();old.update(m)
    elif old['status']=='completed' and old.get('winner') is None and m['status']=='completed' and m.get('winner') is not None:old['winner']=m['winner']
+   if football_round_conflict:FOOTBALL_FILL['quarantine_round'](old)
    if not badminton and m.get('countryBasis')=='league' and old.get('countryBasis')!='league' and m.get('country'):
     old.update(country=m['country'],countryBasis='league')
     if '-football-' in m['id']:
@@ -811,7 +814,17 @@ def deduplicate(rows):
      if FOOTBALL_FILL['valid_evidence'](evidence):old.setdefault('fieldEvidence',{})['country']=evidence
    if not badminton:
     for field in ['country','gender','discipline']:
-     if not old.get(field) and m.get(field):old[field]=m[field]
+     if not old.get(field) and m.get(field):
+      if field=='gender' and '-football-' in m['id']:
+       if football_gender_conflict:continue
+       evidence=(m.get('fieldEvidence') or {}).get('gender')
+       if isinstance(evidence,dict) and evidence.get('basis') in ('explicit_native_gender_fields','explicit_native_league_title_gender'):
+        if FOOTBALL_FILL['key'](old)!=FOOTBALL_FILL['key'](m) or not FOOTBALL_FILL['key'](m) or FOOTBALL_FILL['proof'](m,'gender')!=evidence:continue
+        old.setdefault('fieldEvidence',{})['gender']=copy.deepcopy(evidence)
+      old[field]=m[field]
+   if football_gender_conflict:
+    old['genderConflict']=True;old['gender']=''
+    if isinstance(old.get('fieldEvidence'),dict):old['fieldEvidence'].pop('gender',None)
    old['sourceContexts']=list({(c.get('provider'),c.get('providerMatchId'),c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values()) if badminton else list({(c.get('tableKey'),tuple(c.get('teamIds',[]))):c for c in contexts}.values());old['priceQuotes']=[q for q in quotes if isinstance(q,dict) and CONTEXT['BADMINTON_BINDING'](old,q)] if badminton else quotes;old['standings']=[a or b or c for a,b,c in zip(old.get('standings') or [None,None],ranks,m.get('standings') or [None,None])]
    old['alsoReportedBy']=[p for p in proofs.values() if (p.get('mappingConflict') or (p['provider'],p['source'])!=(old['provider'],old['source']))] if badminton else [p for p in proofs.values() if p['source']!=old['source']];continue
   choices.append(m);result.append(m)
@@ -1331,12 +1344,13 @@ def badminton_column_recovery_order(jobs,today,folder,now):
  if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
  try:
   audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
-  demand={};overdue={};unverified_upcoming={}
+  demand={};overdue={};unverified_upcoming={};unknown_history={}
+  # Only fields a fixture/result collector can reasonably recover.
+  # Private ranking, market quotes and calendar-only fields have separate collectors.
+  fields={'verifiedKickoff','competition','country','category','round',
+          'participantA','participantB','status','score','winner','gameScores','game1','game2','game3'}
   for i in slots:
    day=jobs[i][4];path=folder/(day.isoformat()+'.json.gz')
-   if not path.exists():
-    if day>today:unverified_upcoming[day]=1
-    continue
    try:
     board=read(path)
     report=audit(board,None,day,now)
@@ -1349,22 +1363,35 @@ def badminton_column_recovery_order(jobs,today,folder,now):
        start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
        if start.tzinfo is not None and start<now:overdue[day]+=1
       except (KeyError,TypeError,ValueError,AttributeError):continue
+     # An empty historical archive is not proof of a complete schedule.
+     if not report['rows']:unknown_history[day]='empty_board'
     if day>today:
      stamp=report.get('boardAttemptedAt')
      try:
       age=(now-dt.datetime.fromisoformat(stamp)).total_seconds()
      except (ValueError,TypeError,OverflowError):age=None
-     unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or board.get('connectionStatus')!='ok')
-    # Rankings are sourced from the private internal archive, not Scores24.
-    fields=[c for c in report['columns'] if c['column'] in ('category','round','gameScores','game1','game2','game3')]
-    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in fields)
+     # A recent write or successful connection alone does not establish
+     # that a provider actually observed this exact date.
+     health=report.get('datedBoardHealth',{})
+     unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or
+         board.get('connectionStatus')!='ok' or health.get('status')!='fresh_dated_board')
+    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in report['columns'] if c['column'] in fields)
    except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
     if day>today:unverified_upcoming[day]=1
+    else:unknown_history[day]='missing_or_invalid_board'
     continue
   ordered=list(jobs)
-  selected=sorted((jobs[i] for i in slots),key=lambda j:(-overdue.get(j[4],0),-unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
+  selected=sorted((jobs[i] for i in slots),key=lambda j:(
+      -overdue.get(j[4],0),-int(j[4] in unknown_history),
+      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
   for i,j in zip(slots,selected):ordered[i]=j
-  return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected if demand.get(j[4],0)>0],'overdueResultDates':{d.isoformat():v for d,v in overdue.items() if v},'unverifiedUpcomingDates':[d.isoformat() for d,v in unverified_upcoming.items() if v],'policy':'existing_scores24_slots_only_overdue_then_unverified_upcoming_then_column_gap','targetPct':90}
+  return ordered,{'active':ordered!=jobs,
+      'prioritizedDates':[j[4].isoformat() for j in selected if overdue.get(j[4],0) or j[4] in unknown_history or unverified_upcoming.get(j[4],0) or demand.get(j[4],0)>0],
+      'overdueResultDates':{d.isoformat():v for d,v in overdue.items() if v},
+      'unknownHistoricalDates':{d.isoformat():v for d,v in sorted(unknown_history.items())},
+      'unverifiedUpcomingDates':[d.isoformat() for d,v in sorted(unverified_upcoming.items()) if v],
+      'columnShortfallCells':{d.isoformat():v for d,v in sorted(demand.items())},
+      'policy':'existing_scores24_slots_only_overdue_then_unknown_history_then_unverified_upcoming_then_column_gap','targetPct':90}
  except (OSError,ValueError,TypeError,KeyError,OverflowError):
   return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
 

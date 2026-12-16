@@ -5,6 +5,7 @@ from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';OUT=D/'sports-daily';C=runpy.run_path(str(ROOT/'scripts/sports-context.py'));S=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'));A=runpy.run_path(str(ROOT/'scripts/aiscore-context.py'));P=runpy.run_path(str(ROOT/'scripts/scores24-markets.py'));TZ=ZoneInfo('Asia/Bangkok');CACHE=pathlib.Path('/tmp/rally-sports-context');CACHE.mkdir(exist_ok=True);FETCH_LOCK=threading.Lock();SOURCE_BACKOFF=ROOT/'data/sports-source-backoff.json'
 RANKS=runpy.run_path(str(ROOT/'scripts/football-rank-history.py'))
 RECOVERY=runpy.run_path(str(ROOT/'scripts/daily-column-recovery.py'))
+FOOTBALL_TABLE_DEMAND=runpy.run_path(str(ROOT/'scripts/football-domestic-table-demand.py'))
 VOLLEYBALL_FILL=runpy.run_path(str(ROOT/'scripts/volleyball-native-board-fill.py'))
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 def read(p):
@@ -582,6 +583,11 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    return key,{'sport':sport,'provider':ctx['provider'],'leagueName':(ctx['leagueName'] if 'college' in ctx.get('feed','') else json.loads(b).get('name',ctx['leagueName'])) if ctx['provider']=='ESPN' else ctx['leagueName'],'gender':'women' if 'womens-' in ctx.get('feed','') or '/wnba' in ctx.get('feed','') else 'men' if 'mens-' in ctx.get('feed','') or '/nba' in ctx.get('feed','') else None,'notApplicable':not rows,'rows':rows,'checkedAt':stamp,'source':url},None
   except Exception as e:return key,None,{'source':url,'error':str(e)}
  gap_scores=RECOVERY['table_priority'](docs,today)
+ if hourly_odds:
+  extra,football_scores=FOOTBALL_TABLE_DEMAND['plan'](docs,today,dt.datetime.now(TZ),table_jobs,checks=state.get('tableChecks',{}))
+  table_jobs.update(extra)
+  for key,score in football_scores.items():gap_scores[key]=max(gap_scores[key],score)
+  print('Football reviewed domestic table demand:',len(football_scores),'candidate keys;',len(extra),'added jobs',flush=True)
  volleyball_today_scores=RECOVERY['volleyball_today_priority'](docs,today)
  basketball_today_scores=RECOVERY['basketball_forward_priority'](docs,today)
  jobs=RECOVERY['ordered_jobs'](list(table_jobs.items()),gap_scores,state,volleyball_today_scores,basketball_today_scores) if hourly_odds else sorted(table_jobs.items(),key=lambda i:(i[1]['provider']!='ESPN',i[0]))
@@ -603,6 +609,13 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
  prior_candidates=RECOVERY['basketball_prior_jobs'](docs,today,previous,jobs) if hourly_odds else []
+ football_prior_scores={}
+ if hourly_odds:
+  football_prior_jobs,football_prior_scores=FOOTBALL_TABLE_DEMAND['prior_plan'](docs,today,dt.datetime.now(TZ),state['tables'],previous)
+  prior_candidates=dict(prior_candidates)
+  for key,ctx in football_prior_jobs.items():prior_candidates.setdefault(key,ctx)
+  prior_candidates=list(prior_candidates.items())
+  for key,score in football_prior_scores.items():prior_scores[key]=max(prior_scores[key],score)
  scores24_prior_jobs=RECOVERY['basketball_scores24_prior_queue'](docs,today,state['tables'],previous,previous_checks,dt.datetime.now(TZ)) if hourly_odds else []
  # Reserve at most one of the existing four prior-season league slots.
  prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs)) if hourly_odds else []
@@ -657,7 +670,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
    save(path,doc)
   daily.setdefault(sport,{})[day]={**after,'sourceUpdatedAt':doc['attemptedAt'],'enrichedAt':doc['enrichedAt'],'contextRecoveryDelta':{'rankedSides':after['rankedSides']-before['rankedSides'],'pricedMatches':after['pricedMatches']-before['pricedMatches'],'missingStandingFields':after['missingStandingFields']-before['missingStandingFields']}}
  save(OUT/'index.json',index)
- report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'basketballCurrentTablesRetained':sum(v.get('status') in ('partial_retained','newer_cache_retained') for k,v in state.get('tableChecks',{}).items() if k in table_jobs and table_jobs[k].get('sport')=='basketball'),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
+ report={'basketballNativeBoardRecovery':basketball_board_health,'volleyballOddsBoardRecovery':volleyball_board_health,'badmintonOddsBoardRecovery':badminton_board_health,'schemaVersion':2,'dates':daily,'checkedAt':dt.datetime.now(TZ).isoformat(),'coverage':counts,'tables':len(state['tables']),'exactMarketBatchHealth':market_health,'missingColumnRecovery':{'prioritizedTableKeys':sum(v>0 for v in gap_scores.values()),'volleyballTodayExactTableKeys':len(volleyball_today_scores),'volleyballTodayPriorityGapWeight':sum(volleyball_today_scores.values()),'basketballTodayExactTableKeys':len(basketball_today_scores),'basketballTodayPriorityGapWeight':sum(basketball_today_scores.values()),'basketballCurrentTablesRetained':sum(v.get('status') in ('partial_retained','newer_cache_retained') for k,v in state.get('tableChecks',{}).items() if k in table_jobs and table_jobs[k].get('sport')=='basketball'),'footballDomesticPriorTargetKeys':len(football_prior_scores),'footballDomesticPriorWeightedSides':sum(football_prior_scores.values()),'footballDomesticPriorAttempts':sum(j[0] in football_prior_scores for j in prior_jobs),'footballDomesticPriorVerified':sum(j[0] in football_prior_scores and previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonAttempts':len(prior_jobs)+len(scores24_prior_jobs),'basketballScores24PriorAttempts':len(scores24_prior_jobs),'basketballScores24PriorVerified':sum(previous_checks.get(k,{}).get('status')=='ok' for k in scores24_prior_jobs),'previousSeasonVerified':sum(previous_checks.get(j[0],{}).get('status')=='ok' for j in prior_jobs),'previousSeasonTargetKeys':len(prior_scores),'previousSeasonTargetSides':sum(prior_scores.values()),'previousSeasonChecks':[{'tableKey':j[0],'requestedSeason':j[2],'targetSides':prior_scores[j[0]],'status':previous_checks.get(j[0],{}).get('status'),'checkedAt':previous_checks.get(j[0],{}).get('checkedAt'),'sourceCheckedAt':previous_checks.get(j[0],{}).get('sourceCheckedAt')} for j in prior_jobs]},'errors':errors};save(OUT/'enrichment-health.json',report);print(json.dumps(report,ensure_ascii=False),flush=True);return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--seconds',type=int,default=130);p.add_argument('--recent',action='store_true');p.add_argument('--hourly-odds',action='store_true');a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:

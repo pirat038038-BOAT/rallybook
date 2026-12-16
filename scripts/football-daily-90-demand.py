@@ -34,7 +34,7 @@ def route(column):
         return 'verified_odds_archive_then_authorized_market_feed'
     if column.startswith(('previousRank', 'history', 'h2h', 'archiveForm')):
         return 'bound_historical_archive'
-    if column.startswith(('rank', 'points', 'wins', 'draws', 'losses')):
+    if column.startswith(('rank', 'points', 'wins', 'draws', 'losses', 'played', 'goalsFor', 'goalsAgainst', 'goalDifference')):
         return 'native_league_season_table_then_verified_crosswalk'
     if column in ('score', 'winner', 'verifiedFirstHalf', 'verifiedSecondHalf', 'status'):
         return 'native_fixture_result_refresh'

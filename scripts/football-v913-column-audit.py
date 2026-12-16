@@ -35,6 +35,24 @@ def getside(v,i):
 def price(v):
     return number(v) and 1<v<100000
 
+def stored_team_totals(s):
+    """Stored overall counts only; no audit-time imputation or split mixing."""
+    overall=obj(obj(s.get("views")).get("overall"))
+    def read(key,*aliases,signed=False):
+        values=[v for v in [s.get(key),*(overall.get(k) for k in (key,*aliases))] if v is not None]
+        if not values or any(not number(v) or int(v)!=v or abs(v)>1000000 or (not signed and v<0) for v in values):
+            return None
+        return int(values[0]) if all(v==values[0] for v in values) else None
+    p=read("played")
+    w,d,l=(read(k) for k in ("wins","draws","losses"))
+    if p is not None and (sum(v for v in (w,d,l) if v is not None)>p or all(v is not None for v in (w,d,l)) and w+d+l!=p):
+        p=None
+    gf=read("goalsFor","for");ga=read("goalsAgainst","against")
+    gd=read("goalDifference","difference",signed=True)
+    if gf is not None and ga is not None and gd is not None and gd!=gf-ga:
+        gf=ga=gd=None
+    return dict(played=p,goalsFor=gf,goalsAgainst=ga,goalDifference=gd)
+
 def measure(rows,forms,day,now):
     if not isinstance(rows,list):raise ValueError("Expected list of canonical rows")
     forms=obj(forms)
@@ -61,7 +79,7 @@ def measure(rows,forms,day,now):
         add("time",not conflict and r.get("kickoffConfirmed") is not False and local and local.date().isoformat()==day and r.get("time")==local.strftime("%H:%M"))
         for k in ("country","competition","round","a","b"):
             add(k,not conflict and not (k=="round" and r.get("roundConflict")) and text(r.get(k)))
-        add("gender",not conflict and r.get("gender") in ("men","women","mixed"))
+        add("gender",not conflict and not r.get("genderConflict") and r.get("gender") in ("men","women","mixed"))
         add("discipline",not conflict and r.get("discipline")=="teams")
         add("status",r.get("status") in ("scheduled","live","completed","postponed","cancelled","abandoned"))
         add("source",text(r.get("provider")) and str(r.get("source","")).startswith("https://") and stamp(r.get("checkedAt")) and stamp(r.get("checkedAt"))<=now)
@@ -86,6 +104,8 @@ def measure(rows,forms,day,now):
             for k in ("wins","draws","losses"):
                 v=overall.get(k) if overall.get(k) is not None else s.get(k)
                 add(k+side,not conflict and count(v))
+            for k,v in stored_team_totals(s).items():
+                add(k+side,not conflict and v is not None)
             records=f.get("records")
             archive=records[i] if isinstance(records,list) and len(records)==2 else None
             add("archiveForm"+side,not conflict and isinstance(archive,list) and len(archive)==3 and all(count(v) for v in archive) and sum(archive)>0)

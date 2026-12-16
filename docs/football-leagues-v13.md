@@ -23,3 +23,6 @@ Player & Squad tab: lazy-loaded latest source roster, verified feed and team ide
 
 ## V13.7
 Advanced Player Analytics tab compares two verified player-club identities in one league-season, last 5/10/15/20/25 listed matches or all available. Explicit totals with known sample counts, goals/assists per 90 using only paired positive-minute observations, separate match histories and CSV. Chart aligns by recency (not dates), latest 25, labels above bars, missing values shown as gaps. Roster listing does not prove appearance. No inferred goalkeeper metrics or cross-season transfers. Shared player model cache reused.
+
+## V13.8
+Career tab: latest unambiguous snapshot per exact ESPN league feed, up to eight seasons, excluding future and ambiguous observations. Search verified provider player ID across seasons, show separate club observations and observed season totals only if match IDs are unique. Compare two seasons and chart goals, assists, appearances, minutes, paired per-90 rates. No inferred transfer date or cross-league career claim. CSV season totals and observed club history. Shared archive identity index preserves global duplicate/alias checks while avoiding repeated full scans for each season. Goalkeeper metrics deferred: the current exporter only whitelists minutes, goals, assists and cards; team clean sheets are not individual goalkeeper statistics.
