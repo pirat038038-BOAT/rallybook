@@ -521,3 +521,23 @@ console.log('PASS country / level / series navigation');
  assert.deepEqual(c.validateMenuConfig(c.menuDefaults()),c.menuDefaults());
  console.log('PASS local dynamic menu, scoped labels, hidden descendants, stable sorting, custom shortcuts and strict import validation');
 }
+
+{
+ const a={...e,id:'master-a',series:'s1',status:'finished'},b={...a,id:'master-b'},d={...a,id:'master-d',country:'JPN',series:'missing'},z={...a,id:'master-z',name:'Other',series:'s1'};
+ const cal={seasons:{2026:{events:[a,b,d,z,z,null]},2025:{events:[{...d,from:'2025-05-01',to:'2025-05-03'}]}},catalogs:{countries:{entries:[{id:'THA',name:'Thailand'},{id:'JPN',name:'Japan'},{id:'JPN',name:'Japan duplicate'}]},series:{entries:[{id:'s1',name:'Open'}]}}};
+ const m=c.tournamentMaster(cal,{'2026-05-02':{}}),find=id=>m.rows.find(r=>r.year==='2026'&&r.event.id===id);
+ assert.equal(m.rawRows,7);assert.equal(m.invalid,1);assert.equal(m.rows.length,5);
+ assert(find('master-a').issues.includes('same-title-review'));assert(find('master-a').openable);
+ assert(find('master-z').issues.includes('duplicate-id-in-season'));assert.equal(find('master-z').openable,false);
+ assert(find('master-d').issues.includes('id-reused-across-seasons'));assert(find('master-d').issues.includes('country-master-duplicate'));assert(find('master-d').issues.includes('series-master-missing'));
+ assert.equal(find('master-a').indexedDays,1);assert.equal(c.masterDimension(m,'season')[0].editions,4);assert.equal(c.masterDimension(m,'country').find(g=>g.key==='JPN').records,2);
+ const priorities=c.validateMasterPriorities({version:1,entries:[{year:'2026',id:'master-a',priority:'A',note:'review'}]});
+ assert.equal(c.masterFilter(m,{priority:'A'},priorities).length,1);assert.equal(c.masterFilter(m,{year:'2025',priority:'A'},priorities).length,0);
+ assert.equal(c.validateMasterPriorities({version:1,entries:[{year:'2026',id:'master-a',priority:'D',note:''}]}),null);
+ const match={...final,id:'master-match',date:'2026-05-02',competition:a.name,tournamentCalendar:{...final.tournamentCalendar,id:a.id,from:a.from,to:a.to}};
+ const ambiguous={...match,id:'master-ambiguous',tournamentCalendar:{...match.tournamentCalendar,id:z.id}};
+ const map=c.masterMappings(m,[match,ambiguous,{...match,id:'dup'},{...match,id:'dup'}]);
+ assert.equal(map.linkedRows,1);assert.equal(map.unlinked,1);assert.equal(map.excluded,2);assert.equal(map.groups[0].eventId,a.id);
+ assert(c.masterCsv(c.masterFilter(m,{},priorities)).includes('"local_priority"'));assert(c.masterMappingCsv(map.groups).includes('"master-a"'));
+ console.log('PASS tournament master, raw duplicate audit, registry integrity, scoped priority and exact provider evidence');
+}
