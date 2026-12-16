@@ -19,10 +19,10 @@ function assess(input,now){
   const f=freshness(value,now);
   add(id,f.state==='fresh'?'pass':'fail',label+' · '+f.state,f);
  };
- const read=(id)=>input[id]?.ok?input[id].value:null;
+ const read=(id)=>input[id]?.ok&&input[id].value!=null?input[id].value:null;
  for(const id of ['page','index','daily','tables','history','weekly']){
   const r=input[id];
-  if(!r?.ok)add(id+'_route','fail',r?.error||'not read');
+  if(!r?.ok||r.value==null)add(id+'_route','fail',r?.error||'missing response payload');
   else add(id+'_route','pass','public route readable',{http:r.http??200});
  }
  const page=read('page');
@@ -95,6 +95,7 @@ function selfTest(){
   noOffset:freshness('2026-12-16T13:00:00',now).state==='unknown',
   thaiMidnight:thaiDay(Date.parse('2026-12-16T17:00:00Z'))==='2026-12-17',
   route:check({...base,page:{ok:false,error:'HTTP 503'}},'page_route','fail'),
+  nullPayload:check({...base,tables:wrap(null)},'tables_route','fail'),
   marker:check({...base,page:wrap('old page')},'page_contract','fail'),
   mismatch:check({...base,daily:wrap({...base.daily.value,matches:[]})},'daily_count','fail'),
   duplicate:check({...base,daily:wrap({...base.daily.value,matches:[row,row]})},'daily_contract','fail'),
@@ -121,6 +122,7 @@ async function fetchPublic(path,asText=false){
   let bytes=Buffer.concat(chunks);
   if(bytes[0]===31&&bytes[1]===139)bytes=gunzipSync(bytes,{maxOutputLength:MAX_BYTES});
   const value=asText?bytes.toString('utf8'):JSON.parse(bytes.toString('utf8'));
+  if(!asText&&(!value||typeof value!=='object'||Array.isArray(value)))throw Error('invalid JSON object');
   return {ok:true,http:r.status,value};
  }catch(e){return {ok:false,error:String(e.message||e).slice(0,200)}}
 }
