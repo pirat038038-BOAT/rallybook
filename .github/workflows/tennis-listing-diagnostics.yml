@@ -9,6 +9,7 @@ on:
       - 'scripts/test-tennis-failure-isolation.py'
       - 'scripts/preflight-independent-sports.py'
       - 'scripts/plan-independent-sports-recovery.py'
+      - 'scripts/commit-independent-sports-recovery.py'
       - 'scripts/independent-deploy-needed.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
       - 'scripts/test-tennis-failure-isolation.py'
       - 'scripts/preflight-independent-sports.py'
       - 'scripts/plan-independent-sports-recovery.py'
+      - 'scripts/commit-independent-sports-recovery.py'
       - 'scripts/independent-deploy-needed.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   workflow_dispatch:
@@ -40,6 +42,7 @@ jobs:
             scripts/test-tennis-failure-isolation.py
             scripts/preflight-independent-sports.py
             scripts/plan-independent-sports-recovery.py
+            scripts/commit-independent-sports-recovery.py
             scripts/independent-deploy-needed.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
@@ -53,3 +56,4 @@ jobs:
       - run: python scripts/preflight-independent-sports.py --self-test
       - run: python scripts/plan-independent-sports-recovery.py --self-test
       - run: python scripts/independent-deploy-needed.py --self-test
+      - run: python scripts/commit-independent-sports-recovery.py --self-test
