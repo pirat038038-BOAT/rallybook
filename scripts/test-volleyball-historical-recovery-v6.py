@@ -1,5 +1,9 @@
 """Synthetic fixtures only; run python scripts/test-volleyball-historical-recovery-v6.py."""
 import sqlite3
+import json
+import tempfile
+from pathlib import Path
+import volleyball_historical_batch_v678 as batch
 import unittest
 from unittest.mock import patch
 import volleyball_historical_recovery_v6 as v6
@@ -43,5 +47,42 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(result['counts']['review_required'],2)
         self.assertEqual(result['counts']['unbound_match'],1)
         self.assertEqual(self.conn.execute('SELECT status FROM vb2_matches').fetchone()[0],'scheduled')
+
+    def test_batch_preview_original_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            (p/"2026-01-02.json").write_text(json.dumps(dict(sport="volleyball",date="2026-01-02",matches=[self.row])))
+            self.conn.execute("PRAGMA query_only=ON")
+            before=self.conn.total_changes
+            report=batch.preview(self.conn,p,"test",1,"s","2026-01-02","2026-01-03",now=self.now)
+            self.assertTrue(report["dryRun"])
+            self.assertFalse(report["databaseChanged"])
+            self.assertEqual(report["dayStates"],{"previewed":1,"missing_archive":1})
+            self.assertEqual(report["counts"]["simulated_accepted"],1)
+            self.assertEqual(report["counts"]["sets_added_or_planned"],3)
+            self.assertEqual(self.conn.total_changes,before)
+            self.assertEqual(self.conn.execute("SELECT status FROM vb2_matches").fetchone()[0],"scheduled")
+            self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM vb2_set_scores").fetchone()[0],0)
+
+    def test_batch_cross_day_conflict_and_invalid_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            for day in ("2026-01-01","2026-01-02"):
+                (p/(day+".json")).write_text(json.dumps(dict(sport="volleyball",date=day,matches=[{**self.row,"date":day}])))
+            (p/"2026-01-03.json").write_text("not json")
+            (p/"2026-01-04.json").write_text("{}")
+            (p/"2026-01-04.json.gz").write_bytes(b"bad")
+            report=batch.preview(self.conn,p,"test",1,"s","2026-01-01","2026-01-04",now=self.now)
+            self.assertEqual(report["crossDayConflictingIds"],1)
+            self.assertEqual(report["counts"]["excluded_cross_day_id_rows"],2)
+            self.assertEqual(report["counts"]["simulated_accepted"],0)
+            self.assertEqual(report["dayStates"],{"previewed":2,"invalid_archive":1,"ambiguous_archive":1})
+            self.assertEqual(self.conn.execute("SELECT status FROM vb2_matches").fetchone()[0],"scheduled")
+
+    def test_batch_date_limit(self):
+        self.assertEqual(len(batch.days_between("2026-01-01","2026-03-31")),90)
+        for a,b in [("2026-01-01","2026-04-01"),("2026-01-02","2026-01-01"),("20260101","2026-01-01")]:
+            with self.assertRaises(ValueError):
+                batch.days_between(a,b)
 
 if __name__=='__main__':unittest.main()
