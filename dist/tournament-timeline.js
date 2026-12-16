@@ -366,7 +366,8 @@ function mount(panel,options){
   const makeRow=()=>{const row=el('div',undefined,'rb-tl-row'),name=el('div',undefined,'rb-tl-name'),track=el('div',undefined,'rb-tl-track');row.append(name,track);s.scroll.append(row);return {name,track};};
   const line=track=>{const n=el('span',undefined,'rb-tl-now');n.hidden=true;n.setAttribute('aria-hidden','true');track.append(n);};
   const axis=makeRow();axis.name.textContent='ลีก / ทัวร์นาเมนต์';axis.track.classList.add('rb-tl-axis');
-  for(const t of axisTicks(lo,hi,step)){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}line(axis.track);
+  const labelStep=s.fitOn.checked?Math.max(step,Math.ceil((hi-lo)/Math.max(2,Math.floor((s.scroll.clientWidth-120)/48))/step)*step):step;
+  for(const t of axisTicks(lo,hi,labelStep)){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}line(axis.track);
   const labelFor=e=>[o.sport==='all'?SPORTS[e.g.sport]:'',e.g.title,e.desc.countryLabel||e.g.country,e.desc.typeLabel||e.desc.category||e.g.level].filter(Boolean).join(' · ');
   const counts=e=>e.g.matches+' Match · Live '+(e.g.live||0)+' · ทราบเวลา '+(e.g.timedMatches||0)+'/'+(e.g.timeEligible||0);
   const open=e=>{if(typeof e.open==='function')e.open();};
