@@ -9,8 +9,8 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, cached_native_points_pair, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, gender_blocked, historical_gender_index, retain_native_gender, ids, known_identity,
-    previous_table, reconcile_placeholders, recover_points_pair, recover_rank_pair, recover_win_loss_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
+    TH, before_kickoff_table, cached_native_points_pair, cached_native_rank_pair, cached_native_record_pair, fill_cbv_final, fill_espn, fill_gender, gender_blocked, historical_gender_index, retain_native_gender, ids, known_identity,
+    previous_table, reconcile_placeholders, recover_points_pair, recover_rank_pair, recover_win_loss_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time, valid_win_loss,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +117,17 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
                     review["cached_points_"+reason] += 1
             record_pair = table if row.get("provider") == "ESPN" else retained_native_rank_pair(row, retained.get(row["id"], []), now, metric="record")
             counts["nativeWinLossFields"] += recover_win_loss_pair(row, record_pair, now)
+            current = row.get("standings")
+            missing_record = not isinstance(current,list) or len(current)!=2 or not all(valid_win_loss(s) for s in current)
+            if missing_record and row.get("provider")=="Scores24" and context_tables is not None:
+                cached, reason = cached_native_record_pair(row, context_tables, now)
+                if cached:
+                    added = recover_win_loss_pair(row, cached, now)
+                    counts["nativeWinLossFields"] += added
+                    counts["cachedNativeWinLossFields"] += added
+                    if not added:review["cached_record_existing_evidence_mismatch"] += 1
+                else:
+                    review["cached_record_"+reason] += 1
             previous_ranks = previous_table(row, table, previous_tables or {}, now)
             form = team_form(row, forms, now)
             previous = row.get("volleyballRecovery")
