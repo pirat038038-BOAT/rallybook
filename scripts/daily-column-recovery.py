@@ -207,7 +207,25 @@ def basketball_forward_priority(docs,today):
             scores[key]+=weight*gap
     return scores
 
-def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
+def basketball_forward_lanes(docs,today):
+    """Today and next seven retained dates, without requesting additional boards."""
+    current=collections.Counter();future=collections.Counter()
+    for offset in range(8):
+        day=today+dt.timedelta(days=offset);key=('basketball',day.isoformat())
+        item=docs.get(key)
+        if not item:continue
+        rows=item[1].get('matches',[])
+        if not isinstance(rows,list):continue
+        counts=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and r['id'])
+        valid=[r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str) and counts[r['id']]==1
+               and r.get('date')==key[1] and r.get('kickoffConfirmed') is not False
+               and r.get('status') in (('scheduled','live','completed') if offset==0 else ('scheduled',))]
+        gaps=basketball_today_priority({key:(item[0],{'matches':valid})},day)
+        for k,n in gaps.items():
+            (current if offset==0 else future)[k]+=n*(1 if offset==0 else 3 if offset==1 else 2 if offset==2 else 1)
+    return current,future
+
+def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,basketball_future=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
@@ -218,13 +236,28 @@ def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
             return (check.get('attemptedAt') or check.get('checkedAt') or '',job[0])
         return ('' if check.get('status')=='deferred' else check.get('checkedAt') or '',job[0])
     out=[]
+    basketball_turn=0
     while lanes:
         for sport in sorted(list(lanes)):
             lane=lanes[sport]
             today_scores=(volleyball_today if sport=='volleyball' else basketball_today if sport=='basketball' else None) or {}
-            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
-            if lane:
-                job=min(lane,key=age);lane.remove(job);out.append(job)
+            if sport=='basketball' and basketball_future is not None:
+                # Rotate today's gaps, forward gaps and oldest active attempt.
+                # Historical-only tables use spare slots, not the active lane.
+                future=basketball_future
+                for _ in range(min(2,len(lane))):
+                    active=[j for j in lane if today_scores.get(j[0],0)>0 or future.get(j[0],0)>0]
+                    turn=basketball_turn%3;basketball_turn+=1
+                    preferred=today_scores if turn==0 else future
+                    candidates=[j for j in active if preferred.get(j[0],0)>0] if turn!=2 else []
+                    if candidates:job=min(candidates,key=lambda j:(-preferred[j[0]],age(j)))
+                    elif active:job=min(active,key=age)
+                    else:job=min(lane,key=lambda j:(age(j),-scores.get(j[0],0)))
+                    lane.remove(job);out.append(job)
+            else:
+                job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
+                if lane:
+                    job=min(lane,key=age);lane.remove(job);out.append(job)
             if not lane:del lanes[sport]
     return out
 
