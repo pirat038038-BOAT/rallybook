@@ -120,6 +120,23 @@ def measure(rows,forms,day,now):
                 for scope in ("overall","home","away"):
                     add("history"+side+scope.title()+str(n),history_bound and sample(obj(teams[i]).get(scope),n))
             add("h2h"+str(n),history_bound and sample(h.get("h2h"),n))
+        scoped=obj(f.get("footballH2HScopes"))
+        scopes=obj(scoped.get("scopes"))
+        scoped_bound=(not conflict and not r.get("genderConflict") and r.get("kickoffConfirmed") is not False
+            and scoped.get("basis")=="independently_bound_completed_archive_before_fixture_date"
+            and scoped.get("cutoffDate")==day and scoped.get("perspective")=="A"
+            and scoped.get("provider")==r.get("provider") and scoped.get("ids")==team_ids
+            and scoped.get("start")==r.get("start") and isinstance(f.get("keys"),list)
+            and len(f["keys"])==2 and f["keys"][0]!=f["keys"][1] and scoped.get("keys")==f["keys"])
+        def archive_all(scope):
+            v=obj(obj(scopes.get(scope)).get("all"))
+            return v if v.get("archiveOnly") is True and all(type(v.get(k)) is int and v[k]>=0 for k in ("played","wins","draws","losses")) and v["played"]==sum(v[k] for k in ("wins","draws","losses")) else {}
+        totals=[archive_all(s) for s in ("overall","home","away")]
+        consistent=all(totals) and all(totals[0][k]==totals[1][k]+totals[2][k] for k in ("played","wins","draws","losses"))
+        for i,scope in enumerate(("overall","home","away")):
+            for n in (5,10,15,20,25):
+                add("h2h"+scope.title()+str(n),scoped_bound and consistent and totals[i]["played"]>=n and sample(scopes.get(scope),n))
+            add("h2h"+scope.title()+"ArchiveAll",scoped_bound and consistent and totals[i]["played"]>0)
         if r.get("status") not in ("cancelled","postponed","abandoned","walkover"):
             info=obj(r.get("priceInfo"))
             prices=seq(r.get("prices"))

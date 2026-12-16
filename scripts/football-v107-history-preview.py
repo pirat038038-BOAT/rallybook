@@ -26,10 +26,13 @@ def audit(rows, forms, archive, day, now):
                     witnesses[(r['provider'],str(raw),r.get('gender') or '')].add(k)
     counts = collections.defaultdict(collections.Counter)
     excluded = collections.Counter()
+    scoped_counts=collections.defaultdict(collections.Counter)
+    scoped_eligible=0
     for r in rows:
         if not isinstance(r,dict) or not A['text'](r.get('id')) or ids[r['id']]!=1 or r.get('date')!=day or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:
             excluded['invalidFixture']+=1
             continue
+        scoped_eligible+=1
         f = A['obj'](forms.get(r['id']))
         pair = f.get('keys')
         team_ids = [r.get('aId'),r.get('bId')]
@@ -42,6 +45,17 @@ def audit(rows, forms, archive, day, now):
                for raw,k in zip(team_ids,pair)):
             excluded['unconfirmedArchiveIdentity']+=1
             continue
+        scoped=index.project_bound_h2h(r,pair,day)
+        if scoped:
+            saved_scoped=A['obj'](f.get('footballH2HScopes'))
+            bound=all(saved_scoped.get(k)==scoped[k] for k in ('basis','cutoffDate','provider','ids','keys','start','perspective'))
+            for scope,windows in scoped['scopes'].items():
+                for n,v in windows.items():
+                    c=scoped_counts[scope+'.'+n]
+                    c['bound']+=1
+                    c['complete' if v.get('complete') is True else 'archiveAvailable' if n=='all' and v['played'] else 'partial' if v['played'] else 'empty']+=1
+                    old=A['obj'](A['obj'](saved_scoped.get('scopes')).get(scope)).get(n) if bound else None
+                    c['storedAgrees' if old==v else 'missingStored' if old is None else 'storedDisagrees']+=1
         projected=index.project(pair,day)
         saved=A['obj'](f.get('footballHistoryWindows'))
         saved_bound=saved.get('basis')==projected['basis'] and saved.get('cutoffDate')==day
@@ -59,7 +73,15 @@ def audit(rows, forms, archive, day, now):
                 if prior==sample:c['storedAgrees']+=1
                 elif prior is None:c['missingStored']+=1
                 else:c['storedDisagrees']+=1
-    return dict(date=day,checkedAt=now.isoformat(),inputRows=len(rows),excluded=dict(excluded),
+    scoped_report={}
+    for scope in ('overall','home','away'):
+        for n in (*map(str,H['WINDOWS']),'all'):
+            key=scope+'.'+n;c=scoped_counts[key]
+            available=c['archiveAvailable'] if n=='all' else c['complete']
+            scoped_report[key]=dict(c,eligible=scoped_eligible,unbound=scoped_eligible-c['bound'],
+                archiveCoveragePct=round(100*available/scoped_eligible,2) if scoped_eligible else None,
+                archiveMissingTo90=max(0,(9*scoped_eligible+9)//10-available) if scoped_eligible else None)
+    return dict(h2hScopes=scoped_report,date=day,checkedAt=now.isoformat(),inputRows=len(rows),excluded=dict(excluded),
         archiveIntegrity=dict(index.integrity),windows=dict(sorted(counts.items())),
         apiRequests=0,writes=0,advisoryOnly=True,
         basis='Accepted archive records before fixture date; ordered form IDs and independently corroborated archive keys required. Partial samples are not complete windows.')

@@ -665,6 +665,8 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
             if history_windows is not None and not row.get('sourceConflicts') and row.get('kickoffConfirmed') is not False:
                 windows=history_windows.project(pair,date)
                 if windows is not None:records[row['id']]['footballHistoryWindows']=windows
+                scoped=history_windows.project_bound_h2h(row,pair,date)
+                if scoped is not None:records[row['id']]['footballH2HScopes']=scoped
                 goals=history_goals.project(row,records[row['id']],date)
                 if goals is not None:records[row['id']]['footballHistoryGoals']=goals
             if sport=='football':
