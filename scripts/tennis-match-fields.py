@@ -19,33 +19,18 @@ EDITIONS = runpy.run_path(str(ROOT / 'scripts/enrich-daily.py'))
 RANKS = runpy.run_path(str(ROOT / 'scripts/build-doubles.py'))
 ODDS = runpy.run_path(str(ROOT / 'scripts/free-odds-supplement.py'))
 COURTS = {'hard': 'HARD', 'grass': 'GRASS', 'clay': 'CLAY', 'carpet': 'CARPET'}
-ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
-    f'round of {n}':f'R{n}' for n in (16,32,64,128)}, **{
-    f'{n}. round':f'{n}R' for n in range(1,5)}}
+ROUND_LABELS=runpy.run_path(str(ROOT/'scripts/tennis-round-labels.py'))
+ROUNDS=ROUND_LABELS['ROUNDS']
+explicit_round_label=ROUND_LABELS['explicit_round_label']
+CANONICAL_ROUNDS=ROUND_LABELS['CANONICAL']
 
-
-def explicit_round_label(value):
-    """Normalize explicit round labels only, not a predicted bracket position."""
-    if not isinstance(value,str):return None
-    label=' '.join(value.strip().lower().split())
-    if label in ROUNDS:return ROUNDS[label]
-    # Only explicit synonyms of the existing canonical rounds. Do not
-    # infer a bracket round from the tournament tier, date or score.
-    aliases={'quarter-final':'QF','quarter-finals':'QF','quarterfinals':'QF',
-             'semi-final':'SF','semi-finals':'SF','semifinals':'SF',
-             'first round':'1R','second round':'2R','third round':'3R','fourth round':'4R',
-             '1st round':'1R','2nd round':'2R','3rd round':'3R','4th round':'4R'}
-    if label in aliases:return aliases[label]
-    if label in ('qualification','qualifying'):return 'QUAL'
-    match=re.fullmatch(r'(?:qualification|qualifying) (?:round )?([1-4])',label)
-    if not match:match=re.fullmatch(r'([1-4])\.? (?:qualification|qualifying) round',label)
-    if match:return 'Q'+match[1]
-    # Ordinal qualification labels must explicitly name qualifying and
-    # agree with the ordinal suffix; qualification final is still ambiguous.
-    match=re.fullmatch(r'(1st|2nd|3rd|4th) (?:qualification|qualifying) round',label)
-    if match:return 'Q'+match[1][0]
-    if label in ('round robin','round-robin','group stage'):return 'RR'
-    return None
+def agreed_round(row):
+    proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+    detail=proof.get('matchFields') or {}
+    if not isinstance(detail,dict):detail={}
+    values={explicit_round_label(v) for v in (row[9],detail.get('round'))}
+    values.discard(None)
+    return next(iter(values)) if len(values)==1 else None
 
 
 def explicit_court_fields(value):
@@ -1313,7 +1298,7 @@ def round_recovery_queue(doc):
     """Distinguish missing rounds from disputed identity or round evidence."""
     observations=collections.defaultdict(set);groups={};known=0
     def round_value(value):
-        return value.strip().upper() if isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none') else None
+        return explicit_round_label(value)
     for row in doc['matches']:
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         detail=proof.get('matchFields') or {}
@@ -1652,7 +1637,7 @@ def daily_column_coverage(doc, include_eligible_ids=False):
                 'country':present(e.get('country') or e.get('hostName')) or bool(not proof.get('catalogueTournamentConflict') and metadata.get('hostCountry') and metadata.get('hostCountrySource')==metadata.get('source')),
                 'level':present(external.get('level') or e.get('level')),
                 'competitionType':(gender,row[10]) in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')},
-                'round':present(row[9]) or present(detail.get('round')),
+                'round':bool(agreed_round(row)),
                 'prize':EDITIONS['valid_prize'](e) or EDITIONS['valid_prize'](metadata),
                 'surface':bool(surface),
                 'playerA':present(players[0].get('name')),'playerB':present(players[1].get('name')),
@@ -1995,7 +1980,7 @@ def provider_evidence_audit(doc, reviewed_records=None):
         detail=p.get('matchFields')
         if isinstance(detail,dict) and detail.get('matchId')==mid and detail.get('participants')==row[3:5] and detail.get('sourceDate')==row[12] and detail.get('discipline')==row[10] and detail.get('source')=='https://www.tennisexplorer.com/match-detail/?id='+mid[3:] and ODDS['instant'](detail.get('checkedAt')):
             lane='TennisExplorer detail';add(lane,'boundDetail',mid)
-            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in (set(ROUNDS.values())|{'QUAL','RR','Q1','Q2','Q3','Q4'})),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
+            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in CANONICAL_ROUNDS),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
                 if valid:add(lane,field,mid)
         catalogue=p.get('catalogueTournament')
         lane='MoviOdds catalogue'
@@ -2060,7 +2045,7 @@ def quality(doc):
                    priceAB=int(pair(row[8]) and all(valid_daily_price(n) for n in row[8])),
                    completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
-                   round=int(any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round')))))
+                   round=int(bool(agreed_round(row))))
         gender=external.get('gender') or singles_type_gender(doc,row) or doubles_type_gender(doc,row) or row[15] or event.get('gender')
         competition_type={('women','singles'):'WS',('men','singles'):'MS',
                           ('women','doubles'):'WD',('men','doubles'):'MD',
