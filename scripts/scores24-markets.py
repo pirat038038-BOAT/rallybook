@@ -229,7 +229,7 @@ def deferred_market_check(prior,source,at,reason):
    if isinstance(value,str) and value:check[field]=value
  return check
 
-def ordered_recovery_slugs(targets,today,state,sport,now):
+def ordered_recovery_slugs(targets,today,state,sport,now,volleyball_focus=False):
  # Two recovery opportunities for each regular freshness check. Rotate
  # missing and stale lanes by previous attempt to avoid permanent starvation.
  def priority(entries):
@@ -245,7 +245,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
    # before the next hourly run. Keep the published 60-minute rule intact.
-   if sport in ('badminton','volleyball','basketball') and (day==today or sport=='volleyball' and day==today+dt.timedelta(days=1)) and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+   if sport in ('badminton','volleyball','basketball') and (day==today or volleyball_focus and sport=='volleyball' and day==today+dt.timedelta(days=1)) and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
@@ -255,7 +255,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    keys.append((lane,abs((day-today).days),attempted,-gap))
   return min(keys)
  ranked=sorted(targets,key=lambda slug:(priority(targets[slug]),slug))
- if sport=='volleyball':
+ if sport=='volleyball' and volleyball_focus:
   # Keep tomorrow's gaps ahead of routine and D+2 work, even if
   # today's gap queue alone would fill several 40-event batches.
   lanes=[[],[],[],[]];remaining=[]
