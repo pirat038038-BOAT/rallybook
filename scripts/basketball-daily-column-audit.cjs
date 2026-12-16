@@ -294,9 +294,9 @@ function hourlyCheck(now=Date.now(),reader=read){
  // zero values. Full league detail remains available in --system-check.
  return {status:r.status,scope:r.scope,checkedAt:r.checkedAt,requestedDays:r.requestedDays,measuredDays:r.measuredDays,fixtureDateRows:r.fixtureDateRows,columnSummary:r.columnSummary,columns:r.columns,qualityTargets:r.qualityTargets,fieldRecoveryPriorities:r.fieldRecoveryPriorities,statusCoverage:r.statusCoverage,days:r.days,leagueGroups:r.leagueCoverage.length,topLeagueGaps:r.leagueCoverage.slice(0,10).map(({columns,...g})=>g),requestsAttempted:0,worldwideCoveragePct:null};
 }
-function forwardDailyTargets(now=Date.now(),reader=read){
+function forwardDailyTargets(now=Date.now(),reader=read,activeOnly=false){
  const base=bangkokDate(now),start=Date.parse(base+'T00:00:00Z'),days=[];
- for(let i=-2;i<=2;i++){
+ for(let i=activeOnly?0:-2;i<=(activeOnly?7:2);i++){
   const date=new Date(start+i*86400000).toISOString().slice(0,10);
   let r;
   try{r=reader(date,now);}catch(e){days.push({date,status:'board_unavailable',coveragePct:null,columns:[],shortfallCells:null});continue;}
@@ -327,13 +327,23 @@ function forwardDailyTargets(now=Date.now(),reader=read){
    unmeasuredGroups:r.qualitySummary?.unmeasuredGroups||[],
    priority:applicable.filter(c=>c.additionalCellsTo90>0).sort((a,b)=>b.additionalCellsTo90-a.additionalCellsTo90||a.name.localeCompare(b.name)).map(c=>c.name)});
  }
- return {schema:1,sport:'basketball',scope:'per_day_measured_eligible_columns_rolling_minus2_plus2_bangkok',
+ return {schema:1,sport:'basketball',scope:activeOnly?'per_day_measured_eligible_columns_today_plus7_bangkok':'per_day_measured_eligible_columns_rolling_minus2_plus2_bangkok',
   checkedAt:new Date(now).toISOString(),targetPct:90,requestsAttempted:0,days};
 }
 function publishForwardTargets(now=Date.now(),root=ROOT,reader=(date,clock)=>read(date,clock,root,true)){
  const report=forwardDailyTargets(now,reader),file=path.join(root,'dist/basketball-api/forward-column-targets.json');
  fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';
  fs.writeFileSync(tmp,JSON.stringify(report));fs.renameSync(tmp,file);
+ // Preserve the original five-day contract for existing dashboards.
+ // The active horizon is independently measured and never assumes absent
+ // boards or inapplicable result columns have reached the target.
+ const cache=new Map();
+ const active=forwardDailyTargets(now,(date,clock)=>{
+  if(!cache.has(date))cache.set(date,reader(date,clock));
+  return cache.get(date);
+ },true);
+ const activeFile=path.join(root,'dist/basketball-api/active-column-targets.json'),activeTmp=activeFile+'.tmp';
+ fs.writeFileSync(activeTmp,JSON.stringify(active));fs.renameSync(activeTmp,activeFile);
  return report;
 }
 function columnHistory(existing,report,now){
@@ -566,6 +576,14 @@ function selfTest(){
  assert(partialCheckpoint.fields.every(f=>f.deltaPp===null));
  assert.throws(()=>gitBaselineReader('not-a-sha'));
  const forward=forwardDailyTargets(now,(d,t)=>{if(d===day2)throw Error('missing');return {status:'observed_board',rows:10,columns:[{name:'ราคา A',eligible:10,available:8,coveragePct:80},{name:'Q1',eligible:0,available:0,coveragePct:null}],columnSummary:{eligibleCellCoveragePct:80,eligibleCells:10,availableCells:8}};});
+ const active=forwardDailyTargets(Date.parse('2026-12-31T17:00:00Z'),(d,t)=>{if(d==='2027-01-08')throw Error('missing');return {status:'observed_board',rows:10,columns:[{name:'ราคา A',eligible:10,available:8,coveragePct:80},{name:'Q1',eligible:0,available:0,coveragePct:null}],columnSummary:{eligibleCellCoveragePct:80,eligibleCells:10,availableCells:8}};},true);
+ assert.equal(active.days.length,8);
+ assert.equal(active.days[0].date,'2027-01-01');
+ assert.equal(active.days[7].date,'2027-01-08');
+ assert.equal(active.days[7].status,'board_unavailable');
+ assert.equal(active.days[7].shortfallCells,null);
+ assert.equal(active.days[0].shortfallCells,1);
+ assert.equal(active.days[0].columns[1].status,'not_applicable');
  assert.equal(forward.days.length,5);
  assert.equal(forward.days.find(d=>d.date===day2).status,'board_unavailable');
  assert.equal(forward.days.find(d=>d.date===date).shortfallCells,1);
