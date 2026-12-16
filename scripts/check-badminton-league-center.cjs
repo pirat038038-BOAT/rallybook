@@ -498,3 +498,26 @@ console.log('PASS country / level / series navigation');
  assert.equal(c.recoveryComparison({...board,columnRecoveryResult:{...result,afterRows:2}}),null);
  console.log('PASS exact daily rank sidecar projection, recovery routing, source health and snapshot comparison');
 }
+
+{
+ const a={...e,id:'a',series:'s1'},b={...e,id:'b',country:'JPN',series:'s2',name:'Japan Open'},d={...e,id:'d',series:'s1',name:'Second edition'};
+ const nodes=c.menuNodes([a,b,d],'2026'),flat=c.menuFlat(nodes),thai=flat.find(n=>n.kind==='country'&&n.path[0]==='THA'),edition=flat.find(n=>n.event?.id==='a');
+ const raw={version:1,overrides:[{path:thai.path,label:'ไทย (โปรด)',order:-10,hidden:false},{path:edition.path,label:'Open A',order:1,hidden:true}],folders:[{id:'f1',label:'Priority A',order:0,hidden:false,links:[{year:'2026',id:'a'},{year:'2025',id:'a'},{year:'2026',id:'missing'}]}]};
+ const config=c.validateMenuConfig(raw);assert(config);assert.deepEqual(config,raw);
+ const original=JSON.stringify(nodes),visible=c.applyMenuConfig(nodes,config);
+ assert.equal(visible[0].display,'ไทย (โปรด)');assert.equal(visible[0].count,1);assert(!c.menuFlat(visible).some(n=>n.event?.id==='a'));assert.equal(JSON.stringify(nodes),original);
+ const preview=c.applyMenuConfig(nodes,config,true);assert.equal(c.menuFlat(preview).find(n=>n.event?.id==='a').hidden,true);
+ assert.equal(c.menuFlat(preview).find(n=>n.event?.id==='a').display,'Open A');
+ const hidden=c.validateMenuConfig({...raw,overrides:[{path:thai.path,label:'',order:0,hidden:true}]});
+ assert.equal(c.applyMenuConfig(nodes,hidden).length,1);assert(c.menuFlat(c.applyMenuConfig(nodes,hidden,true)).find(n=>n.event?.id==='d').hidden);
+ assert.equal(c.menuFolders(config,[a,b,d],'2026')[0].events.length,1);assert.equal(c.menuFolders(config,[b],'2026')[0].events.length,0);
+ assert.equal(c.menuFolders(config,[a],'2025')[0].events[0].id,'a');
+ assert.equal(c.menuFolders({...config,folders:[{...config.folders[0],hidden:true}]},[a],'2026').length,0);
+ assert.equal(c.validateMenuConfig({...raw,version:2}),null);assert.equal(c.validateMenuConfig({...raw,overrides:[raw.overrides[0],raw.overrides[0]]}),null);
+ assert.equal(c.validateMenuConfig({...raw,folders:[{...raw.folders[0],links:[raw.folders[0].links[0],raw.folders[0].links[0]]}]}),null);
+ assert.equal(c.validateMenuConfig({...raw,overrides:[{...raw.overrides[0],order:1000}]}),null);
+ assert.equal(c.validateMenuConfig({...raw,folders:[{...raw.folders[0],label:'\u0000bad'}]}),null);
+ assert.equal(c.menuFlat(c.applyMenuConfig(c.menuNodes([a],'2025'),config)).find(n=>n.event?.id==='a').hidden,false);
+ assert.deepEqual(c.validateMenuConfig(c.menuDefaults()),c.menuDefaults());
+ console.log('PASS local dynamic menu, scoped labels, hidden descendants, stable sorting, custom shortcuts and strict import validation');
+}
