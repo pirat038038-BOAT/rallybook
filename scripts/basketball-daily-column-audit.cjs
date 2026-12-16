@@ -376,7 +376,7 @@ function checkpointComparison(now,baselineReader,currentReader=read){
  });
  return {scope:'same_dates_same_audit_rules_stored_snapshots_not_matched_fixture_progress',checkedAt:after.checkedAt,status:comparable?'comparable':'not_comparable',baselineStatus:before.status,currentStatus:after.status,baselineRows:before.fixtureDateRows,currentRows:after.fixtureDateRows,baseline:before.columnSummary,current:after.columnSummary,coverageDeltaPp:delta(before.columnSummary.eligibleCellCoveragePct,after.columnSummary.eligibleCellCoveragePct),fields,dates:after.days.map((d,i)=>({date:d.date,baselineStatus:before.days[i].status,currentStatus:d.status})),requestsAttempted:0};
 }
-function gitBaselineReader(sha){
+function gitBaselineReader(sha,includeCells=false){
  if(typeof sha!=='string'||!/^[a-f0-9]{40}$/.test(sha))throw Error('invalid baseline SHA');
  const exec=require('node:child_process').execFileSync;
  const git=(args)=>exec('git',args,{cwd:ROOT,maxBuffer:32000000,stdio:['ignore','pipe','pipe']});
@@ -393,7 +393,7 @@ function gitBaselineReader(sha){
   let form=null,status=null;
   try{form=load('dist/sports-detail/basketball/form/'+day+'.json.gz');if(!form)status='invalid';}
   catch(e){status=e.code==='ENOENT'?'missing':'unreadable';}
-  return audit(board,day,now,form,status);
+  return audit(board,day,now,form,status,includeCells);
  };
 }
 function selfTest(){
