@@ -38,9 +38,11 @@ console.log(JSON.stringify(rows.map(x=>classify(x,h,idx))));
 def metric(n,k):
     return {'eligible':n,'known':k,'missing':n-k,'pct':round(100*k/n,2) if n else None,
             'shortfall90':max(0,(9*n+9)//10-k),'state':'not_applicable' if not n else 'met' if 10*k>=9*n else 'below_target'}
-def grouped_rank_coverage(groups, events, cols):
+def grouped_rank_coverage(groups, events, cols, fields=None):
     """Disjoint buckets within each axis; use the same eligible IDs as the main audit."""
     axes={'discipline':{},'level':{}}
+    if fields is not None:axes['tournament']={}
+    tournament_missing=set(cols.get('tournament',{}).get('missingMatchIds',[]))
     for mid,rows in groups.items():
         row=rows[0]
         e=events.get(row[2],{})
@@ -53,14 +55,19 @@ def grouped_rank_coverage(groups, events, cols):
         if not isinstance(level,str) or not level.strip():level='unknown'
         else:level=' '.join(level.strip().upper().replace('_',' ').replace('-',' ').split())
         if not unique:category=level='unknown'
-        for axis,key in (('discipline',category),('level',level)):
+        labels=[('discipline',category),('level',level)]
+        if fields is not None:
+            event_id=row[2]
+            tournament=event_id if unique and isinstance(event_id,str) and event_id.strip() and mid not in tournament_missing and cols.get('tournament',{}).get('state') not in (None,'unavailable') else 'unknown'
+            labels.append(('tournament',tournament))
+        for axis,key in labels:
             axes[axis].setdefault(key,set()).add(mid)
     result={}
     for axis,buckets in axes.items():
         result[axis]={}
         for name,ids in sorted(buckets.items()):
             columns={}
-            for key in ('numericRankA','numericRankB','careerHighA','careerHighB'):
+            for key in (fields if fields is not None else ('numericRankA','numericRankB','careerHighA','careerHighB')):
                 c=cols.get(key,{})
                 if not isinstance(c.get('eligibleMatchIds'),list) or not isinstance(c.get('missingMatchIds'),list):
                     columns[key]={'state':'unavailable'};continue
@@ -70,6 +77,49 @@ def grouped_rank_coverage(groups, events, cols):
                               'eligibleMatchIds':sorted(eligible),'missingMatchIds':sorted(missing)}
             result[axis][name]={'matches':len(ids),'columns':columns}
     return result
+
+def group_column_target(groups):
+    """Require every applicable field in every identified group to reach 90%."""
+    gaps=[];unknown=[];unavailable=[];measured=0
+    for axis,buckets in groups.items():
+        for name,group in buckets.items():
+            if name=='unknown' and group['matches']:
+                unknown.append({'axis':axis,'group':name,'matches':group['matches']})
+            for field,col in group['columns'].items():
+                state=col.get('state')
+                if state=='unavailable':
+                    unavailable.append({'axis':axis,'group':name,'field':field})
+                elif state in ('met','below_target'):
+                    measured+=1
+                    if state=='below_target':
+                        gaps.append({'axis':axis,'group':name,'field':field,
+                                     'eligible':col['eligible'],'known':col['known'],
+                                     'coveragePct':col['pct'],'shortfall90':col['shortfall90'],
+                                     'missingMatchIds':col['missingMatchIds']})
+    gaps.sort(key=lambda g:(-g['shortfall90'],g['coveragePct'],g['axis'],g['group'],g['field']))
+    return {'state':'unavailable' if not measured else 'below_target' if gaps or unknown else 'unavailable' if unavailable else 'met',
+            'measuredGroupColumns':measured,'belowTarget':gaps,
+            'unknownGroups':unknown,'unavailableColumns':unavailable}
+
+def match_recovery_plan(day):
+    """Deduplicate diagnostic gaps by canonical ID, including group-only failures."""
+    if day.get('state')!='checked':return []
+    rows={}
+    def add(mid,field,group=None):
+        row=rows.setdefault(mid,{'matchId':mid,'fields':set(),'groups':set(),'persistentFields':set()})
+        row['fields'].add(field)
+        if group:row['groups'].add(group)
+        if mid in day.get('persistentColumnGaps',{}).get(field,{}).get('priorityMatchIds',[]):
+            row['persistentFields'].add(field)
+    for field,col in day.get('columns',{}).items():
+        if col.get('state')=='below_target':
+            for mid in col['missingMatchIds']:add(mid,field)
+    for gap in day.get('groupColumnTarget',{}).get('belowTarget',[]):
+        for mid in gap['missingMatchIds']:add(mid,gap['field'],(gap['axis'],gap['group']))
+    result=[{'matchId':mid,'fields':sorted(r['fields']),
+             'groups':[{'axis':a,'group':g} for a,g in sorted(r['groups'])],
+             'persistentFields':sorted(r['persistentFields'])} for mid,r in rows.items()]
+    return sorted(result,key=lambda r:(-len(r['persistentFields']),-len(r['fields']),r['matchId']))
 
 def source_freshness(stamp, now):
     try:
@@ -350,6 +400,22 @@ def self_test():
     grouped=grouped_rank_coverage({'te-1':[row]},{'event':{'level':'ITF_W15'}},{'numericRankA':col})
     assert grouped['discipline']['WS']['columns']['numericRankA']['missing']==1
     assert grouped['level']['ITF W15']['columns']['careerHighA']['state']=='unavailable'
+    # A global 90% can hide a failing tournament; conditional score denominator stays intact.
+    row2=row.copy();row2[2]='other';row2[15]='men'
+    all_groups={'te-1':[row],'te-2':[row2]}
+    all_cols={'tournament':{**metric(2,2),'eligibleMatchIds':['te-1','te-2'],'missingMatchIds':[]},
+              'winner':{**metric(1,1),'eligibleMatchIds':['te-1'],'missingMatchIds':[]},
+              'round':{**metric(2,1),'eligibleMatchIds':['te-1','te-2'],'missingMatchIds':['te-2']}}
+    all_grouped=grouped_rank_coverage(all_groups,{'event':{'level':'ITF_W15'},'other':{'level':'ATP'}},all_cols,sorted(all_cols))
+    assert all_grouped['discipline']['MS']['columns']['winner']['state']=='not_applicable'
+    assert all_grouped['tournament']['other']['columns']['round']['pct']==0
+    target=group_column_target(all_grouped)
+    assert target['state']=='below_target'
+    plan=match_recovery_plan({'state':'checked','columns':all_cols,'groupColumnTarget':target})
+    assert len(plan)==1 and plan[0]['matchId']=='te-2' and plan[0]['fields']==['round'] and len(plan[0]['groups'])==3
+    assert group_column_target({})['state']=='unavailable'
+    assert group_column_target({'level':{'unknown':{'matches':1,'columns':{'round':metric(1,1)}}}})['state']=='below_target'
+    assert group_column_target({'level':{'ATP':{'matches':1,'columns':{'round':metric(1,1)}}}})['state']=='met'
     old={'state':'checked','rankGroups':grouped}
     assert compare_rank_groups(old,old)['discipline']['WS']['numericRankA']['stillMissing']==1
     assert compare_rank_groups(old,{'state':'checked'})=={'discipline':{},'level':{}}
@@ -484,7 +550,8 @@ def main():
         except (OSError,ValueError,subprocess.SubprocessError):profile_status='unavailable'
         for key,known_ids in extras.items():
             cols[key]={**metric(len(groups),len(known_ids)),'missingMatchIds':sorted(set(groups)-set(known_ids)),'eligibleMatchIds':sorted(groups)} if not key.startswith('careerHigh') or profile_status=='checked' else {'state':'unavailable'}
-        days.append({'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
+        all_groups=grouped_rank_coverage(groups,doc['events'],cols,sorted(cols))
+        days.append({'groupColumnCoverage':all_groups,'groupColumnTarget':group_column_target(all_groups),'date':day,'state':'checked','matches':len(groups),'snapshotUpdatedAt':doc.get('updatedAt'),
                      'profileAudit':profile_status,'profilePerformance':{'requestedSides':len(requests),'uniqueRequests':unique_requests,'reusedRequests':len(requests)-unique_requests if unique_requests is not None else None,'elapsedMs':round((time.monotonic()-profile_started)*1000)},'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
@@ -515,11 +582,14 @@ def main():
         d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
         d['persistentColumnGaps']=persistent_column_gaps(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
         d['dataQualityVerification']=verify_column_integrity(d)
+        d['matchRecoveryPlan']=match_recovery_plan(d) if d['dataQualityVerification']['state']=='valid' else []
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
+    report['todayAllGroupsTargetMet']=report['todayTargetMet'] and days[0].get('groupColumnTarget',{}).get('state')=='met'
+    report['groupCoverageBasis']='Retained board only; each applicable field measured per discipline, level and canonical event ID. Unknown group identities prevent group target success. Recovery plan is diagnostic, not provider execution.'
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
-    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankGroupBeforeAfter','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps')} for d in days]},ensure_ascii=False),flush=True)
+    print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankGroupBeforeAfter','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps','groupColumnCoverage','groupColumnTarget','matchRecoveryPlan')} for d in days]},ensure_ascii=False),flush=True)
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as out:
