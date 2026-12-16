@@ -6,9 +6,10 @@ function coverageCell(eligible,available){
  return {eligible,available,missing:eligible-available,pct:eligible?Math.round(10000*available/eligible)/100:null,additionalTo90:Math.max(0,Math.ceil(.9*eligible)-available)};
 }
 // Observed players in verified boxscores, not a complete roster.
-const BIO=['birthDate','nationality','height','weight','position','photo'],CORE=['PTS','MIN','REB','AST','STL','BLK','TO','PF'];
+const BIO=['birthDate','nationality','height','weight','position','photo'];
 function playerInventory(records,provider,now){
  if(!['ESPN','API-Basketball'].includes(provider))return null;
+ const metrics=A.playerMetricKeys(provider);
  const groups=new Map(),cutoff=shift(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now)),1);
  for(const r of records){
   if(r.match?.provider!==provider||!dateOk(r.match.date)||!A.final(r.match)||!Number.isFinite(Date.parse(r.match.start))||Date.parse(r.match.start)>now||typeof r.playerId!=='string'||typeof r.name!=='string'||!r.name.trim())continue;
@@ -18,13 +19,25 @@ function playerInventory(records,provider,now){
  }
  const entries=[...groups.values()].map(g=>{
   const names=new Set(g.records.map(r=>r.name.trim().toLowerCase())),ids=new Set(g.records.map(r=>r.match.id)),review=names.size!==1||ids.size!==g.records.length;
-  const played=g.records.filter(r=>!r.didNotPlay),latest=g.records.slice().sort((a,b)=>Date.parse(b.match.start)-Date.parse(a.match.start))[0];
+  const played=g.records.filter(r=>r.didNotPlay===false),latest=g.records.slice().sort((a,b)=>Date.parse(b.match.start)-Date.parse(a.match.start))[0];
   const bio=provider==='ESPN'&&!review?A.playerBiography(g.records,g.id,cutoff,now):null;
-  const observed=Object.fromEntries(CORE.map(k=>[k,played.filter(r=>k==='MIN'?Number.isSafeInteger(r.stats?.seconds)&&r.stats.seconds>=0:Number.isSafeInteger(r.stats?.[k])&&r.stats[k]>=0).length]));
-  return {id:g.id,season:g.season,name:latest.name,identityReview:review,reportedGames:ids.size,appearances:played.length,teams:new Set(g.records.map(r=>r.teamId)).size,latest:latest.match.start,bioFields:provider==='ESPN'?BIO.filter(k=>bio?.fields?.[k]!=null):null,metrics:observed,shootingGames:played.filter(r=>Object.keys(A.playerShooting(r.stats)).length===6).length};
+  const observed=Object.fromEntries(metrics.map(k=>[k,0]));
+  let shootingGames=0;
+  for(const r of played){
+   const shots=A.playerShooting(r.stats);
+   if(Object.keys(shots).length===6)shootingGames++;
+   const minutes=A.playerMinutes(r.stats,provider);
+   for(const field of metrics){
+    if(field==='MIN')observed.MIN+=Number(minutes!==null);
+    else if(field==='seconds')observed.seconds+=Number(minutes!==null&&r.stats.seconds!=null);
+    else if(['FGM','FGA','3PM','3PA','FTM','FTA'].includes(field))observed[field]+=Number(Object.hasOwn(shots,field));
+    else if(Number.isSafeInteger(r.stats?.[field])&&r.stats[field]>=0&&r.stats[field]<=10000)observed[field]++;
+   }
+  }
+  return {id:g.id,season:g.season,name:latest.name,identityReview:review,reportedGames:ids.size,appearances:played.length,teams:new Set(g.records.map(r=>r.teamId)).size,latest:latest.match.start,bioFields:provider==='ESPN'?BIO.filter(k=>bio?.fields?.[k]!=null):null,metrics:observed,shootingGames};
  }).sort((a,b)=>a.season.localeCompare(b.season)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
  const n=entries.length,clean=entries.filter(t=>!t.identityReview);
- return {basis:'verified_boxscore_player_season_observations_not_roster_completeness',playerSeasonPairs:n,uniquePlayerIds:new Set(entries.map(t=>t.id)).size,identityReview:n-clean.length,appearance:coverageCell(n,clean.filter(t=>t.appearances>0).length),biography:provider==='ESPN'?Object.fromEntries(BIO.map(k=>[k,coverageCell(n,clean.filter(t=>t.bioFields.includes(k)).length)])):null,completeBiography:provider==='ESPN'?coverageCell(n,clean.filter(t=>t.bioFields.length===BIO.length).length):null,windows:[5,10,15,20,25].map(size=>({size,...coverageCell(n,clean.filter(t=>t.appearances>=size).length)})),metrics:Object.fromEntries(CORE.map(k=>[k,coverageCell(clean.reduce((n,t)=>n+t.appearances,0),clean.reduce((n,t)=>n+t.metrics[k],0))])),entries};
+ return {basis:'verified_boxscore_player_season_observations_not_roster_completeness',playerSeasonPairs:n,uniquePlayerIds:new Set(entries.map(t=>t.id)).size,identityReview:n-clean.length,appearance:coverageCell(n,clean.filter(t=>t.appearances>0).length),biography:provider==='ESPN'?Object.fromEntries(BIO.map(k=>[k,coverageCell(n,clean.filter(t=>t.bioFields.includes(k)).length)])):null,completeBiography:provider==='ESPN'?coverageCell(n,clean.filter(t=>t.bioFields.length===BIO.length).length):null,windows:[5,10,15,20,25].map(size=>({size,...coverageCell(n,clean.filter(t=>t.appearances>=size).length)})),metrics:Object.fromEntries(metrics.map(k=>[k,coverageCell(clean.reduce((n,t)=>n+t.appearances,0),clean.reduce((n,t)=>n+t.metrics[k],0))])),entries};
 }
 // Starting five and continuity are measured against retained final fixtures.
 // Missing intermediate lineups break a comparison; do not bridge the gap.
@@ -35,10 +48,10 @@ function lineupInventory(finals,records,provider){
  const groups=new Map(),eligible=finals.length;
  let verified=0,benchObserved=0,dnpObserved=0;
  for(const r of finals){
-  const score=A.final(r),ids=[String(r.aId),String(r.bId)],season=A.seasonOf(r)??'unknown';
+  const ids=[String(r.aId),String(r.bId)],season=A.seasonOf(r)??'unknown';
   const players=byMatch.get(r.id)??[];
   const sides=ids.map(id=>players.filter(p=>p.teamId===id));
-  const valid=!!score&&players.length===sides[0].length+sides[1].length&&new Set(players.map(p=>p.playerId)).size===players.length&&sides.every((ps,i)=>ps.filter(p=>p.starter&&!p.didNotPlay).length===5&&ps.filter(p=>!p.didNotPlay).every(p=>Number.isSafeInteger(p.stats?.PTS)&&p.stats.PTS>=0)&&ps.filter(p=>!p.didNotPlay).reduce((n,p)=>n+p.stats.PTS,0)===score[i]);
+  const valid=r.provider===provider&&A.verifiedLineup(players,r);
   if(valid){verified++;if(sides.every(ps=>ps.some(p=>!p.starter&&!p.didNotPlay)))benchObserved++;if(provider==='ESPN'&&sides.some(ps=>ps.some(p=>p.didNotPlay)))dnpObserved++;}
   for(const i of [0,1]){
    const id=ids[i],k=JSON.stringify([season,id]),name=i?r.b:r.a,g=groups.get(k)??{id,season,name,games:[]};
@@ -74,7 +87,9 @@ function matchStatObservation(r,league,bound=null,events=null,apiPlayers=false){
  // stored rating value. Both sides must have a positive possession estimate.
  const ratings=!!teams&&shots.every(Boolean)&&teams.every(t=>count(t.orb)&&count(t.tov)&&['totalTurnovers','turnovers'].includes(t.turnoverBasis)&&100*(t.fg[1]-t.orb+t.tov)+44*t.ft[1]>0);
  const played=bound?.players?.flatMap(t=>t.players).filter(p=>!p.didNotPlay)??[];
- return {id:r.id,date:r.date,season:A.seasonOf(r)??'unknown',a:r.a,b:r.b,period:!!periods,quarterApplicable:quarter,quarters:!!periods?.Q1&&!!periods?.Q2&&!!periods?.Q3&&!!periods?.Q4,halves:!!periods?.H1&&!!periods?.H2,observedOT:!!periods?.OT,teamBox:espn?!!teams:null,playerBox:espn?!!bound?.players:api?apiPlayers:null,shooting:espn?shots.every(Boolean):null,playerShooting:espn?played.length>0&&played.every(p=>Object.keys(A.playerShooting(p.stats)).length===6):null,ratings:espn?ratings:null,events:espn?!!events:null,fields};
+ const nativeLeagueId=espn?feed:api?league.binding.leagueId:league.binding?.leagueSlug;
+ return {id:r.id,date:r.date,season:A.seasonOf(r)??'unknown',nativeLeagueId,
+  start:r.start,teamIds:[String(r.aId),String(r.bId)],score,a:r.a,b:r.b,period:!!periods,quarterApplicable:quarter,quarters:!!periods?.Q1&&!!periods?.Q2&&!!periods?.Q3&&!!periods?.Q4,halves:!!periods?.H1&&!!periods?.H2,observedOT:!!periods?.OT,teamBox:espn?!!teams:null,playerBox:espn?!!bound?.players:api?apiPlayers:null,shooting:espn?shots.every(Boolean):null,playerShooting:espn?played.length>0&&played.every(p=>Object.keys(A.playerShooting(p.stats)).length===6):null,ratings:espn?ratings:null,events:espn?!!events:null,fields};
 }
 function matchStatisticsInventory(rows,provider){
  const cell=k=>{const a=rows.filter(r=>typeof r[k]==='boolean');return a.length||!rows.length&&(provider==='ESPN'||provider==='API-Basketball'&&k==='playerBox'||['period','halves'].includes(k))?coverageCell(a.length,a.filter(r=>r[k]).length):null;};
@@ -84,6 +99,8 @@ function matchStatisticsInventory(rows,provider){
 }
 function detailCoverage(finals,league,readBox,now,readApi=()=>null){
  const period=coverageCell(finals.length,finals.filter(r=>A.verifiedPeriods(r)).length);
+ period.target=95;
+ period.recordsToTarget=period.eligible?Math.max(0,Math.ceil(period.eligible*.95)-period.available):null;
  const provider=A.sourceScope(league)?.provider;
  if(provider==='API-Basketball'){
   let available=0;const records=[],stats=[];
@@ -122,7 +139,13 @@ function summarizeCoverage(leagues,measured){
    if(!valid(c,n)){unmeasured+=n;continue;}
    eligible+=c.eligible;available+=c.available;
   }
-  return [k,{...coverageCell(eligible,available),unsupportedCompleted:unsupported,unmeasuredCompleted:unmeasured,observedCompleted:completed,observedLowerBoundPct:completed?Math.round(10000*available/completed)/100:null,status:!completed?'no_samples':unsupported||unmeasured?'incomplete_scope':eligible&&available/eligible>=.9?'measured_target_met':'below_target'}];
+  const target=k==='period'?95:90;
+  const recordsToTarget=eligible?Math.max(0,Math.ceil(eligible*target/100)-available):null;
+  const status=!completed?'no_samples':unsupported||unmeasured?'incomplete_scope':
+   recordsToTarget===0?'measured_target_met':'below_target';
+  return [k,{...coverageCell(eligible,available),target,recordsToTarget,unsupportedCompleted:unsupported,
+   unmeasuredCompleted:unmeasured,observedCompleted:completed,
+   observedLowerBoundPct:completed?Math.round(10000*available/completed)/100:null,status}];
  }));
  const mapping=coverageCell(leagues.length,mapped.length);
  const observedLeagueShare=coverageCell(leagues.length,observed.length);
@@ -223,6 +246,8 @@ function selfTest(assert){
  assert.equal(c.groups.players.status,'incomplete_scope');
  assert.equal(c.groups.period.pct,95);
  assert.equal(c.groups.period.status,'measured_target_met');
+ assert.equal(c.groups.period.target,95);
+ assert.equal(c.groups.period.recordsToTarget,0);
  assert.equal(c.groups.events.unmeasuredCompleted,20);
  assert.equal(c.mapping.additionalTo90,1);
  assert.equal(c.worldwideFixtureCoverage,null);
