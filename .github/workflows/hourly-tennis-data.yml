@@ -93,6 +93,10 @@ on:
     # Multiple trigger opportunities; freshness gate below avoids redundant provider requests.
     # GitHub-hosted scheduled runs are best-effort, not a guaranteed hourly SLA.
     - cron: "17,37,57 * * * *"
+  workflow_run:
+    workflows: ["Football standings public watchdog"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       scope:
@@ -111,7 +115,9 @@ concurrency:
 
 jobs:
   schedule_gate:
-    if: github.ref == 'refs/heads/main'
+    # Only scheduled watchdog failures may offer a backup trigger. Push/manual
+    # watchdog runs cannot trigger collection; the cadence gate still decides.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
