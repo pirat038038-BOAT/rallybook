@@ -1204,11 +1204,21 @@ async function showApiStandings(){
  $('bc-data').textContent='กำลังตรวจตารางอันดับที่เก็บไว้…';
  const docs=await Promise.all(seasonIds.map(async season=>{try{return await get('basketball-api/standings/'+league.binding.leagueId+'/'+season+'.json.gz')}catch{return null}}));
  if(request!==boxRequest||view!=='standings'||selected!==league)return;
- const evidence=seasonIds.map((season,i)=>standingsEvidence(docs[i],league.binding,season)),body=[];
- for(const d of evidence)for(const t of d.tables)for(const r of t.rows)body.push('<tr>'+[d.season,t.stage,t.group,r.rank,r.name,r.played,r.wins,r.losses,r.winPct===null?'—':fmt(r.winPct)+'%',r.pointsFor,r.pointsAgainst,r.leaguePoints].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
+ const evidence=seasonIds.map((season,i)=>standingsEvidence(docs[i],league.binding,season)),groups=[];
+ for(const d of evidence)for(const t of d.tables)groups.push({season:d.season,stage:t.stage,group:t.group,rows:t.rows});
+ const standingRow=(g,r)=>'<tr>'+[g.season,g.stage,g.group,r.rank,r.name,r.played,r.wins,r.losses,r.winPct===null?'—':fmt(r.winPct)+'%',r.pointsFor,r.pointsAgainst,r.leaguePoints].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
  const status=evidence.map(d=>'<tr>'+[d.season,d.status,d.checkedAt,d.attemptedAt,d.stale===null?'—':d.stale?'เก่ากว่า 7 วัน':'ไม่เกิน 7 วัน',d.tables.length,d.rejectedTables].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>');
  const compared=compareStandingSeasons(evidence[0],evidence[1]);
- $('bc-data').innerHTML='<p>ฤดูกาลที่เลือก (หรือฤดูกาลล่าสุดในรายการที่พบ) และฤดูกาลก่อนหน้าที่มีในรายการ · อาจไม่ใช่ฤดูกาลปฏิทินปัจจุบัน · ไม่ใช่อันดับ ณ วันแข่งขัน</p>'+table(['Season','Source status','Observed at','Attempted at','Age','Tables','Rejected'],status)+'<h4>Verified standings</h4>'+(body.length?table(['Season','Stage','Group','Rank','Team','Played','W','L','Win %','PF','PA','League points'],body):'<p>ยังไม่มีตารางอันดับที่ยืนยันได้</p>')+'<h4>Season comparison</h4><p>เปรียบเทียบทีมที่มีรหัสและชื่อเดียวกันและพบเพียงหนึ่งกลุ่มต่อฤดูกาล · ไม่คำนวณผลต่างอันดับข้ามกลุ่ม</p>'+(compared.length?table(['Team','Season A','Stage / Group A','Rank A','Win % A','Season B','Stage / Group B','Rank B','Win % B'],compared.map(r=>'<tr>'+[r.name,r.currentSeason,r.current.stage+' / '+r.current.group,r.current.rank,r.current.winPct===null?'—':fmt(r.current.winPct)+'%',r.previousSeason,r.previous.stage+' / '+r.previous.group,r.previous.rank,r.previous.winPct===null?'—':fmt(r.previous.winPct)+'%'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')):'<p>ยังไม่มีข้อมูลสองฤดูกาลที่เปรียบเทียบได้</p>');
+ $('bc-data').innerHTML='<p>ฤดูกาลที่เลือก (หรือฤดูกาลล่าสุดในรายการที่พบ) และฤดูกาลก่อนหน้าที่มีในรายการ · อาจไม่ใช่ฤดูกาลปฏิทินปัจจุบัน · ไม่ใช่อันดับ ณ วันแข่งขัน</p>'+table(['Season','Source status','Observed at','Attempted at','Age','Tables','Rejected'],status)+'<h4>Verified standings</h4>'+(groups.length?'<label>เลือกฤดูกาล / Stage / Group <select id="bc-standing-group"></select></label><div id="bc-standing-tables"></div>':'<p>ยังไม่มีตารางอันดับที่ยืนยันได้</p>')+'<h4>Season comparison</h4><p>เปรียบเทียบทีมที่มีรหัสและชื่อเดียวกันและพบเพียงหนึ่งกลุ่มต่อฤดูกาล · ไม่คำนวณผลต่างอันดับข้ามกลุ่ม</p>'+(compared.length?table(['Team','Season A','Stage / Group A','Rank A','Win % A','Season B','Stage / Group B','Rank B','Win % B'],compared.map(r=>'<tr>'+[r.name,r.currentSeason,r.current.stage+' / '+r.current.group,r.current.rank,r.current.winPct===null?'—':fmt(r.current.winPct)+'%',r.previousSeason,r.previous.stage+' / '+r.previous.group,r.previous.rank,r.previous.winPct===null?'—':fmt(r.previous.winPct)+'%'].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')):'<p>ยังไม่มีข้อมูลสองฤดูกาลที่เปรียบเทียบได้</p>');
+ if(groups.length){
+  const filter=$('bc-standing-group');
+  options(filter,groups.map((g,i)=>({id:String(i),name:[g.season,g.stage,g.group].join(' / ')})),'ทุกกลุ่ม');
+  const draw=()=>{
+   const chosen=filter.value===''?groups:[groups[Number(filter.value)]].filter(Boolean);
+   $('bc-standing-tables').innerHTML=chosen.map(g=>'<h3>'+esc([g.season,g.stage,g.group].join(' / '))+'</h3>'+table(['Season','Stage','Group','Rank','Team','Played','W','L','Win %','PF','PA','League points'],g.rows.map(r=>standingRow(g,r)))).join('');
+  };
+  filter.onchange=draw;draw();
+ }
 }
 async function showApiTeams(){
  const request=++boxRequest,league=selected,season=$('bc-season').value;
