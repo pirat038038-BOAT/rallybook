@@ -498,14 +498,15 @@ def hourly_order(candidates,today,limit,untimed_ids=None,round_gap_ids=None,surf
  urgent=sorted([x for x in current if x[-1]>0 and x[2] not in untimed_picked|round_picked|surface_picked],key=lambda x:(-x[-1],x[1],x[2]))[:max(0,limit//2-len(untimed)-len(round_jobs)-len(surface_jobs))]
  picked={x[2] for x in urgent}|untimed_picked|round_picked|surface_picked
  # Today's large boards can consume the entire time budget before tomorrow's
- # fixtures are reached. Reserve at most one of ten slots for future days,
+ # fixtures are reached. Reserve up to two of ten slots for future days,
  # alternating across dates and preserving oldest-attempt order within each.
+ # The first future slot is early enough to survive a short time budget.
  future_days={}
  for x in ordered:
   if today.isoformat()<x[3]<=(today+dt.timedelta(days=3)).isoformat():
    future_days.setdefault(x[3],[]).append(x)
  # Within each future day, interleave missing-field priority and oldest-attempt rotation.
- # Preserve the existing 10% future allocation and every source eligibility gate.
+ # Use a 20% future allocation within the same request cap and eligibility gates.
  for day,items in future_days.items():
   items=list({x[2]:x for x in items}.values())
   ranked=sorted(items,key=lambda x:(-x[-1],x[1],x[2]))
@@ -520,9 +521,9 @@ def hourly_order(candidates,today,limit,untimed_ids=None,round_gap_ids=None,surf
    mixed.append(item);chosen.add(item[2])
   future_days[day]=mixed
  future=[]
- while future_days and len(future)<limit//10:
+ while future_days and len(future)<limit//5:
   for day in sorted(future_days):
-   if len(future)>=limit//10:break
+   if len(future)>=limit//5:break
    future.append(future_days[day].pop(0))
    if not future_days[day]:del future_days[day]
  picked.update(x[2] for x in future)
@@ -533,7 +534,7 @@ def hourly_order(candidates,today,limit,untimed_ids=None,round_gap_ids=None,surf
   if i%10==0 and untimed:out.append(untimed.pop(0))
   elif i%10==4 and round_jobs:out.append(round_jobs.pop(0))
   elif i%10==6 and surface_jobs:out.append(surface_jobs.pop(0))
-  elif i%10==9 and future:out.append(future.pop(0))
+  elif i%10 in (3,9) and future:out.append(future.pop(0))
   elif i%2==0 and urgent:out.append(urgent.pop(0))
   elif rotation:out.append(rotation.pop(0))
   elif urgent:out.append(urgent.pop(0))
