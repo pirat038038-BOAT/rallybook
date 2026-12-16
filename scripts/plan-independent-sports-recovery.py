@@ -42,28 +42,70 @@ def loss_paths(old,new,prefix=''):
         return [prefix]
     return []
 
-def activation_blockers(prior,doc,detail):
+def basketball_alias_blocker(row,target,detail,form):
+    """Use only the already committed alias and daily form identity proof."""
+    mid=row['id']
+    if not isinstance(target,dict) or not isinstance(target.get('aliasIds'),list) or mid not in target['aliasIds']:
+        return 'alias_membership_unverified'
+    if row.get('sourceConflicts') or target.get('sourceConflicts') or row.get('kickoffConfirmed') is False or target.get('kickoffConfirmed') is False:
+        return 'alias_conflicting_evidence'
+    reverse=mid in detail.get('reversedAliases',[])
+    def aligned(value):
+        return value[::-1] if reverse and isinstance(value,list) and len(value)==2 else value
+    keys=aligned([target.get('aKey'),target.get('bKey')])
+    ids=[row.get('aId'),row.get('bId')]
+    def known(v):
+        return type(v) in (str,int) and str(v).strip().casefold() not in ('','0','-1','-2','none','null','unknown','undefined')
+    binding=(form or {}).get('matches',{}).get(mid,{})
+    if not all(known(v) for v in ids+keys) or ids[0]==ids[1] or keys[0]==keys[1] or binding.get('ids')!=ids or binding.get('keys')!=keys or binding.get('start')!=row.get('start'):
+        return 'alias_form_identity_unverified'
+    if not row.get('start') or any(row.get(k)!=target.get(k) for k in ('date','start','status','gender','discipline','competition')):
+        return 'alias_detail_context_mismatch'
+    if [row.get('a'),row.get('b')]!=aligned([target.get('a'),target.get('b')]):
+        return 'alias_participant_order_mismatch'
+    winner=target.get('winner')
+    if reverse and type(winner) is int and winner in (1,2):winner=3-winner
+    if row.get('winner')!=winner or any(row.get(k)!=aligned(target.get(k)) for k in ('score','prices','periodScores')):
+        return 'alias_result_or_price_mismatch'
+    # Basketball halves are period-major pairs rather than side-major lists.
+    halves=target.get('halfScores')
+    if reverse and isinstance(halves,list):
+        if not all(isinstance(p,list) and len(p)==2 for p in halves):return 'alias_result_or_price_mismatch'
+        halves=[p[::-1] for p in halves]
+    if row.get('halfScores')!=halves or row.get('halfScoreConflict') or target.get('halfScoreConflict') or row.get('periodScoreConflict') or target.get('periodScoreConflict'):
+        return 'alias_result_or_price_mismatch'
+    return None
+
+def activation_review(prior,doc,detail,form=None):
     old={r['id']:r for r in prior['matches']}
     new={r['id']:r for r in doc['matches']}
     targets={r['id']:r for r in detail['matches']}
-    blockers=[]
+    counts={};samples={};verified_aliases=0
+    def note(reason,mid):
+        counts[reason]=counts.get(reason,0)+1
+        if len(samples.setdefault(reason,[]))<10:samples[reason].append(mid)
     for mid,row in new.items():
         if mid not in old:
-            blockers.append('new_fixture_requires_full_detail_build')
-            break
+            note('new_fixture_requires_full_detail_build',mid)
+            continue
         if loss_paths(old[mid],row):
-            blockers.append('existing_fixture_field_changed_or_lost')
-            break
-        # No changed score, winner, odds or status can be published against
-        # a stale detail record. Require an exact canonical ID for activation.
+            note('existing_fixture_field_changed_or_lost',mid)
+            continue
         target=detail['lookup'].get(mid)
         if target!=mid:
-            blockers.append('alias_requires_full_detail_build')
-            break
-        if any(row.get(k)!=targets[target].get(k) for k in ('date','a','b','status','score','winner','prices')):
-            blockers.append('daily_detail_core_mismatch')
-            break
-    return blockers
+            if detail.get('sport')!='basketball':
+                note('alias_requires_full_detail_build',mid)
+                continue
+            reason=basketball_alias_blocker(row,targets.get(target),detail,form)
+            if reason:note(reason,mid)
+            else:verified_aliases+=1
+            continue
+        if target not in targets or any(row.get(k)!=targets[target].get(k) for k in ('date','a','b','status','score','winner','prices')):
+            note('daily_detail_core_mismatch',mid)
+    return {'blockers':list(counts),'counts':counts,'samples':samples,'verifiedBasketballAliases':verified_aliases}
+
+def activation_blockers(prior,doc,detail,form=None):
+    return activation_review(prior,doc,detail,form)['blockers']
 
 def plan(old_index, new_index, day, now, read_old, read_new, activation_only=False):
     merged=copy.deepcopy(old_index)
@@ -82,7 +124,13 @@ def plan(old_index, new_index, day, now, read_old, read_new, activation_only=Fal
             meta=new_index['sports'][sport]
             report=P['preflight'](sport,day,now,meta,doc,detail,prior)
             if report['state']=='candidate_checks_passed':
-                report['activationBlockers']=activation_blockers(prior,doc,detail)
+                form=None
+                if sport=='basketball':
+                    try:form=decode(read_old(f'sports-detail/{sport}/form/{day}.json.gz'),True)
+                    except (OSError,ValueError,TypeError,KeyError,EOFError,subprocess.CalledProcessError):pass
+                review=activation_review(prior,doc,detail,form)
+                report['activationBlockers']=review['blockers']
+                report['activationReview']=review
                 if activation_only and report['activationBlockers']:
                     report['blockers'].extend(report['activationBlockers'])
                     report['state']='blocked'
