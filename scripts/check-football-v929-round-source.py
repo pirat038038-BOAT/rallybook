@@ -63,9 +63,11 @@ class Round(unittest.TestCase):
         self.assertEqual(other['round'],'Round 5')
         self.assertEqual(other['fieldEvidence']['round']['sourceMatchId'],source['id'])
         # A later completed provider row must not erase a round conflict.
-        complete={**other,'status':'completed','score':['1','0'],'winner':1}
-        merged=M['deduplicate']([conflict,complete])
+        earlier={**conflict,'id':'espn-football-42','provider':'ESPN','source':other['source']}
+        complete={**source,'status':'completed','score':['1','0'],'winner':1}
+        merged=M['deduplicate']([earlier,complete])
         self.assertEqual(len(merged),1)
+        self.assertEqual(merged[0]['id'],complete['id'])
         self.assertTrue(merged[0]['roundConflict'])
         self.assertNotIn('round',merged[0])
         self.assertEqual(merged[0]['score'],['1','0'])
