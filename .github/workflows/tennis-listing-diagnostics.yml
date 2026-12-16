@@ -1,0 +1,31 @@
+name: Tennis listing diagnostics
+on:
+  push:
+    paths:
+      - 'scripts/refresh-daily.py'
+      - 'scripts/test-tennis-listing-failures.py'
+      - '.github/workflows/tennis-listing-diagnostics.yml'
+  pull_request:
+    paths:
+      - 'scripts/refresh-daily.py'
+      - 'scripts/test-tennis-listing-failures.py'
+      - '.github/workflows/tennis-listing-diagnostics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/refresh-daily.py
+            scripts/test-tennis-listing-failures.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/refresh-daily.py
+      - run: python scripts/test-tennis-listing-failures.py -v
