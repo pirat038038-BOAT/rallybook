@@ -11,6 +11,10 @@ on:
       - 'scripts/aiscore-context.py'
       - 'scripts/scores24-markets.py'
       - 'scripts/test-basketball-market-recovery.py'
+      - 'scripts/basketball-field-recovery.py'
+      - 'scripts/recover-basketball-native-columns.py'
+      - 'scripts/test-basketball-multi-overtime.py'
+      - 'scripts/check-basketball-native-column-recovery.py'
       - 'scripts/test-daily-column-recovery.py'
       - '.github/workflows/basketball-daily-recovery-routing.yml'
   workflow_dispatch:
@@ -39,3 +43,5 @@ jobs:
       - run: python scripts/test-daily-column-recovery.py
       - run: python -m py_compile scripts/refresh-sports-context.py scripts/daily-column-recovery.py scripts/sports-statistics.py scripts/aiscore-context.py
       - run: python scripts/test-basketball-market-recovery.py
+      - run: python scripts/test-basketball-multi-overtime.py
+      - run: python scripts/check-basketball-native-column-recovery.py
