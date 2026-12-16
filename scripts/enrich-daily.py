@@ -5,7 +5,12 @@ remain draw-specific. Can repair the full archive with --all.
 import concurrent.futures, datetime as dt, gzip, json, pathlib, runpy, sys, re
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-fetch=runpy.run_path(str(ROOT/'scripts/enrich-schedule.py'))['fetch']
+SCHEDULE=runpy.run_path(str(ROOT/'scripts/enrich-schedule.py'))
+fetch=SCHEDULE['fetch']
+ROUND_LABEL=SCHEDULE['ROUND_LABEL']
+ROUND_PLACEHOLDERS=(None,'','-','—','unknown','unconfirmed','n/a','none')
+def round_missing(value):
+    return value is None or isinstance(value,str) and value.strip().lower() in ROUND_PLACEHOLDERS
 FIELDS=('surface','prize','currency','venue','hostName','metadataSource','level')
 def canonical(url):
     return url.split('?')[0].rstrip('/')+'/'
@@ -276,20 +281,17 @@ def apply_observed_edition_rounds(documents,edition,observation):
     try:
         if dt.datetime.fromisoformat(checked).tzinfo is None:return 0
     except (ValueError,TypeError):return 0
-    labels={'final':'F','semifinal':'SF','quarterfinal':'QF','qualification':'QUAL','qualifying':'QUAL',
-            'round robin':'RR','group stage':'RR',**{f'round of {n}':f'R{n}' for n in (16,32,64,128)},
-            **{f'{n}. round':f'{n}R' for n in range(1,5)}}
     changed=0
     for d in documents:
         for row in d.get('matches',[]):
             event=d.get('events',{}).get(row[2],{})
             if exact_edition(event)!=edition or exact_edition({'url':source,'gender':event.get('gender')})!=edition:continue
             if len(row)<17 or not isinstance(row[16],dict) or row[0] in conflicts or not re.fullmatch(r'te-\d+',row[0]):continue
-            if row[9] not in (None,'','-') or (row[16].get('matchFields') or {}).get('round'):continue
+            if not round_missing(row[9]) or not round_missing((row[16].get('matchFields') or {}).get('round')):continue
             raw=rounds.get(row[0])
             if not isinstance(raw,str):continue
-            code=labels.get(raw.strip().lower(),raw.strip().upper())
-            if not re.fullmatch(r'(?:F|SF|QF|R(?:16|32|64|128)|[1-4]R|Q[1-4]|QUAL|RR)',code):continue
+            code=ROUND_LABEL(raw)
+            if not code:continue
             row[9]=code
             row[16]['editionRoundEvidence']={'matchId':row[0],'edition':edition,'participants':row[3:5],
                 'sourceDate':row[12],'localDate':d.get('date'),'discipline':row[10],
@@ -324,7 +326,7 @@ def metadata_request_impact(documents,today,future_limit):
             'surface':not (verified_surface(event) or detail.get('surface') in COURTS),
             'prize':not valid_prize(event),
             'venue':not (event.get('venue') in ('I','O') or detail.get('venue') in ('I','O')),
-            'round':row[9] in (None,'','-','—','unknown','unconfirmed') and not detail.get('round')}
+            'round':round_missing(row[9]) and round_missing(detail.get('round'))}
         if not any(missing.values()):continue
         lane='today' if day==today else 'upcoming'
         entry=result.setdefault(edition,{k:{'matches':0,'cells':0,'surface':0,'prize':0,'venue':0,'round':0} for k in ('today','upcoming')})[lane]
@@ -386,7 +388,7 @@ def hourly_metadata(documents,now,limit=8,fetcher=None,overrides=None,retained=N
             event=doc.get('events',{}).get(row[2],{})
             edition=exact_edition(event)
             if not edition or '/utr-' in edition or len(row)<17 or not isinstance(row[16],dict):continue
-            if row[9] not in (None,'','-') or (row[16].get('matchFields') or {}).get('round'):continue
+            if not round_missing(row[9]) or not round_missing((row[16].get('matchFields') or {}).get('round')):continue
             if not re.fullmatch(r'te-\d+',str(row[0])):continue
             round_gaps.setdefault(edition,set()).add(row[0])
             if doc.get('date')==today:today_round_gaps.setdefault(edition,set()).add(row[0])
