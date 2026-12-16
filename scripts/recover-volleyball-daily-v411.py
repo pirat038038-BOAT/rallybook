@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
+    TH, before_kickoff_table, cached_native_points_pair, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
     previous_table, reconcile_placeholders, recover_points_pair, recover_rank_pair, recover_win_loss_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
 )
 
@@ -97,6 +97,19 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
                     review["cached_rank_"+reason] += 1
             points_pair = retained_native_rank_pair(row, retained.get(row["id"], []), now, metric="points")
             counts["nativePointsSides"] += recover_points_pair(row, points_pair, now)
+            current = row.get("standings")
+            missing_points = not isinstance(current,list) or len(current)!=2 or any(
+                not isinstance(s,dict) or type(s.get("points")) not in (int,float)
+                or not 0<=s["points"]<1000000 or int(s["points"])!=s["points"] for s in current)
+            if missing_points and row.get("provider")=="Scores24" and context_tables is not None:
+                cached, reason = cached_native_points_pair(row, context_tables, now)
+                if cached:
+                    added = recover_points_pair(row, cached, now)
+                    counts["nativePointsSides"] += added
+                    counts["cachedNativePointsSides"] += added
+                    if not added:review["cached_points_existing_evidence_mismatch"] += 1
+                else:
+                    review["cached_points_"+reason] += 1
             record_pair = table if row.get("provider") == "ESPN" else retained_native_rank_pair(row, retained.get(row["id"], []), now, metric="record")
             counts["nativeWinLossFields"] += recover_win_loss_pair(row, record_pair, now)
             previous_ranks = previous_table(row, table, previous_tables or {}, now)
