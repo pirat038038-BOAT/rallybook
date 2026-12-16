@@ -158,31 +158,6 @@ def basketball_native_gender(match,league,teams):
  if any(v and v!=selected for v in (ga,gb)):return '', 'conflicting_native_team_gender'
  return selected, 'explicit_native_gender_fields' if direct else 'explicit_native_league_title_gender'
 
-def football_native_round(match):
- # Match-level textual round labels only. League tier, season, numeric
- # enums and tournament-wide stage names are not fixture round evidence.
- claims=set();unsupported=False
- for field in ('round','roundName'):
-  value=match.get(field)
-  if value is None or value=='':continue
-  if isinstance(value,dict):value=value.get('name')
-  if not isinstance(value,str) or len(value)>80:unsupported=True;continue
-  v=' '.join(value.casefold().split())
-  label={'quarter-final':'Quarter-finals','quarter-finals':'Quarter-finals',
-         'quarterfinal':'Quarter-finals','quarterfinals':'Quarter-finals',
-         'semi-final':'Semi-finals','semi-finals':'Semi-finals',
-         'semifinal':'Semi-finals','semifinals':'Semi-finals',
-         'final':'Final','third-place play-off':'Third-place play-off'}.get(v)
-  numbered=re.fullmatch(r'(round|matchweek|matchday|league stage matchday|group stage matchday) ([1-9][0-9]?)',v)
-  if numbered:label=numbered[1].capitalize()+' '+numbered[2]
-  knockout=re.fullmatch(r'round of (16|32|64|128)',v)
-  if knockout:label='Round of '+knockout[1]
-  if label:claims.add(label)
-  else:unsupported=True
- if len(claims)>1:return None,'conflicting_native_round_fields'
- if unsupported:return None,'unsupported_native_round_fields'
- return (next(iter(claims)),'explicit_native_match_round_fields') if claims else (None,None)
-
 def badminton_native_round(m):
  # Exact match-level textual evidence only. League-level labels may
  # describe an entire tournament, so never inherit their round.
@@ -207,6 +182,31 @@ def badminton_native_round(m):
  if len(claims)>1:return None,'conflicting_native_round_fields'
  if unsupported:return None,'unsupported_native_round_fields'
  return (next(iter(claims)),'explicit_native_round_fields') if claims else (None,None)
+
+def football_native_round(match):
+ # Match-level textual round labels only. League tier, season, numeric
+ # enums and tournament-wide stage names are not fixture round evidence.
+ claims=set();unsupported=False
+ for field in ('round','roundName'):
+  value=match.get(field)
+  if value is None or value=='':continue
+  if isinstance(value,dict):value=value.get('name')
+  if not isinstance(value,str) or len(value)>80:unsupported=True;continue
+  v=' '.join(value.casefold().split())
+  label={'quarter-final':'Quarter-finals','quarter-finals':'Quarter-finals',
+         'quarterfinal':'Quarter-finals','quarterfinals':'Quarter-finals',
+         'semi-final':'Semi-finals','semi-finals':'Semi-finals',
+         'semifinal':'Semi-finals','semifinals':'Semi-finals',
+         'final':'Final','third-place play-off':'Third-place play-off'}.get(v)
+  numbered=re.fullmatch(r'(round|matchweek|matchday|league stage matchday|group stage matchday) ([1-9][0-9]?)',v)
+  if numbered:label=numbered[1].capitalize()+' '+numbered[2]
+  knockout=re.fullmatch(r'round of (16|32|64|128)',v)
+  if knockout:label='Round of '+knockout[1]
+  if label:claims.add(label)
+  else:unsupported=True
+ if len(claims)>1:return None,'conflicting_native_round_fields'
+ if unsupported:return None,'unsupported_native_round_fields'
+ return (next(iter(claims)),'explicit_native_match_round_fields') if claims else (None,None)
 
 def normalize(m,league,sport,checked):
  if sport=='volleyball':
