@@ -108,5 +108,18 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  return checks;
 }
 
-if(require.main===module){const fs=require('node:fs'),path=require('node:path');checkFootballStandings(fs.readFileSync(path.join(__dirname,'../dist/football-standings.html'),'utf8')).then(c=>console.log('Football standings smoke: '+c.length+' checks passed\n'+c.join('\n'))).catch(e=>{console.error(e);process.exitCode=1})}
-module.exports={checkFootballStandings};
+function auditGlobalRetained(html,tables,master,now=Date.now()){
+ const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],pure=script.slice(0,script.indexOf('const $=id=>'));
+ const run=new Function('tables','master','now',pure+'\nconst e=inventory(tables),m=globalMasterRows(master),g=globalDirectory(e,m,"overall",now);if(!e.length||!m.length||!g.length)throw Error("Empty retained dashboard");return {basis:"retained provider league identities, not worldwide coverage",masterSeasons:m.length,tableEntries:e.length,overall:globalSummary(g),home:globalSummary(globalDirectory(e,m,"home",now)),away:globalSummary(globalDirectory(e,m,"away",now)),countries:globalCountries(g).map(r=>({country:r.country,leagues:r.leagues,seasons:r.seasons,missing:r.missing}))};');
+ return run(tables,master,now);
+}
+if(require.main===module){
+ const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),root=path.join(__dirname,'../dist'),html=fs.readFileSync(path.join(root,'football-standings.html'),'utf8');
+ checkFootballStandings(html).then(c=>{
+  console.log('Football standings smoke: '+c.length+' checks passed\n'+c.join('\n'));
+  const base=path.join(root,'sports-detail/football'),read=name=>JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(base,name+'.json.gz'))));
+  if(fs.existsSync(path.join(base,'league-master.json.gz'))&&fs.existsSync(path.join(base,'tables.json.gz')))console.log('FOOTBALL_GLOBAL_RETAINED '+JSON.stringify(auditGlobalRetained(html,read('tables').tables,read('league-master'))));
+  else console.log('FOOTBALL_GLOBAL_RETAINED skipped: retained archive not available');
+ }).catch(e=>{console.error(e);process.exitCode=1});
+}
+module.exports={checkFootballStandings,auditGlobalRetained};
