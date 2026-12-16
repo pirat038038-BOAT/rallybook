@@ -149,6 +149,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       verified_commit: ${{ steps.verified_main.outputs.commit }}
+      recovery_commit: ${{ steps.recovery_main.outputs.commit }}
     steps:
       - name: Checkout source and retained history
         uses: actions/checkout@v4
@@ -382,6 +383,16 @@ jobs:
         run: |
           python3 scripts/plan-independent-sports-recovery.py --self-test
           python3 scripts/plan-independent-sports-recovery.py
+      - name: Commit strictly verified four-sport recovery when explicitly approved
+        id: recovery_main
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' && vars.RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED == 'yes' }}
+        env:
+          RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED: ${{ vars.RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED }}
+        run: |
+          git config user.name "rallybook-hourly-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/commit-independent-sports-recovery.py --self-test
+          python scripts/commit-independent-sports-recovery.py
       - name: Recover tennis Daily reader and saved profile transport only
         if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
         env:
@@ -406,7 +417,7 @@ jobs:
     needs: refresh
     # A verified commit is required, but a later legacy-site failure must
     # not prevent the new site from serving that committed release.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.refresh.outputs.verified_commit != '' }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -414,7 +425,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.refresh.outputs.verified_commit }}
+          ref: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
