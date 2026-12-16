@@ -42,6 +42,22 @@ for label,expected in [
     assert {k:parsed[k] for k in ('surface','venue') if k in parsed}==expected
     assert parsed['round']=='R16' and parsed['participants']==row[3:5]
 print('PASS: explicit court aliases, independent venue, ambiguous surface and exact identity')
+# Comma-separated court/venue in a verified match header, without
+# interpreting extra free text or a second physical surface as venue.
+for label,expected in [
+    ('hard, indoors',{'surface':'HARD','venue':'I'}),
+    ('outdoor, clay court',{'surface':'CLAY','venue':'O'}),
+    ('hard indoor, outdoor',{'surface':'HARD'}),
+    ('grass, outdoors',{'surface':'GRASS','venue':'O'}),
+]:
+    split=parse(page.replace('indoors',label),row,players,stamp)
+    assert {k:split[k] for k in ('surface','venue') if k in split}==expected
+    assert split['round']=='R16' and split['matchId']==row[0]
+for label in ('hard, clay','hard, unknown arena','hard, outdoor, indoor','unknown, indoors'):
+    assert parse(page.replace('indoors',label),row,players,stamp) is None
+assert parse(page.replace('indoors','hard, indoor').replace('123','124'),row,players,stamp) is None
+print('PASS: split match-detail court and venue, conflict isolation and exact identity.')
+
 for body in (page.replace('123','124'),page.replace('Today','02.12.2026'),page.replace('03:13','03:15'),
              page.replace('Berlin','Bangkok'),page.replace('Today','Tomorrow')):
     assert parse(body,row,players,stamp) is None
