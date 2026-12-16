@@ -11,8 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const args=process.argv.slice(2);
-if(args.some(a=>!['--self-test','--allow-partial'].includes(a)))throw new Error('Unknown argument');
-const dist=path.join(root,'dist');
+if(args.some(a=>!['--self-test','--allow-partial','--staged'].includes(a)))throw new Error('Unknown argument');
+const dist=args.includes('--staged')?path.join(root,'.rallybook-deploy','public'):path.join(root,'dist');
+if(args.includes('--staged')&&(!fs.existsSync(dist)||fs.realpathSync(dist)!==dist))throw new Error('Invalid staging directory');
 const html=fs.readFileSync(path.join(dist,'tennis-league-center.html'),'utf8');
 const start=html.indexOf("'use strict';");
 const end=html.indexOf("$('archive-load').onclick=loadArchive;");
