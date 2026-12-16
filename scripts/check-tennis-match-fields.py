@@ -2288,6 +2288,32 @@ assert recover_birth(daily,{'explorerIdentities':{u:bio}}, {}, {u:ranking_bio})=
 assert player['birthDateEvidence']=='verified_explorer_profile'
 print('PASS: ranking biography DOB fallback, exact identity, no age inference and cross-source conflict.')
 
+# Official WTA profile DOB: exact provider ID, URL and full-name binding.
+del player['birthDate']
+wta_source='https://www.wtatennis.com/players/123/alice-alpha/stats'
+wta_bio={'provider':'WTA','source':wta_source,'explorerUrl':u,
+         'name':'Alice Alpha','birthDate':'2000-01-02'}
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(1,0)
+assert player['birthDate']=='2000-01-02' and player['birthDateSource']==wta_source
+assert player['birthDateEvidence']=='verified_wta_profile'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(0,0)
+del player['birthDate']
+for bad in ({**wta_bio,'source':wta_source.replace('/123/','/456/')},
+            {**wta_bio,'provider':'other'}, {**wta_bio,'name':'Other Alpha'},
+            {**wta_bio,'birthDate':'2027-01-02'}, {**wta_bio,'birthDate':None,'age':26},
+            {**wta_bio,'explorerUrl':'https://www.tennisexplorer.com/player/other/'}):
+    assert recover_birth(daily,{'players':{'women:123':bad}})==(0,0)
+assert recover_birth(daily,{'players':{'women:123':wta_bio,'women:456':{**wta_bio,'source':wta_source.replace('/123/','/456/')}}})==(0,1)
+assert recover_birth(daily,{'players':{'women:123':wta_bio}}, {}, {u:{**ranking_bio,'birthDate':'2001-01-02'}})==(0,1)
+assert 'birthDate' not in player
+player['gender']='men'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}})==(0,0)
+player['gender']='women'
+assert recover_birth(daily,{'players':{'women:123':wta_bio}}, {}, {u:ranking_bio})==(1,0)
+assert player['birthDateEvidence']=='retained_ranking_biography'
+print('PASS: WTA DOB fallback, source identity, ambiguity, conflicts and idempotence.')
+
+
 
 
 
