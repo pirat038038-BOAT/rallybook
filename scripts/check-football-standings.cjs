@@ -31,7 +31,7 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
  const marker='void refreshAll();';if(!script.trimEnd().endsWith(marker))throw Error('startup marker changed');
  const body=script.trimEnd().slice(0,-marker.length)+
- '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
+ '\nreturn refreshAll().then(()=>({refreshAll,loadForm,loadWeekly,loadTrend,render,compareRender,workbookSheets,xlsxWorkbook,state:()=>({current,compareOther,visible,formVisible,rankVisible,halfVisible,coverageVisible,weeklyEntry,weeklyVisible,trendModel,lastOK,historyOK,selectionBlocked}),setView:v=>{$("view").value=v;render()}}));';
  const api=await new Function('document','Option','RallybookHubCore','localStorage','URL','Blob','setInterval','setTimeout','TextEncoder',body)(document,Option,hub,localStorage,URL,Blob,()=>0,()=>0,Encoder);
  const state=api.state;
  check('initial standings',state().visible.length===2&&state().current.season==='2026');
@@ -43,6 +43,13 @@ async function checkFootballStandings(html, Encoder=TextEncoder){
  check('weekly archived source',state().weeklyEntry.checkedAt===stamp&&el('weekly-status').textContent.includes('เก็บจริง'));
  el('weekly-week').value='2026-12-07';await api.loadWeekly();
  check('weekly historical selection',state().weeklyEntry.checkedAt==='2026-12-10T10:00:00Z'&&el('weekly-rows').children.length===2);
+ el('trend-limit').value='4';await api.loadTrend();
+ check('league trend archive loaded',state().trendModel.weeks.length===4&&state().trendModel.rows.length===2);
+ check('league trend evidence gaps',state().trendModel.observations.filter(o=>o.state==='observed').length===2&&state().trendModel.rows.every(r=>r.known===2&&r.delta===null));
+ check('league trend graph and table',el('trend-chart').children.length===1&&el('trend-rows').children.length===2&&!el('trend-export').disabled);
+ el('team').value='Team 1';api.render();check('league trend shared team filter',state().trendModel.rows.length===1);el('team').value='';api.render();
+ api.setView('away');check('league trend no invented away rank',state().trendModel.rows.every(r=>r.known===0)&&el('trend-chart').children.length===0);api.setView('overall');
+
 
  check('history initially unloaded',state().formVisible.length===0);
  await api.loadForm();
