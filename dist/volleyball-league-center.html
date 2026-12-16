@@ -750,7 +750,7 @@ const priorityHeaders=['Priority','League ID','ทวีป','ประเทศ
 const priorityValues=p=>[p.t.priority,p.t.key,p.t.continent,p.t.country,p.t.gender,p.t.league,p.registryLeads,p.registryBindings,p.providers.join(' / '),p.ids.join(' / '),p.labels.join(' / '),p.conflicts,p.rows,p.percent===null?null:auditPct(p.percent),p.additional,p.next,p.production];
 function mappingFiltered(){return (auditData?.mapping.groups||[]).filter(g=>(mappingState==='all'||g.state===mappingState)&&(!mappingProvider||g.provider===mappingProvider)&&(!mappingQuery||norm([g.provider,g.country,g.league,g.native,g.candidates.join(' '),g.seasons.join(' ')].join(' ')).includes(norm(mappingQuery))))}
 function prioritySelection(rows,phase='AB',region='',gender='',query='',filter='all'){
- return rows.filter(p=>(phase==='AB'||p.t.priority===phase)&&(!region||p.t.continent===region)&&(!gender||p.t.gender===gender)&&(!query||norm([p.t.key,p.t.league,p.t.country,...p.providers,...p.ids].join(' ')).includes(norm(query)))&&(filter==='all'||filter==='native'&&p.ids.length||filter==='no_native'&&!p.ids.length||filter==='no_season'&&!p.labels.length||filter==='conflict'&&p.conflicts||filter==='gap'&&p.additional>0||filter==='registry'&&p.registryLeads>0||filter==='no_registry'&&p.registryLeads===0));
+ return rows.filter(p=>(phase==='AB'&&['A','B'].includes(p.t.priority)||p.t.priority===phase)&&(!region||p.t.continent===region)&&(!gender||p.t.gender===gender)&&(!query||norm([p.t.key,p.t.league,p.t.country,...p.providers,...p.ids].join(' ')).includes(norm(query)))&&(filter==='all'||filter==='native'&&p.ids.length||filter==='no_native'&&!p.ids.length||filter==='no_season'&&!p.labels.length||filter==='conflict'&&p.conflicts||filter==='gap'&&p.additional>0||filter==='registry'&&p.registryLeads>0||filter==='no_registry'&&p.registryLeads===0));
 }
 function priorityFiltered(){return prioritySelection(auditData?.priority||[],priorityPhase,priorityRegion,priorityGender,priorityQuery,priorityFilter)}
 function readinessSummary(rows){return {targets:rows.length,registry:rows.filter(p=>p.registryLeads>0).length,registryUnknown:rows.filter(p=>p.registryLeads===null).length,observed:rows.filter(p=>p.rows>0).length,provider:rows.filter(p=>p.providers.length).length,native:rows.filter(p=>p.ids.length).length,season:rows.filter(p=>p.labels.length).length,conflicts:rows.filter(p=>p.conflicts).length,additional:rows.reduce((n,p)=>n+(p.additional||0),0)}}
@@ -792,7 +792,7 @@ function upcomingState(m,now){
  return Date.parse(start)<now?'past_due':'future';
 }
 function upcomingInventory(report,inventory,targets,now){
- const today=new Date(now+7*3600000).toISOString().slice(0,10),days=report.filter(d=>d.date>=today),daySet=new Set(days.filter(d=>d.kind==='loaded').map(d=>d.date)),rows=[];
+ const today=new Date(now+7*3600000).toISOString().slice(0,10),days=report.filter(d=>d.date>=today).sort((a,b)=>a.date.localeCompare(b.date)),daySet=new Set(days.filter(d=>d.kind==='loaded').map(d=>d.date)),rows=[];
  for(const t of targets)for(const m of inventory.buckets.get(t.key)||[]){
   if(!daySet.has(m.date)||m.status!=='scheduled')continue;
   rows.push({t,m,state:upcomingState(m,now)});
@@ -819,7 +819,7 @@ function drawUpcoming(){
  const providers=[...new Set(u.rows.map(x=>x.m.provider))].sort();if(upcomingProvider&&!providers.includes(upcomingProvider))upcomingProvider='';
  const list=upcomingFiltered(),s=upcomingSummary(list),c=compareCoverage(u.days),pages=Math.max(1,Math.ceil(list.length/100));upcomingPage=Math.min(upcomingPage,pages);
  $('upcoming-status').textContent='ช่วง '+u.days[0].date+' ถึง '+u.days.at(-1).date+' · ตรวจเมื่อ '+u.asOf+' UTC';
- analysisCards(root,[['วันโหลดได้',c.loaded+'/'+c.days],['วัน partial',c.partial],['วันขาด/ผิดพลาด',c.missing+c.failed],['ลีกที่พบตามตัวกรอง',s.leagues],['แถวรอแข่ง',s.rows],['มีเวลาอนาคต',s.future],['เวลาไม่มี UTC',s.timeOnly],['รอตรวจเวลา',s.review],['เลยเวลาเริ่ม',s.pastDue]]);
+ analysisCards(root,[['วันโหลดได้',c.loaded+'/'+c.days],['วัน partial',c.partial],['วันขาด/ผิดพลาด',c.missing+c.failed],['ลีกที่พบตามตัวกรอง',s.leagues],['แถวรอแข่ง',s.rows],['เวลาอนาคตตาม snapshot',s.future],['เวลาไม่มี UTC',s.timeOnly],['รอตรวจเวลา',s.review],['เลยเวลาเริ่ม',s.pastDue]]);
  root.append(el('p','แถวแยก Provider ไม่ใช่จำนวน Match จริงที่ dedup ข้ามแหล่ง · future = เวลา UTC และเวลาไทยตรงกัน ณ เวลาตรวจ ไม่รับรองว่าจะเริ่มตามเวลา · time_only = ไม่มี timestamp UTC · review = เวลาไม่ผ่านหรือมีข้อขัดแย้ง · past_due = ยังเป็น scheduled แม้เลยเวลาเริ่ม'));
  const bar=el('div');bar.className='controls';
  mappingControl(bar,'Priority',[['AB','A+B'],['all','ทั้ง 250 ลีก'],...['A','B','C','D'].map(v=>[v,v])],upcomingPhase,v=>{upcomingPhase=v;upcomingPage=1;drawUpcoming()});
@@ -828,7 +828,7 @@ function drawUpcoming(){
  const l=el('label','ค้นหาลีก / ทีม'),q=el('input');q.type='search';q.value=upcomingQuery;q.onchange=()=>{upcomingQuery=q.value;upcomingPage=1;drawUpcoming()};l.append(q);bar.append(l);root.append(bar);
  tableInto(root,upcomingDayHeaders,upcomingDayRows(u,list));
  const byLeague=new Map();for(const x of list){if(!byLeague.has(x.t.key))byLeague.set(x.t.key,[]);byLeague.get(x.t.key).push(x)}
- tableInto(root,['Priority','ประเทศ','ลีก','แถวรอแข่ง','วันแรก','วันสุดท้าย','มีเวลาอนาคต','รอตรวจ/ไม่มี UTC','เลยเวลา','เปิดลีก'],[...byLeague.values()].map(xs=>{const t=xs[0].t,s=upcomingSummary(xs),b=el('button','เปิดลีก');b.type='button';b.onclick=()=>{ $('vb-date').value=u.days[0].date;$('vb-end').value=shiftDay(u.days[0].date,Math.min(u.days.length,30)-1);choose(t);view='fixtures';syncLink();drawBoard();$('league-dashboard').scrollIntoView({block:'start'})};return [t.priority,t.country,t.league,s.rows,xs[0].m.date,xs.at(-1).m.date,s.future,s.review+s.timeOnly,s.pastDue,b]}));
+ tableInto(root,['Priority','ประเทศ','ลีก','แถวรอแข่ง','วันแรก','วันสุดท้าย','มีเวลาอนาคต','รอตรวจ/ไม่มี UTC','เลยเวลา','เปิดลีก'],[...byLeague.values()].map(xs=>{const t=xs[0].t,s=upcomingSummary(xs),b=el('button','เปิดลีก');b.type='button';b.onclick=()=>{ $('vb-date').value=xs[0].m.date;$('vb-end').value=xs.at(-1).m.date>shiftDay(xs[0].m.date,29)?shiftDay(xs[0].m.date,29):xs.at(-1).m.date;choose(t);view='fixtures';syncLink();drawBoard();$('league-dashboard').scrollIntoView({block:'start'})};return [t.priority,t.country,t.league,s.rows,xs[0].m.date,xs.at(-1).m.date,s.future,s.review+s.timeOnly,s.pastDue,b]}));
  tableInto(root,[...upcomingHeaders,'Match'],list.slice((upcomingPage-1)*100,upcomingPage*100).map(x=>[...upcomingValues(x),analysisMatchLink(x)]));
  const prev=el('button','← ก่อนหน้า'),next=el('button','ถัดไป →');prev.type=next.type='button';prev.disabled=upcomingPage===1;next.disabled=upcomingPage===pages;prev.onclick=()=>{upcomingPage--;drawUpcoming()};next.onclick=()=>{upcomingPage++;drawUpcoming()};root.append(prev,el('span',' หน้า '+upcomingPage+'/'+pages+' · '+list.length+' แถว '),next);
 }
