@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 import re
+import json
 
 TZ=ZoneInfo("Asia/Bangkok")
 HORIZON=7
@@ -69,10 +70,11 @@ def future_rows(rows,days,today,now,reports,prior_dates):
         t=stamp(r.get("checkedAt"))
         if t is not None and t<=now and type(r.get("matches")) is int and r["matches"]>0:
             verified[(r["date"],r["checkedAt"])]=r
-    seen=defaultdict(set)
+    seen=defaultdict(set);identities=defaultdict(set)
     for r in rows:
         if isinstance(r,dict) and isinstance(r.get("id"),str) and isinstance(r.get("date"),str):
             seen[r["id"]].add(r["date"])
+            identities[r["id"]].add(json.dumps([r.get(k) for k in ("date","start","aId","bId","a","b","competition","status")],sort_keys=True))
     result=[];extra=set();rejected=0
     for r in rows:
         if not isinstance(r,dict):continue
@@ -95,7 +97,7 @@ def future_rows(rows,days,today,now,reports,prior_dates):
             or proof.get("date") not in (day.isoformat(),(day-timedelta(days=1)).isoformat())
             or proof.get("checkedAt")!=r.get("checkedAt")
             or (proof.get("date"),proof.get("checkedAt")) not in verified
-            or seen[mid]!={day.isoformat()} or prior_dates is None or prior_dates.get(mid,set())-{day.isoformat()}):
+            or seen[mid]!={day.isoformat()} or len(identities[mid])!=1 or prior_dates is None or prior_dates.get(mid,set())-{day.isoformat()}):
             rejected+=1;continue
         result.append(r);extra.add(day)
     return result,extra,rejected
