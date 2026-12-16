@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/tennis-auto-column-target.py'
       - 'scripts/tennis-match-fields.py'
+      - 'scripts/tennis-round-labels.py'
+      - 'scripts/refresh-market-odds.py'
+      - 'scripts/check-market-refresh.py'
       - 'scripts/enrich-schedule.py'
       - 'scripts/enrich-daily.py'
       - 'scripts/check-tennis-match-fields.py'
@@ -37,6 +40,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           TZ: Asia/Bangkok
         run: |
-          python -m py_compile scripts/tennis-match-fields.py scripts/refresh-explorer-career-high.py scripts/enrich-schedule.py scripts/enrich-daily.py
+          python -m py_compile scripts/tennis-match-fields.py scripts/refresh-explorer-career-high.py scripts/enrich-schedule.py scripts/enrich-daily.py scripts/tennis-round-labels.py scripts/refresh-market-odds.py
           python scripts/check-tennis-match-fields.py
           python scripts/check-career-high.py
+          python scripts/check-market-refresh.py
