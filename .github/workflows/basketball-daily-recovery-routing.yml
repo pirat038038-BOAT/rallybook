@@ -5,6 +5,8 @@ on:
       - 'scripts/basketball-daily-recovery-routing.cjs'
       - 'scripts/basketball-daily-column-audit.cjs'
       - 'dist/sports-daily.js'
+      - 'scripts/daily-column-recovery.py'
+      - 'scripts/test-daily-column-recovery.py'
       - '.github/workflows/basketball-daily-recovery-routing.yml'
   workflow_dispatch:
 permissions:
@@ -26,3 +28,7 @@ jobs:
           node-version: '22'
       - run: node scripts/basketball-daily-column-audit.cjs --self-test
       - run: node scripts/basketball-daily-recovery-routing.cjs --self-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/test-daily-column-recovery.py
