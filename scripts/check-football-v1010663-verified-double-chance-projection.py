@@ -63,4 +63,41 @@ class Projection(unittest.TestCase):
         self.row.pop('doubleChanceQuote')
         q['checkedAt']=self.day+'T11:45:00+07:00'
         self.assertEqual(self.project(prior={'fixture':q})['verifiedSelected'],0)
+    def test_retained_exact_and_coverage(self):
+        old=[dict(q,checkedAt=self.day+'T08:00:00+07:00') for q in self.q]
+        report=self.bridge(old)
+        self.assertEqual(report['verifiedDoubleChance']['retainedPrematchSelected'],1)
+        self.assertEqual(report['verifiedDoubleChance']['freshSelected'],0)
+        self.assertTrue(self.row['doubleChanceQuote']['retainedPrematch'])
+        self.assertEqual(B['R']['instant'](self.row['doubleChanceQuote']['checkedAt']),B['R']['instant'](old[0]['checkedAt']))
+        demand=report['doubleChanceDemand']
+        self.assertEqual((demand['eligible'],demand['verifiedRetained'],demand['verifiedFresh'],demand['freshTripletsTo90'],demand['storedTripletsTo90']),(1,1,0,1,0))
+        self.assertEqual(self.bridge(old)['doubleChanceChanged'],0)
+        report=self.bridge(self.q)
+        self.assertEqual(report['doubleChanceDemand']['verifiedFresh'],1)
+        self.assertNotIn('retainedPrematch',self.row['doubleChanceQuote'])
+    def test_retained_never_overwrites_different_or_expired(self):
+        old=[dict(q,checkedAt=self.day+'T08:00:00+07:00') for q in self.q]
+        self.project()
+        self.assertEqual(self.project(old)['verifiedSelected'],0)
+        self.row.pop('doubleChanceQuote')
+        expired=[dict(q,checkedAt='2026-12-09T11:59:59+07:00') for q in self.q]
+        self.assertEqual(self.project(expired)['verifiedSelected'],0)
+        self.assertEqual(self.project(old[:2])['verifiedSelected'],0)
+        self.row.update(status='live',start=self.day+'T07:00:00+07:00')
+        self.assertEqual(self.project(old)['verifiedSelected'],0)
+    def test_same_clock_conflict_and_matching_book(self):
+        wrong=copy.deepcopy(self.q[0]);wrong['dailyBinding']['bId']='99'
+        self.assertEqual(self.project(self.q+[wrong])['verifiedSelected'],0)
+        other=[dict(q,bookmaker='other') for q in self.q]
+        self.assertEqual(self.project(self.q+other)['ambiguousLatest'],1)
+        self.project()
+        self.assertEqual(self.project(self.q+other)['verifiedSelected'],1)
+        self.assertEqual(self.row['doubleChanceQuote']['bookmaker'],'bet365')
+    def test_demand_excludes_invalid_and_duplicates(self):
+        safeguard=runpy.run_path(str(pathlib.Path(__file__).with_name('football-v10107-retained-market-safeguard.py')))
+        demand=B['double_chance_demand']
+        self.assertEqual(demand([self.row,self.row],self.now,safeguard['valid'])['eligible'],0)
+        self.assertEqual(demand([dict(self.row,aId='0')],self.now,safeguard['valid'])['eligible'],0)
+        self.assertEqual(demand([self.row],self.now,safeguard['valid'])['missing'],1)
 if __name__=='__main__':unittest.main()
