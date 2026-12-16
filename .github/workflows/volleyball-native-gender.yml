@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/scores24-sports.py'
+      - 'scripts/volleyball_native_gender_v674.py'
       - 'scripts/test-volleyball-native-gender.py'
       - '.github/workflows/volleyball-native-gender.yml'
 permissions:

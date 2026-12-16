@@ -138,6 +138,8 @@ def espn_fields(row, event, source, observed):
 
 
 def fill_missing(row, field, value, proof):
+    if field=="gender" and gender_blocked(row):
+        return False
     if value is None or present(row.get(field)) or row.get(field) not in (None, "", [], [[], []], "—", "-", "unknown"):
         return False
     evidence = row.get("fieldEvidence")
@@ -208,16 +210,88 @@ def known_identity(row):
             and present(row.get("id")) and all(present(row.get(side)) for side in ("a", "b")))
 
 
+def native_gender_proof(row, now):
+    """Accept original parser evidence, not a label derived from other matches."""
+    provider=row.get("provider")
+    hosts={"Scores24":"scores24.live","Betapilive":"stats.betapilive.com"}
+    prefixes={"Scores24":"scores24-volleyball-","Betapilive":"betapilive-volleyball-"}
+    if provider not in hosts or not source_url(row.get("source"),hosts[provider]):
+        return None
+    if not str(row.get("id","")).startswith(prefixes[provider]):
+        return None
+    path=urlsplit(row["source"]).path
+    if not path.startswith("/en/volleyball/m-" if provider=="Scores24" else "/volleyball/match/"):
+        return None
+    evidence=row.get("fieldEvidence")
+    proof=evidence.get("gender") if isinstance(evidence,dict) else None
+    if not isinstance(proof,dict):
+        return None
+    basis=proof.get("basis")
+    observed,seen=time(proof.get("checkedAt")),time(row.get("checkedAt"))
+    if (basis not in ("explicit_native_gender_fields","both_explicit_native_team_gender_fields",
+                      "explicit_native_league_title_gender")
+        or basis!=row.get("genderBasis") or proof.get("provider")!=provider
+        or proof.get("source")!=row.get("source") or proof.get("sourceMatchId")!=row.get("id")
+        or proof.get("sourceTeamIds")!=list(map(str,ids(row)))
+        or not observed or not seen or not observed<=seen<=now
+        or row.get("gender") not in ("men","women") or proof.get("gender")!=row.get("gender")):
+        return None
+    return proof
+
+
+def gender_blocked(row):
+    from volleyball_native_gender_v674 import title_claims
+    claims=title_claims(row.get("competition"))
+    return (str(row.get("genderBasis","")).startswith("conflicting_")
+            or "mixed" in claims or len(claims)>1
+            or (row.get("gender") in ("men","women") and bool(claims) and claims!={row["gender"]}))
+
+
+def retain_native_gender(row, candidates, now):
+    if (not known_identity(row) or gender_blocked(row) or present(row.get("gender"))
+        or row.get("discipline")!="teams" or row.get("status") not in ("scheduled","live","completed")
+        or row.get("kickoffConfirmed") is False or row.get("timeValid") is False):
+        return False
+    start,seen=time(row.get("start")),time(row.get("checkedAt"))
+    if not start or not seen or seen>now or start.astimezone(TH).date().isoformat()!=row.get("date"):
+        return False
+    keys=("id","provider","country","competition","discipline","date","a","b","aId","bId","source")
+    matches=[]
+    for prior in candidates:
+        if (not isinstance(prior,dict) or not known_identity(prior) or gender_blocked(prior)
+            or any(prior.get(k)!=row.get(k) for k in keys) or time(prior.get("start"))!=start
+            or prior.get("kickoffConfirmed") is False or prior.get("timeValid") is False
+            or prior.get("status") not in ("scheduled","live","completed")
+            or (prior.get("status")=="completed" and not safe_final(prior))):
+            continue
+        proof=native_gender_proof(prior,now)
+        if proof:matches.append((prior,proof))
+    if len({p["gender"] for p,_ in matches})!=1:
+        return False
+    prior,proof=max(matches,key=lambda pair:time(pair[1]["checkedAt"]))
+    from volleyball_native_gender_v674 import title_claims
+    claims=title_claims(row.get("competition"))
+    if claims and claims!={prior["gender"]}:
+        return False
+    if fill_missing(row,"gender",prior["gender"],proof):
+        row["genderBasis"]=proof["basis"]
+        return True
+    return False
+
+
 def gender_index(rows, now):
     candidates = defaultdict(list)
     for row in rows:
         scope = fixture_scope(row)
         observed = time(row.get("checkedAt"))
-        if (not known_identity(row) or not observed or observed > now or row.get("status") != "completed" or
+        if (not known_identity(row) or gender_blocked(row) or not observed or observed > now or row.get("status") != "completed" or
             row.get("gender") not in ("men", "women") or not source_url(row.get("source"))):
             continue
         # Only retain native observations here. Derived labels cannot reinforce themselves.
-        if (row.get("fieldEvidence") or {}).get("gender"):
+        proof=row.get("fieldEvidence")
+        if proof is not None and not isinstance(proof,dict):
+            continue
+        if (proof or {}).get("gender") and not native_gender_proof(row,now):
             continue
         for side in ("a", "b"):
             candidates[(*scope, str(row[side + "Id"]), row[side])].append(row)
@@ -231,7 +305,7 @@ def historical_gender_index(rows, history, now):
         if not isinstance(r,dict) or not safe_final(r):
             continue
         proof=r.get("fieldEvidence",{})
-        if not isinstance(proof,dict) or proof.get("gender") or proof.get("score"):
+        if not isinstance(proof,dict) or (proof.get("gender") and not native_gender_proof(r,now)) or proof.get("score"):
             continue
         if r.get("gender") not in ("men","women"):
             continue
@@ -243,7 +317,7 @@ def historical_gender_index(rows, history, now):
 
 def fill_explicit_league_gender(row, index, now):
     """Use explicit gender in the native competition label, never a guess."""
-    if (not known_identity(row) or not source_url(row.get("source")) or
+    if (not known_identity(row) or gender_blocked(row) or not source_url(row.get("source")) or
         row.get("status") not in ("scheduled", "live", "completed", "postponed")):
         return False
     observed, kickoff = time(row.get("checkedAt")), time(row.get("start"))
@@ -269,6 +343,8 @@ def fill_explicit_league_gender(row, index, now):
 
 
 def fill_gender(row, index, now):
+    if gender_blocked(row):
+        return False
     if fill_explicit_league_gender(row, index, now):
         return True
     cutoff = time(row.get("start"))
@@ -289,6 +365,10 @@ def fill_gender(row, index, now):
     if evidence[0]["gender"] != evidence[1]["gender"]:
         return False
     latest = max(evidence, key=lambda m: time(m["checkedAt"]))
+    from volleyball_native_gender_v674 import title_claims
+    claims=title_claims(row.get("competition"))
+    if claims and claims!={latest["gender"]}:
+        return False
     return fill_missing(row, "gender", latest["gender"],
         {"provider": latest["provider"], "source": latest["source"], "checkedAt": latest["checkedAt"],
          "sourceMatchId": latest["id"], "basis": "retained_exact_two_native_team_identities",

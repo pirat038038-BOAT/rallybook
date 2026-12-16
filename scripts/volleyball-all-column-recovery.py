@@ -13,6 +13,9 @@ def timestamp(v):
         return t if t.utcoffset() is not None else None
     except (ValueError,TypeError,AttributeError):return None
 
+def native_gender_conflict(row):
+    return str(row.get('genderBasis','')).startswith('conflicting_')
+
 def valid_rows(doc,now):
     """Keep malformed input from blocking recovery of unrelated fixtures."""
     if not isinstance(now,dt.datetime) or now.utcoffset() is None or not isinstance(doc,dict):return []
@@ -173,7 +176,7 @@ PVL_POSTPONED_SCOPE={
     '2026-12-19':{('chennai blitz','bengaluru torpedoes'),('kolkata thunderbolts','ahmedabad defenders')},
 }
 def recover_postponed_pvl_gender(row,day,now):
-    if row.get('status')!='postponed' or row.get('sourceConflicts') or not missing(row.get('gender')) or row.get('date')!=day:return False
+    if row.get('status')!='postponed' or (row.get('sourceConflicts') or native_gender_conflict(row)) or not missing(row.get('gender')) or row.get('date')!=day:return False
     if not isinstance(day,str) or day not in PVL_POSTPONED_SCOPE:return False
     start=timestamp(row.get('start'))
     if not start or start.astimezone(TZ).date().isoformat()!=day:return False
@@ -205,7 +208,7 @@ LEBANON_DEC10_POSTPONED={
     '6b15569acdd963bcfc536979':('Andalos Okaibe','Chabeb Batroun','5abfe9af494765f3ca436f39','6464c77d94fca712b44b202c','andalos-okaibe-chabeb-batroun','19:30','andalos-okaibe-v-chabeb-batroun'),
 }
 def recover_postponed_lebanon_gender(row,day,now):
-    if day!='2026-12-10' or row.get('date')!=day or row.get('status')!='postponed' or row.get('sourceConflicts') or not missing(row.get('gender')):return False
+    if day!='2026-12-10' or row.get('date')!=day or row.get('status')!='postponed' or (row.get('sourceConflicts') or native_gender_conflict(row)) or not missing(row.get('gender')):return False
     if not isinstance(now,dt.datetime) or now.utcoffset() is None:return False
     mid=row.get('id','')
     if not isinstance(mid,str) or not mid.startswith('betapilive-volleyball-'):return False
@@ -280,7 +283,7 @@ def recover_cev_dec9(doc,now,manifest=None):
         if not re.fullmatch(r'betapilive-volleyball-[0-9a-f]{24}',b['id']) or not b['source'].startswith('https://stats.betapilive.com/volleyball/match/') or not b['source'].endswith(b['id'].removeprefix('betapilive-volleyball-')):continue
         if not all(re.fullmatch(r'[0-9a-f]{24}',b[k]) for k in ('aId','bId')) or b['aId']==b['bId']:continue
         r=index.get(b['id'])
-        if r is None or any(r.get(k)!=b[k] for k in fields) or r.get('date')!=day or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        if r is None or any(r.get(k)!=b[k] for k in fields) or r.get('date')!=day or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         start=timestamp(f.get('startUtc'));observed=timestamp(r.get('checkedAt'))
         venue_times={
             '88265':('Europe/Tallinn','2026-12-08T19:00:00'),
@@ -343,7 +346,7 @@ def recover_israel_round10(doc,now):
         if (r.get('provider'),r.get('country'),r.get('competition'),r.get('discipline'),r.get('countryBasis'),r.get('date'))!=('Betapilive','Israel','Israel. Premier League','teams','league',day):continue
         if (r.get('a'),r.get('b'),r.get('aId'),r.get('bId'))!=(a,b,aid,bid):continue
         if r.get('source')!='https://stats.betapilive.com/volleyball/match/'+slug+'-'+key:continue
-        if r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        if (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
         at=timestamp(r.get('checkedAt'))
         if timestamp(r.get('start'))!=start or not at or at>now:continue
         values={'gender':'men','round':'Round 10'}
@@ -382,7 +385,7 @@ def recover_cev_dec10_cl(doc,now):
     rows=valid_rows(doc,now); ids=Counter(r['id'] for r in rows); counts=Counter()
     for r in rows:
         mid=r['id']; binding=CEV_DEC10_CL.get(mid)
-        if not binding or ids[mid]!=1 or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        if not binding or ids[mid]!=1 or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         a,b,clock,code,pool=binding
         provider,competition,country=('Scores24','Champions League','World') if mid.startswith('scores24-') else ('Betapilive','CEV Champions League','Europe')
         if (r.get('a'),r.get('b'),r.get('provider'),r.get('competition'),r.get('country'),r.get('date'))!=(a,b,provider,competition,country,day):continue
@@ -445,7 +448,7 @@ def recover_cev_dec10_cup(doc,now):
         if not mid.startswith('betapilive-volleyball-') or ids[mid]!=1:continue
         native=mid.removeprefix('betapilive-volleyball-')
         binding=CEV_DEC10_CUP.get(native)
-        if not binding or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        if not binding or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         a,b,clock,code,slug=binding
         if (r.get('a'),r.get('b'),r.get('provider'),r.get('competition'),r.get('country'),r.get('date'),r.get('discipline'))!=(a,b,'Betapilive','CEV Cup','Europe',day,'teams'):continue
         if not all(isinstance(r.get(k),str) and re.fullmatch(r'[0-9a-f]{24}',r[k]) for k in ('aId','bId')) or r['aId']==r['bId']:continue
@@ -505,7 +508,7 @@ def recover_cev_dec10_challenge(doc,now):
         if not mid.startswith('betapilive-volleyball-') or ids[mid]!=1:continue
         native=mid.removeprefix('betapilive-volleyball-')
         binding=CEV_DEC10_CHALLENGE.get(native)
-        if not binding or r.get('sourceConflicts') or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
+        if not binding or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('status') not in ('scheduled','live','completed') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False:continue
         a,b,aid,bid,slug,zone,clock,code,fid=binding
         source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
         keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
@@ -545,7 +548,7 @@ def recover_national_dec10(doc,now):
         mid=r['id']
         if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
         native=mid.removeprefix('betapilive-volleyball-');binding=NATIONAL_DEC10.get(native)
-        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        if not binding or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
         a,b,aid,bid,slug,country,competition,zone,clock,round_name,code=binding
         source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
         keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
@@ -591,7 +594,7 @@ def recover_domestic_dec10(doc,now):
         mid=r['id']
         if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
         native=mid.removeprefix('betapilive-volleyball-');binding=DOMESTIC_DEC10.get(native)
-        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        if not binding or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
         a,b,aid,bid,slug,country,competition,zone,local_start,round_name,provider,official_source,corroboration,code=binding
         source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
         keys=('a','b','aId','bId','source','provider','competition','country','date','discipline')
@@ -632,7 +635,7 @@ def recover_brazil_dec10_round(doc,now):
         mid=r['id']
         if ids[mid]!=1 or not mid.startswith('betapilive-volleyball-'):continue
         native=mid.removeprefix('betapilive-volleyball-');binding=BRAZIL_DEC10_ROUNDS.get(native)
-        if not binding or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
+        if not binding or (r.get('sourceConflicts') or native_gender_conflict(r)) or r.get('kickoffConfirmed') is False or r.get('timeValid') is False or r.get('status') not in ('scheduled','live','completed'):continue
         a,b,aid,bid,slug,local_start,round_name,code=binding
         source='https://stats.betapilive.com/volleyball/match/'+slug+'-'+native
         keys=('a','b','aId','bId','source','provider','competition','country','date','discipline','gender')
@@ -656,7 +659,7 @@ def recover(doc,now):
     if not rows:return {}
     counts=Counter(recover_cev_dec9(doc,now));counts.update(recover_israel_round10(doc,now));counts.update(recover_cev_dec10_cl(doc,now));counts.update(recover_cev_dec10_cup(doc,now));counts.update(recover_cev_dec10_challenge(doc,now));counts.update(recover_national_dec10(doc,now));counts.update(recover_domestic_dec10(doc,now));counts.update(recover_brazil_dec10_round(doc,now));ids=Counter(r['id'] for r in rows)
     for r in rows:
-        if ids[r['id']]!=1 or r.get('sourceConflicts'):continue
+        if ids[r['id']]!=1 or (r.get('sourceConflicts') or native_gender_conflict(r)):continue
         if r.get('status')=='postponed':
             # Gender is an intrinsic competition attribute, not time-sensitive.
             # Do not pass postponed records into any other recovery route.

@@ -19,6 +19,9 @@ for values in (('male','female'),('male',None),(None,None),('unknown','unknown')
 x=copy.deepcopy(m);x['teams'][0]['name']='A (W)'
 assert parse(x)['gender']==''
 assert S['volleyball_native_gender'](m['teams'],'League Mixed') is None
-assert parse(m,dict(league,name='League Women'))['gender']=='women'
-assert parse(m,league,'basketball')['gender']==''
+assert parse(m,dict(league,name='League Women'))['gender']==''
+assert parse(m,dict(league,name='League Women'))['genderBasis']=='conflicting_native_gender'
+basketball=parse(m,league,'basketball')
+assert basketball['gender']==S['basketball_native_gender'](m,league,m['teams'])[0]
+assert basketball['fieldEvidence']['gender']['sourceMatchId']=='scores24-basketball-100'
 print('PASS native volleyball gender, conflicts, unknown fields and other-sport isolation')

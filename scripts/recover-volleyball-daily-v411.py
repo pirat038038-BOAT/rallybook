@@ -9,7 +9,7 @@ import os
 import tempfile
 
 from volleyball_daily_recovery_v411 import (
-    TH, before_kickoff_table, cached_native_points_pair, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, historical_gender_index, ids, known_identity,
+    TH, before_kickoff_table, cached_native_points_pair, cached_native_rank_pair, fill_cbv_final, fill_espn, fill_gender, gender_blocked, historical_gender_index, retain_native_gender, ids, known_identity,
     previous_table, reconcile_placeholders, recover_points_pair, recover_rank_pair, recover_win_loss_pair, retained_native_rank_pair, result_index, retain_fixture_metadata, retain_result_sets, standings_index, team_form, time,
 )
 
@@ -74,8 +74,13 @@ def recovery(docs, history, observations, days, now, saved_tables=(), previous_t
             if len(native) == 1:
                 fill = fill_cbv_final if native[0].get("provider") == "CBV" else fill_espn
                 counts.update(fill(row, native[0], now))
-            if fill_gender(row, gender, now):
+            if retain_native_gender(row, retained.get(row["id"], []), now):
                 counts["gender"] += 1
+                counts["nativeGenderRetained"] += 1
+            elif fill_gender(row, gender, now):
+                counts["gender"] += 1
+            elif gender_blocked(row):
+                review["gender_conflicting_native_evidence"] += 1
             counts.update(retain_fixture_metadata(row, retained.get(row["id"], []), now))
             if retain_result_sets(row, retained.get(row["id"], []), now):
                 counts["periodScores"] += 1
