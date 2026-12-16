@@ -47,6 +47,7 @@ def basketball_current_table_decision(old,new,now):
             if not isinstance(r,dict) or r.get('provider')!=table['provider'] or r.get('source')!=table['source'] or r.get('basis')!='latest_verified_table' or instant(r.get('checkedAt'))!=at:return None
             tid=r.get('teamId');scope=r.get('scope');season=r.get('season')
             if not isinstance(tid,str) or tid.strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(scope,str) or not scope.strip() or not isinstance(season,str) or not season.strip():return None
+            if any(type(r.get(k)) not in (str,int,type(None)) for k in ('seasonYear','seasonId')):return None
             seasons.add((season,r.get('seasonYear'),r.get('seasonId')))
             teams[tid].append(r)
         if len(seasons)!=1:return None
@@ -213,6 +214,8 @@ def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None):
     for key,ctx in jobs:lanes[ctx['sport']].append((key,ctx))
     def age(job):
         check=state.get('tableChecks',{}).get(job[0],{})
+        if job[1].get('sport')=='basketball' and check.get('status') in ('partial_retained','newer_cache_retained'):
+            return (check.get('attemptedAt') or check.get('checkedAt') or '',job[0])
         return ('' if check.get('status')=='deferred' else check.get('checkedAt') or '',job[0])
     out=[]
     while lanes:
