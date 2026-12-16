@@ -94,7 +94,7 @@ async function main(){
   await new Promise(resolve=>setTimeout(resolve,600));
  }
  const counts={};for(const r of results)counts[r.status]=(counts[r.status]||0)+1;
- const out={schema:1,scope:'Exact ESPN native season keys absent from retained tables; candidates only, no canonical writes',checkedAt:new Date().toISOString(),missingKeys:queue.length,requests:results.length,verifiedCandidates:candidates.length,teamRows:candidates.reduce((n,t)=>n+t.rows.length,0),counts,queue,results};
+ const out={schema:1,canonicalWrites:0,scope:'Exact ESPN native season keys absent from retained tables; candidates only, no canonical writes',checkedAt:new Date().toISOString(),missingKeys:queue.length,requests:results.length,verifiedCandidates:candidates.length,teamRows:candidates.reduce((n,t)=>n+t.rows.length,0),counts,queue,results};
  const output=process.env.RUNNER_TEMP||process.cwd();
  fs.writeFileSync(path.join(output,'football-missing-standings-report.json'),JSON.stringify(out,null,2));
  fs.writeFileSync(path.join(output,'football-missing-standings-candidates.json.gz'),zlib.gzipSync(JSON.stringify({schema:1,sport:'football',basis:'source_observed_native_candidate',tables:candidates})));
