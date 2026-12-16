@@ -15,6 +15,8 @@ on:
       - 'scripts/refresh-explorer-career-high.py'
       - 'scripts/publish-github-data.py'
       - 'dist/profile.js'
+      - 'dist/players-directory.js'
+      - 'scripts/check-player-profile.cjs'
       - '.github/workflows/tennis-career-high-regression.yml'
   pull_request:
     branches: [main]
@@ -31,6 +33,8 @@ on:
       - 'scripts/refresh-explorer-career-high.py'
       - 'scripts/publish-github-data.py'
       - 'dist/profile.js'
+      - 'dist/players-directory.js'
+      - 'scripts/check-player-profile.cjs'
       - '.github/workflows/tennis-career-high-regression.yml'
   workflow_dispatch:
 
@@ -56,6 +60,7 @@ jobs:
       - run: python -m pip install lxml
       - run: python scripts/check-tennis-career-high-recovery.py
       - run: node scripts/check-career-high-ui.cjs
+      - run: node scripts/check-player-profile.cjs
       - run: node scripts/check-daily-ui.cjs
       - name: Audit actual retained fixture slots A and B
         shell: bash
