@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'scripts/refresh-daily.py'
+      - 'scripts/explorer-data.py'
+      - 'scripts/test-tennis-listing-layout.py'
       - 'scripts/test-tennis-listing-failures.py'
       - 'scripts/audit-five-sport-freshness.py'
       - 'scripts/run-github-refresh.py'
@@ -15,6 +17,8 @@ on:
   pull_request:
     paths:
       - 'scripts/refresh-daily.py'
+      - 'scripts/explorer-data.py'
+      - 'scripts/test-tennis-listing-layout.py'
       - 'scripts/test-tennis-listing-failures.py'
       - 'scripts/audit-five-sport-freshness.py'
       - 'scripts/run-github-refresh.py'
@@ -36,6 +40,8 @@ jobs:
         with:
           sparse-checkout: |
             scripts/refresh-daily.py
+            scripts/explorer-data.py
+            scripts/test-tennis-listing-layout.py
             scripts/test-tennis-listing-failures.py
             scripts/audit-five-sport-freshness.py
             scripts/run-github-refresh.py
@@ -57,3 +63,5 @@ jobs:
       - run: python scripts/plan-independent-sports-recovery.py --self-test
       - run: python scripts/independent-deploy-needed.py --self-test
       - run: python scripts/commit-independent-sports-recovery.py --self-test
+      - run: python -m pip install lxml
+      - run: python scripts/test-tennis-listing-layout.py -v
