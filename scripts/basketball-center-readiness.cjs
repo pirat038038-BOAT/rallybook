@@ -24,11 +24,14 @@ function recoveryInventory(report,prepareDir,compareDir){
   const baseline=fs.readFileSync(path.join(compareDir,'summary-before.json'));
   const result=compare(JSON.parse(baseline),report);
   result.before.sha256=require('node:crypto').createHash('sha256').update(baseline).digest('hex');
-  report.recoveryComparison={...result,recovered:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length};
+  report.recoveryComparison={...result,recovered:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length,
+   unverifiedPriorEvidence:result.unverifiedPriorEvidence.length,missingPriorFixtures:result.missingPriorFixtures.length};
   console.log('BASKETBALL_SUMMARY_CHANGES',JSON.stringify({shared:result.sharedFixtures,
-   recoveredFields:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length,changes:result.changes}));
-  if(result.unexpectedLosses.length){
-   console.error('Previously verified basketball detail fields are missing on unchanged fixtures');
+   recoveredFields:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length,
+   unverifiedPriorEvidence:result.unverifiedPriorEvidence.length,missingPriorFixtures:result.missingPriorFixtures.length,
+   publicationBlocked:result.publicationBlocked,changes:result.changes}));
+  if(result.publicationBlocked){
+   console.error('Basketball publication blocked: previously verified detail or in-window fixture identity is no longer verifiable');
    process.exit(3);
   }
  }
