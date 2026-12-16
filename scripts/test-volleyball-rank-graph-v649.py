@@ -61,6 +61,20 @@ class RankingGraphTest(unittest.TestCase):
         self.assertIn("<svg",html)
         self.assertIn("B &lt;&amp;",html)
         self.assertIn("Match rank evidence",html)
+    def test_local_web_export_v668(self):
+        from volleyball_rank_web_export_v668 import export
+        before=self.conn.total_changes
+        d=export(self.conn,NOW,league_key="VB_ITA_M_01",season="2026/27",team_id=1)
+        self.assertEqual(d["schema"],"rallybook.volleyball.rank.local.v1")
+        self.assertEqual(d["storedMatches"],3)
+        self.assertEqual([r["id"] for r in d["rows"]],[1,2,3])
+        self.assertEqual([r["rankDifference"] for r in d["rows"]],[-5,-5,None])
+        self.assertEqual(d["rows"][1]["side"],"away")
+        self.assertEqual(d["rows"][0]["startUtc"],"2026-12-05T12:00:00+00:00")
+        self.assertIsNone(d["rows"][2]["snapshotId"])
+        self.assertEqual(self.conn.total_changes,before)
+        with self.assertRaises(ValueError):
+            export(self.conn,NOW,league_key="VB_ITA_M_01",season="2026/27",team_id=999)
     def test_invalid(self):
         with self.assertRaises(ValueError):build(self.conn,NOW,league_key="",season="2026/27",team_id=1)
         with self.assertRaises(ValueError):build(self.conn,NOW,league_key="VB_ITA_M_01",season="2026/27",team_id=1,window=6)

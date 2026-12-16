@@ -14,3 +14,6 @@ Observed standings history: previous calendar week, prior numeric season, or exp
 
 ## V13.4
 League form table 5/10/15/20/25, overall/verified home/away, cutoff at selected source snapshot observation. Rejects duplicate IDs, aliases, pair/time, inconsistent scores, uncertain identity, ambiguous season and mismatched Thai date. Only full windows ranked within group; query does not change ranks. Points are form-only 3/1/0. Weekly points chart and CSV exports with formula escaping. Restores static anchor for dynamically rendered Five-Sport Coverage panel to resolve navigation regression without removing the existing panel.
+
+## V13.5
+Team A/B comparison with verified source team identities, common league-season, form 5–25, overall/verified home/away, goal and W/D/L charts, two-team weekly rank/points chart for matching scopes, same-season all-venue H2H, CSV and source-bound links to existing club profiles. The form index checks duplicates against the full loaded match archive. Historical form uses kickoff cutoff, not a claim that the current archived result was already known at the snapshot time. Main now includes the Five-Sport Coverage anchor fix independently; preserve its newer dashboard files.

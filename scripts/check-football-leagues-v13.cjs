@@ -65,4 +65,17 @@ assert.equal(v.v13FormIndex([mk(1),{...mk(2),aliasIds:[mk(1).id]}],formSnap,venu
 assert.equal(v.v13FormIndex(played,formSnap,venue,at-86400000),null);
 assert.equal(v.v13Feed({...formSnap.t,key:'ESPN|soccer/all|2026'}),null);
 assert.equal(v.v13Csv([['=1+1',-2,'a"b']]),'\uFEFF"\'=1+1","-2","a""b"');
-console.log('Football V13 archive, calendar, history and form checks passed');
+const aa=anchor.t.rows[0].teamKey,bb=teamB.teamKey;
+const cmp=v.v13CompareTeams(index,formSnap,aa,bb,'overall',5);
+assert.equal(cmp.a.winPct,100);assert.equal(cmp.b.lossPct,100);assert.equal(cmp.h2hTotal,5);
+assert.deepEqual(cmp.h2h.map(r=>r.id),['espn-football-5','espn-football-4','espn-football-3','espn-football-2','espn-football-1']);
+assert.equal(v.v13CompareTeams(index,formSnap,aa,aa,'overall',5),null);
+assert.equal(v.v13CompareTeams(index,formSnap,aa,'bad','overall',5),null);
+assert.equal(v.v13CompareTeams(index,formSnap,aa,bb,'home',5).b.winPct,null);
+assert.equal(v.v13CompareTeams(index,formSnap,aa,bb,'home',5).h2hTotal,5);
+assert.equal(v.v13CompareTeams(index,formSnap,aa,bb,'overall',10).a.complete,false);
+const href=v.v13ClubHref(formSnap,aa);
+assert.equal(href.includes('club='+encodeURIComponent(aa)),true);assert.equal(href.endsWith('#football-club-profile'),true);
+assert.equal(v.v13ClubHref({t:{...formSnap.t,rows:[...formSnap.t.rows,formSnap.t.rows[0]]}},aa),null);
+assert.deepEqual(v.v13AlignWeeks([{week:'2026-12-07',rank:1}],[{week:'2026-12-14',rank:2}]).map(r=>[r.week,r.a?.rank??null,r.b?.rank??null]),[['2026-12-07',1,null],['2026-12-14',null,2]]);
+console.log('Football V13 archive, calendar, history, form and team comparison checks passed');

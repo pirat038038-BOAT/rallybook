@@ -153,3 +153,26 @@ assert.equal(c.limitH2H({matches:Array.from({length:8},()=>({winner:2}))},5).bWi
 assert.equal(c.limitH2H({matches:Array.from({length:8},()=>({winner:2}))},NaN).matches.length,8);
 assert.equal(c.validFinal({...f,alsoReportedBy:[{mappingConflict:true}]}),false);
 console.log('PASS badminton season comparison, observed ranks, player form and H2H windows');
+
+const chart=c.formSeries(form.rows);
+assert.equal(chart.length,3);
+assert.equal(chart.at(-1).winRate,200/3);
+assert.equal(chart.find(r=>r.id===ranked.id).difference,8);
+assert.equal(chart.find(r=>r.id===reversed.id).own,null);
+assert.equal(c.formSeries(form.rows,1).length,1);
+assert.equal(c.formSeries(form.rows,1)[0].winRate,200/3);
+assert.deepEqual(c.chartScale(chart),{rankMax:20,diffMax:8});
+assert.deepEqual(c.chartScale([]),{rankMax:2,diffMax:1});
+assert.equal(c.rankIdentity([ranked],native,0).id,'123');
+assert.equal(c.rankIdentity([],native,0).status,'missing');
+assert.equal(c.rankIdentity([ranked,{...ranked,id:'conflict-rank',bwfRanks:[{...ranked.bwfRanks[0],bwfId:'789'},ranked.bwfRanks[1]]}],native,0).status,'conflict');
+const archive={schema:1,discipline:'MS',dates:['2026-04-01','2026-04-28','2026-05-02','2026-05-03'],participants:{'123':[['2026-04-01',9,500],['2026-04-28',12,400],['2026-05-02',1,900],['2026-05-03',2,800]]}};
+assert.deepEqual(c.archiveBest(archive,'MS','123','2026-05-02'),{rank:9,date:'2026-04-01',from:'2026-04-01',to:'2026-04-28',count:2});
+assert.equal(c.archiveBest(archive,'WS','123','2026-05-02'),null);
+assert.equal(c.archiveBest(archive,'MS','456','2026-05-02'),null);
+assert.equal(c.archiveBest(archive,'MS','123','2026-04-01'),null);
+assert.equal(c.archiveBest({...archive,participants:{'123':archive.participants['123'].concat([['2026-04-01',8,500]])}},'MS','123','2026-05-02'),null);
+assert.equal(c.pairIdentity({...native,provider:'BWF import',discipline:'doubles',aId:'12+34',bId:'56+78'}).category,'MD');
+assert.equal(c.pairIdentity({...native,discipline:'doubles',aId:'12+34',bId:'56+78'}),null);
+assert.equal(c.pairIdentity({...native,provider:'BWF import',discipline:'doubles',aId:'12+12',bId:'56+78'}),null);
+console.log('PASS badminton dual-axis chart, cumulative form and best observed BWF rank');
