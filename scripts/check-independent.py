@@ -76,3 +76,46 @@ with tempfile.TemporaryDirectory() as d:
  except ValueError:pass
  else:raise AssertionError('Invalid career-high snapshot accepted')
 print('PASS compressed career-high staging, lossless bytes, determinism and invalid dataset rejection.')
+
+# Weekly football staging must work without any fresh provider request.
+import datetime as dt
+weekly=runpy.run_path('scripts/football-weekly-standings.py')
+with tempfile.TemporaryDirectory() as d:
+ public=pathlib.Path(d);base=public/'sports-detail/football';base.mkdir(parents=True)
+ table={'key':'ESPN|soccer/eng.1|2026','provider':'ESPN','leagueName':'Test','source':'https://example.com','checkedAt':'2026-01-04T18:00:00Z','rows':[{'season':'2026','rank':1}]}
+ source=base/'tables.json.gz';target=base/'weekly-standings'
+ weekly['write'](source,{'sport':'football','tables':[table]})
+ assert m['stage_football_weekly'](public,1)['status']=='skipped_file_limit'
+ assert not target.exists()
+ result=m['stage_football_weekly'](public,2)
+ assert result['status']=='ready' and result['addedFiles']==2 and result['latestWeek']=='2026-01-05'
+ assert weekly['read'](target/'2026-01-05.json.gz')['tables']==[table]
+ before={p.name:p.read_bytes() for p in target.iterdir()}
+ assert m['stage_football_weekly'](public,0)['addedFiles']==0
+ assert before=={p.name:p.read_bytes() for p in target.iterdir()}
+ newer=dict(table,checkedAt='2026-01-12T00:00:00Z')
+ weekly['write'](source,{'sport':'football','tables':[newer]})
+ assert m['stage_football_weekly'](public,0)['status']=='skipped_file_limit'
+ assert before=={p.name:p.read_bytes() for p in target.iterdir()}
+ assert m['stage_football_weekly'](public,1)['weeks']==2
+ assert (target/'2026-01-05.json.gz').read_bytes()==before['2026-01-05.json.gz']
+ (target/'2026-01-05.json.gz').write_bytes(b'corrupt')
+ assert m['stage_football_weekly'](public,5)['status']=='unavailable'
+ assert (target/'2026-01-05.json.gz').read_bytes()==b'corrupt'
+print('PASS football weekly staging: 404 bootstrap, retained history, deterministic bytes, capacity and corruption safeguards.')
+
+weekly_names=('football-standings.html','sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/2026-01-05.json.gz')
+weekly_plan=dict(plan,samples={**plan['samples'],**{p:hashlib.sha256(p.encode()).hexdigest() for p in weekly_names}})
+def weekly_fetch(origin,route):
+ if route.split('?')[0]=='/api/updates/status':
+  status=json.loads(mock_fetch(origin,route))
+  status['footballWeeklyStandings']={'status':'ready','latestWeek':'2026-01-05'}
+  return json.dumps(status).encode()
+ return mock_fetch(origin,route)
+v.__globals__['fetch']=weekly_fetch
+v(weekly_plan)
+assert '/football-standings.html' in seen
+for missing in weekly_names:
+ bad=dict(weekly_plan,samples={k:h for k,h in weekly_plan['samples'].items() if k!=missing})
+ must_fail(bad,weekly_fetch,'Missing required football weekly readback')
+print('PASS football weekly release readback: direct page, index, latest shard and missing evidence rejection.')
