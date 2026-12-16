@@ -120,7 +120,8 @@ test('per-league comparisons retain exact scope and reconcile to global totals',
   assert.equal(rows.BB0001.matchedCoverage.events.deltaPercentagePoints,100);
   assert.equal(rows.BB0002.matchedCoverage.ratings.deltaPercentagePoints,-100);
   assert.equal(rows.BB0003.matchedCoverage.period.deltaPercentagePoints,null);
-  assert.equal(result.matchedCoverage.events.before.eligible,result.sharedFixtures);
+  assert.equal(result.matchedCoverage.events.before.eligible,2); // API-Basketball events are unsupported
+  assert.equal(result.sharedFixtures,3);
   assert.equal(rows.BB0002.unexpectedLosses,1);
   assert.equal(rows.BB0003.scope,'previous_only');
   assert.equal(rows.BB0003.after.groups.period.pct,null);
