@@ -165,6 +165,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/badminton-daily-column-check.py --self-test
       - run: python scripts/check-badminton-column-recovery.py
       - run: python scripts/check-badminton-historical-import.py
       - run: node scripts/check-badminton-league-archive.cjs
