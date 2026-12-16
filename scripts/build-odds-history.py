@@ -53,9 +53,29 @@ def badminton_archive_evidence(row,quote):
 def volleyball_archive_evidence(row,quote):
  # Preserve the original binding, not an inferred binding from a display name.
  proof=badminton_archive_evidence(row,quote)
+ if 'rowBinding' in quote:
+  # Betapilive native team IDs can be positive integers. Preserve their
+  # original type and reject string/int coercion or mismatched bindings.
+  b=quote['rowBinding'];keys={'id','aId','bId','start'}
+  def valid_id(v):return type(v) is int and v>0 or isinstance(v,str) and bool(v.strip()) and v==v.strip() and v.casefold() not in ('0','-1','-2','unknown','null','undefined','none','n/a')
+  valid=(isinstance(b,dict) and set(b) in (keys,keys|{'provider'})
+   and all(type(v) is type(row.get(k)) and v==row.get(k) for k,v in b.items())
+   and all(valid_id(b[k]) for k in ('aId','bId')) and str(b['aId'])!=str(b['bId'])
+   and all(isinstance(b[k],str) and b[k].strip() for k in b if k not in ('aId','bId')))
+  if valid:
+   proof['dailyBinding']=dict(b)
+   if quote.get('identityVerified') is not False and not (row.get('sourceConflicts') or quote.get('sourceConflicts') or quote.get('conflict') or quote.get('sameBookmaker') is False):
+    if type(quote.get('identityVerified')) is bool:proof['identityVerified']=quote['identityVerified']
+    else:proof.pop('identityVerified',None)
+  else:
+   proof.pop('dailyBinding',None);proof['identityVerified']=False
  if 'dailyBinding' in proof:
   b=proof['dailyBinding']
   proof.update({k:b[k] for k in ('aId','bId','start')})
+ gid=quote.get('sourceMarketGroupId')
+ if gid is not None:
+  if type(gid) in (str,int) and str(gid).strip():proof['sourceMarketGroupId']=str(gid)
+  else:proof['identityVerified']=False
  # A conflicting quote must not become eligible simply because its
  # conflict flags were dropped by archive serialization.
  return proof
