@@ -169,6 +169,27 @@ def verified_double_chance(rows,records,now,prior=None):
     return dict(stats)
 
 
+def double_chance_demand(rows,now,valid):
+    """Separate verified fresh, retained, legacy and absent active daily cells."""
+    counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict))
+    result=collections.Counter(eligible=0,verifiedFresh=0,verifiedRetained=0,legacyOrUnverified=0,missing=0)
+    for r in rows:
+        if not isinstance(r,dict) or not isinstance(r.get('id'),str) or not r['id'].strip() or counts[r['id']]!=1 or PENDING_ESPN(r):continue
+        if r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:continue
+        if not all(isinstance(r.get(k),str) and r[k].strip() and r[k].strip().casefold() not in ('0','-1','none','null','unknown','tbd') for k in ('a','b','aId','bId','provider')) or r['aId']==r['bId'] or r['a']==r['b']:continue
+        kick=R['instant'](r.get('start'))
+        if not kick or not (r.get('status')=='scheduled' and kick>now or r.get('status')=='live' and dt.timedelta(0)<=now-kick<=dt.timedelta(hours=4)):continue
+        result['eligible']+=1
+        q=r.get('doubleChanceQuote')
+        if valid(r,q,'doubleChance',now):
+            stamp=R['instant'](q['checkedAt'])
+            result['verifiedFresh' if now-stamp<=dt.timedelta(hours=1) else 'verifiedRetained']+=1
+        elif q:result['legacyOrUnverified']+=1
+        else:result['missing']+=1
+    n=result['eligible'];fresh=result['verifiedFresh'];stored=fresh+result['verifiedRetained']
+    return dict(result,verifiedFreshPct=round(100*fresh/n,2) if n else None,verifiedStoredPct=round(100*stored/n,2) if n else None,
+                freshTripletsTo90=max(0,(9*n+9)//10-fresh) if n else None,storedTripletsTo90=max(0,(9*n+9)//10-stored) if n else None)
+
 def football_market_quotes(rows, records, now, audit=None, strict_active_double_chance=False):
     """Project one complete observed line per market. The archive retains every line."""
     counts = collections.Counter(row.get('id') for row in rows)
@@ -330,6 +351,7 @@ def bridge(doc,archive,sport,day,now):
         if ah_changed:changes['handicap']=ah_changed
         else:changes.pop('handicap',None)
         result['verifiedDoubleChance']=verified_double_chance(daily,archive['records'],now,prior)
+        result['doubleChanceDemand']=double_chance_demand(daily,now,safeguard['valid'])
         dc_changed=sum(r.get('doubleChanceQuote')!=prior.get(r.get('id')) for r in daily)
         if dc_changed:changes['doubleChance']=dc_changed
         else:changes.pop('doubleChance',None)
