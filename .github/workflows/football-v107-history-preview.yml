@@ -19,7 +19,23 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-football-v107-history-preview.py
       - run: python scripts/football-v107-history-preview.py --date 2026-12-09 > /tmp/football-history-preview.json
+      - name: Current daily H2H coverage (read-only)
+        run: |
+          day=$(TZ=Asia/Bangkok date +%F)
+          if [ -f "dist/sports-daily/football/$day.json.gz" ]; then
+            python scripts/football-v107-history-preview.py --date "$day" > /tmp/football-h2h-current.json
+            python - <<'PY'
+          import json
+          with open('/tmp/football-h2h-current.json') as f:
+              d=json.load(f)
+          print('H2H_CURRENT',json.dumps(dict(date=d['date'],inputRows=d['inputRows'],excluded=d['excluded'],scopes=d['h2hScopes'])))
+          PY
+          else
+            echo "No current daily snapshot: $day"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: football-history-preview
-          path: /tmp/football-history-preview.json
+          path: |
+            /tmp/football-history-preview.json
+            /tmp/football-h2h-current.json
