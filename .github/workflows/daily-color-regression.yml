@@ -1,0 +1,37 @@
+name: Daily color regression
+on:
+  push:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'dist/sports-board.css'
+      - 'dist/sports.html'
+      - 'scripts/test-daily-colors.cjs'
+      - '.github/workflows/daily-color-regression.yml'
+  pull_request:
+    paths:
+      - 'dist/sports-daily.js'
+      - 'dist/sports-board.css'
+      - 'dist/sports.html'
+      - 'scripts/test-daily-colors.cjs'
+      - '.github/workflows/daily-color-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  color-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            dist/sports-daily.js
+            dist/sports-board.css
+            dist/sports.html
+            scripts/test-daily-colors.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check dist/sports-daily.js
+      - run: node scripts/test-daily-colors.cjs
