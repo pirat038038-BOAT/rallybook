@@ -65,6 +65,11 @@ class FocusTests(unittest.TestCase):
                          tables if table_data is None else table_data,cache or {},checks or {},now)
         self.assertEqual(run([fixture]),[key])
         self.assertEqual(run([fixture],cache={key:{}}),[])
+        old={'season':'2025/26','currentSeason':'2026/27','fixtureYears':['2026','2027'],'source':native['URL']+'?season=2025%2F26','checkedAt':'2026-12-16T07:00Z','teams':{'10':[[3,'League']]}}
+        self.assertEqual(run([fixture],cache={key:old}),[key])
+        full={**old,'teams':{**old['teams'],'20':[[5,'League']]}}
+        self.assertEqual(run([fixture],cache={key:full}),[])
+        self.assertEqual(run([fixture],cache={key:old},checks={key:{'checkedAt':now.isoformat()}}),[])
         self.assertEqual(run([fixture],checks={key:{"checkedAt":now.isoformat()}}),[])
         self.assertEqual(run([fixture],checks={key:{"checkedAt":(now-dt.timedelta(hours=6)).isoformat()}}),[key])
         self.assertEqual(run([fixture,fixture]),[])
