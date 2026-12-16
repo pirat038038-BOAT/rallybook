@@ -1,0 +1,13 @@
+{
+  "ESPN": {
+    "teamBox": 30,
+    "playerBox": 30,
+    "shooting": 15,
+    "playerShooting": 15,
+    "ratings": 10,
+    "events": 10
+  },
+  "API-Basketball": {
+    "playerBox": 30
+  }
+}

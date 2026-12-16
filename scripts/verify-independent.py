@@ -3,7 +3,11 @@ import hashlib,json,pathlib,time,urllib.request,urllib.error,urllib.parse
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 def fetch(origin,path):
  req=urllib.request.Request(origin+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-Release-Check/1'})
- with urllib.request.urlopen(req,timeout=60) as r:
+ try:
+  response=urllib.request.urlopen(req,timeout=60)
+ except urllib.error.HTTPError as exc:
+  raise RuntimeError(f'HTTP {exc.code} reading {path.split(chr(63),1)[0]}') from exc
+ with response as r:
   if urllib.parse.urlsplit(r.url).netloc!=urllib.parse.urlsplit(origin).netloc:raise RuntimeError('Unexpected redirect away from independent site')
   return r.read()
 def verify(plan):
@@ -14,7 +18,7 @@ def verify(plan):
    if status.get('commit')!=plan['commit'] or status.get('runId')!=plan['runId'] or status.get('site')!=origin or status.get('workRequired') is not False:raise RuntimeError('Release identity mismatch')
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
-   for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html'):
+   for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html','basketball-center.js'):
     expected=plan['samples'].get(name)
     if not expected:raise RuntimeError('Missing required page readback: '+name)
     if hashlib.sha256(fetch(origin,'/'+name+'?run='+plan['runId'])).hexdigest()!=expected:raise RuntimeError('Browser page readback differs: '+name)

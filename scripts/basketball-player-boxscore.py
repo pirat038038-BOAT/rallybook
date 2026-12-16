@@ -1,6 +1,7 @@
 """Parse source-reported player stats from a previously validated ESPN final Summary.
 No inferred starters, no inferred DNP zeros, no network access.
 """
+import datetime as dt
 import re
 LABELS={'PTS','REB','AST','STL','BLK','TO','PF','OREB','DREB','MIN'}
 def integer(v):
@@ -8,13 +9,56 @@ def integer(v):
     if isinstance(v,str) and re.fullmatch(r'[0-9]{1,5}',v) and int(v)<=10000:return int(v)
     return None
 def minutes(v):
-    if isinstance(v,str) and re.fullmatch(r'\d{1,3}:[0-5]\d',v):
+    if isinstance(v,str) and re.fullmatch(r'[0-9]{1,3}:[0-5][0-9]',v):
         m,s=map(int,v.split(':'))
         return m*60+s
     # Do not infer seconds from a source's rounded integer minutes.
     return None
 SHOOTING_PAIRS={'FG':('FGM','FGA'),'3PT':('3PM','3PA'),'FT':('FTM','FTA')}
 SHOOTING_KEYS={k for pair in SHOOTING_PAIRS.values() for k in pair}
+
+
+def valid_player_stats(stats):
+    """Validate a non-DNP ESPN stat line after joining observed fields."""
+    if not isinstance(stats, dict) or stats.keys() - LABELS - SHOOTING_KEYS - {'seconds'}:
+        return False
+    if type(stats.get('PTS')) is not int:
+        return False
+    for key in (LABELS | SHOOTING_KEYS) - {'MIN'}:
+        value = stats.get(key)
+        if value is not None and (type(value) is not int or integer(value) is None):
+            return False
+
+    # ESPN whole-minute strings are rounded. Only a clock can supply seconds.
+    raw = stats.get('MIN')
+    seconds = stats.get('seconds')
+    if raw is not None and (not isinstance(raw, str) or not re.fullmatch(r'[0-9]{1,3}(?::[0-5][0-9])?', raw)):
+        return False
+    if seconds is not None and type(seconds) is not int:
+        return False
+    if minutes(raw) != seconds:
+        return False
+
+    rebounds = [stats.get(k) for k in ('OREB', 'DREB', 'REB')]
+    if None not in rebounds and rebounds[0] + rebounds[1] != rebounds[2]:
+        return False
+    return valid_shooting({k: stats[k] for k in SHOOTING_KEYS if stats.get(k) is not None}, stats['PTS'])
+
+
+def valid_shooting(shots, points):
+    for made, attempted in SHOOTING_PAIRS.values():
+        if (made in shots) != (attempted in shots):
+            return False
+        if made in shots and shots[made] > shots[attempted]:
+            return False
+    if {'FGM', 'FGA', '3PM', '3PA'} <= shots.keys():
+        if shots['3PM'] > shots['FGM'] or shots['3PA'] > shots['FGA']:
+            return False
+        if shots['3PA'] - shots['3PM'] > shots['FGA'] - shots['FGM']:
+            return False
+    return not SHOOTING_KEYS <= shots.keys() or 2 * shots['FGM'] + shots['3PM'] + shots['FTM'] == points
+
+
 def shooting(labels,values,points):
     """Keep only complete made-attempted pairs. Missing is not zero."""
     result={}
@@ -26,11 +70,7 @@ def shooting(labels,values,points):
         if not m:continue
         a,b=map(int,m.groups())
         if a<=b:result.update({made:a,attempted:b})
-    if all(k in result for k in ('FGM','FGA','3PM','3PA')):
-        if (result['3PM']>result['FGM'] or result['3PA']>result['FGA'] or
-            result['3PA']-result['3PM']>result['FGA']-result['FGM']):return {}
-    if SHOOTING_KEYS<=result.keys() and 2*result['FGM']+result['3PM']+result['FTM']!=points:return {}
-    return result
+    return result if valid_shooting(result, points) else {}
 
 def missing_shooting(player_box):
     if not isinstance(player_box,dict):return True
@@ -119,8 +159,12 @@ def parse_players(doc,box):
                 parsed={k:integer(v) for k,v in zip(labels,values) if k in LABELS and k!='MIN'}
                 if parsed.get('PTS') is None:return None
                 parsed.update(shooting(labels,values,parsed['PTS']))
-                if 'MIN' in labels:parsed['MIN']=values[labels.index('MIN')] if isinstance(values[labels.index('MIN')],str) and re.fullmatch(r'\d{1,3}(?::[0-5]\d)?',values[labels.index('MIN')]) else None
-                if 'MIN' in parsed:parsed['seconds']=minutes(parsed['MIN'])
+                if 'MIN' in labels:
+                    raw = values[labels.index('MIN')]
+                    parsed['MIN'] = raw if isinstance(raw, str) and re.fullmatch(r'[0-9]{1,3}(?::[0-5][0-9])?', raw) else None
+                    parsed['seconds'] = minutes(parsed['MIN'])
+                if not valid_player_stats(parsed):
+                    return None
             players.append({'playerId':pid,'name':name,'starter':starter,'didNotPlay':dnp,'stats':parsed})
         if sum(p['stats'].get('PTS',0) for p in players)!=score[i]:return None
         if sum(p['starter'] for p in players)!=5:return None
@@ -128,10 +172,13 @@ def parse_players(doc,box):
     return {'basis':'exact_final_espn_player_boxscore_reconciled_points','teams':teams}
 
 
-def player_profile_observations(doc,players):
+def player_profile_observations(doc, players, start=None):
     """Only explicitly supplied metadata from the reconciled ESPN player rows."""
-    import datetime as dt
     if not isinstance(players,dict) or players.get('basis')!='exact_final_espn_player_boxscore_reconciled_points':return []
+    try:
+        match_day = dt.datetime.fromisoformat(start).date() if start else dt.date.today()
+    except (TypeError, ValueError):
+        return []
     accepted={(t['teamId'],p['playerId']):p['name'] for t in players['teams'] for p in t['players']}
     def text(value,limit=100):
         return value.strip() if isinstance(value,str) and 0<len(value.strip())<=limit else None
@@ -148,8 +195,9 @@ def player_profile_observations(doc,players):
             birth=a.get('dateOfBirth')
             if isinstance(birth,str):
                 try:
-                    day=dt.date.fromisoformat(birth[:10])
-                    if 1900<=day.year<=dt.date.today().year and (len(birth)==10 or birth[10]=='T'):fields['birthDate']=day.isoformat()
+                    day = dt.date.fromisoformat(birth) if len(birth) == 10 else dt.datetime.fromisoformat(birth).date()
+                    if birth[:10] == day.isoformat() and 1900 <= day.year and day < match_day:
+                        fields['birthDate'] = day.isoformat()
                 except ValueError:pass
             href=headshot.get('href') if isinstance(headshot,dict) else None
             if isinstance(href,str) and re.fullmatch(r'https://a\.espncdn\.com/[A-Za-z0-9_./%-]+\.(?:png|jpg|jpeg|webp)',href):fields['photo']=href

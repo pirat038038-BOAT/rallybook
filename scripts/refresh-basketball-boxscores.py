@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from contextlib import nullcontext
+from copy import deepcopy
 from datetime import date, datetime, timezone
 import gzip
 import json
@@ -74,7 +75,7 @@ def official_url(mid, feed):
     return SOURCE + feed + '/summary?event=' + mid.removeprefix('espn-basketball-')
 
 
-def normalize_summary(doc, row, feed, year, now):
+def normalize_summary(doc, row, feed, year, now, *, extending=False):
     header = doc.get('header') if isinstance(doc, dict) else None
     if not isinstance(header, dict) or doc.get('source') != official_url(row['id'], feed):
         return None
@@ -82,7 +83,7 @@ def normalize_summary(doc, row, feed, year, now):
     if not checked or not BOX['instant'](row['start']) <= checked <= now or header.get('timeValid') is False:
         return None
     season, league = header.get('season'), header.get('league')
-    if (not isinstance(season, dict) or season.get('year') != year or
+    if (not isinstance(season, dict) or type(season.get('year')) is not int or season['year'] != year or
         not isinstance(league, dict) or 'basketball/' + str(league.get('slug')) != feed):
         return None
     competitions = header.get('competitions')
@@ -93,14 +94,14 @@ def normalize_summary(doc, row, feed, year, now):
     if not isinstance(state, dict) or state.get('name') != 'STATUS_FINAL' or state.get('state') != 'post':
         return None
     parsed = BOX['parse_boxscore'](row, doc)
-    if parsed is None or not all(parsed['teams']):
+    if parsed is None or (not extending and not all(parsed['teams'])):
         return None
     entry = {'provider': 'ESPN', 'feed': feed, 'seasonYear': year, 'boxscore': parsed,
              'efficiency': BOX['efficiency'](parsed)}
     players = PLAYERS['parse_players'](doc, parsed)
     if players is not None:
         entry['playerBoxscore'] = {**players, 'source': parsed['source'], 'checkedAt': parsed['checkedAt']}
-        profiles = PLAYERS['player_profile_observations'](doc, players)
+        profiles = PLAYERS['player_profile_observations'](doc, players, row['start'])
         if profiles:
             entry['playerProfiles'] = {'basis':'exact_final_espn_player_metadata_observed','source':parsed['source'],'checkedAt':parsed['checkedAt'],'players':profiles}
     events = EVENTS['parse_events'](doc, parsed, feed)
@@ -138,17 +139,168 @@ def retained_for(entry, row, feed, year, now):
                 efficiency is not None and entry.get('efficiency') == efficiency)
 
 
-def can_extend(entry, new):
-    # Keep the original observation when an identical/partial payload arrives.
-    # A newer complete superset must agree with each previously verified field.
-    old_stats, new_stats = (e['boxscore']['teams'] for e in (entry, new))
-    return (BOX['instant'](new['boxscore']['checkedAt']) > BOX['instant'](entry['boxscore']['checkedAt']) and
-            all(all(key in fresh and fresh[key] == value for key, value in old.items()) for old, fresh in zip(old_stats, new_stats)) and
-            (any(len(fresh) > len(old) for old, fresh in zip(old_stats, new_stats)) or
-             ('playerBoxscore' not in entry and 'playerBoxscore' in new) or
-             PLAYERS['player_stats_extension'](entry.get('playerBoxscore'),new.get('playerBoxscore')) or
-             ('playerProfiles' not in entry and 'playerProfiles' in new) or
-             ('matchEvents' not in entry and 'matchEvents' in new)))
+TEAM_COUNTS = ('orb', 'drb', 'reb', 'ast', 'stl', 'blk', 'pf', 'tov', 'turnoverBasis')
+PLAYER_FIELDS = PLAYERS['CORE_RECOVERY_KEYS'] | PLAYERS['SHOOTING_KEYS'] | {'MIN', 'seconds', 'PTS'}
+PROFILE_FIELDS = ('position', 'height', 'weight', 'nationality', 'birthDate', 'photo')
+
+
+def extend_verified_fields(old, incoming, allowed_fields):
+    """Only flat values from validated records with matching identities."""
+    if not isinstance(old, dict) or not isinstance(incoming, dict):
+        raise ValueError('Invalid statistic record')
+    result = dict(old)
+    recovered, conflicts = [], []
+    for field in sorted(allowed_fields):
+        candidate = incoming.get(field)
+        if candidate is None:
+            continue
+        previous = old.get(field)
+        if previous is None:
+            result[field] = candidate
+            recovered.append(field)
+        elif type(previous) is not type(candidate) or previous != candidate:
+            conflicts.append(field)
+    return {'record': dict(old) if conflicts else result,
+            'recovered': [] if conflicts else recovered,
+            'conflicts': conflicts, 'accepted': bool(recovered and not conflicts)}
+
+
+def extend_team(old, incoming, score):
+    extension = extend_verified_fields(old, incoming, TEAM_COUNTS)
+    if extension['conflicts']:
+        raise ValueError('Conflicting team count')
+    merged, added = extension['record'], extension['recovered']
+    # Made/attempted pairs are indivisible. Recheck the combined evidence,
+    # since no single observation necessarily carried all three shooting pairs.
+    for key in ('fg', 'three', 'ft'):
+        pair = incoming.get(key)
+        if pair is None:
+            continue
+        if merged.get(key) is None:
+            merged[key] = pair
+            added.append(key)
+        elif merged[key] != pair:
+            raise ValueError('Conflicting team shooting pair')
+    if not added:
+        return merged, added
+    fg, three, ft = (merged.get(k) for k in ('fg', 'three', 'ft'))
+    if fg and three:
+        if three[0] > fg[0] or three[1] - three[0] > fg[1] - fg[0]:
+            raise ValueError('Invalid combined team shooting pairs')
+        if ft and 2 * fg[0] + three[0] + ft[0] != score:
+            raise ValueError('Invalid combined team points')
+    if all(k in merged for k in ('orb', 'drb', 'reb')) and merged['orb'] + merged['drb'] != merged['reb']:
+        raise ValueError('Invalid combined team rebounds')
+    return merged, added
+
+
+def extend_player_record(player, fresh, key, allowed, stamp):
+    extension = extend_verified_fields(player[key], fresh[key], allowed)
+    if extension['conflicts']:
+        raise ValueError('Conflicting player fields')
+    if not extension['accepted']:
+        return 0
+    if key == 'stats' and not PLAYERS['valid_player_stats'](extension['record']):
+        raise ValueError('Invalid combined player statistics')
+    player[key] = extension['record']
+    dates = player.setdefault('fieldObservedAt', {})
+    if not isinstance(dates, dict):
+        raise ValueError('Invalid retained player evidence dates')
+    dates.update(dict.fromkeys(extension['recovered'], stamp))
+    # MIN and its exact seconds conversion are one observed statistic.
+    fields = set(extension['recovered'])
+    return len(fields) - int({'MIN', 'seconds'} <= fields)
+
+
+def extend_players(old, incoming):
+    added = 0
+    for team, fresh in zip(old['teams'], incoming['teams'], strict=True):
+        if team['teamId'] != fresh['teamId']:
+            raise ValueError('Player team mismatch')
+        for player, candidate in zip(team['players'], fresh['players'], strict=True):
+            for key in ('playerId', 'name', 'starter', 'didNotPlay'):
+                if type(player[key]) is not type(candidate[key]) or player[key] != candidate[key]:
+                    raise ValueError('Player identity or role mismatch')
+            if not player['didNotPlay']:
+                added += extend_player_record(player, candidate, 'stats', PLAYER_FIELDS, incoming['checkedAt'])
+    return added
+
+
+def extend_profiles(old, incoming):
+    profiles = {p['playerId']: p for p in old['players']}
+    if len(profiles) != len(old['players']):
+        raise ValueError('Duplicate profile')
+    added = 0
+    for fresh in incoming['players']:
+        player = profiles.get(fresh['playerId'])
+        if player is None:
+            player = {**fresh, 'fields': {}}
+            old['players'].append(player)
+        if player['name'] != fresh['name'] or player['teamId'] != fresh['teamId']:
+            raise ValueError('Profile identity mismatch')
+        added += extend_player_record(player, fresh, 'fields', PROFILE_FIELDS, incoming['checkedAt'])
+    return added
+
+
+def extend_summary(previous, incoming):
+    """Stage an all-or-nothing extension after both boxes bound to the same fixture."""
+    stamp = incoming['boxscore']['checkedAt']
+    observed = BOX['instant'](stamp)
+    for key in ('boxscore', 'playerBoxscore', 'playerProfiles', 'matchEvents'):
+        if key not in previous:
+            continue
+        old = previous[key]
+        checked = BOX['instant'](old['checkedAt'])
+        if not checked or old['source'] != incoming['boxscore']['source']:
+            raise ValueError('Unverified prior observation')
+        if checked >= observed:
+            return previous, {}
+        if key in incoming and old['basis'] != incoming[key]['basis']:
+            raise ValueError('Inconsistent evidence basis')
+    if 'extendedAt' in previous:
+        last_extension = BOX['instant'](previous['extendedAt'])
+        if not last_extension:
+            raise ValueError('Invalid retained extension date')
+        if last_extension >= observed:
+            return previous, {}
+
+    result = deepcopy(previous)
+    counts = Counter()
+    box = result['boxscore']
+    for i, team_id in enumerate(box['teamIds']):
+        team, added = extend_team(box['teams'][i], incoming['boxscore']['teams'][i], box['score'][i])
+        if added:
+            box['teams'][i] = team
+            observations = box.setdefault('teamFieldObservedAt', {})
+            if not isinstance(observations, dict) or not isinstance(observations.setdefault(team_id, {}), dict):
+                raise ValueError('Invalid retained team evidence dates')
+            observations[team_id].update(dict.fromkeys(added, stamp))
+            counts['teamFieldsRecovered'] += len(added) - int('tov' in added and 'turnoverBasis' in added)
+    if counts['teamFieldsRecovered']:
+        result['efficiency'] = BOX['efficiency'](box)
+
+    # Each group retains its original checkedAt. Only new fields receive a
+    # timestamp override, and an unchanged group never advances in freshness.
+    for key, merge, count_key in (('playerBoxscore', extend_players, 'playerFieldsRecovered'),
+                                  ('playerProfiles', extend_profiles, 'profileFieldsRecovered')):
+        if key not in incoming:
+            continue
+        if key not in previous:
+            result[key] = incoming[key]
+            counts[key + 'Added'] += 1
+        else:
+            added = merge(result[key], incoming[key])
+            if added:
+                counts[count_key] += added
+    if 'matchEvents' in incoming:
+        if 'matchEvents' not in previous:
+            result['matchEvents'] = incoming['matchEvents']
+            counts['matchEventsAdded'] += 1
+        elif any(previous['matchEvents'][k] != incoming['matchEvents'][k] for k in ('events', 'regulationPeriods')):
+            raise ValueError('Conflicting play-by-play')
+    if counts:
+        result['extendedAt'] = stamp
+    return result, counts
 
 
 def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fetch_summary, refresh_missing_players=False):
@@ -161,21 +313,24 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
     eligible = canonical_rows(original_board, day, when)
     path = dist / 'sports-detail' / 'basketball' / 'boxscores' / (day + '.json.gz')
     scope = {'schema': 1, 'sport': 'basketball', 'date': day}
-    saved = read(path) if path.exists() else {**scope, 'matches': {}}
+    existed = path.exists()
+    saved = read(path) if existed else {**scope, 'matches': {}}
     if (not isinstance(saved, dict) or any(saved.get(k) != v for k, v in scope.items()) or
         not isinstance(saved.get('matches'), dict)):
         raise ValueError('Invalid retained box score date file')
-    entries = saved['matches']
+    # Keep the original snapshot for the pre-write comparison. Extensions
+    # are staged on deep copies and never mutate these retained entries.
+    entries = dict(saved['matches'])
     counts = Counter()
 
-    def ingest(doc):
+    def ingest(doc, requested_id=None):
         meta = doc.get('header') if isinstance(doc, dict) else None
         mid = 'espn-basketball-' + str(meta.get('id')) if isinstance(meta, dict) else ''
-        if mid not in eligible:
+        if mid not in eligible or (requested_id is not None and requested_id != mid):
             counts['rejected'] += 1
             return
         row, feed, year = eligible[mid]
-        entry = normalize_summary(doc, row, feed, year, clock())
+        entry = normalize_summary(doc, row, feed, year, clock(), extending=mid in entries)
         if entry is None:
             counts['rejected'] += 1
             return
@@ -184,40 +339,16 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
             if not retained_for(entries[mid], row, feed, year, clock()):
                 counts['conflicts'] += 1
                 return
-            previous = entries[mid]['boxscore']['teams']
-            if any(any(key in new and new[key] != value for key, value in old.items())
-                   for old, new in zip(previous, entry['boxscore']['teams'])):
+            try:
+                entry, changes = extend_summary(entries[mid], entry)
+            except (ValueError, KeyError, TypeError, IndexError):
                 counts['conflicts'] += 1
                 return
-            if 'playerBoxscore' in entries[mid]:
-                # Preserve an older independently observed lineup. A conflicting
-                # new player payload cannot replace accepted player evidence.
-                prior_players=entries[mid]['playerBoxscore']
-                fresh_players=entry.get('playerBoxscore')
-                if fresh_players is not None and PLAYERS['player_stats_extension'](prior_players,fresh_players):
-                    # Never replace a newer player observation with an older one.
-                    if BOX['instant'](fresh_players['checkedAt']) <= BOX['instant'](prior_players['checkedAt']):
-                        counts['retained'] += 1
-                        return
-                elif fresh_players is not None and {k:v for k,v in fresh_players.items() if k!='checkedAt'}!={k:v for k,v in prior_players.items() if k!='checkedAt'}:
-                    counts['conflicts'] += 1
-                    return
-                else:
-                    entry['playerBoxscore']=prior_players
-            # Metadata is a separate dated observation, not a change to
-            # the previously reconciled player statistics.
-            if 'playerProfiles' in entries[mid]:
-                entry['playerProfiles']=entries[mid]['playerProfiles']
-            if 'matchEvents' in entries[mid]:
-                prior_events=entries[mid]['matchEvents']
-                fresh_events=entry.get('matchEvents')
-                if fresh_events is not None and {k:v for k,v in fresh_events.items() if k!='checkedAt'}!={k:v for k,v in prior_events.items() if k!='checkedAt'}:
-                    counts['conflicts'] += 1
-                    return
-                entry['matchEvents']=prior_events
-            if not can_extend(entries[mid], entry):
+            if not changes:
                 counts['retained'] += 1
                 return
+            counts.update(changes)
+            counts['extendedEntries'] += 1
         entries[mid] = entry
         counts['accepted'] += 1
 
@@ -235,7 +366,7 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
                 continue
         counts['requests'] += 1
         try:
-            ingest(fetch(official_url(mid, feed), clock))
+            ingest(fetch(official_url(mid, feed), clock), requested_id=mid)
         except HTTPError as error:
             counts['http_' + str(error.code)] += 1
             if error.code in (401, 403, 429):
@@ -246,6 +377,9 @@ def collect(dist, day, summaries, fetch_ids=(), apply=False, now=None, fetch=fet
     if written:
         if read(board_path) != original_board:
             raise ValueError('Daily fixture snapshot changed during box score collection')
+        if path.exists() != existed or (existed and read(path) != saved):
+            raise ValueError('Retained box scores changed during collection')
+        saved = {**saved, 'matches': entries}
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix('.tmp')
         temp.write_bytes(gzip.compress(json.dumps(saved, separators=(',', ':')).encode(), mtime=0))

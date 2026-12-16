@@ -5,7 +5,45 @@ const ROOT=path.resolve(__dirname,'..'),DIST=path.join(ROOT,'dist');
 const A=require('./basketball-center-readiness-core.cjs');
 function read(file){const bytes=fs.readFileSync(file);return JSON.parse(file.endsWith('.gz')?zlib.gunzipSync(bytes,{maxOutputLength:64*1024*1024}).toString('utf8'):bytes.toString('utf8'))}
 function dates(folder){try{return fs.readdirSync(folder).filter(n=>/^\d{4}-\d{2}-\d{2}\.json\.gz$/.test(n)).map(n=>n.slice(0,-8)).filter(A.dateOk).sort()}catch(e){if(e.code==='ENOENT')return [];throw e}}
+const {build:buildQueue}=require('./basketball-recovery-queue.cjs');
+const {compare}=require('./basketball-recovery-comparison.cjs');
+
+function recoveryInventory(report,prepareDir,compareDir){
+ const candidates=buildQueue(report);
+ const counts={};
+ for(const task of candidates.queue)counts[task.provider]=(counts[task.provider]||0)+1;
+ report.recoveryQueue={sourceCheckedAt:candidates.sourceCheckedAt,byProvider:counts,
+  taskCount:candidates.taskCount,duplicateIdentitiesExcluded:candidates.duplicateIdentitiesExcluded,
+  basis:candidates.basis};
+ if(prepareDir){
+  // Only pass this run's private snapshots to the selector. Never reuse an old file if generation fails.
+  const options={flag:'wx',mode:0o600};
+  fs.writeFileSync(path.join(prepareDir,'summary-before.json'),JSON.stringify(report),options);
+  fs.writeFileSync(path.join(prepareDir,'summary-hints.json'),JSON.stringify(candidates),options);
+ }else if(compareDir){
+  const baseline=fs.readFileSync(path.join(compareDir,'summary-before.json'));
+  const result=compare(JSON.parse(baseline),report);
+  result.before.sha256=require('node:crypto').createHash('sha256').update(baseline).digest('hex');
+  report.recoveryComparison={...result,recovered:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length,
+   unverifiedPriorEvidence:result.unverifiedPriorEvidence.length,missingPriorFixtures:result.missingPriorFixtures.length};
+  console.log('BASKETBALL_SUMMARY_CHANGES',JSON.stringify({shared:result.sharedFixtures,
+   recoveredFields:result.recovered.length,unexpectedLosses:result.unexpectedLosses.length,
+   unverifiedPriorEvidence:result.unverifiedPriorEvidence.length,missingPriorFixtures:result.missingPriorFixtures.length,
+   publicationBlocked:result.publicationBlocked,changes:result.changes}));
+  if(result.publicationBlocked){
+   console.error('Basketball publication blocked: previously verified detail or in-window fixture identity is no longer verifiable');
+   process.exit(3);
+  }
+ }
+ console.log('BASKETBALL_SUMMARY_INVENTORY',JSON.stringify(report.recoveryQueue));
+}
+
 function main(){
+ const {values}=require('node:util').parseArgs({options:{
+  'prepare-summary':{type:'string'},'compare-summary':{type:'string'}
+ }});
+ const prepareDir=values['prepare-summary'],compareDir=values['compare-summary'];
+ if(prepareDir&&compareDir)throw Error('Choose one summary phase');
  const before=read(path.join(DIST,'basketball-api','league-master-priority-a.json'));
  const folders={canonical:path.join(DIST,'sports-daily','basketball'),api:path.join(DIST,'basketball-api'),boxscore:path.join(DIST,'sports-detail','basketball','boxscores')};
  const archiveDates={canonical:dates(folders.canonical),api:dates(folders.api)};
@@ -16,6 +54,8 @@ function main(){
   }
   return read(path.join(folders[kind],date+'.json.gz'));
  });
+ recoveryInventory(report,prepareDir,compareDir);
+ if(prepareDir)return;
  const readOptional=name=>{try{return read(path.join(ROOT,'data',name))}catch{return null}};
  report.fixtureRecovery=A.fixtureRecovery(report,readOptional('api-sports-extra-probe-report.json')?.sports?.basketball,readOptional('api-basketball-reservation-status.json'),readOptional('api-basketball-games-date-cooldown.json'),Date.parse(report.checkedAt));
  const browser=require('../dist/basketball-center.js'),now=Date.parse(report.checkedAt);
