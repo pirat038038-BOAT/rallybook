@@ -17,7 +17,21 @@ def fetch(url):
    req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Pragma':'no-cache'})
    with urllib.request.urlopen(req,timeout=22) as response:return response.read()
   except (OSError,ValueError) as e:error=e
- raise RuntimeError(str(error))
+ raise RuntimeError(str(error)) from error
+
+def listing_failure_kind(error):
+ # Classify only safe exception metadata, not URLs, bodies or credentials.
+ cause=error.__cause__ or error
+ if isinstance(cause,urllib.error.HTTPError):
+  return 'http_'+str(cause.code)
+ if isinstance(cause,urllib.error.URLError):
+  reason=cause.reason
+  return 'network_timeout' if isinstance(reason,TimeoutError) else 'network_error'
+ if isinstance(cause,TimeoutError):return 'network_timeout'
+ if isinstance(cause,ValueError) and str(cause)=='No verified dated match rows':
+  return 'no_verified_rows'
+ return 'parse_or_source_error'
+
 def overdue(date,time,now=NOW):
  if time:
   try:return now-dt.datetime.fromisoformat(date+'T'+time).replace(tzinfo=TZ)>dt.timedelta(hours=6)
@@ -772,7 +786,7 @@ def refresh():
    body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat()) if r['sourceDate']==day.isoformat()]
    if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
    return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
-  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e)}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e)}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   for day,rows,evidence in pool.map(get_day,sorted(dates)):
@@ -785,6 +799,11 @@ def refresh():
  for proof in report['sourcePages']:
   proof['rawMatches']=proof['matches'];proof['matches']=verified_counts.get(proof['sourceDate'],0)
  print('Fresh listing match IDs',len(fresh),'failed pages',len(report['sourceFailures']),'conflicting IDs',len(report['listingIdentityAudit']['conflicts']),flush=True)
+ if report['sourceFailures']:
+  failure_counts={}
+  for failure in report['sourceFailures']:
+   kind=failure['failureKind'];failure_counts[kind]=failure_counts.get(kind,0)+1
+  print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
  report['listingUnconfirmedTerminal']=0
  for r in fresh.values():
