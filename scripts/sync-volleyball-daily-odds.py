@@ -200,8 +200,10 @@ def bound_board_pair(row,now,validate):
         if not isinstance(b,dict) or set(b)!={"id","provider","aId","bId","start"} or any(type(v) is not type(row.get(k)) or v!=row.get(k) for k,v in b.items()):
             continue
         provider=q.get("provider")
-        if not isinstance(provider,str) or not provider.strip() or not validate(row,q,now):
-            continue
+        if not isinstance(provider,str) or not provider.strip():continue
+        try:
+            if not validate(row,q,now):continue
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
         try:
             u=urlsplit(q["source"])
             if u.scheme!="https" or not u.hostname or u.username or u.password:continue
@@ -227,7 +229,9 @@ def apply(doc,archive,now):
     changed=0; board_changed=0; board_eligible=0; selected_sources=Counter()
     validate=runpy.run_path(str(ROOT/"scripts/sports-context.py"))["volleyball_named_current"]
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
+    identities=Counter(m["id"] for m in doc["matches"])
     for m in doc["matches"]:
+        if identities[m["id"]]!=1:continue
         q=found.get(m["id"])
         direct=bound_board_pair(m,now,validate)
         if direct:board_eligible+=1
