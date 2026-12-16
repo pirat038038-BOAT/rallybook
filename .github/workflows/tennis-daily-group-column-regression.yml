@@ -4,13 +4,17 @@ on:
     branches: [main]
     paths:
       - 'scripts/tennis-auto-column-target.py'
+      - 'scripts/tennis-match-fields.py'
+      - 'scripts/check-tennis-match-fields.py'
+      - 'scripts/refresh-explorer-career-high.py'
+      - 'scripts/check-career-high.py'
       - '.github/workflows/tennis-daily-group-column-regression.yml'
 permissions:
   contents: read
 jobs:
   offline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,3 +28,12 @@ jobs:
       - run: |
           python -m py_compile scripts/tennis-auto-column-target.py
           python scripts/tennis-auto-column-target.py --self-test
+      - run: python -m pip install --disable-pip-version-check lxml
+      - name: Match field and career-high recovery regressions
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          TZ: Asia/Bangkok
+        run: |
+          python -m py_compile scripts/tennis-match-fields.py scripts/refresh-explorer-career-high.py
+          python scripts/check-tennis-match-fields.py
+          python scripts/check-career-high.py
