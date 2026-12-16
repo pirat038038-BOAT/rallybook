@@ -34,3 +34,5 @@ for(const [pathname,search,hash,expected] of [
  assert.equal(target,expected,'Root route '+pathname+search+hash);
 }
 console.log('PASS: 7 homepage routing cases');
+
+require('./check-badminton-league-center.cjs');
