@@ -89,7 +89,18 @@ def round_review(exact,row,now):
         try:normalized=S['normalize'](obj,{'name':title},'badminton',now.isoformat())
         except (ValueError,TypeError,KeyError,AttributeError,IndexError):
             outcomes['detail_shape_unconfirmed']+=1;continue
-        if str(normalized.get('categoryBasis','')).startswith('conflicting_native_') or not P['D']['badminton_exact_association'](row,normalized):
+        # Compare both stored and explicit title claims, including partial
+        # categories. The exact native identity was checked above.
+        claims=[set(),set()]
+        for item in (row,normalized):
+            _,g,d=P['D']['badminton_competition_key'](item['competition'],with_category=True)
+            for i,(field,title_value,allowed) in enumerate((('gender',g,('men','women','mixed')),('discipline',d,('singles','doubles')))):
+                raw=item.get(field)
+                value=raw.strip().casefold() if isinstance(raw,str) else raw
+                if value not in (None,'','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล'):
+                    claims[i].add(value if isinstance(value,str) and value in allowed else 'unsupported')
+                if title_value:claims[i].add(title_value)
+        if str(normalized.get('categoryBasis','')).startswith('conflicting_native_') or any(len(v)>1 or 'unsupported' in v for v in claims) or ('mixed' in claims[0] and 'singles' in claims[1]):
             outcomes['category_or_fixture_conflict']+=1;continue
         value,basis=S['badminton_native_round'](obj)
         if not value or normalized.get('round')!=value or basis!='explicit_native_round_fields':
