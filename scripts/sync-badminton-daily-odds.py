@@ -13,10 +13,18 @@ def instant(v):
  except (ValueError,TypeError,AttributeError):return None
 def valid(v):return type(v) in (int,float) and 1<v<100000
 def binding(row):return {k:row.get(k) for k in ('id','aId','bId','start')}
+def eligible_fixture(row,now):
+ # The retained quote and external archive paths share the same gate.
+ if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return False
+ if not all(isinstance(v,str) and v.strip() and v.strip().casefold() not in ('none','null','0','-1','-2','unknown','tbd','tba') for v in binding(row).values()) or row['aId']==row['bId']:return False
+ links=row.get('alsoReportedBy',[])
+ if not isinstance(links,list) or any(not isinstance(x,dict) or x.get('mappingConflict') for x in links):return False
+ start=instant(row.get('start'))
+ return bool(start and (row['status']!='scheduled' or start>now))
 def pairs(rows,records,now,diagnostics=None):
  rejected=collections.Counter();group_rejected=collections.Counter();ambiguous=0
  counts=collections.Counter(r.get('id') for r in rows)
- active={r['id']:r for r in rows if counts[r.get('id')]==1 and r.get('status') in ('scheduled','live') and not r.get('sourceConflicts') and not r.get('supplemental') and all(binding(r).values()) and str(r.get('aId'))!=str(r.get('bId')) and all(str(r.get(k)) not in ('None','0','-1','-2') for k in ('aId','bId'))}
+ active={r['id']:r for r in rows if counts[r.get('id')]==1 and eligible_fixture(r,now)}
  groups=collections.defaultdict(lambda:collections.defaultdict(set));disputed=set()
  for q in records:
   if not isinstance(q,dict):rejected['invalid_record']+=1;continue
@@ -63,10 +71,8 @@ def pairs(rows,records,now,diagnostics=None):
 def stored_pair(row,now):
  # Recover only a complete, explicitly bound, fresh pair already on this
  # exact fixture. Do not promote loose legacy quotes or historical prices.
- if row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return None
- if any(not isinstance(x,dict) or x.get('mappingConflict') for x in row.get('alsoReportedBy',[]) or []):return None
+ if not eligible_fixture(row,now):return None
  start=instant(row.get('start'))
- if not start or (row['status']=='scheduled' and start<=now):return None
  candidates=[]
  for q in row.get('priceQuotes',[]) or []:
   if not isinstance(q,dict) or q.get('provider') not in ('Scores24','MoviOdds') or 'rowBinding' not in q:continue
@@ -83,12 +89,16 @@ def stored_pair(row,now):
  return same[0] if len(keys)==1 else None
 
 def apply(doc,archive,now):
- if doc.get('sport')!='badminton' or archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'):raise ValueError('Snapshot identity mismatch')
+ if doc.get('sport')!='badminton' or (archive is not None and (archive.get('sport')!='badminton' or doc.get('date')!=archive.get('date'))):raise ValueError('Snapshot identity mismatch')
+ archive_available=archive is not None
+ records=archive['records'] if archive_available else []
  # Exclude repeated IDs across the entire document, even when one row
  # has a conflicting date. Never project a pair onto a different date.
  rows=[r for r in doc['matches'] if isinstance(r,dict)]
  counts=collections.Counter(r.get('id') for r in rows)
- diagnostics={};recovered=pairs([r for r in rows if r.get('date')==doc['date'] and counts[r.get('id')]==1],archive['records'],now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
+ eligible=[r for r in rows if r.get('date')==doc['date'] and counts[r.get('id')]==1 and eligible_fixture(r,now)]
+ before=sum(QUALITY['selected_quote_state'](r,now)=='fresh' for r in eligible)
+ diagnostics={};recovered=pairs(eligible,records,now,diagnostics);changed=0;retained=0;updated=filled=refreshed=0
  diagnostics['duplicateFixtureIds']=sum(v>1 for v in counts.values())
  stored_recovered=0;updated_providers=collections.Counter();candidate_ids=set(recovered)
  for row in rows:
@@ -117,7 +127,10 @@ def apply(doc,archive,now):
    if from_stored:stored_recovered+=1
    if verified and compatible:refreshed+=1
    else:filled+=1
- return {'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'storedPairRecovered':stored_recovered,'candidateMatches':len(candidate_ids),'updatedByProvider':dict(updated_providers),'filledMatches':filled,'refreshedMatches':refreshed,'priceDiagnostics':diagnostics}
+ after=sum(QUALITY['selected_quote_state'](r,now)=='fresh' for r in eligible)
+ n=len(eligible);target=(9*n+9)//10
+ coverage=dict(eligible=n,before=before,after=after,beforePct=round(100*before/n,2) if n else None,afterPct=round(100*after/n,2) if n else None,targetCount=target,additionalTo90=max(0,target-after),targetMet=after>=target if n else None)
+ return {'archiveAvailable':archive_available,'verifiedPairCoverage':coverage,'eligiblePairs':len(recovered),'changes':changed,'newerRetained':retained,'updatedMatches':updated,'storedPairRecovered':stored_recovered,'candidateMatches':len(candidate_ids),'updatedByProvider':dict(updated_providers),'filledMatches':filled,'refreshedMatches':refreshed,'priceDiagnostics':diagnostics}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()))
 def main():
  now=dt.datetime.now(dt.timezone.utc);today=now.astimezone(TH).date();health={'checkedAt':now.isoformat(),'dates':{}}
@@ -126,16 +139,14 @@ def main():
   daily=ROOT/'dist/sports-daily/badminton'/(day+'.json.gz');archive=ROOT/'dist/odds-history/badminton'/(day+'.json.gz')
   if not daily.exists():
    health['dates'][day]={'status':'daily_missing'};continue
-  if not archive.exists():
-   doc=read(daily);health['dates'][day]={'status':'archive_missing','fixtures':len(doc.get('matches',[]))};continue
-  doc=read(daily);result=apply(doc,read(archive),now)
+  doc=read(daily);result=apply(doc,read(archive) if archive.exists() else None,now)
   if result['changes']:
    blob=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode(),mtime=0)
    with tempfile.NamedTemporaryFile(dir=daily.parent,delete=False) as f:
     p=pathlib.Path(f.name);f.write(blob)
    try:p.replace(daily)
    finally:p.unlink(missing_ok=True)
-  health['dates'][day]={'status':'checked','fixtures':len(doc['matches']),**result}
+  health['dates'][day]={'status':'checked' if result['archiveAvailable'] else 'archive_missing_stored_quotes_checked','fixtures':len(doc['matches']),**result}
   print(json.dumps({'date':day,**result}),flush=True)
  report=ROOT/'dist/sports-daily/badminton-archive-bridge-health.json';tmp=report.with_suffix('.tmp')
  tmp.write_text(json.dumps(health,ensure_ascii=False,separators=(',',':'))+'\n');tmp.replace(report)
