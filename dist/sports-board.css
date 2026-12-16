@@ -8,3 +8,15 @@
 
 /* Excel order shared by football, basketball and volleyball. */
 .sports-excel-table{border-collapse:collapse;min-width:6500px;font-size:14px}.sports-excel-table th{background:#193e68;color:white;padding:12px;border:1px solid #cfdae5;white-space:normal;min-width:110px}.sports-excel-table td{border:1px solid #d9e1e8;vertical-align:top;min-width:110px;max-width:230px;overflow-wrap:anywhere}.sports-excel-table tbody tr:nth-child(even){background:#f0f5fa}.sports-excel-table .sports-team{min-width:185px}.sports-excel-table .sports-unknown{font-size:14px}.sports-excel-table small{display:block;margin-top:6px}.sports-scroll{overflow-x:auto;max-width:100%}
+
+/* Daily match semantic colors: scoped to the shared results table. */
+#sports-results td.rb-rank-current,#sports-results td.rb-rank-current :is(b,strong,a){color:#003399!important}
+#sports-results td.rb-rank-previous,#sports-results td.rb-rank-previous :is(b,strong,a){color:#006400!important}
+#sports-results td.rb-stat-win,#sports-results td.rb-stat-win :is(b,strong,a){color:#0000FF!important}
+#sports-results td.rb-stat-draw,#sports-results td.rb-stat-draw :is(b,strong,a){color:#000000!important}
+#sports-results td.rb-stat-loss,#sports-results td.rb-stat-loss :is(b,strong,a){color:#FF0000!important}
+#sports-results td.rb-odds-win{background:#D6EEFF!important}
+#sports-results td.rb-odds-draw{background:#FFE4CC!important}
+#sports-results td.rb-odds-loss{background:#FFD6E0!important}
+#sports-results td.rb-odds-win b,#sports-results td.rb-odds-loss b{color:#003399!important}
+#sports-results td.rb-odds-draw b{color:#000000!important}
