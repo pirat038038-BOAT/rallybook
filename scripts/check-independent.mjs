@@ -10,4 +10,16 @@ assert.equal((await call('/api/data/daily/dates/2026-11-27.json.gz')).headers.ge
 assert.equal(await (await call('/sports?sport=football')).text(),'/sports.html');
 assert.equal((await call('/missing')).status,404);assert.equal((await call('/api/updates/start','POST')).status,405);assert.equal((await call('/api/updates/manifest')).status,404);
 const status=await (await call('/api/updates/status')).json();assert.equal(status.commit,commit);assert.equal(status.workRequired,false);assert.equal(status.status,'served');assert.equal(await (await call('/api/updates/status','HEAD')).text(),'');
+// Basketball Center must resolve consistently through the Worker and data alias.
+for(const asset of ['basketball-center.html','basketball-center.js']){
+ assert.equal(assetPath('/'+asset),'/'+asset);
+ for(const prefix of ['/','/api/data/']){
+  const response=await call(prefix+asset+'?release=123');
+  assert.equal(response.status,200);
+  assert.equal(await response.text(),'/'+asset);
+  assert.equal((await call(prefix+asset,'HEAD')).status,200);
+ }
+}
+assert.equal(assetPath('/basketball-center'),'/basketball-center.html');
+assert.equal(await (await call('/basketball-center')).text(),'/basketball-center.html');
 console.log('PASS independent read-only routes, gzip, release identity, missing files and path protection.');
