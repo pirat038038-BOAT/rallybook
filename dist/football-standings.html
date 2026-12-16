@@ -233,7 +233,7 @@ function leagueRankTrend(base,weeks,archives,view,scope='',query='',now=Date.now
  for(const w of weeks){
   const data=archives.get(w),choice=Array.isArray(data)?weeklyChoice(base,w,data,now):{entry:null,state:data==='error'?'error':'missing'};
   const e=choice.entry;observations.push({week:w,state:choice.state,checkedAt:e?.checkedAt??null});
-  if(!e||!formBinding(e))continue;
+  if(!e||!formBinding(e)){if(e)observations.at(-1).state='unverified';continue}
   const counts=new Map();for(const r of e.rows)counts.set(r.teamKey,(counts.get(r.teamKey)||0)+1);
   for(const r of e.rows){
    const group=str(r.scope);
@@ -671,7 +671,7 @@ const trendColors=['#1559a6','#a12642','#167047','#825000','#6944a0','#006f83','
 function trendGraph(model,rows){
  const root=$('trend-chart'),legend=$('trend-legend');root.replaceChildren();legend.replaceChildren();
  const ranks=rows.flatMap(r=>r.values.filter(v=>v!==null));if(!ranks.length)return;
- const w=Math.max(700,model.weeks.length*68+110),h=360,left=60,right=w-32,top=36,bottom=298,max=Math.max(2,...ranks);
+ const w=Math.max(700,model.weeks.length*68+110),h=360,left=60,right=w-32,top=36,bottom=298,max=Math.max(2,...model.rows.flatMap(r=>r.values.filter(v=>v!==null)));
  const x=i=>left+(right-left)*(i+.5)/model.weeks.length,y=v=>top+(v-1)*(bottom-top)/(max-1);
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('width',String(w));svg.setAttribute('role','img');svg.setAttribute('aria-label','กราฟอันดับรายสัปดาห์ อันดับหนึ่งอยู่ด้านบน');
@@ -688,6 +688,7 @@ function trendRender(){
  const root=$('trend-rows'),head=$('trend-head');root.replaceChildren();head.replaceChildren();$('trend-chart').replaceChildren();$('trend-legend').replaceChildren();$('trend-evidence').textContent='';$('trend-export').disabled=true;$('trend-load').disabled=trendBusy;trendModel=null;
  const live=thaiWeek(current?.checkedAt),ends=unique([...(trendIndex?.weeks||[]).map(w=>w.week).filter(validWeek),...(live?[live]:[])]).reverse();
  options('trend-end',pairs(ends),'เลือกสัปดาห์');if(!$('trend-end').value&&ends.length)$('trend-end').value=ends[0];
+ for(const id of ['trend-end','trend-limit'])$(id).disabled=trendBusy;
  const status=$('trend-status'),weeks=trendWeeks($('trend-end').value,Number($('trend-limit').value)||8);
  if(!current||!formBinding(current)){status.textContent='เลือกตาราง ESPN ที่มีคีย์ฤดูกาลยืนยันได้';return}
  if(trendBusy){status.textContent='กำลังโหลดคลังรายสัปดาห์…';return}
@@ -695,7 +696,7 @@ function trendRender(){
  trendModel=leagueRankTrend(current,weeks,trendArchive,$('view').value,$('scope').value,$('team').value);
  const m=trendModel,observed=m.observations.filter(o=>o.state==='observed').length,errors=m.observations.filter(o=>o.state==='error').length;
  status.textContent='พบตาราง '+observed+'/'+weeks.length+' สัปดาห์ · '+m.rows.length+' ทีม/กลุ่ม · โหลดคลังล่าสุด (ไทย): '+thaiTime(trendLoadedAt)+(errors?' · โหลดไม่สำเร็จ '+errors+' สัปดาห์':'')+(trendError?' · '+trendError:'');
- $('trend-evidence').textContent=m.observations.map(o=>o.week+': '+(o.checkedAt||({missing:'ไม่มีหลักฐาน',conflict:'ขัดแย้ง',error:'โหลดไม่สำเร็จ'}[o.state]||'—'))).join(' | ');
+ $('trend-evidence').textContent=m.observations.map(o=>o.week+': '+(o.checkedAt||({missing:'ไม่มีหลักฐาน',conflict:'ขัดแย้ง',error:'โหลดไม่สำเร็จ',unverified:'คีย์ฤดูกาลไม่ยืนยัน'}[o.state]||'—'))).join(' | ');
  const tr=document.createElement('tr');['ทีม','กลุ่ม',...weeks,'จำนวนสัปดาห์ที่มีอันดับ','ดีที่สุด','เปลี่ยนแปลงต้น→ปลาย'].forEach(v=>{const th=document.createElement('th');th.textContent=v;tr.append(th)});head.append(tr);
  for(const r of m.rows){const row=document.createElement('tr');[r.name,r.scope,...r.values,r.known,r.best,r.delta===null?null:signed(r.delta)].forEach((v,i)=>{const td=document.createElement('td');td.textContent=v==null?'—':String(v);if(i>=2&&i<2+weeks.length)td.className='em';if(i===weeks.length+4)td.className=r.delta>0?'win':r.delta<0?'loss':'';row.append(td)});root.append(row)}
  const pages=Array.from({length:Math.ceil(m.rows.length/8)},(_,i)=>[String(i),'ทีม '+(i*8+1)+'–'+Math.min(m.rows.length,(i+1)*8)]);
