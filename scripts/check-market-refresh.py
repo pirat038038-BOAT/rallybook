@@ -64,3 +64,35 @@ with tempfile.TemporaryDirectory() as temp:
   before=copy.deepcopy(d);r=R['refresh'](limit=5,seconds=20,force=True);assert r['errors'];after=R['read'](OUT/'dates'/(day+'.json.gz'));assert after['matches']['te-1']['markets']==before['matches']['te-1']['markets'];assert after['matches']['te-1']['checkedAt']==before['matches']['te-1']['checkedAt'];assert after['matches']['te-1']['lastError']=='fixture outage'
  finally:G['urllib'].request.urlopen=real
 print('All five disciplines without aggregate prices, migration, durable progress, missing-market retention and provider failure preservation passed')
+
+
+# V7: round-gap reservation is part of the existing urgent half, not a
+# new request allowance. Preserve the untimed and future lanes and cooldown.
+roundrow=['te-900','08:00','e','a','b','scheduled',None,None,[1.5,2.5],None,'singles','Thailand',today.isoformat(),[1,2],[],'men',{}]
+round_eligible=R['round_gap_recovery_eligible']
+assert round_eligible({},roundrow,today,today,now)
+assert not round_eligible({'checkedAt':now.isoformat()},roundrow,today,today,now)
+assert not round_eligible({'lastError':'source failed'},roundrow,today,today,now)
+assert not round_eligible({},roundrow,today+dt.timedelta(days=1),today,now)
+for label in ('R16','Q-R16','unsupported label'):
+    changed=copy.deepcopy(roundrow);changed[9]=label
+    assert not round_eligible({},changed,today,today,now)
+changed=copy.deepcopy(roundrow);changed[16]['matchFields']={'round':'Q1'}
+assert not round_eligible({},changed,today,today,now)
+changed=copy.deepcopy(roundrow);changed[16]['catalogueTournamentConflict']=True
+assert not round_eligible({},changed,today,today,now)
+jobs=[]
+for i in range(40):
+    day=today if i<35 else today+dt.timedelta(days=1)
+    mid='te-'+str(1000+i)
+    jobs.append((0 if i<35 else 1,'2026-12-01T00:00:00+07:00',mid,day.isoformat(),roundrow,{}, {},'men-singles',100 if i<30 else 1))
+round_ids={'te-1030','te-1031','te-1032','te-1033'}
+untimed={'te-1034'}
+selected=R['hourly_order'](jobs,today,20,untimed,round_ids)
+assert len(selected)==20 and len({x[0] for x in selected})==20
+assert selected[0][0]=='te-1034' and selected[4][0]=='te-1030' and selected[14][0]=='te-1031'
+assert selected[9][1]==selected[19][1]==(today+dt.timedelta(days=1)).isoformat()
+assert len(R['hourly_order'](jobs,today,5,untimed,round_ids))==5
+duplicate=tuple([*jobs[30][:-1],999])
+assert 'te-1030' not in {x[0] for x in R['hourly_order'](jobs+[duplicate],today,20,untimed,round_ids)}
+print('PASS: bounded round-gap reservation, unchanged request cap, cooldown, duplicate isolation and future/untimed reservations.')
