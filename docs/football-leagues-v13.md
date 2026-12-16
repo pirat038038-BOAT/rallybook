@@ -8,3 +8,6 @@ Run: node scripts/check-football-leagues-v13.cjs. Follow-up: timeline chart, fav
 
 ## V13.2
 Adds browser-local favorites, Thai-date presets, kickoff timeline (not inferred match duration), week/month summaries and sport-center entry. Synced latest main to preserve concurrent standings/form and badminton navigation changes. Legacy page guard checks actual body ID. Timeline displays up to 31 dates; table pagination remains independent.
+
+## V13.3
+Observed standings history: previous calendar week, prior numeric season, or explicit older snapshot of the same ESPN competition. Exact provider league key and verified team ID required; scope must match for rank deltas. Cross-season points deltas are not calculated. Weekly chart uses the latest actual observation in each Thai week; duplicate latest observations are ambiguous, no synthetic data or interpolation across missing weeks. Best/worst refers only to observed weekly samples. Existing standalone standings form and season comparison remain available. Main synchronized again to preserve concurrent work.
