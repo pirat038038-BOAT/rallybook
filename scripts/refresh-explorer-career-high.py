@@ -4,6 +4,8 @@ import gzip
 import json
 import pathlib
 import re
+import runpy
+from collections import Counter
 import time
 import unicodedata
 import urllib.error
@@ -15,6 +17,7 @@ D=ROOT/'dist'
 OUT=D/'career-high.json'
 MARKET=ROOT/'data/market-refresh-state.json.gz'
 BASE='https://www.tennisexplorer.com/player/'
+DAILY_PRIORITY_DAYS=30
 def url_key(value):
     if not isinstance(value,str):return None
     clean=value.split('?')[0].rstrip('/')+'/'
@@ -143,7 +146,7 @@ def daily_roster_candidates(candidates,folder,day,cohorts=None):
     """Admit new daily participants to the profile lookup queue, not to confirmed ranks."""
     observations={}
     rejected=0
-    for offset in range(4):
+    for offset in range(DAILY_PRIORITY_DAYS+1):
         date=(day+dt.timedelta(days=offset)).isoformat()
         try:doc=json.loads(gzip.decompress((folder/(date+'.json.gz')).read_bytes()))
         except (OSError,EOFError,ValueError):continue
@@ -207,7 +210,7 @@ def daily_roster_candidates(candidates,folder,day,cohorts=None):
         result[u]=({'name':items[0][0],'explorerUrl':u,'birthDate':next(iter(births),None)},next(iter(tours),None))
         if cohorts is not None:cohorts.setdefault(u,'dailyOnly')
         added+=1
-    return result,{'addedProfiles':added,'conflictingProfiles':conflicts,'rejectedObservations':rejected,'scope':'today and next three days; exact retained daily fixture and individually bound side profile URLs; candidate only, requires source profile verification'}
+    return result,{'addedProfiles':added,'conflictingProfiles':conflicts,'rejectedObservations':rejected,'scope':'today and next 30 days; exact retained daily fixture and individually bound side profile URLs; candidate only, requires source profile verification'}
 
 def validated_record(record,player,tour,url):
     """Count only retained evidence still bound to the current roster identity."""
@@ -838,6 +841,62 @@ def archive_best_ranks(candidates,folder,today):
                 record['records'][kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high'}
     return {url:r for url,r in found.items() if url not in conflicts}
 
+def supplement_daily_registry_archive(candidates,archive,registry_file,folder,today,codes):
+    """Fill absent observed ranks using directly checked fixture profile identity.
+    A source listing alias alone is insufficient: require exact URL, known tour,
+    explicit profile provenance, country agreement and compatible names.
+    Never overwrite a stored rank or promote an observation to a career high.
+    """
+    stats={'eligibleProfiles':0,'matchedProfiles':0,'addedFields':0,'addedProfiles':0,'scope':'directly checked registry identities and complete retained ranking publications; archive only'}
+    try:doc=json.loads(registry_file.read_text())
+    except (OSError,ValueError):return stats
+    if not isinstance(doc,dict) or not isinstance(doc.get('players'),dict):return stats
+    def country(v):
+        if not isinstance(v,str):return None
+        key=re.sub(r'[^a-z]','',''.join(c for c in unicodedata.normalize('NFKD',v.casefold()) if not unicodedata.combining(c)))
+        code=codes.get(key)
+        return code if isinstance(code,str) and re.fullmatch(r'[A-Z]{2}',code) else None
+    eligible={}
+    for key,p in doc['players'].items():
+        if not isinstance(p,dict) or p.get('members'):continue
+        url=url_key(p.get('url'));tour=p.get('gender')
+        if not url or key!='player/'+url[len(BASE):].rstrip('/') or p.get('url')!=url or p.get('profileSource')!=url or tour not in ('men','women') or not valid_date(p.get('profileChecked'),today):continue
+        name=p.get('name');alias=p.get('sourceName');dob=p.get('birthDate');cc=country(p.get('country'))
+        if not isinstance(name,str) or not isinstance(alias,str) or not cc or (dob and not valid_date(dob,today)):continue
+        if not re.fullmatch(r'.+?\s+[^\W\d_]\.',alias.strip()) or not archive_name_compatible(p,{'name':alias},tour,tour):continue
+        known=candidates.get(url)
+        if known:
+            q,t=known
+            if t not in (None,tour) or (dob and q.get('birthDate') and dob!=q['birthDate']) or not archive_name_compatible(p,q,tour,tour):continue
+        prior=archive.get(url)
+        if prior and (prior.get('tour')!=tour or prior.get('source')!=url or not archive_name_compatible(p,prior,tour,tour)):continue
+        if prior and all(k in prior.get('records',{}) for k in ('singles','doubles')):continue
+        eligible[url]=(p,tour,cc)
+    stats['eligibleProfiles']=len(eligible)
+    if not eligible:return stats
+    best={}
+    for day,tour,kind,source,rows in archive_publications(folder,today):
+        for url in rows.keys() & eligible.keys():
+            p,t,cc=eligible[url];row=rows[url]
+            if t!=tour or country(row.get('country'))!=cc or kind in archive.get(url,{}).get('records',{}):continue
+            if p.get('birthDate') and row.get('birthDate') and p['birthDate']!=row['birthDate']:continue
+            # Exact or compatible full name is preferred; the verified listing
+            # alias may bridge a spelling variant only with the country gate.
+            if not archive_name_compatible(p,row,tour,tour):
+                if not p.get('birthDate') or not archive_name_compatible({'name':p['sourceName'],'birthDate':p['birthDate']},row,tour,tour):continue
+            prev=best.get((url,kind))
+            if not prev or (row['rank'],day)<(prev['rank'],prev['date']):
+                best[url,kind]={'rank':row['rank'],'date':day,'source':source,'basis':'best observed in retained complete publications; not confirmed career high','identityBasis':'direct registry profile URL, listing alias, tour and country'}
+    matched=set()
+    for (url,kind),r in best.items():
+        p,tour,_=eligible[url]
+        if url not in archive:
+            archive[url]={'name':p['name'],'tour':tour,'source':url,'provider':'Retained ranking archive','records':{}}
+            stats['addedProfiles']+=1
+        archive[url]['records'][kind]=r;stats['addedFields']+=1;matched.add(url)
+    stats['matchedProfiles']=len(matched)
+    return stats
+
 def recover_wta_archive_ids(candidates,folder,today):
     """Attach a missing WTA ID only from exact, independently retained official doubles rows."""
     stats={'publications':0,'eligibleProfiles':0,'addedIds':0,'ambiguousProfiles':0}
@@ -1001,6 +1060,185 @@ def add_wta_doubles_archive(candidates,archive,folder,today):
         elif (r['rank'],r['date'])<(prior['rank'],prior['date']):
             entry['records']['doubles']=r;stats['improvedFields']+=1
     return stats
+
+def match_archive_ranks(candidates, folder, today, lookback=None):
+    """Read published singles-rank proofs attached to played, exact fixtures."""
+    fields = runpy.run_path(str(ROOT / 'scripts/tennis-match-fields.py'))
+    match_rank_day = fields['RANKS']['match_rank_day']
+    source_matches = fields['exact_rank_publication_source']
+    observations = {}
+    stats = {'daysRead': 0, 'rejectedSnapshots': 0, 'observations': 0, 'sameDateConflicts': 0}
+    cutoff = (today - dt.timedelta(days=lookback)).isoformat() if lookback is not None else '1900-01-01'
+    for file in sorted(folder.glob('*.json.gz')):
+        day = file.name.removesuffix('.json.gz')
+        if day < cutoff or not valid_date(day, today):
+            continue
+        try:
+            doc = json.loads(gzip.decompress(file.read_bytes()))
+        except (OSError, EOFError, ValueError):
+            stats['rejectedSnapshots'] += 1
+            continue
+        if (not isinstance(doc, dict) or doc.get('date') != day or not isinstance(doc.get('players'), dict)
+                or not isinstance(doc.get('events'), dict) or not isinstance(doc.get('matches'), list)):
+            stats['rejectedSnapshots'] += 1
+            continue
+        stats['daysRead'] += 1
+        ids = Counter(r[0] for r in doc['matches'] if isinstance(r, list) and r and isinstance(r[0], str))
+        for row in doc['matches']:
+            if (not isinstance(row, list) or len(row) < 17 or not isinstance(row[0], str)
+                    or not re.fullmatch(r'te-\d+', row[0]) or ids[row[0]] != 1
+                    or row[5] not in ('completed', 'retired') or row[10] != 'singles'):
+                continue
+            proof = row[16]
+            if (not isinstance(proof, dict) or proof.get('matchLocalDate') != day or
+                    proof.get('participantKeys') != row[3:5] or proof.get('catalogueTournamentConflict')):
+                continue
+            ranks, evidence = row[13], proof.get('singlesRankingEvidence')
+            if not isinstance(evidence, dict) or not isinstance(ranks, list) or len(ranks) != 2:
+                continue
+            keys = row[3:5]
+            if not all(isinstance(key, str) and re.fullmatch(r'player/[a-z0-9-]+', key) for key in keys) or keys[0] == keys[1]:
+                continue
+            event = doc['events'].get(row[2], {}) if isinstance(row[2], str) else {}
+            event_gender = event.get('gender') if isinstance(event, dict) else None
+            day_for_rank = match_rank_day(day, row[1] if row[11] == 'Thailand' else None, row[12])
+            if not valid_date(day_for_rank, today):
+                continue
+            played = dt.date.fromisoformat(day_for_rank)
+            week = (played - dt.timedelta(days=played.weekday())).isoformat()
+            for key, rank in zip(keys, ranks):
+                url = 'https://www.tennisexplorer.com/' + key + '/'
+                if url not in candidates or type(rank) is not int or not 1 <= rank <= 100000:
+                    continue
+                player, tour = candidates[url]
+                obs, profile = evidence.get(key), doc['players'].get(key)
+                if tour not in ('men', 'women') or not isinstance(obs, dict) or not isinstance(profile, dict):
+                    continue
+                stated = {v for v in (event_gender, row[15], profile.get('gender')) if v in ('men', 'women', 'mixed')}
+                dob = player.get('birthDate')
+                if (stated != {tour} or url_key(profile.get('url')) != url or
+                        (dob and profile.get('birthDate') and dob != profile['birthDate']) or
+                        not archive_name_compatible(player, profile, tour, tour)):
+                    continue
+                source = obs.get('source')
+                if obs.get('rank') != rank or obs.get('date') != week or not source_matches(source, week, tour, 'singles'):
+                    continue
+                history = observations.setdefault(url, {})
+                if week in history and (history[week] is None or history[week]['rank'] != rank):
+                    if history[week] is not None:
+                        stats['sameDateConflicts'] += 1
+                    history[week] = None
+                    continue
+                history.setdefault(week, {'rank': rank, 'date': week, 'source': source, 'matchId': row[0],
+                                          'matchDate': day, 'basis': 'best observed in retained match ranking evidence'})
+                stats['observations'] += 1
+    archive = {}
+    for url, history in observations.items():
+        if None in history.values():
+            continue
+        player, tour = candidates[url]
+        archive[url] = {'name': player['name'], 'source': url, 'tour': tour, 'provider': 'Retained match archive',
+                        'records': {'singles': min(history.values(), key=lambda r: (r['rank'], r['date']))}}
+    return archive, stats
+
+
+def merge_retained_archive(previous, incoming, today):
+    """Keep locally verified observations when an archive read is incomplete."""
+    merged = dict(incoming)
+    stats = {'retainedFields': 0, 'conflicts': 0, 'addedFields': 0, 'improvedFields': 0}
+    recovered = set()
+    for url, old in previous.items():
+        if (not isinstance(old, dict) or url_key(url) != url or old.get('source') != url
+                or old.get('tour') not in ('men', 'women') or not name_key(old.get('name', ''))
+                or not isinstance(old.get('records'), dict)):
+            continue
+        saved = {kind: rank for kind, rank in old.get('records', {}).items()
+                 if kind in ('singles', 'doubles') and isinstance(rank, dict)
+                 and type(rank.get('rank')) is int and 1 <= rank['rank'] <= 100000
+                 and valid_date(rank.get('date'), today) and isinstance(rank.get('source'), str)
+                 and rank['source'].startswith(('https://www.tennisexplorer.com/ranking/',
+                                                'https://api.wtatennis.com/tennis/players/ranked?'))}
+        if not saved:
+            continue
+        new = incoming.get(url)
+        if new and (new['tour'] != old['tour'] or not archive_name_compatible(new, old, new['tour'], old['tour'])
+                    or (old.get('birthDate') and new.get('birthDate') and old['birthDate'] != new['birthDate'])):
+            stats['conflicts'] += 1
+            # Preserve both identities for review without applying the incoming ranks.
+            merged[url] = {**old, 'records': saved, 'identityConflict': new}
+            stats['retainedFields'] += len(saved)
+            continue
+        current = dict(new['records']) if new else {}
+        prior_review = old.get('identityConflict')
+        for kind, rank in saved.items():
+            candidate = current.get(kind)
+            if not candidate:
+                current[kind] = rank
+                stats['retainedFields'] += 1
+            elif rank['date'] == candidate['date'] and rank['rank'] != candidate['rank']:
+                current[kind] = {**rank, 'conflictingObservation': candidate}
+                stats['conflicts'] += 1
+                stats['retainedFields'] += 1
+            elif rank.get('conflictingObservation') or (rank['rank'], rank['date']) <= (candidate['rank'], candidate['date']):
+                current[kind] = rank
+                stats['retainedFields'] += 1
+            else:
+                stats['improvedFields'] += 1
+                recovered.add(url)
+        stats['addedFields'] += len(current.keys() - saved.keys())
+        if current.keys() - saved.keys():
+            recovered.add(url)
+        merged[url] = {**(new or {}), **old, 'records': current}
+        if prior_review:
+            merged[url]['identityConflict'] = prior_review
+    for url in incoming.keys() - previous.keys():
+        stats['addedFields'] += len(incoming[url]['records'])
+        recovered.add(url)
+    return merged, {**stats, 'recoveredProfiles': len(recovered)}
+
+
+def rebuild_archive(candidates, data, today, lookback=90):
+    ranked = D / 'daily/rankings'
+    archive = archive_best_ranks(candidates, ranked, today)
+    wta = add_wta_doubles_archive(candidates, archive, D / 'doubles-data/official-rankings', today)
+    codes = json.loads((ROOT / 'scripts/data/country-codes.json').read_text())
+    registry = supplement_daily_registry_archive(candidates, archive, D / 'daily/upcoming-registry.json',
+                                                 ranked, today, codes)
+    from_matches, match_stats = match_archive_ranks(candidates, D / 'daily/dates', today, lookback)
+    archive, match_changes = merge_retained_archive(archive, from_matches, today)
+    archive, changes = merge_retained_archive(data.get('archiveBestPlayers', {}), archive, today)
+    data.update(archiveBestPlayers=archive, wtaArchiveSupplement=wta, dailyRegistryArchiveRecovery=registry,
+                archiveRecoveryAudit={**changes, 'matchProofs': {**match_stats, **match_changes}})
+    data['archiveBestCoverage'] = {
+        'profiles': len(archive),
+        **{k: sum(k in p['records'] for p in archive.values()) for k in ('singles', 'doubles')},
+        'scope': 'best observed in retained TennisExplorer and WTA publications or verified match rank evidence; never an all-time ranking'
+    }
+    print('TENNIS_CAREER_HIGH_ARCHIVE_RECOVERY ' + json.dumps({**data['archiveRecoveryAudit'], 'registry': registry}, sort_keys=True), flush=True)
+    return archive
+
+
+def offline_archive(apply=False):
+    """Replay the collector's archival phase using local evidence only."""
+    today = dt.datetime.now(dt.timezone.utc).date()
+    local_day = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+    data = json.loads(OUT.read_text())
+    cohorts = {}
+    base = roster(cohorts)
+    ranking_exception_roster(base, cohorts, D)
+    base, _ = daily_roster_candidates(base, D / 'daily/dates', local_day, cohorts)
+    candidates, _ = recover_identities(base, data.get('explorerIdentities', {}), data.get('explorerPlayers', {}))
+    candidates, _ = recover_wta_archive_ids(candidates, D / 'doubles-data/official-rankings', today)
+    candidates, _ = reconcile_atp_ids(candidates, ROOT / 'data/atp-career-high-evidence.json',
+                                      ROOT / 'data/atp-identity-catalog.json', today)
+    archive = rebuild_archive(candidates, data, today, lookback=None)
+    if apply:
+        coverage = combined_coverage(candidates, data.get('explorerPlayers', {}), data.get('players', {}),
+                                     today, archive, data.get('atpPlayers', {}))
+        # This replay does not change the provider check timestamp.
+        data['combinedCoverage']['byTour'] = coverage
+        save(data)
+
 
 def observed_high_dates(candidates,records,folder,today,archive=None):
     """Match independent career highs to the best archived observation."""
@@ -1480,7 +1718,7 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None,rank_
         if url in official:official[url]=None
         else:official[url]=r
     seen=set()
-    for offset in range(4):
+    for offset in range(DAILY_PRIORITY_DAYS+1):
         date=(day+dt.timedelta(days=offset)).isoformat()
         try:doc=json.loads(gzip.decompress((folder/(date+'.json.gz')).read_bytes()))
         except (OSError,EOFError,ValueError):continue
@@ -1557,6 +1795,12 @@ def daily_rank_gaps(candidates,verified,data,folder,day,rank_priority=None,rank_
     stats['pairedTodaySides']=sum(sum(g['todayPartnerGaps'].values()) for g in result.values())//2
     stats['completableTodaySides']=sum(g['completableTodaySides'] for g in result.values())
     stats['profilesWithGaps']=len(result)
+    stats['byPriority']={label:0 for label in ('P1','P2','P3','P4')}
+    for gap in result.values():
+        distance=(dt.date.fromisoformat(gap['firstDay'])-day).days
+        label='P1' if distance==0 else 'P2' if distance==1 else 'P3' if distance<=7 else 'P4'
+        gap['priority']=label
+        stats['byPriority'][label]+=1
     stats['profilesWithAuditPriority']=sum(g.get('auditUrgency',0)>0 for g in result.values())
     stats['profilesByStreakThreshold']={str(n):sum(g.get('auditStreak',0)>=n for g in result.values()) for n in (3,6,12,24)}
     n=stats['expectedSlots']
@@ -1935,7 +2179,7 @@ def main():
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
-    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
+    data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next 30 days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPrioritySelectedProfiles']=sum(daily_gaps.get(u,{}).get('auditUrgency',0)>0 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['dailyCareerHighPriority']['selectedByStreakThreshold']={str(n):sum(daily_gaps.get(u,{}).get('auditStreak',0)>=n for u,_,_ in ([] if paused else jobs)) for n in (3,6,12,24)}
     data['profileRecoveryQueue']['dailyCareerHighPriority']['streakPolicy']='prior audit <=2h and same career-high definition; exact date/match/side; current identity gap; priority capped at 24 rounds, after date and side completion, before group urgency; existing cooldown and budget unchanged'
@@ -2034,10 +2278,7 @@ def main():
     atp=merge_atp_evidence(atp_seed_records(candidates,today),import_atp_evidence(candidates,ROOT/'data/atp-career-high-evidence.json',today,records,atp_audit))
     data['atpEvidenceAudit']=atp_audit
     data['atpPlayers']=atp
-    archive=archive_best_ranks(candidates,D/'daily/rankings',today)
-    data['wtaArchiveSupplement']=add_wta_doubles_archive(candidates,archive,D/'doubles-data/official-rankings',today)
-    data['archiveBestPlayers']=archive
-    data['archiveBestCoverage']={'profiles':len(archive),'singles':sum('singles' in p['records'] for p in archive.values()),'doubles':sum('doubles' in p['records'] for p in archive.values()),'scope':'best observed rank in retained complete TennisExplorer publications and exact WTA positive rows; not all-time career high; URL-bound name-format recovery'}
+    archive=rebuild_archive(candidates,data,today)
     observed=apply_observed_dates(candidates,records,D/'daily/rankings',today,archive)
     coverage=coverage_report(candidates,records,attempts)
     data['explorerCoverage']={'checkedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'scope':'exact URL-bound current and historical local roster; rank fields only; unknown or never ranked not counted','byTour':coverage,'archiveObservedDateFields':observed,'sourcePaused':paused}
@@ -2079,5 +2320,19 @@ def probe_atp_online():
 
 if __name__=='__main__':
     import sys
-    if '--probe-atp-only' in sys.argv:probe_atp_online()
-    else:main()
+    args = sys.argv[1:]
+    if args == ['--probe-atp-only']:
+        probe_atp_online()
+    elif args == ['--preview-archive']:
+        offline_archive()
+    elif args in ([], ['--apply-archive']):
+        exclusive = runpy.run_path(str(ROOT / 'scripts/refresh-lock.py'))['exclusive']
+        with exclusive('tennis-career-high') as locked:
+            if not locked:
+                raise SystemExit('Another tennis career-high collector is running')
+            if args:
+                offline_archive(apply=True)
+            else:
+                main()
+    else:
+        raise SystemExit('Use --probe-atp-only, --preview-archive, or --apply-archive')

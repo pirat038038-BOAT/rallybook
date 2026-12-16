@@ -65,6 +65,30 @@ async function fetchAsset(path){
  }finally{reader.releaseLock()}
  return Buffer.concat(chunks,size);
 }
+function auditCareerHigh(data,now){
+ const checkedAt=data?.combinedCoverage?.checkedAt??null,checked=stamp(checkedAt);
+ const valid=data?.transport==='daily-career-high-v1'&&['players','atpPlayers','explorerPlayers','archiveBestPlayers'].some(key=>
+  data[key]&&typeof data[key]==='object'&&!Array.isArray(data[key])&&Object.keys(data[key]).length);
+ if(!valid||checked===null||checked>now)return {status:'invalid',checkedAt,ageMinutes:null};
+ return {status:now-checked>LIMIT*60000?'stale':'fresh',checkedAt,ageMinutes:Math.round((now-checked)/600)/100,
+  nextExpectedAt:new Date(checked+LIMIT*60000).toISOString()};
+}
+async function checkCareerHigh(){
+ const path='career-high-daily.json.gz';
+ let bytes,transport=path;
+ try{bytes=await fetchAsset(path)}
+ catch(error){
+  if(!error.message.startsWith('HTTP 404 '))throw error;
+  transport='career-high-daily.json';
+  bytes=await fetchAsset(transport);
+ }
+ const report={...auditCareerHigh(decodeSnapshot(bytes),Date.now()),transport,bytes:bytes.length};
+ if(report.status==='invalid')throw Error('Invalid published career-high projection');
+ console.log('TENNIS_PUBLIC_CAREER_HIGH '+JSON.stringify(report));
+ if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n### Published tennis Career High\n\n'+
+  Object.entries(report).map(([key,value])=>'- '+key+' — '+value).join('\n')+'\n');
+ if(report.status==='stale')console.warn('::warning::Published tennis Career High exceeds the 60-minute target');
+}
 async function checkSnapshot(){
  const index=JSON.parse((await fetchAsset('daily/index.json')).toString('utf8'));
  const day=bangkokDay(Date.now());
@@ -172,6 +196,11 @@ async function checkColumns(){
 }
 function selfTest(){
   const now=Date.parse('2026-12-15T08:45:00+07:00');
+  const rankProjection={transport:'daily-career-high-v1',players:{sample:{}},
+    combinedCoverage:{checkedAt:'2026-12-15T07:45:00+07:00'}};
+  assert.equal(auditCareerHigh(rankProjection,now).status,'fresh');
+  assert.equal(auditCareerHigh(rankProjection,now+1).status,'stale');
+  assert.equal(auditCareerHigh({...rankProjection,players:[]},now).status,'invalid');
   const idx={verifiedThrough:'2026-12-15',lastSuccessAt:'2026-12-15T07:45:00+07:00',dates:{'2026-12-15':{matches:10,priced:9}}};
   const receipt={site:ORIGIN,verifiedThrough:idx.verifiedThrough,sourceUpdatedAt:idx.lastSuccessAt,currentDayPublicationVerified:true};
   assert.equal(audit(idx,idx,receipt,now).status,'fresh');
@@ -230,6 +259,7 @@ function selfTest(){
 function read(path){try{return JSON.parse(fs.readFileSync(path,'utf8'))}catch{return null}}
 async function main(){
   if(process.argv.includes('--self-test')){selfTest();return}
+  if(process.argv.includes('--verify-career-high')){await checkCareerHigh();return}
   if(process.argv.includes('--verify-snapshot')){await checkSnapshot();return}
   if(process.argv.includes('--verify-odds')){await checkOdds();return}
   if(process.argv.includes('--verify-columns')){await checkColumns();return}
