@@ -5,12 +5,16 @@ on:
       - 'scripts/refresh-daily.py'
       - 'scripts/test-tennis-listing-failures.py'
       - 'scripts/audit-five-sport-freshness.py'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/test-tennis-failure-isolation.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   pull_request:
     paths:
       - 'scripts/refresh-daily.py'
       - 'scripts/test-tennis-listing-failures.py'
       - 'scripts/audit-five-sport-freshness.py'
+      - 'scripts/run-github-refresh.py'
+      - 'scripts/test-tennis-failure-isolation.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   workflow_dispatch:
 permissions:
@@ -26,6 +30,8 @@ jobs:
             scripts/refresh-daily.py
             scripts/test-tennis-listing-failures.py
             scripts/audit-five-sport-freshness.py
+            scripts/run-github-refresh.py
+            scripts/test-tennis-failure-isolation.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
@@ -33,3 +39,5 @@ jobs:
       - run: python -m py_compile scripts/refresh-daily.py
       - run: python scripts/test-tennis-listing-failures.py -v
       - run: python scripts/audit-five-sport-freshness.py --self-test
+      - run: python -m py_compile scripts/run-github-refresh.py
+      - run: python scripts/test-tennis-failure-isolation.py -v
