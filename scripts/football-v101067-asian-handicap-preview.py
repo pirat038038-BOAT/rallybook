@@ -31,11 +31,34 @@ def leg(row,q,now,allow_retained=False):
     return bool(stamp and dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=24 if allow_retained and row['status']=='scheduled' else 1) and B['active_double_chance_leg'](row,q,now)
         and q.get('phase')==('source_display' if row['status']=='scheduled' else 'live') and not R['historical'](q) and not R['conflicting_phase'](q)
         and B['valid_price'](q.get('price')) and R['named_book'](q))
+def valid_fixture(row,now):
+    return (eligible(row,now) and all(token(row.get(k)) for k in ('id','provider','aId','bId','a','b'))
+        and row['aId']!=row['bId'] and row['a'].strip().casefold()!=row['b'].strip().casefold())
+
+def demand(board,day,now):
+    """Measure the selected daily line, not merely the archive's line count."""
+    safeguard=runpy.run_path(str(pathlib.Path(__file__).with_name('football-v10107-retained-market-safeguard.py')))
+    rows=[r for r in board['matches'] if isinstance(r,dict)]
+    counts=collections.Counter(r.get('id') for r in rows)
+    out=collections.Counter(eligible=0,verifiedFresh=0,verifiedRetained=0,legacyOrUnverified=0,missing=0)
+    for row in rows:
+        if counts[row.get('id')]!=1 or row.get('date')!=day or not valid_fixture(row,now):continue
+        out['eligible']+=1
+        q=row.get('asianHandicapQuote')
+        if safeguard['valid'](row,q,'handicap',now):
+            stamp=R['instant'](q['checkedAt'])
+            out['verifiedFresh' if now-stamp<=dt.timedelta(hours=1) else 'verifiedRetained']+=1
+        elif q:out['legacyOrUnverified']+=1
+        else:out['missing']+=1
+    n=out['eligible'];fresh=out['verifiedFresh'];stored=fresh+out['verifiedRetained']
+    return dict(out,verifiedFreshPct=round(100*fresh/n,2) if n else None,verifiedStoredPct=round(100*stored/n,2) if n else None,
+        freshPairsTo90=max(0,(9*n+9)//10-fresh) if n else None,storedPairsTo90=max(0,(9*n+9)//10-stored) if n else None)
+
 def preview(board,archive,day,now,include_candidates=False,allow_retained=False):
     if not isinstance(board,dict) or board.get('sport')!='football' or board.get('date')!=day or not isinstance(board.get('matches'),list):raise ValueError('invalid board')
     rows=[r for r in board['matches'] if isinstance(r,dict)]
     counts=collections.Counter(r.get('id') for r in rows)
-    fixtures={r['id']:r for r in rows if token(r.get('id')) and counts[r['id']]==1 and r.get('date')==day and eligible(r,now)}
+    fixtures={r['id']:r for r in rows if token(r.get('id')) and counts[r['id']]==1 and r.get('date')==day and valid_fixture(r,now)}
     result=dict(date=day,eligible=len(fixtures),stored=sum(bool(r.get('asianHandicapQuote')) for r in fixtures.values()),archiveAvailable=False,
         verifiedFixtures=0,verifiedLines=0,verifiedFreshMissing=0,verifiedFreshFixtures=0,verifiedFreshLines=0,verifiedRetainedOnlyFixtures=0,verifiedRetainedOnlyLines=0,reasons={},networkRequests=0,canonicalWrites=0)
     if include_candidates:result['candidates']=[]
@@ -61,7 +84,7 @@ def preview(board,archive,day,now,include_candidates=False,allow_retained=False)
         values={k:next(iter(v)) for k,v in sides.items()}
         if values['A'][1]==values['B'][1]:
             reasons['duplicate_selection_id']+=1;continue
-        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceMarketGroupId') not in (None,'',gid) or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or ('sourceReversed' in q and q['sourceReversed']!=rev) or ('dailyBinding' in q and q['dailyBinding']!=qs[0]['dailyBinding']) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observed[key[:4]]):
+        if any(str(q.get('sourceMatchId'))!=sid or q.get('period')!=period or q.get('stage')!=stage or q.get('price')!=values[q['selection']][0] or q.get('sourceMarketGroupId') not in (None,'',gid) or q.get('sourceSelectionId') not in (None,'',values[q['selection']][1]) or ('sourceReversed' in q and q['sourceReversed']!=rev) or ('dailyBinding' in q and q['dailyBinding']!=qs[0]['dailyBinding']) or ('sourceHandicapLine' in q and q['sourceHandicapLine']!=(line if q['selection']=='A' else -line)) or ('sourceHandicapSide' in q and q['sourceHandicapSide']!= (('B' if q['selection']=='A' else 'A') if rev else q['selection'])) or q.get('identityVerified') is False or q.get('conflict') or q.get('sourceConflicts') for q in observed[key[:4]]):
             reasons['conflicting_observation']+=1;continue
         accepted.add(mid);lines.add((mid,line))
         is_fresh=now-t<=dt.timedelta(hours=1)
@@ -124,4 +147,5 @@ def apply(board,archive,day,now,prior=None):
         elif same(old,q):stats['evidenceAttached']+=1
         else:stats['refreshed']+=1
         row['asianHandicapQuote']=q
+    stats['demand']=demand(board,day,now)
     return stats
