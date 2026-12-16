@@ -268,6 +268,7 @@ function mount(panel,options){
   wrap.append(title,css,note,controls,legend,status,coverage,density,scroll,unknown);panel.append(wrap);
   state={wrap,windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn,legend,status,coverage,density,scroll,unknown,options};
   states.set(panel,state);
+  if(typeof root.ResizeObserver==='function'){let lastWidth=-1;state.axisObserver=new root.ResizeObserver(()=>{const width=scroll.clientWidth;if(width===lastWidth)return;lastWidth=width;if(state.fitOn.checked&&state.refreshAxis)state.refreshAxis();});state.axisObserver.observe(scroll);}
   for(const c of [windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn])c.addEventListener('change',()=>render(state));
   customBtn.onclick=()=>{const range=customWindow(customStart.value,customEnd.value.trim());if(!range){customMsg.textContent='กรุณาใช้ HH:MM และเวลาสิ้นสุดมากกว่าเวลาเริ่ม (24:00 ได้)';return;}
    const value=range.join(',');let option=[...windowSelect.options].find(o=>o.value===value);
@@ -366,8 +367,9 @@ function mount(panel,options){
   const makeRow=()=>{const row=el('div',undefined,'rb-tl-row'),name=el('div',undefined,'rb-tl-name'),track=el('div',undefined,'rb-tl-track');row.append(name,track);s.scroll.append(row);return {name,track};};
   const line=track=>{const n=el('span',undefined,'rb-tl-now');n.hidden=true;n.setAttribute('aria-hidden','true');track.append(n);};
   const axis=makeRow();axis.name.textContent='ลีก / ทัวร์นาเมนต์';axis.track.classList.add('rb-tl-axis');
+  s.refreshAxis=()=>{axis.track.querySelectorAll('.rb-tl-tick').forEach(t=>t.remove());
   const labelStep=s.fitOn.checked?Math.max(step,Math.ceil((hi-lo)/Math.max(2,Math.floor((s.scroll.clientWidth-120)/48))/step)*step):step;
-  for(const t of axisTicks(lo,hi,labelStep)){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}line(axis.track);
+  for(const t of axisTicks(lo,hi,labelStep)){const tick=el('span',hhmm(t),'rb-tl-tick');tick.style.left=pct(t)+'%';if(t===lo)tick.style.transform='none';if(t===hi)tick.style.transform='translateX(-100%)';axis.track.append(tick);}};s.refreshAxis();line(axis.track);
   const labelFor=e=>[o.sport==='all'?SPORTS[e.g.sport]:'',e.g.title,e.desc.countryLabel||e.g.country,e.desc.typeLabel||e.desc.category||e.g.level].filter(Boolean).join(' · ');
   const counts=e=>e.g.matches+' Match · Live '+(e.g.live||0)+' · ทราบเวลา '+(e.g.timedMatches||0)+'/'+(e.g.timeEligible||0);
   const open=e=>{if(typeof e.open==='function')e.open();};
