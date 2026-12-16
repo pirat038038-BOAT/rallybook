@@ -101,6 +101,34 @@ class Tests(unittest.TestCase):
         self.assertEqual(forward,{a['tableKey']:36,b['tableKey']:54})
         self.assertEqual(M['basketball_forward_priority']({},today),{})
         self.assertEqual(M['ordered_jobs'](jobs,scores,state,basketball_today=forward)[0][0],b['tableKey'])
+    def test_basketball_active_forward_lanes(self):
+        today=dt.date(2026,12,31)
+        def ctx(slug):
+            return {'provider':'Scores24','leagueSlug':slug,'tableKey':'Scores24|basketball|'+slug,'teamIds':['1','2'],'sport':'basketball'}
+        a,b,c,d,e=[ctx(x) for x in ('today','tomorrow','day-seven','history','day-eight')]
+        docs={}
+        def add(offset,context,n=1,status='scheduled'):
+            day=(today+dt.timedelta(days=offset)).isoformat()
+            rows=[{'id':day+'-'+str(i),'date':day,'status':status,'sourceContexts':[context,context]} for i in range(n)]
+            docs[('basketball',day)]=(None,{'matches':rows})
+            return rows
+        rows=add(0,a,2);rows.extend([dict(rows[0],id='duplicate'),dict(rows[0],id='duplicate'),dict(rows[0],id='conflict',sourceConflicts=True),dict(rows[0],id='tbd',kickoffConfirmed=False),dict(rows[0],id='wrong-date',date='2027-01-01')])
+        add(1,b,20);add(7,c);add(-1,d,50,'completed');add(8,e,100)
+        add(3,e,10,'completed')
+        current,future=M['basketball_forward_lanes'](docs,today)
+        self.assertEqual(current,{a['tableKey']:12})
+        self.assertEqual(future,{b['tableKey']:360,c['tableKey']:6})
+        jobs=[(v['tableKey'],v) for v in (d,e,c,b,a)]
+        ordered=M['ordered_jobs'](jobs,{d['tableKey']:99999,e['tableKey']:99999},{},basketball_today=current,basketball_future=future)
+        self.assertEqual([k for k,_ in ordered[:3]],[a['tableKey'],b['tableKey'],c['tableKey']])
+        self.assertEqual(set(k for k,_ in ordered),set(k for k,_ in jobs))
+        # Preserve shared sport interleaving and allow future-only boards.
+        football=('football-key',{'sport':'football'})
+        mixed=M['ordered_jobs'](jobs+[football],{}, {},basketball_today={},basketball_future=future)
+        self.assertEqual(mixed[0][0],b['tableKey'])
+        self.assertEqual(mixed[2],football)
+        self.assertEqual(M['basketball_forward_lanes']({},today),({},{}))
+
     def test_basketball_scores24_prior_queue(self):
         today=dt.date(2026,12,13)
         day=(today+dt.timedelta(days=1)).isoformat()
