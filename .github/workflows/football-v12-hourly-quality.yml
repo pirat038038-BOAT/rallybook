@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/football-v11-refresh-reliability.py'
       - 'scripts/football-daily-90-demand.py'
+      - 'scripts/football-column-dashboard.py'
+      - 'scripts/check-football-column-dashboard.py'
+      - 'scripts/check-football-column-dashboard.cjs'
       - 'scripts/football-domestic-table-demand.py'
       - 'scripts/team-match-form.py'
       - 'scripts/check-football-v98-previous-rank.py'
@@ -32,7 +35,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: football-v12-quality-monitor
+  group: football-v12-quality-monitor-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'hourly' }}
   cancel-in-progress: false
 
 jobs:
@@ -47,6 +50,9 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
       - run: python3 scripts/football-daily-90-demand.py --self-test
+      - run: python3 scripts/check-football-column-dashboard.py
+      - run: node scripts/check-football-column-dashboard.cjs
+      - run: python3 scripts/football-column-dashboard.py --output /tmp/football-column-dashboard.json.gz
       - run: python3 scripts/football-domestic-table-demand.py
       - run: python3 scripts/check-football-v98-previous-rank.py
       - run: python3 -m py_compile scripts/refresh-sports-context.py
@@ -79,6 +85,7 @@ jobs:
           mkdir -p football-quality-report
           python scripts/football-daily-90-demand.py --self-test
           python scripts/football-daily-90-demand.py > football-quality-report/daily-90-demand.json
+          python scripts/football-column-dashboard.py --output football-quality-report/column-dashboard.json.gz
       - name: Diagnose upstream hourly refresh stage
         if: always()
         env:

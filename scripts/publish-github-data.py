@@ -364,6 +364,7 @@ def basketball_dashboard_readback(files, hashes):
 
 FOOTBALL_MASTER = 'sports-detail/football/league-master.json.gz'
 FOOTBALL_MASTER_READER = 'football-coverage-center.js'
+FOOTBALL_COLUMN_DASHBOARD = 'sports-detail/football/column-dashboard.json.gz'
 
 
 def football_master_readback(files, hashes):
@@ -381,6 +382,21 @@ def football_master_readback(files, hashes):
  return {'path':FOOTBALL_MASTER, 'readerPath':FOOTBALL_MASTER_READER,
          'sha256':hashes[FOOTBALL_MASTER], 'readerSha256':hashes[FOOTBALL_MASTER_READER],
          'verifiedEspnNative':len(leagues), 'readbackVerified':True}
+
+
+def football_column_dashboard_readback(files, hashes):
+ """Public checksum receipt, not a claim that the browser rendered or coverage passed."""
+ if FOOTBALL_COLUMN_DASHBOARD not in files:return None
+ required=(FOOTBALL_COLUMN_DASHBOARD,FOOTBALL_MASTER_READER)
+ if any(p not in files or hashes.get(p)!=files[p][0] for p in required):
+  raise RuntimeError('Football column dashboard assets not checksum verified')
+ doc=json.loads(gzip.decompress(files[FOOTBALL_COLUMN_DASHBOARD][2].read_bytes()))
+ days=doc.get('days')
+ if doc.get('sport')!='football' or doc.get('version')!='13.13' or not isinstance(days,list) or len(days)!=3 or not all(isinstance(d,dict) and isinstance(d.get('date'),str) and d.get('state') in ('observed','empty','snapshot_unavailable_or_invalid') for d in days):
+  raise RuntimeError('Invalid Football column dashboard')
+ return dict(path=FOOTBALL_COLUMN_DASHBOARD,readerPath=FOOTBALL_MASTER_READER,sha256=hashes[FOOTBALL_COLUMN_DASHBOARD],
+  readerSha256=hashes[FOOTBALL_MASTER_READER],checkedAt=doc.get('checkedAt'),days=[dict(date=d['date'],state=d['state'],evaluatedRows=d.get('evaluatedRows')) for d in days],
+  readbackVerified=True,browserRenderingVerified=False)
 
 
 def sportapi_board_readback(files, hashes, today):
@@ -479,6 +495,7 @@ def publish(staging):
  mandatory.update(p for p in ('daily.js','career-high-resolver.js',PROFILE_GZIP,PROFILE_DAILY,GAP_GZIP) if p in files)
  mandatory.update(p for p in BASKETBALL_DASHBOARD_ASSETS if p in files)
  if FOOTBALL_MASTER in files:mandatory.update((FOOTBALL_MASTER,FOOTBALL_MASTER_READER))
+ if FOOTBALL_COLUMN_DASHBOARD in files:mandatory.update((FOOTBALL_COLUMN_DASHBOARD,FOOTBALL_MASTER_READER))
  if 'sportapi-ai-football-board.json' in files:mandatory.add('sportapi-ai-football-board.json')
  if not mandatory<=files.keys():raise RuntimeError('Missing mandatory public sports assets: '+str(sorted(mandatory-files.keys())))
  missing=set(baseline)-set(files)
@@ -548,6 +565,8 @@ def publish(staging):
  summary['basketballDashboard']=basketball_dashboard_readback(files,hashes)
  football_master = football_master_readback(files,hashes)
  if football_master is not None:summary['footballLeagueMaster']=football_master
+ column_dashboard=football_column_dashboard_readback(files,hashes)
+ if column_dashboard is not None:summary['footballColumnDashboard']=column_dashboard
  sportapi=sportapi_board_readback(files,hashes,today)
  if sportapi is not None:summary['sportApiAiFootballBoard']=sportapi
  summary['oddsFreshness']=json.loads((ROOT/'dist/odds-history/update-health.json').read_text())

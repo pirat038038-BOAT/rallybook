@@ -456,6 +456,117 @@ const footballCoverageCenter = (() => {
     return box;
   }
 
+
+  // Canonical audit is independent of the browser's descriptive range metrics.
+  const auditLabels = {date:'วันที่',time:'เวลาไทย',country:'ประเทศ',competition:'ลีก / ทัวร์นาเมนต์',round:'รอบ',
+    a:'ทีม A',b:'ทีม B',gender:'เพศ',discipline:'ประเภท',status:'สถานะ',score:'สกอร์',winner:'ผลชนะ',
+    source:'แหล่งข้อมูล',aiAnalysis:'AI วิเคราะห์',priceA:'ราคา A',priceB:'ราคา B',priceX:'ราคา X',
+    doubleChanceQuote:'Double Chance',asianHandicapQuote:'Asian Handicap',goalsTotalQuote:'Over/Under'};
+  const auditStates = {met:'ผ่านเกณฑ์',below_target:'ต่ำกว่าเกณฑ์',not_applicable:'ไม่มีคู่เข้าเกณฑ์',
+    unmeasured:'ยังไม่ได้วัด',no_data:'ไม่มีข้อมูล',invalid:'รายงานไม่ถูกต้อง'};
+  function auditColumnRows(fields, universe, query='', onlyBelow=false, observed=true) {
+    const q=query.trim().toLowerCase();
+    const keys=[...new Set([...universe,...Object.keys(fields||{})])];
+    return keys.map(key=>{
+      const v=fields?.[key], label=auditLabels[key]||key;
+      if (!v) return {key,label,state:observed?'not_applicable':'no_data'};
+      if (v.state==='unmeasured') return {key,label,state:'unmeasured',target:v.targetPct};
+      const n=v.eligible,a=v.available,t=v.targetPct;
+      if (!Number.isInteger(n)||n<0||!Number.isInteger(a)||a<0||a>n||!Number.isInteger(t)||t<90||t>100)
+        return {key,label,state:'invalid'};
+      const required=Math.ceil(n*t/100), missing=Math.max(0,required-a);
+      return {key,label,state:!n?'not_applicable':missing?'below_target':'met',eligible:n,available:a,
+        missing:n-a,percent:n?100*a/n:null,target:t,deficit:n?missing:null};
+    }).filter(v=>(!onlyBelow||v.state==='below_target')&&(!q||(v.key+' '+v.label).toLowerCase().includes(q)))
+      .sort((a,b)=>(b.deficit??-1)-(a.deficit??-1)||a.key.localeCompare(b.key));
+  }
+
+  function mountColumnAudit(doc, anchor, get) {
+    if (!anchor||doc.getElementById('football-column-audit')) return;
+    const box=doc.createElement('details');box.id='football-column-audit';box.className='notice';
+    box.innerHTML='<summary><strong>ตรวจทุก Column · เป้าหมาย 90% (V13.13)</strong></summary>'
+      +'<p>รายงานจากฐานข้อมูลที่บันทึกจริง วันนี้และล่วงหน้า 2 วัน แยกจากตัวกรองช่วงวันที่ด้านบน ไม่รวมข้อมูลเสริมบนหน้าจอ</p>'
+      +'<p role="status">เปิดเพื่อโหลดรายงาน</p><button type="button" data-refresh-audit>โหลดรายงานล่าสุด</button><form class="filters" hidden>'
+      +'<label>วันที่ <select name="day"></select></label>'
+      +'<label>กลุ่ม <select name="mode"><option value="all">ทุกลีก</option><option value="league">ประเทศ / ลีก</option><option value="provider">ผู้ให้บริการแมตช์</option></select></label>'
+      +'<label data-country hidden>ประเทศ <select name="country"></select></label>'
+      +'<label data-scope hidden>ลีก / ผู้ให้บริการ <select name="scope"></select></label>'
+      +'<label>ค้นหา Column <input type="search" name="query"></label>'
+      +'<label><input type="checkbox" name="below"> เฉพาะต่ำกว่าเป้าหมาย</label></form>'
+      +'<p data-audit-summary></p><div data-audit-table></div><div data-display-summary></div>';
+    anchor.after(box);
+    const css=doc.createElement('style');
+    css.textContent='#football-column-audit [hidden]{display:none!important}#football-column-audit .filters{display:flex;gap:10px;flex-wrap:wrap}';
+    doc.head.append(css);
+    const status=box.querySelector('[role=status]'),form=box.querySelector('form'),holder=box.querySelector('[data-audit-table]');
+    const summary=box.querySelector('[data-audit-summary]'),displayHolder=box.querySelector('[data-display-summary]');
+    let report,pending;
+    const option=(text,value)=>{const o=doc.createElement('option');o.textContent=text;o.value=value;return o;};
+    function fill(select,options) {
+      const previous=select.value;
+      select.replaceChildren(...options.map(([label,value])=>option(label,value)));
+      if(options.some(([,value])=>value===previous))select.value=previous;
+    }
+    function draw(reset=false) {
+      const day=report.days.find(d=>d.date===form.elements.day.value);
+      const mode=form.elements.mode.value;
+      const countries=[...new Set((day?.leagues||[]).map(l=>l.country))].sort();
+      if(reset)fill(form.elements.country,countries.map(c=>[safeText(c),c]));
+      const list=mode==='league'?(day?.leagues||[]).filter(l=>l.country===form.elements.country.value):mode==='provider'?(day?.providers||[]):[];
+      if(reset)fill(form.elements.scope,list.map((l,i)=>[mode==='league'?l.competition+' · '+safeText(l.gender):l.provider,String(i)]));
+      box.querySelector('[data-country]').hidden=mode!=='league';
+      box.querySelector('[data-scope]').hidden=mode==='all';
+      const stamp=timestamp(report.checkedAt),age=Date.now()-stamp;
+      status.textContent='ตรวจเมื่อ '+(report.checkedAt||'—')+' · '+(!Number.isFinite(age)||age<0?'เวลาไม่ยืนยัน':age>3600000?'รายงานเกิน 1 ชั่วโมง':'รายงานภายใน 1 ชั่วโมง')
+        +' · รอบดึงต้นทาง '+(day?.sourceAttemptedAt||'ไม่ทราบ');
+      if(!day||day.state!=='observed'){
+        summary.textContent='ไม่มี snapshot ที่ตรวจได้ หรือไม่มีแมตช์เข้าเกณฑ์';holder.replaceChildren();displayHolder.replaceChildren();return;
+      }
+      const scope=mode==='all'?day:list[Number(form.elements.scope.value)];
+      if(!scope){summary.textContent='ไม่พบกลุ่ม';holder.replaceChildren();displayHolder.replaceChildren();return;}
+      const universe=[...new Set(report.days.flatMap(d=>[...Object.keys(d.fields||{}),...Object.values(d.displayColumns||{}).flatMap(v=>v.components||[])]))];
+      const all=auditColumnRows(scope.fields,universe);
+      const rows=auditColumnRows(scope.fields,universe,form.elements.query.value,form.elements.below.checked);
+      const fresh=scope.freshness||{};
+      summary.textContent='แมตช์ '+(scope.fixtures??day.evaluatedRows)+' · ผ่าน '+all.filter(r=>r.state==='met').length
+        +' · ต่ำกว่าเกณฑ์ '+all.filter(r=>r.state==='below_target').length+' · ยังไม่ได้วัด '+all.filter(r=>r.state==='unmeasured').length
+        +' · เวลาแมตช์ ณ รอบตรวจ: ภายใน 1 ชม. '+(fresh.withinHour??'—')+' / เกิน '+(fresh.olderThanHour??'—')+' / ไม่ทราบ '+(fresh.unknown??'—');
+      const t=table(['Column','เข้าเกณฑ์','ครบ','ขาด','Coverage','เป้าหมาย','ขาดถึงเป้า','สถานะ'],rows.map(r=>[
+        r.label===r.key?r.key:r.label+' ('+r.key+')',r.eligible,r.available,r.missing,r.percent==null?'—':pct(r.percent),
+        r.target==null?'—':r.target+'%',r.deficit,auditStates[r.state]||r.state]));
+      if(t.querySelectorAll) [...t.querySelectorAll('tbody tr')].forEach((tr,i)=>{
+        if(rows[i].state==='below_target')tr.lastElementChild.style.color='#b91c1c';
+        if(rows[i].state==='met')tr.lastElementChild.style.color='#166534';
+      });
+      holder.replaceChildren(t);
+      displayHolder.replaceChildren();
+      if(mode==='all'){
+        const heading=doc.createElement('h3');heading.textContent='คอลัมน์ที่แสดงบน Daily (ตรวจส่วนประกอบ ไม่ใช่ความครบพร้อมกัน)';
+        displayHolder.append(heading,table(['หัวข้อ','ส่วนประกอบ','สถานะ'],Object.entries(day.displayColumns||{}).map(([k,v])=>[
+          k,(v.components||[]).join(', '),v.state==='measured_components_met'?'ส่วนที่วัดได้ผ่าน':auditStates[v.state]||v.state])));
+      }
+    }
+    form.addEventListener('submit',e=>e.preventDefault());
+    form.addEventListener('input',e=>{if(report)draw(['day','mode','country'].includes(e.target.name));});
+    function load(force=false){
+      if(!box.open||pending)return;
+      if(report&&!force&&Date.now()-timestamp(report.checkedAt)<=3600000){draw();return;}
+      status.textContent='กำลังโหลดรายงานทุก Column…';
+      pending=get('sports-detail/football/column-dashboard.json.gz').then(value=>{
+        if(value?.version!=='13.13'||value.sport!=='football'||!Array.isArray(value.days)||value.days.length!==3||
+          !value.days.every(d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)))throw Error('invalid report');
+        report=value;fill(form.elements.day,value.days.map(d=>[d.date,d.date]));form.hidden=false;draw(true);
+      }).catch(()=>{if(report){draw();status.textContent+=' · โหลดรอบใหม่ไม่สำเร็จ แสดงรายงานเดิม';}else status.textContent='ยังไม่มีรายงาน V13.13 ที่อ่านได้ รอรอบเผยแพร่ถัดไป หรือปิดและเปิดเพื่อลองใหม่';})
+        .finally(()=>{pending=null;});
+    }
+    box.addEventListener('toggle',()=>load());
+    box.querySelector('[data-refresh-audit]').addEventListener('click',()=>load(true));
+    const nav=doc.querySelector('main nav');
+    if(nav){const link=doc.createElement('a');link.href='#'+box.id;link.textContent='ตรวจทุก Column 90%';link.onclick=()=>{box.open=true;};nav.append(link);}
+    if(doc.defaultView?.location.hash==='#'+box.id){box.open=true;load();}
+    return box;
+  }
+
   function mount(doc) {
     const nav = doc.querySelector('main nav');
     let section = doc.getElementById('football-coverage-center');
@@ -513,13 +624,16 @@ const footballCoverageCenter = (() => {
     return section;
   }
 
-  return {classify, describe, collect, counts, summarize, group, bounds, mount, start, leagueMasterRows, mountLeagueMaster};
+  return {classify, describe, collect, counts, summarize, group, bounds, mount, start, leagueMasterRows, mountLeagueMaster, auditColumnRows, mountColumnAudit};
 })();
 if (typeof module !== 'undefined') module.exports = footballCoverageCenter;
 if (typeof document !== 'undefined') {
   const section = footballCoverageCenter.mount(document);
   if (section) {
     footballCoverageCenter.start(section);
-    if (window.RallybookHubCore?.get) footballCoverageCenter.mountLeagueMaster(document, section, window.RallybookHubCore.get);
+    if (window.RallybookHubCore?.get) {
+      footballCoverageCenter.mountLeagueMaster(document, section, window.RallybookHubCore.get);
+      footballCoverageCenter.mountColumnAudit(document, section, window.RallybookHubCore.get);
+    }
   }
 }
