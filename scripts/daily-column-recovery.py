@@ -421,9 +421,9 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
         # A corrupt cache is a separate review problem, not retry authorization.
         if not any(unique(v) for v in teams.values()):return set()
         return {tid for tid in ids if not unique(teams.get(tid))}
-    scores=collections.Counter()
+    scores=collections.Counter();active=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
-        if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
+        if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=7)).isoformat():continue
         rows=doc.get('matches',[])
         if not isinstance(rows,list):continue
         ids_count=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
@@ -442,7 +442,11 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
                 if not isinstance(entries,list):continue
                 known={str(t['teamId']) for t in entries if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
                 found.update((key,tid) for tid in cached_missing(key,slug,{str(v) for v in ids}&known))
-            for key,team in found:scores[key]+=3 if day==today.isoformat() else 1
+            for key,team in found:
+                offset=(dt.date.fromisoformat(day)-today).days
+                weight=4 if offset==0 else 3 if offset==1 else 2 if offset==2 else 1
+                scores[key]+=weight
+                if offset==0 or offset>0 and row.get('status')=='scheduled':active[key]+=weight
     eligible=[]
     for key,weight in scores.items():
         last=checks.get(key,{})
@@ -451,7 +455,7 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
         if at and (at>now or now-at<cooldown):continue
         # Missing entire tables take precedence over periodic partial retries.
         eligible.append((key,weight))
-    return [key for key,_ in sorted(eligible,key=lambda item:(item[0] in cache,-item[1],item[0]))[:max(0,min(1,limit))]]
+    return [key for key,_ in sorted(eligible,key=lambda item:(not active[item[0]],item[0] in cache,-active[item[0]],-item[1],item[0]))[:max(0,min(1,limit))]]
 
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
@@ -476,7 +480,7 @@ def previous_table(doc,ctx,year,rows,url,stamp,now):
     if not teams:return None
     return {'season':label,'end':end_day.isoformat(),'source':url,'checkedAt':stamp,'teams':dict(teams),'currentSeason':False}
 
-def prior_queue(jobs,cache,checks,now,scores,limit=4):
+def prior_queue(jobs,cache,checks,now,scores,limit=4,basketball_active=None):
     lanes=collections.defaultdict(list)
     for key,ctx in jobs:
         job=previous_job(key,ctx,cache,now)
@@ -487,8 +491,9 @@ def prior_queue(jobs,cache,checks,now,scores,limit=4):
             if t.tzinfo and 0<=(now-t).total_seconds()<21600:continue
         except (ValueError,TypeError):pass
         lanes[ctx['sport']].append(job)
-    for lane in lanes.values():
-        lane.sort(key=lambda j:(checks.get(j[0],{}).get('checkedAt') or '',-scores.get(j[0],0),j[0]))
+    for sport,lane in lanes.items():
+        active=basketball_active if sport=='basketball' and basketball_active is not None else {}
+        lane.sort(key=lambda j:(not bool(active.get(j[0],0)),checks.get(j[0],{}).get('checkedAt') or '',-active.get(j[0],0),-scores.get(j[0],0),j[0]))
     out=[]
     while lanes and len(out)<limit:
         for sport in sorted(lanes,key=lambda k:(checks.get(lanes[k][0][0],{}).get('checkedAt') or '',k)):
