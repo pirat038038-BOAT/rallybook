@@ -17,3 +17,6 @@ League form table 5/10/15/20/25, overall/verified home/away, cutoff at selected 
 
 ## V13.5
 Team A/B comparison with verified source team identities, common league-season, form 5–25, overall/verified home/away, goal and W/D/L charts, two-team weekly rank/points chart for matching scopes, same-season all-venue H2H, CSV and source-bound links to existing club profiles. The form index checks duplicates against the full loaded match archive. Historical form uses kickoff cutoff, not a claim that the current archived result was already known at the snapshot time. Main now includes the Five-Sport Coverage anchor fix independently; preserve its newer dashboard files.
+
+## V13.6
+Player & Squad tab: lazy-loaded latest source roster, verified feed and team identity, search and CSV. Separate observed season statistics from accepted match records, validated metadata and unique lineup player IDs. Player identity scoped to club, no merging transfers. Goals, assists, minutes, appearances and cards only from explicit matchStats; missing values remain null. Counts of known metrics and validated team lineups are displayed. Sort observed totals, not official leaderboard ranks. Match detail and player history CSV. No inferred goalkeeper metrics or historical squads.
