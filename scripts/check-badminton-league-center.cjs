@@ -290,3 +290,24 @@ assert(c.researchCsv(['a'],[['=cmd']]).includes("\"'=cmd\""));
 assert.equal(c.competitionInventory([{...native,historyIdentityReview:true}],compCalendar).used,0);
 console.log('PASS monthly event-day coverage and native competition inventory, strict grouping and safe exports');
 }
+
+// Country > evidence-based level > series > edition navigation.
+const navRows=[
+ {...e,id:'n1',series:'s1',name:'2026 Example Super 300'},
+ {...e,id:'n2',series:'s1',name:'2026 Example Super 300',from:'2026-06-01'},
+ {...e,id:'n3',series:'s1',name:'2026 Example Super 500'},
+ {...e,id:'n4',country:'JPN',series:'s1'},
+ {...e,id:'n5',country:'',level:''},
+ {...e,id:'n6',series:'',name:'Unclassified'},
+];
+const nav=c.navigationTree([...navRows,navRows[0],null]);
+assert.equal(nav.reduce((n,x)=>n+x.count,0),6);
+assert.equal(nav.at(-1).code,'unknown');
+const thaiNav=nav.find(x=>x.code==='THA');
+assert.equal(thaiNav.count,4);
+assert.deepEqual(thaiNav.groups.map(x=>x.key),['tier:Super 500','tier:Super 300','level:senior']);
+assert.deepEqual(thaiNav.groups[1].series[0].events.map(x=>x.id),['n1','n2']);
+assert.equal(nav.find(x=>x.code==='JPN').groups[0].key,'level:senior');
+assert.equal(c.navigationGroup({name:'Malaysia Open'}).key,'unknown');
+assert.equal(c.navigationGroup({name:'Malaysia Open',level:'senior'}).key,'level:senior');
+console.log('PASS country / level / series navigation');
