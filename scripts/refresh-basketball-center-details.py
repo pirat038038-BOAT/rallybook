@@ -18,9 +18,12 @@ load_recovery_hints=HINTS['load_recovery_hints']
 MAX_SUMMARY_ATTEMPTS=1
 HISTORY_DAYS=31
 RECENT_DAYS=8
+HISTORICAL_HOURS=(0,4,8,12,16,20)
 def historical_slot(now):
-    # Two dedicated existing hourly slots each day, no extra fetch.
-    return now.astimezone(TZ).hour in (4,16)
+    # Six of the existing hourly slots, spaced four hours apart. No extra
+    # requests; the recent window retains 18 slots and either may borrow
+    # an unused slot from the other when no eligible job remains.
+    return now.astimezone(TZ).hour in HISTORICAL_HOURS
 
 def rank_jobs(jobs,attempts,now):
     """Rotate feeds and reserve one of every three attempted jobs for enrichment.
@@ -113,6 +116,7 @@ def queue_report(jobs,job,now):
     return {'schema':1,'sport':'basketball','basis':'eligible_retained_espn_summary_jobs_after_cooldown',
             'checkedAt':now.isoformat(),'historyDays':HISTORY_DAYS,'recentDays':RECENT_DAYS,
             'preferredWindow':'historical' if historical_slot(now) else 'recent',
+            'historicalHoursBangkok':list(HISTORICAL_HOURS),'historicalSlotsPerDay':len(HISTORICAL_HOURS),'recentSlotsPerDay':24-len(HISTORICAL_HOURS),
             'maxSummaryAttempts':MAX_SUMMARY_ATTEMPTS,'eligibleJobs':len(jobs),
             'matchedHints':sum(bool(j.get('hintFields')) for j in jobs),
             'selectedFields':job.get('hintFields',[]) if job else [],'groups':sorted(groups.values(),key=lambda g:(g['window'],g['feed'])),
