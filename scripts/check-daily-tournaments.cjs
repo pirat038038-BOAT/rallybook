@@ -102,3 +102,24 @@ for(const path of ['dist/daily.js','dist/sports-daily.js']){
  assert.equal((code.match(/\['matches','timeRange','scheduled','live','completed','other'\]/g)||[]).length,2);
 }
 console.log('PASS: consistent initial and interactive kickoff footer, filtered Excel summary and exclusion of disputed times across 12 sports.');
+
+{
+ const now=Date.parse('2026-12-16T10:00:00+07:00');
+ const rows=Array.from({length:11},(_,i)=>({id:'badminton-'+i,date:'2026-12-16',time:'12:00',competition:'Test Open',country:'TH',a:'A',b:'B',gender:'men',discipline:'singles',status:'scheduled',bwfRanks:[i<9?{rank:1,points:0}:null,null]}));
+ const report=sports.badmintonColumnTargets(rows,now);
+ const rank=report.fields.find(f=>f.field==='อันดับโลก A');
+ assert.equal(rank.available,9);assert.equal(rank.targetCount,10);assert.equal(rank.additionalTo90,1);assert.equal(rank.targetMet,false);
+ assert.equal(report.fields.find(f=>f.field==='คะแนนสะสม A').available,9);
+ assert.equal(report.fields.find(f=>f.field==='Game 3').targetMet,null);
+ assert.equal(report.categories.find(g=>g.category==='MS').rows,11);
+ assert.equal(report.categories.find(g=>g.category==='WD').rows,0);
+ assert.equal(report.categories.find(g=>g.category==='WD').below,0);
+ const invalid=sports.badmintonColumnTargets([{...rows[0],gender:'mixed',discipline:'singles'}],now);
+ assert.equal(invalid.categories.find(g=>g.category==='unknown').rows,1);
+ assert.equal(invalid.fields.find(f=>f.field==='ประเภท').missing,1);
+ const empty=sports.badmintonColumnTargets([],now);
+ assert.equal(empty.below,0);assert.equal(empty.passed,0);assert.equal(empty.na,empty.fields.length);
+ const html=sports.dailyMissingColumnsHtml(rows,'badminton');
+ assert(html.includes('Coverage รายคอลัมน์ 90%'));assert(html.includes('ขาดถึง 90%'));assert(html.includes('N/A'));assert(html.includes('81.82%'));
+ console.log('PASS badminton daily exact 90% targets, category scope, zero points and N/A');
+}

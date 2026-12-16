@@ -6,12 +6,46 @@ import gzip
 import json
 import pathlib
 import runpy
+from urllib.parse import urlsplit
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
 BKK=dt.timezone(dt.timedelta(hours=7))
 FIELDS=('provider','aId','bId','start','gender','discipline')
 MAX_SAFE=9007199254740991
+CATEGORIES=('MS','WS','MD','WD','XD','unknown')
+BWF_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com',
+           'bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
+
+def official_rank_source(value):
+    if not isinstance(value,str) or value!=value.strip():return False
+    try:
+        u=urlsplit(value)
+        return (u.scheme=='https' and u.hostname in BWF_HOSTS and
+                u.username is None and u.password is None and
+                u.port in (None,443) and not u.query and not u.fragment)
+    except ValueError:return False
+
+def target_metrics(eligible,available):
+    if type(eligible) is not int or type(available) is not int or not 0<=available<=eligible:
+        raise ValueError('invalid_column_counts')
+    required=(9*eligible+9)//10
+    return dict(targetPct=90,targetCount=required,
+                additionalTo90=max(0,required-available),
+                targetMet=available>=required if eligible else None)
+
+def target_summary(columns):
+    measured=[c for c in columns if c['targetMet'] is not None]
+    below=sorted((c for c in measured if not c['targetMet']),
+                 key=lambda c:(-c['additionalTo90'],c['coveragePct'],c['column']))
+    return dict(targetPct=90,measuredColumns=len(measured),
+                passedColumns=len(measured)-len(below),belowTargetColumns=len(below),
+                notApplicableColumns=len(columns)-len(measured),
+                allMeasuredColumnsMet=not below if measured else None,
+                additionalCellsTo90=sum(c['additionalTo90'] for c in below),
+                recoveryPriorities=[dict(column=c['column'],additionalTo90=c['additionalTo90'],
+                    eligible=c['eligible'],available=c['available'],sources=c['sources']) for c in below])
+
 
 def read(path):
     with gzip.open(path,'rb') as f:
@@ -20,12 +54,13 @@ def read(path):
         raise ValueError('archive_size_limit')
     return json.loads(raw)
 
-def dated_board_health(board,day,now):
+def dated_board_health(board,day,now,max_age_minutes=90):
+    if type(max_age_minutes) is not int or not 1<=max_age_minutes<=90:raise ValueError('invalid_source_age_limit')
     # A successful archive write is not evidence of a successful source read.
     # Only dated fixture boards with an explicit original observation count.
     providers={'Scores24','Betapilive','SportsAPI'}
     reports=board.get('sourceHealth')
-    fresh=set();stale=set();unverified=set()
+    fresh=set();stale=set();unverified=set();latest={}
     for r in reports if isinstance(reports,list) else []:
         if not isinstance(r,dict) or r.get('provider') not in providers or r.get('date')!=day.isoformat() or r.get('scope','board')!='board':continue
         p=r['provider'];count=r.get('matches')
@@ -33,10 +68,12 @@ def dated_board_health(board,day,now):
             unverified.add(p);continue
         stamp=Q['timestamp'](r.get('checkedAt'))
         if not stamp or stamp>now:unverified.add(p);continue
-        if now-stamp<=dt.timedelta(minutes=90):fresh.add(p)
+        latest[p]=max(latest.get(p,stamp),stamp)
+        if now-stamp<=dt.timedelta(minutes=max_age_minutes):fresh.add(p)
         else:stale.add(p)
     return dict(status='fresh_dated_board' if fresh else 'no_verified_fresh_dated_board',
         freshProviders=sorted(fresh),staleProviders=sorted(stale-fresh),unverifiedProviders=sorted(unverified-fresh-stale),
+        maxAgeMinutes=max_age_minutes,providerObservationAgeSeconds={p:int((now-t).total_seconds()) for p,t in sorted(latest.items())},
         worldwideScheduleConfirmed=False)
 
 def audit(board,sidecar,day,now):
@@ -65,7 +102,7 @@ def audit(board,sidecar,day,now):
         if not isinstance(q,dict):return 'invalid_rank_record'
         if type(q.get('rank')) is not int or not 1<=q['rank']<=MAX_SAFE:return 'invalid_rank'
         if type(q.get('points')) is not int or not 0<=q['points']<=MAX_SAFE:return 'invalid_points'
-        if not isinstance(q.get('source'),str) or not q['source'].startswith('https://'):return 'invalid_source'
+        if not official_rank_source(q.get('source')):return 'invalid_source'
         try:published=dt.date.fromisoformat(q['publishedDate'])
         except (KeyError,TypeError,ValueError):return 'invalid_publication_date'
         if q['publishedDate']!=published.isoformat():return 'invalid_publication_date'
@@ -106,6 +143,7 @@ def audit(board,sidecar,day,now):
         for c in result:
             c['available']=c['eligible']-c['missing']
             c['coveragePct']=round(100*c['available']/c['eligible'],2) if c['eligible'] else None
+            c.update(target_metrics(c['eligible'],c['available']))
         return result
     # Count all stored rows, including incomplete ones; provider groups are
     # disjoint. No names, IDs, prices or raw responses in the report.
@@ -133,13 +171,22 @@ def audit(board,sidecar,day,now):
                 item['missingCells']+=missing
                 item['eligibleCells']+=sum(one[field]['eligible'] for field in fields)
         return counts
+    def breakdown(items):
+        cols=columns(items)
+        return dict(rows=len(items),columns=cols,targetSummary=target_summary(cols),
+                    taskGapCounts=task_gaps(items))
+    category_rows=collections.defaultdict(list)
+    for row in rows:category_rows[Q['game_category'](row)].append(row)
+    overall=columns(rows)
     attempted=Q['timestamp'](board.get('attemptedAt'))
     return dict(status='observed_board',date=date,checkedAt=now.isoformat(),
                 boardAttemptedAt=attempted.isoformat() if attempted and attempted<=now else None,
                 datedBoardHealth=dated_board_health(board,day,now),
                 taskGapCounts=task_gaps(rows),
-                rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
-                providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs),taskGapCounts=task_gaps(rs)) for p,rs in sorted(groups.items())],
+                rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=overall,
+                targetSummary=target_summary(overall),
+                categories=[dict(category=k,**breakdown(category_rows[k])) for k in CATEGORIES],
+                providers=[dict(provider=p,rankGapReasons=reasons(provider_reasons[p]),**breakdown(rs)) for p,rs in sorted(groups.items())],
                 scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
                 worldwideCoveragePct=None,requestsAttempted=0)
 
@@ -161,6 +208,21 @@ def self_test():
     assert report['rows']==2 and c['rankA']['available']==1 and c['rankB']['available']==0
     assert c['rankPointsA']['available']==1 and c['category']['available']==1
     assert c['game1']['available']==1 and c['game3']['coveragePct'] is None
+    assert c['rankA']['targetCount']==2 and c['rankA']['additionalTo90']==1 and c['rankA']['targetMet'] is False
+    assert c['game3']['targetMet'] is None and c['game3']['additionalTo90']==0
+    assert target_metrics(10,9)['targetMet'] is True
+    assert target_metrics(11,9)['additionalTo90']==1
+    assert target_metrics(10001,9000)['targetMet'] is False
+    assert target_metrics(0,0)['targetMet'] is None
+    assert report['targetSummary']['allMeasuredColumnsMet'] is False
+    assert report['targetSummary']['additionalCellsTo90']==sum(x['additionalTo90'] for x in c.values())
+    categories={x['category']:x for x in report['categories']}
+    assert categories['MS']['rows']==1 and categories['unknown']['rows']==1
+    assert categories['WD']['targetSummary']['allMeasuredColumnsMet'] is None
+    for field,col in c.items():
+        assert sum(next(x for x in group['columns'] if x['column']==field)['eligible'] for group in categories.values())==col['eligible']
+        assert sum(next(x for x in group['columns'] if x['column']==field)['available'] for group in categories.values())==col['available']
+    assert audit(dict(board,matches=[]),None,day,now)['targetSummary']['allMeasuredColumnsMet'] is None
     assert sum(p['rows'] for p in report['providers'])==2
     assert report['taskGapCounts']['ranking']==dict(rowsAffected=2,missingCells=6,eligibleCells=8)
     assert report['taskGapCounts']['prices']==dict(rowsAffected=0,missingCells=0,eligibleCells=0)
@@ -182,6 +244,10 @@ def self_test():
         (dict(rank,publishedDate='2026-12-09'),'future_publication'),
         (dict(rank,points=-1),'invalid_points'),
         (dict(rank,source='http://example.invalid'),'invalid_source'),
+        (dict(rank,source='https://example.invalid'),'invalid_source'),
+        (dict(rank,source='https://bwf.sport.example.invalid/rankings'),'invalid_source'),
+        (dict(rank,source='https://user@bwf.sport/rankings'),'invalid_source'),
+        (dict(rank,source='https://bwf.sport/rankings?token=x'),'invalid_source'),
         (dict(rank,publishedDate='bad'),'invalid_publication_date'),
     ):
         sc=dict(sidecar,matches={'one':dict(binding={k:row[k] for k in FIELDS},ranks=[changed,None])})
@@ -203,6 +269,12 @@ def self_test():
     for change in ({'retainedObservation':True},{'status':'partial'},{'status':'failed'},{'checkedAt':None},{'date':'2026-12-07'},{'scope':'exact_fixture_detail'},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}):
         assert dated_board_health(dict(sourceHealth=[dict(fresh,**change)]),day,now)['status']=='no_verified_fresh_dated_board'
     assert dated_board_health(dict(sourceHealth=[dict(fresh,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]),day,now)['staleProviders']==['Scores24']
+    borderline=dict(fresh,checkedAt=(now-dt.timedelta(minutes=75)).isoformat())
+    assert dated_board_health(dict(sourceHealth=[borderline]),day,now)['freshProviders']==['Scores24']
+    hourly=dated_board_health(dict(sourceHealth=[borderline]),day,now,max_age_minutes=60)
+    assert hourly['freshProviders']==[] and hourly['staleProviders']==['Scores24']
+    assert hourly['providerObservationAgeSeconds']=={'Scores24':4500}
+    assert dated_board_health(dict(sourceHealth=[borderline,fresh]),day,now,60)['providerObservationAgeSeconds']=={'Scores24':0}
     print('PASS: stored-board coverage, exact rank binding, category and game eligibility, provider partitions, no writes')
 
 def main():
@@ -215,7 +287,9 @@ def main():
     rp=ROOT/'dist/sports-detail/badminton/ranks'/(date+'.json.gz')
     try:
         report=audit(read(path),read(rp) if rp.exists() else None,a.date,dt.datetime.now(BKK))
-        if a.summary_only:report.pop('providers')
+        if a.summary_only:
+            report.pop('providers')
+            report.pop('categories')
         print(json.dumps(report,ensure_ascii=False,sort_keys=True))
         return 0
     except (OSError,ValueError,TypeError,KeyError):

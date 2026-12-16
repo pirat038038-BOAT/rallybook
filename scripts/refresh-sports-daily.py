@@ -1201,7 +1201,7 @@ def football_future_rows(rows,days,today,prior_dates):
   result.append(r);extra.add(day)
  return result,extra
 
-def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False):
+def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=False,forward_first=False):
  # Hourly collection normally ends at D+2. Reuse that one badminton
  # public-board slot to sample D+2..D+7 and bounded D+8..D+14,
  # keeping D0/D+1 and history.
@@ -1229,7 +1229,15 @@ def badminton_upcoming_jobs(jobs,today,ahead,now,observations=None,extended=Fals
  # board. A failed attempt consumes its turn; do not bypass host limits.
  if extended and all(now.timestamp()-last_attempt(d)<=8*3600 for d in candidates):
   distant=[today+dt.timedelta(days=8+(int(now.timestamp()//3600)+n)%7) for n in range(7)]
-  if all(now.timestamp()-last_attempt(d)>=6*3600 for d in distant):
+  if forward_first:
+   # Individual date cooldown: one distant attempt must not block the
+   # remaining six dates for six hours. Keep near dates from starving.
+   # Repeated manual runs in the same hour still consume at most one
+   # distant turn; the existing request budget remains unchanged.
+   eligible=[d for d in distant if now.timestamp()-last_attempt(d)>=6*3600]
+   if eligible and all(now.timestamp()-last_attempt(d)>=3600 for d in distant):
+    selected=min(eligible,key=last_attempt)
+  elif all(now.timestamp()-last_attempt(d)>=6*3600 for d in distant):
    selected=min(distant,key=last_attempt)
  replacement=(*original[:4],selected)
  output=list(jobs);output.remove(original)
@@ -1336,15 +1344,15 @@ def badminton_fallback_order(jobs,today,now,cooldown,history):
  ordered[pos:pos]=promote
  return ordered,{'active':True,'reason':'aiscore_access_denied' if cooldown else 'recent_beta_failure_or_deferral_with_stale_board' if beta_blocked else 'empty_current_board_without_positive_beta_evidence','prioritizedDates':[j[4].isoformat() for j in promote],'policy':'reorder_existing_scores24_boards_only'}
 
-def badminton_column_recovery_order(jobs,today,folder,now):
+def badminton_column_recovery_order(jobs,today,folder,now,forward_first=False):
  # Reorder only existing Scores24 badminton slots for nearby dates.
  # Preserve today's/tomorrow's slots, other sports, quotas and job count.
  slots=[i for i,j in enumerate(jobs) if j[0]=='scores24' and j[1]=='badminton'
-        and j[4] is not None and -3<=(j[4]-today).days<=7 and j[4] not in (today,today+dt.timedelta(days=1))]
+        and j[4] is not None and -3<=(j[4]-today).days<=(14 if forward_first else 7) and j[4] not in (today,today+dt.timedelta(days=1))]
  if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
  try:
   audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
-  demand={};overdue={};unverified_upcoming={};unknown_history={}
+  demand={};column_deficits={};overdue={};unverified_upcoming={};unknown_history={}
   # Only fields a fixture/result collector can reasonably recover.
   # Private ranking, market quotes and calendar-only fields have separate collectors.
   fields={'verifiedKickoff','competition','country','category','round',
@@ -1375,15 +1383,18 @@ def badminton_column_recovery_order(jobs,today,folder,now):
      health=report.get('datedBoardHealth',{})
      unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or
          board.get('connectionStatus')!='ok' or health.get('status')!='fresh_dated_board')
-    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in report['columns'] if c['column'] in fields)
+    column_deficits[day]={c['column']:c['additionalTo90'] for c in report['columns']
+                          if c['column'] in fields and c['additionalTo90']>0}
+    demand[day]=sum(column_deficits[day].values())
    except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
     if day>today:unverified_upcoming[day]=1
     else:unknown_history[day]='missing_or_invalid_board'
     continue
   ordered=list(jobs)
   selected=sorted((jobs[i] for i in slots),key=lambda j:(
+      -int(forward_first and j[4]>today),
       -overdue.get(j[4],0),-int(j[4] in unknown_history),
-      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
+      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0),-len(column_deficits.get(j[4],{}))))
   for i,j in zip(slots,selected):ordered[i]=j
   return ordered,{'active':ordered!=jobs,
       'prioritizedDates':[j[4].isoformat() for j in selected if overdue.get(j[4],0) or j[4] in unknown_history or unverified_upcoming.get(j[4],0) or demand.get(j[4],0)>0],
@@ -1391,9 +1402,39 @@ def badminton_column_recovery_order(jobs,today,folder,now):
       'unknownHistoricalDates':{d.isoformat():v for d,v in sorted(unknown_history.items())},
       'unverifiedUpcomingDates':[d.isoformat() for d,v in sorted(unverified_upcoming.items()) if v],
       'columnShortfallCells':{d.isoformat():v for d,v in sorted(demand.items())},
-      'policy':'existing_scores24_slots_only_overdue_then_unknown_history_then_unverified_upcoming_then_column_gap','targetPct':90}
+      'columnShortfallsByField':{d.isoformat():v for d,v in sorted(column_deficits.items())},
+      'policy':'existing_scores24_slots_forward_first_then_result_recovery' if forward_first else 'existing_scores24_slots_only_overdue_then_unknown_history_then_unverified_upcoming_then_column_gap','targetPct':90}
  except (OSError,ValueError,TypeError,KeyError,OverflowError):
   return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
+
+def badminton_forward_board_order(jobs,today,now,history):
+ # Prioritize exact-date D0/D+1 public boards when source evidence is
+ # missing or older than an hour, before historical work. Move only
+ # existing badminton jobs; other sports retain their relative order.
+ history=history if isinstance(history,dict) else {}
+ selected=[]
+ for offset in (0,1):
+  day=today+dt.timedelta(days=offset)
+  job=('scores24','badminton',None,None,day)
+  if job not in jobs:continue
+  entry=history.get('Scores24|'+day.isoformat()+'|board')
+  fresh=False
+  if isinstance(entry,dict) and entry.get('provider')=='Scores24' and entry.get('date')==day.isoformat() and entry.get('scope')=='board':
+   try:
+    stamp=dt.datetime.fromisoformat(entry['lastUsableAt'].replace('Z','+00:00'))
+    count=entry.get('lastUsableRows')
+    fresh=stamp.utcoffset() is not None and 0<=(now-stamp).total_seconds()<=3600 and entry.get('lastUsableStatus')=='ok' and type(count) is int and count>0
+   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):pass
+  if not fresh:selected.append(job)
+ if not selected:return jobs,{'active':False,'prioritizedDates':[],'policy':'current_and_tomorrow_first_when_missing_or_stale'}
+ ordered=[j for j in jobs if j not in selected]
+ # Preserve all current-day Beta jobs and the independent AiScore jobs
+ # of other sports; promote before the badminton AiScore slot if present.
+ anchor=('ai','badminton',None,None,None)
+ pos=ordered.index(anchor) if anchor in ordered else next((i for i,j in enumerate(ordered) if not(j[0]=='beta' and j[4]==today)),len(ordered))
+ ordered[pos:pos]=selected
+ return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected],
+    'policy':'current_and_tomorrow_first_when_missing_or_stale'}
 
 def basketball_beta_history_priority(jobs,today,folder,stamp=None,page_hints=None):
  # Reorder only existing basketball historical Betapilive slots within
@@ -1480,14 +1521,15 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   football_missing_boards=football_missing_board_demand(football_mapping,read(ROOT/'dist/odds-history/free-quota-plan.json'),today,now,OUT/'football')
  except (OSError,ValueError,TypeError,AttributeError):pass
  jobs,football_sample_day=football_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('football',{}).get('upcomingEspnObservations'),football_demand,football_missing_boards)
- jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True)
+ jobs,badminton_sample_day=badminton_upcoming_jobs(jobs,today,ahead,now,state['sports'].get('badminton',{}).get('upcomingBoardObservations'),extended=True,forward_first=True)
  # Reuse only the prior exact-sport/date board report as an ordering
  # hint; it does not authorize new calls or certify current page contents.
  beta_prior={}
  previous_bad=state['sports'].get('badminton',{})
  ai_cooldown=badminton_public_cooldown(previous_bad.get('publicAiScoreCooldown'),now)
  jobs,badminton_fallback=badminton_fallback_order(jobs,today,now,ai_cooldown,previous_bad.get('sourceObservationHistory'))
- jobs,badminton_column_priority=badminton_column_recovery_order(jobs,today,OUT/'badminton',now)
+ jobs,badminton_column_priority=badminton_column_recovery_order(jobs,today,OUT/'badminton',now,forward_first=True)
+ jobs,badminton_forward_priority=badminton_forward_board_order(jobs,today,now,previous_bad.get('sourceObservationHistory'))
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
  volleyball_old=state['sports'].get('volleyball',{})
@@ -1799,6 +1841,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    state['sports'][sport]['publicAiScoreCooldown']=badminton_public_cooldown_update(old.get('publicAiScoreCooldown'),reports[sport],now)
    state['sports'][sport]['publicFallbackPriority']={**badminton_fallback,'checkedAt':checked}
    state['sports'][sport]['columnRecoveryPriority']={**badminton_column_priority,'checkedAt':checked}
+   state['sports'][sport]['forwardBoardPriority']={**badminton_forward_priority,'checkedAt':checked}
    prior_hints=badminton_beta_page_history(old.get('betaPageHistory'),old.get('sources',[]),today,state.get('updatedAt') or checked)
    state['sports'][sport]['betaPageHistory']=badminton_beta_page_history(prior_hints,reports[sport],today,checked)
    # Optional aggregate evidence retention must not interrupt board refresh.

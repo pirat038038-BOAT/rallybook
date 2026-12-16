@@ -38,6 +38,11 @@ with tempfile.TemporaryDirectory() as td:
     assert all(result[i]==jobs[i] for i in (0,2,3,5))
     assert result[1]==jobs[4] and result[4]==jobs[1],report
     assert report['active'] and report['targetPct']==90
+    for day,fields in report['columnShortfallsByField'].items():
+        assert sum(fields.values())==report['columnShortfallCells'][day]
+        assert all(n>0 for n in fields.values())
+        assert not {'rankA','rankB','priceA','priceB','freshVerifiedWinner'}.intersection(fields)
+    assert report['columnShortfallsByField']['2026-12-15']['competition']==9
     # Overdue results outrank future gap counts without changing slots.
     save(-1,1)
     result,report=order(jobs,today,folder,now)
@@ -74,3 +79,48 @@ with tempfile.TemporaryDirectory() as td:
     assert Counter(order(jobs,today,folder,now)[0])==Counter(jobs)
     assert order([jobs[0]],today,folder,now)[0]==[jobs[0]]
 print('PASS: actual collector syntax, coverage-based priority, unchanged request count and protected slots')
+
+# Forward-first mode protects D0/D+1, moves D+2..14 ahead of old results,
+# and leaves the request multiset and non-badminton slots untouched.
+with tempfile.TemporaryDirectory() as td:
+    folder=pathlib.Path(td)
+    save(-1,1)
+    save(2,10)
+    far=job(14)
+    work=[job(0),job(-1),job(-1,'football'),job(1),job(2),far,job(-2,provider='beta')]
+    result,report=order(work,today,folder,now,forward_first=True)
+    assert Counter(result)==Counter(work)
+    assert all(result[i]==work[i] for i in (0,2,3,6))
+    assert result[1]==far and result[4]==job(2) and result[5]==job(-1),report
+    assert report['overdueResultDates']=={'2026-12-12':1}
+    assert report['unverifiedUpcomingDates']==['2026-12-27']
+for name in ('badminton_forward_board_order','badminton_upcoming_jobs'):
+    node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)
+    exec(compile(ast.Module(body=[node],type_ignores=[]),str(source),'exec'),ns)
+promote=ns['badminton_forward_board_order']
+anchor=('ai','badminton',None,None,None)
+other=('ai','football',None,None,None)
+work=[job(0,'football','beta'),job(0,provider='beta'),other,anchor,job(-1),job(0),job(1),job(2)]
+ordered,report=promote(work,today,now,{})
+assert Counter(ordered)==Counter(work)
+assert ordered[:3]==work[:3] and ordered[3:5]==[job(0),job(1)]
+assert report['prioritizedDates']==['2026-12-13','2026-12-14']
+assert [j for j in ordered if j not in (job(0),job(1))]==[j for j in work if j not in (job(0),job(1))]
+def observed(offset,minutes,rows=3):
+    day=(today+dt.timedelta(days=offset)).isoformat()
+    return 'Scores24|'+day+'|board',dict(provider='Scores24',date=day,scope='board',
+        lastUsableAt=(now-dt.timedelta(minutes=minutes)).isoformat(),lastUsableStatus='ok',lastUsableRows=rows)
+assert promote(work,today,now,dict([observed(0,30),observed(1,60)]))[0]==work
+assert promote(work,today,now,dict([observed(0,75),observed(1,30)]))[1]['prioritizedDates']==['2026-12-13']
+assert promote(work,today,now,dict([observed(0,5,0),observed(1,30)]))[1]['prioritizedDates']==['2026-12-13']
+rotate=ns['badminton_upcoming_jobs']
+near={(today+dt.timedelta(days=n)).isoformat():dict(attemptedAt=(now-dt.timedelta(hours=n-2)).isoformat()) for n in range(2,8)}
+_,first=rotate(work,today,2,now,near,extended=True,forward_first=True)
+assert 8<=(first-today).days<=14
+near[first.isoformat()]=dict(attemptedAt=now.isoformat())
+assert 2<=(rotate(work,today,2,now+dt.timedelta(minutes=1),near,extended=True,forward_first=True)[1]-today).days<=7
+_,second=rotate(work,today,2,now+dt.timedelta(hours=1),near,extended=True,forward_first=True)
+assert 8<=(second-today).days<=14 and second!=first
+near[(today+dt.timedelta(days=2)).isoformat()]=dict(attemptedAt=(now-dt.timedelta(hours=10)).isoformat())
+assert rotate(work,today,2,now,near,extended=True,forward_first=True)[1]==today+dt.timedelta(days=2)
+print('PASS: current/tomorrow freshness priority, D+14 rotation, forward-first recovery and unchanged request quota')

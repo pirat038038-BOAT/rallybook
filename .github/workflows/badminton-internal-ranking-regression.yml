@@ -58,12 +58,14 @@ jobs:
       - name: Verify internal matching and independent A/B projection
         run: |
           python3 scripts/badmintonstatistics-daily-map-builder.py --self-test
+          python3 scripts/badmintonstatistics-ranking-recovery-queue.py --self-test
           python3 scripts/badmintonstatistics-daily-reference-overlay.py --self-test
           python3 scripts/badmintonstatistics-daily-reference-store.py --self-test
           python3 scripts/badmintonstatistics-daily-reference-readiness.py --self-test
           python3 scripts/badmintonstatistics-partial-ranking-preview.py --self-test
           python3 scripts/badminton-internal-ranking-daily.py --self-test
           python3 scripts/badminton-internal-ranking-hourly.py --self-test
+          python3 scripts/badminton-private-reference-materialize.py --self-test
           python3 scripts/badminton-private-reference-recovery.py --self-test
           python3 scripts/check-badminton-column-recovery.py
           python3 scripts/check-badminton-evidence.py
@@ -75,6 +77,47 @@ jobs:
           python3 scripts/badminton-coverage-target-plan.py --self-test
           python3 scripts/badminton-private-daily-ranking-export.py --self-test
           python3 scripts/badminton-private-daily-ranking-html.py --self-test
+      - name: Measure identity review workload from stored fixtures (empty registry baseline)
+        run: |
+          set -euo pipefail
+          python3 scripts/badmintonstatistics-ranking-recovery-queue.py --date 2026-12-08 --past 7 --future 2 --empty-registry-baseline > ranking-queue-baseline.json
+          python3 - <<'PY'
+          import json, os
+          with open('ranking-queue-baseline.json',encoding='utf-8') as f:r=json.load(f)
+          assert r['registryMode']=='empty_registry_baseline'
+          assert r['requestsAttempted']==r['actualRegistryWrites']==r['officialRankWrites']==r['productionWrites']==0
+          assert sum(g['distinctKeys'] for g in r['reviewGroups'])==r['distinctReviewKeys']
+          assert sum(d['rows'] or 0 for d in r['dates'])==r['storedFixtureOccurrences']
+          assert r['storedFixtureOccurrences']>0
+          assert sum(g['rows'] for g in r['identityReadinessByCategory'].values())==r['storedFixtureOccurrences']
+          for side in ('A','B'):
+              assert sum(r['sideReasonOccurrences'][side].values())==r['storedFixtureOccurrences']
+              assert sum(g['sides'][side]['available'] for g in r['identityReadinessByCategory'].values())==r['identityReadiness'][side]['available']
+          lines=['## Ranking identity recovery workload (stored boards; empty registry baseline)',
+                 'Not actual private registry or rank coverage. No identities are automatically approved.',
+                 'Distinct review keys: '+str(r['distinctReviewKeys'])+' | Anchor-day keys: '+str(r['todayReviewKeys'])+' | Upcoming keys: '+str(r['upcomingReviewKeys']),
+                 '', '| Date | Status | Stored fixtures |', '|---|---|---:|']
+          for d in r['dates']:
+              lines.append(f"| {d['date']} | {d['status']} | {d['rows'] if d['rows'] is not None else 'N/A'} |")
+          lines+=['','| Provider | Discipline | Action | Distinct keys |','|---|---|---|---:|']
+          for g in r['reviewGroups']:
+              lines.append(f"| {g['provider']} | {g['discipline']} | {g['action']} | {g['distinctKeys']} |")
+          lines+=['','| Discipline | Stored fixture occurrences | Identity A deficit to 90% | Identity B deficit to 90% |','|---|---:|---:|---:|']
+          for c,g in r['identityReadinessByCategory'].items():
+              lines.append(f"| {c} | {g['rows']} | {g['sides']['A']['additionalTo90']} | {g['sides']['B']['additionalTo90']} |")
+          lines+=['','| Side | Mapping reason | Occurrences |','|---|---|---:|']
+          for side,counts in r['sideReasonOccurrences'].items():
+              for reason,n in sorted(counts.items()):lines.append(f'| {side} | {reason} | {n} |')
+          output='\n'.join(lines)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
+      - name: Save aggregate ranking queue baseline
+        uses: actions/upload-artifact@v4
+        with:
+          name: badminton-ranking-queue-baseline
+          path: ranking-queue-baseline.json
+          retention-days: 7
       - name: Explain scope
         if: always()
-        run: echo 'Synthetic offline regression only. No private archive access, network provider calls, production ranking writes or measured live coverage.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Synthetic offline regression and stored-board empty-registry baseline only. No private archive access, network provider calls, production ranking writes or measured live coverage.' >> "$GITHUB_STEP_SUMMARY"

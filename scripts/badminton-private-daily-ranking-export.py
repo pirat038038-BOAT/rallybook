@@ -107,7 +107,7 @@ def self_test():
     board=dict(sport='badminton',date=day.isoformat(),matches=[row])
     registry=dict(profile='reviewed-bstats-side-registry-v1',bindings=[dict(provider='Scores24',
         discipline='MS',sideId='a',sourceMemberIds=['101'],approved=True,reviewedAt=now.isoformat(),evidence='synthetic review')])
-    rank=dict(rank=9,points=50,publishedDate='2026-12-09',source='https://example.invalid/ranking')
+    rank=dict(rank=9,points=50,publishedDate='2026-12-09',source='https://bwf.sport/rankings')
     sidecar=dict(sport='badminton',date=day.isoformat(),matches={'fixture':dict(binding={k:row[k] for k in Q['FIELDS']},ranks=[None,rank])})
     html='<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr><tr><td><a href="/Player?playerid=101">Test Alpha</a></td><td>1</td><td>MS</td><td>0</td></tr></table>'
     with tempfile.TemporaryDirectory() as td:
@@ -117,6 +117,12 @@ def self_test():
         report,rows=display(db,board,sidecar,registry,day,now)
         r=rows[0]
         assert r['officialRankA'] is None and r['officialRankB']==9
+        # An HTTPS URL alone is not evidence of an official BWF rank.
+        untrusted=dict(sidecar,matches={'fixture':dict(binding=sidecar['matches']['fixture']['binding'],
+            ranks=[None,dict(rank,source='https://example.invalid/ranking')])})
+        rejected=display(db,board,untrusted,registry,day,now)[1][0]
+        assert rejected['officialRankB'] is None and rejected['officialPointsB'] is None
+        assert rejected['referenceRankA']==1 and rejected['referencePointsA']==0
         assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
         assert report['columns']['officialRankA']['available']==0
         coverage=report['rankingCoverage']
