@@ -1042,7 +1042,7 @@ function tree(){
  function draw(items,parent){
   for(const n of items){
    if(n.event){parent.append(button(n.event,n.display,n.hidden));continue;}
-   const active=menuFlat(n.children).some(x=>x.event?.id===selected?.id);
+   const active=!!selected&&menuFlat(n.children).some(x=>x.event?.id===selected.id);
    const d=branch(n.path,n.display+' ('+n.count+')',active,groups.length<=3&&items.length<=3,n.hidden);
    draw(n.children,d);parent.append(d);
   }
