@@ -50,11 +50,11 @@ function viewValues(r,view){return r.views?.[view]??(view==='overall'?r:null)}
 function tableRows(entry,view,scope,query){
  const q=query.trim().toLocaleLowerCase();
  return (entry?.rows||[]).filter(r=>(!scope||str(r.scope)===scope)&&(!q||String(r.name||'').toLocaleLowerCase().includes(q))).map(r=>{
-  const v=viewValues(r,view);return {scope:str(r.scope),name:str(r.name),teamKey:r.teamKey,values:[v?.rank??null,str(r.name),str(r.scope),...fields.slice(1).map(k=>v?.[k]??null)]};
+  const v=viewValues(r,view);return {scope:str(r.scope),name:str(r.name),teamKey:r.teamKey,values:[seasonNumber(v?.rank,1),str(r.name),str(r.scope),...fields.slice(1).map(k=>seasonNumber(v?.[k],['difference','points'].includes(k)?-Number.MAX_SAFE_INTEGER:0))]};
  }).sort((a,b)=>a.scope.localeCompare(b.scope)||rank(a.values[0])-rank(b.values[0])||a.name.localeCompare(b.name));
 }
 function rank(x){return x!==null&&x!==''&&Number.isFinite(Number(x))&&Number(x)>0?Number(x):Infinity}
-function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@\t\r\n-]/.test(s)&&!/^[-+]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function csvCell(v){let s=String(v??'');if(/^[\s\u0000-\u001f\ufeff]*[=+@\t\r\n-]/.test(s)&&!/^[-+]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 
 
 
@@ -232,7 +232,7 @@ function formTable(index,entry,view,scope,query,limit,cutoff=Infinity){
 
 /* Small dependency-free XLSX writer: OOXML inline strings and uncompressed ZIP32. */
 function xlsxText(value){
- return String(value??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,'\ufffd').slice(0,32766).replace(/_x[0-9a-f]{4}_/gi,m=>'_x005F_'+m.slice(1)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ return String(value??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,'\ufffd').slice(0,32766).replace(/[\ud800-\udbff]$/,'\ufffd').replace(/_x[0-9a-f]{4}_/gi,m=>'_x005F_'+m.slice(1)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 }
 function xlsxColumn(n){let a='';for(n++;n>0;n=Math.floor((n-1)/26))a=String.fromCharCode(65+(n-1)%26)+a;return a}
 function xlsxNumber(v){return typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null}
@@ -336,12 +336,13 @@ async function load(){
  try{
   const data=await RallybookHubCore.get('sports-detail/football/tables.json.gz');
   if(!Array.isArray(data?.tables))throw Error('รูปแบบข้อมูลไม่ถูกต้อง');
-  const next=inventory(data.tables),prior=current,restore=restoreSnapshot(next,prior);
+  const next=inventory(data.tables),prior=current,priorCompare=compareOther,restore=restoreSnapshot(next,prior);
   if(!next.length&&entries.length)throw Error('คลังตารางว่างผิดปกติ');
   entries=next;
   if(prior)selectionBlocked=!restore.id;
   options('country',pairs(unique(entries.map(e=>e.country))),'ทุกประเทศ');
   cascade(restore.id);
+  if(priorCompare){const b=restoreSnapshot(seasonChoices(entries,current),priorCompare);$('compare-snapshot').value=b.id;compareRender();if(!b.id)$('compare-status').textContent='ชุดฤดูกาล B เดิมไม่พบหรือซ้ำ กรุณาเลือกใหม่'}
   $('load-note').textContent='คลังมี '+unique(entries.map(e=>e.country+' / '+e.league)).length+' ลีกที่มีตาราง · '+entries.length+' ชุดตาราง/ฤดูกาล (ไม่ใช่จำนวนลีกทั่วโลก)'+(prior&&!restore.id?' · ชุดเดิมไม่พบหรือซ้ำ กรุณาเลือกใหม่':restore.state==='updated'?' · คงลีกและฤดูกาลเดิม ใช้ชุดข้อมูลใหม่':'');
   ok=true;lastSuccess=Date.now();
  }catch(e){$('load-note').textContent='โหลดไม่สำเร็จ: '+String(e.message||e)+(entries.length?' · ยังคงแสดงข้อมูลจากการโหลดครั้งก่อน':'');$('status').textContent='ไม่สามารถยืนยันข้อมูลล่าสุดได้';}
@@ -352,7 +353,7 @@ for(const id of ['country','league','season'])$(id).addEventListener('change',()
 $('snapshot').addEventListener('change',()=>{selectionBlocked=false;selectSnapshot()});
 for(const id of ['view','scope','team'])$(id).addEventListener('input',render);
 $('reload').onclick=refreshAll;
-$('export').onclick=()=>{if(!current||!visible.length)return;const rows=[['ลีก','ประเทศ','ฤดูกาล','แหล่งข้อมูล','เวลาตรวจ','มุมมอง',...headers],...visible.map(r=>[current.league,current.country,current.season,current.provider,current.checkedAt,$('view').value,...r.values])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='rallybook-football-standings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('export').onclick=()=>{if(!current||busy||!visible.length)return;const rows=[['ลีก','ประเทศ','ฤดูกาล','แหล่งข้อมูล','เวลาตรวจ','มุมมอง',...headers],...visible.map(r=>[current.league,current.country,current.season,current.provider,current.checkedAt,$('view').value,...r.values])];const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='rallybook-football-standings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 let formHistory=null,formBusy=false,formCache=null,formVisible=[];
 const formHeaders=['ทีม','กลุ่ม','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','ผลต่าง','แต้มฟอร์ม','ฟอร์มล่าสุด → เก่าสุด','เริ่ม','ล่าสุด'];
@@ -361,7 +362,7 @@ function formRender(){
  const body=$('form-rows');body.replaceChildren();formVisible=[];$('form-export').disabled=true;
  if(formBusy){$('form-status').textContent='กำลังโหลดประวัติการแข่งขัน…';return}
  if(!formHistory){$('form-status').textContent='กดโหลดประวัติเพื่อคำนวณฟอร์ม';return}
- if(!formBinding(current)){$('form-status').textContent='ชุดตารางนี้ยังไม่มีหลักฐานคีย์ฤดูกาลที่ใช้ผูกประวัติได้';return}
+ if(!formBinding(current)){formCache=null;$('form-status').textContent='ชุดตารางนี้ยังไม่มีหลักฐานคีย์ฤดูกาลที่ใช้ผูกประวัติได้';return}
  if(!formCache||formCache.entry!==current)formCache={entry:current,index:formIndex(formHistory,current)};
  const index=formCache.index,limit=Number($('form-limit').value),day=$('form-until').value,cutoff=day?Date.parse(day+'T00:00:00+07:00')+86400000:Infinity;
  if(day&&!Number.isFinite(cutoff)){$('form-status').textContent='วันที่ไม่ถูกต้อง';return}
@@ -377,7 +378,7 @@ function formRender(){
  }finally{rankRender();halfRender();coverageRender()}
 }
 async function loadForm(){
- if(formBusy)return false;formBusy=true;historyAttempt=Date.now();$('form-load').disabled=true;formRender();refreshStatus();
+ if(formBusy||busy)return false;formBusy=true;historyAttempt=Date.now();$('form-load').disabled=true;formRender();refreshStatus();
  try{const data=await RallybookHubCore.get('sports-detail/football/history.json.gz');if(!Array.isArray(data?.matches))throw Error('รูปแบบคลังไม่ถูกต้อง');if(!data.matches.length&&formHistory?.length)throw Error('คลังประวัติว่างผิดปกติ');formHistory=data.matches;formCache=null;formBusy=false;historyOK=true;historySuccess=Date.now();formRender();$('form-load-note').textContent='โหลดคลังสำเร็จ · '+formHistory.length.toLocaleString()+' รายการก่อนตรวจเงื่อนไข'}
  catch(e){formBusy=false;historyOK=false;formRender();$('form-load-note').textContent='โหลดคลังไม่สำเร็จ: '+String(e.message||e)+(formHistory?' · ใช้คลังที่โหลดครั้งก่อน':'')}
  finally{$('form-load').disabled=false;refreshStatus()}
@@ -386,7 +387,7 @@ async function loadForm(){
 $('form-load').onclick=loadForm;
 $('form-limit').onchange=$('form-until').onchange=formRender;
 $('form-export').onclick=()=>{
- if(!current||!formVisible.some(r=>r.played))return;
+ if(!current||busy||formBusy||!formVisible.some(r=>r.played))return;
  const rows=[['ลีก','ฤดูกาล','คีย์ต้นทาง','มุมมอง','จำนวนที่ขอ','ถึงวันที่ไทย',...formHeaders,'รหัสทีมยืนยัน'],...formVisible.map(r=>[current.league,current.season,current.tableKey,$('view').value,$('form-limit').value,$('form-until').value,r.name,r.scope,r.played||null,...[r.w,r.d,r.l,r.gf,r.ga,r.gd,r.points].map(v=>r.played?v:null),r.form.join(' '),r.from,r.to,r.verified?'yes':'no'])];
  const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-recent-form.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 };
@@ -439,7 +440,7 @@ function rankRender(){
  rankGraph(rankVisible);$('rank-export').disabled=!rankVisible.length;
 }
 $('rank-team').onchange=rankRender;$('rank-load').onclick=loadForm;
-$('rank-export').onclick=()=>{if(!current||!rankVisible.length)return;const rows=[['ลีก','ฤดูกาล','คีย์ทีม','มุมมอง',...rankHeaders,'แหล่งหลักฐาน'],...rankVisible.map(r=>[current.league,current.season,$('rank-team').value,$('view').value,...rankCells(r),r.ranks?.source])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-rank-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('rank-export').onclick=()=>{if(!current||busy||formBusy||!rankVisible.length)return;const rows=[['ลีก','ฤดูกาล','คีย์ทีม','มุมมอง',...rankHeaders,'แหล่งหลักฐาน'],...rankVisible.map(r=>[current.league,current.season,$('rank-team').value,$('view').value,...rankCells(r),r.ranks?.source])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-rank-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 
 let compareVisible=[],compareOther=null;
@@ -466,7 +467,7 @@ function compareRender(){
 }
 for(const id of ['compare-snapshot','compare-mode','compare-sort'])$(id).onchange=compareRender;
 $('compare-export').onclick=()=>{
- if(!current||!compareOther||!compareVisible.length)return;
+ if(!current||busy||!compareOther||!compareVisible.length)return;
  const rows=[['ลีก A','ฤดูกาล A','เวลาตรวจ A','ลีก B','ฤดูกาล B','เวลาตรวจ B','มุมมอง','รหัสทีม',...compareHeaders],...compareVisible.map(r=>[current.league,current.season,current.checkedAt,compareOther.league,compareOther.season,compareOther.checkedAt,$('view').value,r.key,...compareCells(r).map((v,i)=>v!=null&&i>=12?Number(v.toFixed(4)):v)])];
  const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-season-comparison.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 };
@@ -477,7 +478,7 @@ const halfHeaders=['ทีม','กลุ่ม','นัดในคลัง','
 function halfCells(r){return [r.name,r.scope,r.total,r.n,r.coverage==null?null:Number((100*r.coverage).toFixed(2)),...[r.w,r.d,r.l,r.gf,r.ga,r.gd,r.points].map(v=>r.n?v:null),r.ppg==null?null:Number(r.ppg.toFixed(2))]}
 function halfRender(){
  const root=$('half-rows');root.replaceChildren();halfVisible=[];$('half-export').disabled=true;
- if(formBusy||!formHistory||!formCache||formCache.entry!==current){$('half-status').textContent=formBusy?'กำลังโหลด…':'โหลดประวัติและเลือกชุดฤดูกาลที่ยืนยันได้ก่อน';return}
+ if(formBusy||!formHistory||!formBinding(current)||!formCache?.index||formCache.entry!==current){$('half-status').textContent=formBusy?'กำลังโหลด…':'โหลดประวัติและเลือกชุดฤดูกาลที่ยืนยันได้ก่อน';return}
  const day=$('form-until').value,cutoff=day?Date.parse(day+'T00:00:00+07:00')+86400000:Infinity;
  if(day&&!Number.isFinite(cutoff)){$('half-status').textContent='วันที่ไม่ถูกต้อง';return}
  halfVisible=halfTable(formCache.index,current,$('view').value,$('scope').value,$('team').value,Number($('half-period').value),Number($('half-limit').value),cutoff);
@@ -487,7 +488,7 @@ function halfRender(){
  $('half-export').disabled=!halfVisible.length;
 }
 $('half-load').onclick=loadForm;$('half-period').onchange=$('half-limit').onchange=halfRender;
-$('half-export').onclick=()=>{if(!current||!halfVisible.length)return;const rows=[['ลีก','ฤดูกาล','คีย์ต้นทาง','มุมมอง','ครึ่ง','จำนวนที่ขอ','ถึงวันที่ไทย',...halfHeaders],...halfVisible.map(r=>[current.league,current.season,current.tableKey,$('view').value,Number($('half-period').value)+1,$('half-limit').value||'0',$('form-until').value,...halfCells(r)])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-half-standings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('half-export').onclick=()=>{if(!current||busy||formBusy||!halfVisible.length)return;const rows=[['ลีก','ฤดูกาล','คีย์ต้นทาง','มุมมอง','ครึ่ง','จำนวนที่ขอ','ถึงวันที่ไทย',...halfHeaders],...halfVisible.map(r=>[current.league,current.season,current.tableKey,$('view').value,Number($('half-period').value)+1,$('half-limit').value||'0',$('form-until').value,...halfCells(r)])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-half-standings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 
 let coverageVisible=[];
@@ -495,7 +496,7 @@ const coverageHeaders=['ทีม','กลุ่ม','ช่องสถิต�
 function coverageCells(r){return [r.name,r.scope,r.fieldCount+'/'+r.fieldTotal,r.official,r.n,r.before,r.gap,r.ratio==null?null:Number((r.ratio*100).toFixed(2)),r.half,r.ranks,r.venue]}
 function coverageRender(){
  const root=$('coverage-rows'),kpis=$('coverage-kpis');root.replaceChildren();kpis.replaceChildren();coverageVisible=[];$('coverage-export').disabled=true;$('coverage-audit').textContent='';
- const index=!formBusy&&formHistory&&formCache?.entry===current?formCache.index:null;
+ const index=!formBusy&&formHistory&&formBinding(current)&&formCache?.entry===current?formCache.index:null;
  coverageVisible=coverageTable(current,index,$('view').value,$('scope').value,$('team').value);
  const m=coverageSummary(coverageVisible),pct=(n,d)=>d?(100*n/d).toFixed(2)+'%':'—';
  const cards=[['แถวทีม',m.rows],['ช่องสถิติครบ',pct(m.fields,m.fieldTotal)],['รหัสทีมยืนยัน',pct(m.verified,m.rows)],['แมตช์เทียบทางการ',pct(m.before,m.official)],['สกอร์สองครึ่ง',pct(m.half,m.total)],['อันดับก่อนแข่ง',pct(m.ranks,m.total)],['สนามยืนยัน',pct(m.venue,m.total)]];
@@ -506,7 +507,7 @@ function coverageRender(){
  $('coverage-export').disabled=!coverageVisible.length;
 }
 $('coverage-load').onclick=loadForm;
-$('coverage-export').onclick=()=>{if(!current||!coverageVisible.length)return;const rows=[['ลีก','ประเทศ','ฤดูกาล','คีย์ต้นทาง','เวลาตรวจ','มุมมอง',...coverageHeaders],...coverageVisible.map(r=>[current.league,current.country,current.season,current.tableKey,current.checkedAt,$('view').value,...coverageCells(r)])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-data-coverage.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('coverage-export').onclick=()=>{if(!current||busy||formBusy||!coverageVisible.length)return;const rows=[['ลีก','ประเทศ','ฤดูกาล','คีย์ต้นทาง','เวลาตรวจ','มุมมอง',...coverageHeaders],...coverageVisible.map(r=>[current.league,current.country,current.season,current.tableKey,current.checkedAt,$('view').value,...coverageCells(r)])];const u=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='rallybook-football-data-coverage.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
 
 
 
@@ -536,6 +537,7 @@ $('xlsx-export').onclick=()=>{
 const thaiTime=t=>t?new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}).format(t):'—';
 function refreshStatus(){
  $('xlsx-export').disabled=!current||!visible.length||busy||formBusy||refreshRunning;
+ for(const id of ['form-load','rank-load','half-load','coverage-load'])$(id).disabled=busy||formBusy||refreshRunning;
  const now=Date.now(),next=lastAttempt+(lastOK?REFRESH_INTERVAL:RETRY_INTERVAL),f=freshness(current?.checkedAt,now);
  $('refresh-status').textContent=(busy?'กำลังโหลดตาราง':lastOK?'โหลดตารางสำเร็จ':'ยังไม่ยืนยันการโหลดล่าสุด')+' · โหลดสำเร็จล่าสุด (ไทย): '+thaiTime(lastSuccess)+' · '+(!refreshEnabled?'Auto Refresh ปิด':busy?'รอโหลดเสร็จ':'รอบถัดไป: '+thaiTime(Math.max(now,next)));
  const src=$('refresh-source');src.className=f.state==='fresh'?'refresh-fresh':'refresh-stale';src.textContent='เวลาตรวจจากต้นทาง: '+(f.state==='unknown'?'ไม่ยืนยัน':thaiTime(now-f.age)+' · อายุ '+Math.floor(f.age/60000)+' นาที · '+(f.state==='stale'?'เกิน 1 ชั่วโมง':'ภายใน 1 ชั่วโมง'));
