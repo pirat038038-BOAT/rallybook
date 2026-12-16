@@ -7,6 +7,8 @@ on:
       - 'scripts/backfill-basketball-retained-results.py'
       - 'scripts/audit-basketball-canonical-coverage.py'
       - 'scripts/basketball-daily-column-audit.cjs'
+      - 'scripts/basketball-final-coverage-validation.cjs'
+      - 'scripts/basketball-refresh-integrity.cjs'
       - 'scripts/check-sports-daily.cjs'
       - 'scripts/team-match-form.py'
       - 'scripts/sports-context.py'
@@ -89,6 +91,18 @@ jobs:
         run: node scripts/basketball-daily-column-audit.cjs --compare-baseline "$BASELINE_SHA"
         env:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Validate five-day coverage and exact matched fixture changes
+        env:
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node scripts/basketball-final-coverage-validation.cjs --self-test
+          node scripts/basketball-final-coverage-validation.cjs --baseline "$BASELINE_SHA" > basketball-final-validation.json
+          node -e 'const r=require("./basketball-final-validation.json");console.log(JSON.stringify({date:r.date,todayTargetStatus:r.todayTargetStatus,windowTargetStatus:r.windowTargetStatus,comparedDays:r.comparedDays,matchedTotals:r.matchedTotals,days:r.days.map(({fields,...d})=>d)}))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: basketball-final-coverage-validation
+          path: basketball-final-validation.json
+          retention-days: 14
       - run: python scripts/replay-api-basketball-matching.py --baseline "$BASELINE_SHA" --require-no-regression
         env:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
