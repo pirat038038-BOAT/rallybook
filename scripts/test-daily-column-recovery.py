@@ -147,6 +147,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(queue(tables={key:{**table,'source':'https://example.com/standings'}}),[])
         self.assertEqual(queue(boards={('basketball',day):(None,{'matches':[{**row,'sourceConflicts':True}]})}),[])
         self.assertEqual(queue(tables={key:{**table,'rows':[{'teamId':'99','rank':1}]}}),[])
+    def test_basketball_prior_active_before_history(self):
+        today=dt.date(2026,12,31);now=dt.datetime(2026,12,31,12,tzinfo=dt.timezone.utc)
+        def espn(feed):
+            key='ESPN|basketball/'+feed+'|2027'
+            return key,{'provider':'ESPN','sport':'basketball','feed':'basketball/'+feed,'seasonYear':2027}
+        history=espn('nba');future=espn('mens-college-basketball')
+        jobs=[history,future];scores={history[0]:1000,future[0]:2}
+        checks={future[0]:{'checkedAt':(now-dt.timedelta(hours=7)).isoformat()}}
+        self.assertEqual(M['prior_queue'](jobs,{},checks,now,scores,1,basketball_active={future[0]:2})[0][0],future[0])
+        checks[future[0]]={'checkedAt':now.isoformat()}
+        self.assertEqual(M['prior_queue'](jobs,{},checks,now,scores,1,basketball_active={future[0]:2})[0][0],history[0])
+        docs={};tables={}
+        def board(offset,slug,n):
+            day=(today+dt.timedelta(days=offset)).isoformat();key='Scores24|basketball|'+slug
+            ctx={'provider':'Scores24','leagueSlug':slug,'tableKey':key,'teamIds':['11','22']}
+            docs[('basketball',day)]=(None,{'matches':[{'id':slug+str(i),'date':day,'status':'scheduled' if offset>=0 else 'completed','sourceContexts':[ctx]} for i in range(n)]})
+            tables[key]={'sport':'basketball','provider':'Scores24','source':'https://scores24.live/en/basketball/l-'+slug+'/standings','rows':[{'teamId':'11','rank':1},{'teamId':'22','rank':2}]}
+            return key
+        old=board(-1,'history',100);ahead=board(7,'future',1);outside=board(8,'outside',200)
+        queue=M['basketball_scores24_prior_queue']
+        self.assertEqual(queue(docs,today,tables,{}, {},now),[ahead])
+        self.assertEqual(queue(docs,today,tables,{}, {ahead:{'checkedAt':now.isoformat()}},now),[old])
+
     def test_basketball_scores24_partial_prior_retry(self):
         today=dt.date(2026,12,16);day=today.isoformat()
         now=dt.datetime(2026,12,16,12,tzinfo=dt.timezone.utc)
