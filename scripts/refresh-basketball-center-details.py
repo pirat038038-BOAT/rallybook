@@ -7,6 +7,7 @@ import time
 import json
 import os
 import pathlib
+import tempfile
 import runpy
 from zoneinfo import ZoneInfo
 
@@ -140,46 +141,6 @@ def publish_queue(doc):
 def unique_object(pairs):
     result={}
     for key,value in pairs:
-        if key in result:raise ValueError('Duplicate key in summary attempt state')
-        result[key]=value
-    return result
-
-def load_attempts(statefile,now):
-    """Validate before pruning; a damaged checkpoint never resets cooldowns."""
-    try: attempts=json.loads(statefile.read_text(encoding='utf-8'),object_pairs_hook=unique_object)
-    except FileNotFoundError:return {}
-    if not isinstance(attempts,dict):raise ValueError('Invalid summary attempt state')
-    retained={}
-    for mid,value in attempts.items():
-        if not BOX['ID'].fullmatch(mid) or not isinstance(value,dict):
-            raise ValueError('Invalid summary attempt identity')
-        stamp=BOX['BOX']['instant'](value.get('at'))
-        if not stamp or stamp>now:
-            raise ValueError('Invalid attempt timestamp, cannot verify cooldown')
-        if not isinstance(value.get('feed'),str) or value['feed'] not in BOX['FEEDS']:
-            raise ValueError('Invalid summary attempt feed')
-        # Older checkpoints omit kind and window; do not invent them.
-        if ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
-            raise ValueError('Invalid summary attempt classification')
-        if (now-stamp).total_seconds()<=14*86400:retained[mid]=value
-    return retained
-
-def save_attempts(statefile,attempts):
-    """Persist the reservation before any provider call; atomic replacement."""
-    statefile.parent.mkdir(parents=True,exist_ok=True)
-    tmp=statefile.with_suffix('.tmp')
-    try:
-        with tmp.open('w',encoding='utf-8') as handle:
-            json.dump(attempts,handle,separators=(',',':'))
-            handle.flush()
-            os.fsync(handle.fileno())
-        tmp.replace(statefile)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-def unique_object(pairs):
-    result={}
-    for key,value in pairs:
         if key in result:raise ValueError('Duplicate summary checkpoint key')
         result[key]=value
     return result
@@ -198,7 +159,7 @@ def load_attempts(path,now):
         stamp=BOX['BOX']['instant'](value.get('at'))
         if not stamp or stamp>now:
             raise ValueError('Invalid summary attempt timestamp; cannot verify cooldown')
-        if ('feed' in value and (not isinstance(value['feed'],str) or value['feed'] not in BOX['FEEDS'])) or ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
+        if (not isinstance(value.get('feed'),str) or value['feed'] not in BOX['FEEDS']) or ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
             raise ValueError('Invalid summary attempt metadata')
         if (now-stamp).total_seconds()<=14*86400:
             retained[mid]=value
@@ -219,6 +180,11 @@ def save_attempts(path,attempts):
     finally:
         if tmp is not None:tmp.unlink(missing_ok=True)
 
+def hour_reserved(attempts,now):
+    """One durable reservation per UTC hour, across all feeds and dates."""
+    hour=now.astimezone(dt.timezone.utc).replace(minute=0,second=0,microsecond=0)
+    return any(hour<=BOX['BOX']['instant'](value['at'])<=now for value in attempts.values())
+
 def run(hint_path=None, dry_run=False):
     now=dt.datetime.now(dt.timezone.utc)
     statefile=ROOT/'data'/'basketball-center-summary-attempts.json'
@@ -233,6 +199,10 @@ def run(hint_path=None, dry_run=False):
     if not job:
         publish_queue({**inventory,'outcome':'no_eligible_job','summaryAttempts':0})
         print('BASKETBALL_CENTER_SUMMARY '+json.dumps({'status':'no_eligible_job','requests':0}))
+        return
+    if hour_reserved(attempts,now):
+        publish_queue({**inventory,'outcome':'hour_already_reserved','summaryAttempts':0})
+        print('BASKETBALL_CENTER_SUMMARY hour already reserved; requests=0')
         return
     mid,day,feed=(job[k] for k in ('mid','day','feed'))
     shared=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
