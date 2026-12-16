@@ -5,6 +5,7 @@ import argparse
 import datetime as dt
 import time
 import json
+import os
 import pathlib
 import runpy
 from zoneinfo import ZoneInfo
@@ -136,15 +137,50 @@ def publish_queue(doc):
     tmp.write_text(json.dumps(doc,separators=(',',':')),encoding='utf-8')
     tmp.replace(path)
 
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:raise ValueError('Duplicate key in summary attempt state')
+        result[key]=value
+    return result
+
+def load_attempts(statefile,now):
+    """Validate before pruning; a damaged checkpoint never resets cooldowns."""
+    try: attempts=json.loads(statefile.read_text(encoding='utf-8'),object_pairs_hook=unique_object)
+    except FileNotFoundError:return {}
+    if not isinstance(attempts,dict):raise ValueError('Invalid summary attempt state')
+    retained={}
+    for mid,value in attempts.items():
+        if not BOX['ID'].fullmatch(mid) or not isinstance(value,dict):
+            raise ValueError('Invalid summary attempt identity')
+        stamp=BOX['BOX']['instant'](value.get('at'))
+        if not stamp or stamp>now:
+            raise ValueError('Invalid attempt timestamp, cannot verify cooldown')
+        if value.get('feed') not in BOX['FEEDS']:
+            raise ValueError('Invalid summary attempt feed')
+        # Older checkpoints omit kind and window; do not invent them.
+        if ('kind' in value and value['kind'] not in ('new','repair')) or ('window' in value and value['window'] not in ('historical','recent')):
+            raise ValueError('Invalid summary attempt classification')
+        if (now-stamp).total_seconds()<=14*86400:retained[mid]=value
+    return retained
+
+def save_attempts(statefile,attempts):
+    """Persist the reservation before any provider call; atomic replacement."""
+    statefile.parent.mkdir(parents=True,exist_ok=True)
+    tmp=statefile.with_suffix('.tmp')
+    try:
+        with tmp.open('w',encoding='utf-8') as handle:
+            json.dump(attempts,handle,separators=(',',':'))
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp.replace(statefile)
+    finally:
+        tmp.unlink(missing_ok=True)
+
 def run(hint_path=None, dry_run=False):
     now=dt.datetime.now(dt.timezone.utc)
     statefile=ROOT/'data'/'basketball-center-summary-attempts.json'
-    try: attempts=json.loads(statefile.read_text())
-    except FileNotFoundError:attempts={}
-    if not isinstance(attempts,dict) or any(not isinstance(v,dict) for v in attempts.values()):raise ValueError('Invalid summary attempt state')
-    if any(not BOX['BOX']['instant'](v.get('at')) for v in attempts.values()):
-        raise ValueError('Missing attempt timestamp, cannot verify cooldown')
-    attempts={k:v for k,v in attempts.items() if (now-BOX['BOX']['instant'](v['at'])).total_seconds()<=14*86400}
+    attempts=load_attempts(statefile,now)
     hints=load_recovery_hints(hint_path,now)
     jobs=collect_jobs(ROOT/'dist',now,attempts,hints)
     job=rank_jobs(jobs,attempts,now)
@@ -174,9 +210,7 @@ def run(hint_path=None, dry_run=False):
             publish_queue({**inventory,'outcome':'date_locked','summaryAttempts':0})
             return
         attempts[mid]={'at':now.isoformat(),'feed':feed,'kind':'repair' if job['repair'] else 'new','window':'historical' if job['historical'] else 'recent'}
-        statefile.parent.mkdir(parents=True,exist_ok=True)
-        tmp=statefile.with_suffix('.tmp')
-        tmp.write_text(json.dumps(attempts,separators=(',',':')),encoding='utf-8');tmp.replace(statefile)
+        save_attempts(statefile,attempts)
         report=BOX['collect'](ROOT/'dist',day,[],[mid],apply=True,fetch=fetch,refresh_missing_players=True)
         publish_queue({**inventory,'outcome':'accepted' if report.get('accepted',0)>0 else 'no_new_verified_entry','summaryAttempts':report.get('requests',0),'accepted':report.get('accepted',0),'written':bool(report.get('written'))})
         print('BASKETBALL_CENTER_SUMMARY '+json.dumps({**report,'kind':'repair' if job['repair'] else 'new','feed':feed,'missingGroupsBefore':job['gaps'],'window':'historical' if job['historical'] else 'recent'}))
