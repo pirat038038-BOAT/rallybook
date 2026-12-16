@@ -470,3 +470,31 @@ console.log('PASS country / level / series navigation');
  const two={...finished,id:'cov7',score:[2,0],periodScores:[[21,21],[18,19]]};assert.equal(c.coverageChecks(two,e,day,now).game3,null);
  console.log('PASS daily column coverage target, eligibility, conflict quarantine, verified quote and gap export');
 }
+
+{
+ const day='2026-05-02',now=Date.parse(day+'T05:00:00Z');
+ const row={...final,id:'rec1',date:day,start:day+'T06:00:00Z',time:'13:00',gender:'men',discipline:'singles',status:'scheduled'};
+ const binding=Object.fromEntries(['provider','aId','bId','start','gender','discipline'].map(k=>[k,row[k]]));
+ const rank={rank:12,points:1000,publishedDate:'2026-04-28',ageDays:4,bwfId:'1234',source:'https://bwfbadminton.com/rankings/'};
+ const sidecar={sport:'badminton',date:day,matches:{rec1:{binding,ranks:[rank,{...rank,bwfId:'2345',rank:20}]}}};
+ const board={sport:'badminton',date:day,matches:[row],connectionStatus:'partial'};
+ const before=JSON.stringify(board),p=c.projectDailyRanks(board,sidecar,day,now);
+ assert.equal(p.status,'observed');assert.equal(p.board.matches[0].bwfRanks[0].rank,12);assert.equal(p.reasons['A:verified'],1);assert.equal(JSON.stringify(board),before);
+ assert.equal(c.projectDailyRanks(board,null,day,now).reasons['A:unavailable'],1);
+ assert.equal(c.projectDailyRanks(board,{...sidecar,date:'2026-05-03'},day,now).status,'invalid-scope');
+ const wrong={...sidecar,matches:{rec1:{binding:{...binding,aId:'other'},ranks:[rank,null]}}};
+ assert.equal(c.projectDailyRanks(board,wrong,day,now).reasons['A:binding-mismatch'],1);
+ assert.equal(c.projectDailyRanks({...board,matches:[row,row]},sidecar,day,now).reasons['A:invalid-row'],2);
+ const same={...sidecar,matches:{rec1:{binding,ranks:[rank,rank]}}};
+ assert.deepEqual(c.projectDailyRanks(board,same,day,now).board.matches[0].bwfRanks,[null,null]);
+ const report=c.dailyColumnCoverage(p.board,[e],day,now),queue=c.recoveryQueue(report);
+ assert.equal(queue.find(r=>r.family==='ranking').missing,0);assert.equal(queue.reduce((n,r)=>n+r.needed,0),report.columns.reduce((n,r)=>n+r.need,0));
+ const h=c.recoverySourceHealth({...board,sourceHealth:[{provider:'Scores24',date:day,scope:'board',status:'ok',matches:0,checkedAt:day+'T04:30:00Z'},{provider:'Scores24',date:day,status:'ok',matches:1,checkedAt:day+'T04:30:00Z',retainedObservation:true},{provider:'SportsAPI',date:day,scope:'exact_fixture_detail',status:'ok',matches:1,checkedAt:day+'T04:30:00Z'},{provider:'Scores24',date:'2026-05-03',status:'ok'}]},day,now);
+ assert.deepEqual(h.map(r=>r.evidence),['fresh','retained','unverified']);
+ const col={beforeAvailable:0,beforeEligible:1,afterAvailable:1,afterEligible:1,netAvailableChange:1};
+ const result={status:'observed_snapshot_comparison',causalRecoveryAttribution:false,rankingScope:'private_archive_not_measured',beforeRows:1,afterRows:1,matchedFixtureRows:1,newFixtureIds:0,removedFixtureIds:0,changedOrIncompleteIdentityRows:0,columns:{round:col,rankA:col,bad:{...col,netAvailableChange:4}},matchedFixtureColumns:{round:col}};
+ const comp=c.recoveryComparison({...board,columnRecoveryResult:result});
+ assert.equal(comp.same[0].delta,1);assert.equal(comp.all.length,1);assert(c.recoveryCsv(day,comp).includes('"same_fixture"'));
+ assert.equal(c.recoveryComparison({...board,columnRecoveryResult:{...result,afterRows:2}}),null);
+ console.log('PASS exact daily rank sidecar projection, recovery routing, source health and snapshot comparison');
+}

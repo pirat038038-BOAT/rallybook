@@ -1,0 +1,7 @@
+# Badminton League Recovery Center
+
+The existing hourly collector already reorders its bounded Scores24 slots, preserves other sports and protected dates, uses separate authorized imports and records snapshot comparisons. This change does not create a second scheduler or raise quotas. The league center now reads the existing daily rank sidecar (one static archive read) and projects only exact provider, participant, start, gender and discipline bindings. Strict BWF rank evidence is validated before the match date and not in the future. No name matching, no private archive access, no production writes. Missing sidecar or rank is not proof of unranked status. Coverage now uses the projected board for rank columns, not unbound inline ranks.
+
+The recovery center groups current missing cells and exact per-column 90% shortfalls into six advisory routes. The source-health table distinguishes retained, stale, unverified and fresh dated board evidence. Existing index priority is displayed separately from the advisory queue. Existing collector snapshot comparisons are validated and displayed separately for the entire board and same-identity rows, with CSV export. They use collector definitions, not the league-center definitions; private ranks are excluded. Net changes are not causal recovery attribution. Zero previous rows may mean no prior archive.
+
+The existing sports website regression workflow now explicitly runs the league-center core tests. No additional provider requests or deployment in this change.

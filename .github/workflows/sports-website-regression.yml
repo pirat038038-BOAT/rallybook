@@ -167,6 +167,8 @@ jobs:
           python-version: '3.11'
       - run: python scripts/check-badminton-column-recovery.py
       - run: python scripts/check-badminton-historical-import.py
+      - run: node --check dist/badminton-league-center.js
+      - run: node scripts/check-badminton-league-center.cjs
       - run: node scripts/check-badminton-league-archive.cjs
       - run: python scripts/import-atp-ranking-v28.py --self-test
       - run: python scripts/preview-ranking-recovery-v32.py --self-test

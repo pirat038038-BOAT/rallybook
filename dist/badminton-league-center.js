@@ -807,14 +807,76 @@ function coverageGapRows(report,key){
 function coverageGapCsv(report,rows){
  return researchCsv(['date','scope','board_status','match_id','competition','provider','category','player_a','player_b','missing_columns'],rows.map(r=>[report.day,report.scope,report.boardStatus,r.match.id,r.event?.name||r.match.competition,r.match.provider,category(r.match),r.match.a,r.match.b,r.missing.join('|')]));
 }
-const core={coverageColumns,coverageKickoff,coverageQuote,coverageChecks,coverageSummary,dailyColumnCoverage,coverageGroups,coverageCsv,coverageGapRows,coverageGapCsv,rankingDates,rankingReference,rankingSnapshot,compareRankingSnapshots,rankingComparisonRows,rankingComparisonCsv,profileIdentity,profileKey,playerRoster,playerProfile,profileRankSummary,playerProfileCsv,timelineMinute,timelineHourRows,tournamentTimeline,tournamentTimelineCsv,knockoutStage,knockoutLabel,observedProgression,progressionCsv,standingsAudit,groupStandingsCsv,leagueMatchTime,leagueMatchRows,leagueMatchCsv,dailyLeagueDashboard,dailyCountryTotals,dailyLeagueCsv,navigationGroup,navigationTree,monthlyCoverage,researchCsv,competitionInventory,inventoryFilter,inventoryCsv,nativeMatchCsv,backfillQueue,gapCsv,archiveEventRows,gameScores,archiveEditions,archiveFinals,archiveTierStats,editionCoverage,finalCsv,countryCatalog,countryDashboard,monthBounds,monthEvents,calendarMonths,calendarCsv,registryCsv,formSeries,rankIdentity,archiveBest,chartScale,seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
+const rankBindingFields=['provider','aId','bId','start','gender','discipline'];
+function rankSidecarScope(sidecar,day){
+ return sidecar===null||sidecar===undefined?'unavailable':sidecar.sport==='badminton'&&sidecar.date===day&&sidecar.matches&&typeof sidecar.matches==='object'&&!Array.isArray(sidecar.matches)?'observed':'invalid-scope';
+}
+// Project the existing exact rank sidecar onto a copy of each row, never
+// guess by names or modify the underlying board. A missing sidecar is not
+// evidence that the athlete is unranked.
+function projectDailyRanks(board,sidecar,day,now=Date.now()){
+ if(!validDay(day)||board?.sport!=='badminton'||board.date!==day||!Array.isArray(board.matches))return null;
+ const status=rankSidecarScope(sidecar,day),today=new Date(now+7*3600000).toISOString().slice(0,10),reasons={},unique=new Set(uniqueMatches(board.matches));
+ const matches=board.matches.map(m=>{
+  if(!m||typeof m!=='object')return m;
+  const row={...m,bwfRanks:[null,null]};
+  const entry=status==='observed'&&Object.hasOwn(sidecar.matches,m.id)?sidecar.matches[m.id]:null;
+  let reason=!unique.has(m)||m.date!==day?'invalid-row':!coverageClean(m)||!pairIdentity(m)?'identity-review':status!=='observed'?status:!entry?'entry-missing':!entry.binding||Object.keys(entry.binding).length!==rankBindingFields.length||!rankBindingFields.every(k=>Object.hasOwn(entry.binding,k)&&Object.hasOwn(m,k)&&coverageText(m[k])&&entry.binding[k]===m[k])?'binding-mismatch':!Array.isArray(entry.ranks)||entry.ranks.length!==2?'invalid-pair':null;
+  if(!reason){
+   row.bwfRanks=entry.ranks.slice();
+   const verified=[0,1].map(i=>{const r=observedRank(row,i);return r&&r.publishedDate<=today?r:null;});
+   row.bwfRanks=verified;
+  }
+  for(let i=0;i<2;i++){
+   const key=(i?'B':'A')+':'+(reason||(row.bwfRanks[i]?'verified':entry.ranks[i]?'invalid-rank-evidence':'rank-missing'));
+   reasons[key]=(reasons[key]||0)+1;
+  }
+  return row;
+ });
+ return {board:{...board,matches},status,reasons};
+}
+const recoveryFamilies=[
+ ['identity','ตัวตน / ประเภท / วันเวลา',['date','time','competition','category','round','a','b','identity','status'],'Fixture collector / identity review'],
+ ['calendar','ข้อมูลทัวร์นาเมนต์',['country','event','level','tier','series','city','venue','prize'],'Badminton API calendar / approved archive'],
+ ['results','ผลและคะแนนรายเกม',['score','winner','game1','game2','game3'],'Existing fixture / result collector'],
+ ['ranking','อันดับและคะแนน BWF',['rankA','rankB','pointsA','pointsB'],'Exact rank sidecar / approved BWF import'],
+ ['prices','ราคาและความสด',['priceA','priceB','freshPrice'],'Existing verified market collector'],
+ ['evidence','หลักฐานและความสด Match',['source','checkedAt','freshMatch'],'Existing collector / evidence review']
+];
+function recoveryQueue(report){
+ const need=new Map(report.columns.map(c=>[c.key,c.need]));
+ return recoveryFamilies.map(([family,label,fields,route])=>{
+  const affected=report.entries.filter(r=>fields.some(k=>r.checks[k]===false));
+  const missing=affected.reduce((n,r)=>n+fields.filter(k=>r.checks[k]===false).length,0);
+  return {family,label,route,affected:affected.length,missing,needed:fields.reduce((n,k)=>n+(need.get(k)||0),0),fields:fields.filter(k=>need.get(k)>0)};
+ }).sort((a,b)=>b.needed-a.needed||b.affected-a.affected||a.family.localeCompare(b.family));
+}
+function recoverySourceHealth(board,day,now=Date.now()){
+ if(board?.sport!=='badminton'||board.date!==day||!Array.isArray(board.sourceHealth))return [];
+ return board.sourceHealth.filter(r=>r&&coverageText(r.provider)&&(r.date===day||r.date===null||r.date===undefined)).map(r=>{
+  const dated=r.date===day&&(!r.scope||r.scope==='board'),status=coverageText(r.status)?r.status:'unknown',age=freshness(r.checkedAt,now),count=Number.isSafeInteger(r.matches)&&r.matches>=0?r.matches:null;
+  const usable=dated&&!r.retainedObservation&&(status==='ok'&&count!==null||status==='partial'&&count>0)&&age.status!=='unknown';
+  return {provider:r.provider,scope:r.scope||'unspecified',date:r.date||null,status,count,checkedAt:r.checkedAt||null,age:age.minutes,evidence:usable?age.status:r.retainedObservation?'retained':'unverified'};
+ });
+}
+function recoveryComparison(board){
+ const r=board?.columnRecoveryResult,n=v=>Number.isSafeInteger(v)&&v>=0;
+ if(r?.status!=='observed_snapshot_comparison'||r.causalRecoveryAttribution!==false||r.rankingScope!=='private_archive_not_measured'||!['beforeRows','afterRows','matchedFixtureRows','newFixtureIds','removedFixtureIds','changedOrIncompleteIdentityRows'].every(k=>n(r[k])))return null;
+ if(r.matchedFixtureRows+r.changedOrIncompleteIdentityRows+r.removedFixtureIds!==r.beforeRows||r.matchedFixtureRows+r.changedOrIncompleteIdentityRows+r.newFixtureIds!==r.afterRows||r.afterRows!==board.matches?.length)return null;
+ const columns=(obj,before,after)=>Object.entries(obj||{}).filter(([k,c])=>!['rankA','rankB','rankPointsA','rankPointsB'].includes(k)&&c&&['beforeAvailable','afterAvailable','beforeEligible','afterEligible'].every(k=>n(c[k]))&&c.beforeAvailable<=c.beforeEligible&&c.afterAvailable<=c.afterEligible&&c.beforeEligible<=before&&c.afterEligible<=after&&c.netAvailableChange===c.afterAvailable-c.beforeAvailable).map(([key,c])=>({key,beforeAvailable:c.beforeAvailable,afterAvailable:c.afterAvailable,beforeEligible:c.beforeEligible,afterEligible:c.afterEligible,beforePct:c.beforeEligible?100*c.beforeAvailable/c.beforeEligible:null,afterPct:c.afterEligible?100*c.afterAvailable/c.afterEligible:null,delta:c.netAvailableChange})).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)||a.key.localeCompare(b.key));
+ return {beforeRows:r.beforeRows,afterRows:r.afterRows,matched:r.matchedFixtureRows,added:r.newFixtureIds,removed:r.removedFixtureIds,changed:r.changedOrIncompleteIdentityRows,all:columns(r.columns,r.beforeRows,r.afterRows),same:columns(r.matchedFixtureColumns,r.matchedFixtureRows,r.matchedFixtureRows)};
+}
+function recoveryCsv(day,comparison){
+ return researchCsv(['date','scope','column','before_available','before_eligible','after_available','after_eligible','net_available_change'],[['whole_board',comparison.all],['same_fixture',comparison.same]].flatMap(([scope,rows])=>rows.map(r=>[day,scope,r.key,r.beforeAvailable,r.beforeEligible,r.afterAvailable,r.afterEligible,r.delta])));
+}
+const core={rankSidecarScope,projectDailyRanks,recoveryFamilies,recoveryQueue,recoverySourceHealth,recoveryComparison,recoveryCsv,coverageColumns,coverageKickoff,coverageQuote,coverageChecks,coverageSummary,dailyColumnCoverage,coverageGroups,coverageCsv,coverageGapRows,coverageGapCsv,rankingDates,rankingReference,rankingSnapshot,compareRankingSnapshots,rankingComparisonRows,rankingComparisonCsv,profileIdentity,profileKey,playerRoster,playerProfile,profileRankSummary,playerProfileCsv,timelineMinute,timelineHourRows,tournamentTimeline,tournamentTimelineCsv,knockoutStage,knockoutLabel,observedProgression,progressionCsv,standingsAudit,groupStandingsCsv,leagueMatchTime,leagueMatchRows,leagueMatchCsv,dailyLeagueDashboard,dailyCountryTotals,dailyLeagueCsv,navigationGroup,navigationTree,monthlyCoverage,researchCsv,competitionInventory,inventoryFilter,inventoryCsv,nativeMatchCsv,backfillQueue,gapCsv,archiveEventRows,gameScores,archiveEditions,archiveFinals,archiveTierStats,editionCoverage,finalCsv,countryCatalog,countryDashboard,monthBounds,monthEvents,calendarMonths,calendarCsv,registryCsv,formSeries,rankIdentity,archiveBest,chartScale,seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
 if(typeof module==='object'&&module.exports)module.exports=core;
 if(!root?.document)return;
 const doc=root.document,$=id=>doc.getElementById('bl-'+id),get=path=>root.RallybookHubCore.get(path);
 const q=new URLSearchParams(root.location.search);
 const views=['overview','standings','results','fixtures','draw','finals','stats','players','h2h','form','compare','archive-matches','quality'];
 let historyData=null,historyPromise=null,historyError='',h2hEpoch=0,historyEpoch=0;
-let leagueDayBoard=null,leagueDayError='',leagueDayEpoch=0,leagueDayLoading=false,leagueMatchPage=0;
+let leagueDayBoard=null,leagueDayRanks=null,leagueDayError='',leagueDayEpoch=0,leagueDayLoading=false,leagueMatchPage=0;
 let standingsData=null,standingsError='',standingsPromise=null,standingsEpoch=0;
 let calendar,index,events=[],selected=null,view=views.includes(q.get('view'))?q.get('view'):'overview',epoch=0,loadEpoch=0,matchData=null;
 const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n};
@@ -1037,8 +1099,38 @@ function showLeagueMatches(host,rows,boardStatus){
  nav.append(el('span','หน้า '+(leagueMatchPage+1)+' / '+pages),csvButton('ส่งออก Match ตามตัวกรอง CSV','badminton-daily-matches-'+$('league-day').value+'.csv',leagueMatchCsv(all)));host.append(nav);
 }
 
+function showRecoveryCenter(host,board,report,projection){
+ const box=el('details');box.className='bl-recovery';box.open=true;box.append(el('summary','Automatic Data Recovery · ตรวจคิวและผลจาก Collector'));
+ const queue=recoveryQueue(report);
+ box.append(note('คิวนี้เป็นการจัดลำดับตรวจสอบตามข้อมูลขาด ไม่ใช่การส่งคำขอ API ใหม่ · ใช้ collector และโควตาเดิม · อันดับต้องผ่านหลักฐานตัวตนและวันประกาศก่อนแข่ง'));
+ box.append(dataTable(['กลุ่มงาน','Match ที่ขาด','เซลล์ขาด','เซลล์ต้องเติมถึง 90%','Column ต่ำกว่าเป้า','ช่องทางตรวจสอบ'],queue.map(r=>[r.label,r.affected,r.missing,r.needed,r.fields.join(', '),r.route])));
+ box.append(el('h4','Ranking recovery · exact sidecar'),el('p','สถานะ '+projection.status+' · ไม่พบอันดับในคลัง ไม่ได้หมายความว่านักกีฬาไม่มีอันดับจริง'),dataTable(['ฝ่าย / ผลตรวจ','จำนวน'],Object.entries(projection.reasons).sort().map(([k,v])=>[k,v])));
+ const health=recoverySourceHealth(board,report.day);
+ box.append(el('h4','สถานะผู้ให้ข้อมูลในกระดานวันที่เลือก'),note('Fresh ต้องเป็นการตรวจ board ของวันเดียวกันและไม่ใช่ข้อมูล retained · ตรวจภายใน 1 ชั่วโมง · ไม่ใช่การยืนยันว่าทุก Match ครบ'));
+ if(health.length)box.append(dataTable(['Provider','Scope','วันที่','สถานะ','จำนวนรายงาน','ตรวจล่าสุด','อายุ (นาที)','หลักฐาน'],health.map(r=>[r.provider,r.scope,r.date,r.status,r.count,r.checkedAt,r.age,r.evidence])));else box.append(note('ไม่พบหลักฐานการตรวจผู้ให้ข้อมูลในกระดานนี้'));
+ const priority=index?.sports?.badminton?.columnRecoveryPriority;
+ if(priority&&Array.isArray(priority.prioritizedDates)){
+  box.append(el('h4','ลำดับวันที่จาก collector ล่าสุด'),el('p','ตรวจ '+(priority.checkedAt||'ไม่ระบุ')+' · '+(priority.active?'มีการจัดลำดับใหม่':'ไม่เปลี่ยนลำดับ')+' · '+(priority.prioritizedDates.includes(report.day)?'วันที่เลือกอยู่ในลำดับตรวจ':'วันที่เลือกไม่อยู่ในรายการที่บันทึก')));
+  box.append(dataTable(['วันที่','ผลค้าง','ประวัติไม่ทราบ','ล่วงหน้าไม่ยืนยัน','เซลล์ขาดถึง 90%'],priority.prioritizedDates.filter(validDay).map(d=>[d,priority.overdueResultDates?.[d]??null,priority.unknownHistoricalDates?.[d]??null,Array.isArray(priority.unverifiedUpcomingDates)?priority.unverifiedUpcomingDates.includes(d)?'ใช่':'—':null,priority.columnShortfallCells?.[d]??null])));
+ }
+ const comparison=recoveryComparison(board);
+ box.append(el('h4','Before / After · การเปลี่ยนแปลงจาก snapshot ที่บันทึก'));
+ if(!comparison)box.append(note('ไม่มีผลเปรียบเทียบที่ตรวจสอบรูปแบบได้ · ไม่ใช่ 0%'));
+ else{
+  box.append(el('p','แถวก่อน '+comparison.beforeRows+' · หลัง '+comparison.afterRows+' · ตัวตนตรงกัน '+comparison.matched+' · ID เพิ่ม '+comparison.added+' · ID หาย '+comparison.removed+' · ตัวตนเปลี่ยน/ไม่ครบ '+comparison.changed),note('ผลเปรียบเทียบของ collector ใช้นิยาม Column ของ collector และทั้งกระดาน ไม่ใช่ตัวกรองด้านบน · ไม่รวมอันดับ private · การเพิ่มขึ้นไม่ยืนยันสาเหตุว่าเกิดจากการเติมข้อมูล · หากก่อนหน้าเป็น 0 แถว อาจเป็นการสร้างคลังครั้งแรก'));
+  const fmt=v=>v===null?'—':v.toFixed(2)+'%';
+  for(const [label,rows] of [['เฉพาะ Match ที่ตัวตนตรงกัน',comparison.same],['ทั้งกระดาน (จำนวน Match อาจเปลี่ยน)',comparison.all]]){
+   const t=dataTable(['Column','ก่อน','หลัง','ก่อน %','หลัง %','ผลต่างจำนวนเซลล์'],rows.map(r=>[r.key,r.beforeAvailable+'/'+r.beforeEligible,r.afterAvailable+'/'+r.afterEligible,fmt(r.beforePct),fmt(r.afterPct),r.delta>0?'+'+r.delta:r.delta]));
+   [...t.querySelectorAll('tbody tr')].forEach((tr,i)=>{if(rows[i].delta)tr.cells[5].className=rows[i].delta>0?'bl-cov-pass':'bl-cov-gap';});
+   box.append(el('h4',label),t);
+  }
+  box.append(csvButton('ส่งออก Before / After CSV','badminton-recovery-'+report.day+'.csv',recoveryCsv(report.day,comparison)));
+ }
+ host.append(box);
+}
 function showDailyCoverage(host,board,day,ids){
- const report=dailyColumnCoverage(board,events,day,Date.now(),$('coverage-scope').value==='linked'?ids:null);if(!report)return;
+ const now=Date.now(),projection=projectDailyRanks(board,leagueDayRanks,day,now);if(!projection)return;
+ const report=dailyColumnCoverage(projection.board,events,day,now,$('coverage-scope').value==='linked'?ids:null);if(!report)return;
  const box=el('section');box.className='bl-coverage-box';box.append(el('h3','Data Coverage Center · เป้าหมายราย Column ≥90%'));
  const metrics=el('div');metrics.className='bl-metrics';
  for(const [label,v] of [['Match ที่ตรวจ',report.matches],['Column ถึง 90%',report.pass],['ต่ำกว่าเป้าหมาย',report.gap],['ไม่มีตัวอย่าง',report.noSample],['เซลล์ผ่านรวม',report.rate===null?'—':report.rate.toFixed(2)+'%']])metrics.append(el('span',label+' '+v));
@@ -1057,7 +1149,7 @@ function showDailyCoverage(host,board,day,ids){
  box.append(el('h4','คิวตรวจสอบข้อมูลที่ขาด · '+gaps.length+' Match'),note('แสดงสูงสุด 100 Match เรียงจำนวน Column ขาดมากที่สุด · CSV ครบตามตัวกรอง · เป็นคิวตรวจสอบ ไม่ใช่การเรียก API เพิ่ม'));
  const t=dataTable(['รายการ','นักกีฬา A','นักกีฬา B','Provider','Column ขาด','Match'],page.map(r=>[r.event?.name||r.match.competition,r.match.a,r.match.b,r.match.provider,r.missing.join(', '),null]));
  [...t.querySelectorAll('tbody tr')].forEach((tr,i)=>{const m=page[i].match;tr.cells[5].replaceChildren(anchor('Match','sports-match.html',{sport:'badminton',date:m.date,id:m.id}));});
- box.append(t,csvButton('ส่งออกคิวตรวจสอบ CSV','badminton-coverage-gaps-'+day+'.csv',coverageGapCsv(report,gaps)));host.append(box);
+ box.append(t,csvButton('ส่งออกคิวตรวจสอบ CSV','badminton-coverage-gaps-'+day+'.csv',coverageGapCsv(report,gaps)));host.append(box);showRecoveryCenter(host,board,report,projection);
 }
 
 function showLeagueDay(){
@@ -1088,7 +1180,7 @@ function showLeagueDay(){
  showLeagueMatches(host,rows,d.status);
 }
 function resetLeagueDay(){
- ++leagueDayEpoch;leagueDayBoard=null;leagueDayError='';leagueDayLoading=false;leagueMatchPage=0;$('league-match-hour').value='';$('league-day-load').disabled=false;
+ ++leagueDayEpoch;leagueDayBoard=null;leagueDayRanks=null;leagueDayError='';leagueDayLoading=false;leagueMatchPage=0;$('league-match-hour').value='';$('league-day-load').disabled=false;
 }
 async function loadLeagueDay(){
  resetLeagueDay();const day=$('league-day').value,n=leagueDayEpoch;
@@ -1100,6 +1192,8 @@ async function loadLeagueDay(){
   if(n!==leagueDayEpoch)return;
   if(board?.sport!=='badminton'||board.date!==day||!Array.isArray(board.matches))throw Error('รูปแบบกระดานไม่ถูกต้อง');
   leagueDayBoard=board;
+  // Optional exact rank projection is an existing static archive, not a provider request.
+  try{const ranks=await get('sports-detail/badminton/ranks/'+day+'.json.gz');if(n===leagueDayEpoch)leagueDayRanks=ranks;}catch{}
  }catch(e){if(n===leagueDayEpoch)leagueDayError='โหลดกระดานไม่สำเร็จ: '+e.message;}
  finally{if(n===leagueDayEpoch){leagueDayLoading=false;$('league-day-load').disabled=false;showLeagueDay();}}
 }
