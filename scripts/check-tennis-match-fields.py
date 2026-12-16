@@ -2596,3 +2596,81 @@ for label,expected in [
     assert {k:result[k] for k in ('surface','venue') if k in result}==expected
     assert result['matchId']==row[0]
 print('PASS: explicit surface variants and ambiguous court rejection.')
+
+
+# V9: an unclassified draw can retain independently proven individual
+# doubles ranks without labeling the draw or inventing a team ranking.
+with tempfile.TemporaryDirectory() as tmp:
+    directory=pathlib.Path(tmp)
+    day='2026-12-16';week='2026-12-14';today=dt.date.fromisoformat(day)
+    rr=['te-909090','08:00','e','team-a','team-b','scheduled',None,None,[None,None],None,
+        'doubles','Thailand',day,[None,None],[],'unconfirmed',{}]
+    urls=['https://www.tennisexplorer.com/player/v9-'+str(i)+'/' for i in range(4)]
+    fixture={'date':day,'events':{'e':{'gender':'unconfirmed'}},'matches':[rr],'players':{}}
+    for key,indices in zip(rr[3:5],((0,1),(2,3))):
+        fixture['players'][key]={'url':'https://www.tennisexplorer.com/doubles-team/'+'/'.join('v9-'+str(i) for i in indices)+'/',
+            'members':[{'url':urls[i]} for i in indices]}
+    def pub(gender,entries,draw='doubles'):
+        tour='atp-men' if gender=='men' else 'wta-women'
+        fields['save'](directory/f'{week}-{gender}-{draw}.json.gz',{'complete':True,'date':week,
+            'gender':gender,'discipline':draw,'source':'https://www.tennisexplorer.com/ranking/'+tour+'/?date='+week+'&t='+draw,'players':entries})
+    men={urls[0]:{'rank':101},urls[1]:{'rank':102}}
+    women={urls[2]:{'rank':201},'https://www.tennisexplorer.com/player/other-v9/':{'rank':202}}
+    pub('men',men)
+    recover=lambda d:fields['apply_doubles_rankings'](d,directory,today)
+    assert recover(fixture)==0
+    pub('women',women,'singles')
+    assert recover(fixture)==0
+    pub('women',women)
+    baseline=copy.deepcopy(fixture)
+    assert recover(fixture)==3 and recover(fixture)==0
+    assert fixture['matches'][0][15]=='unconfirmed' and fixture['matches'][0][13]==[None,None]
+    assert fixture['players']['team-a']['members'][0]['matchRank']==101
+    assert fixture['players']['team-a']['members'][1]['matchRank']==102
+    assert fixture['players']['team-b']['members'][0]['matchRank']==201
+    assert 'matchRank' not in fixture['players']['team-b']['members'][1]
+    for variant in ('conflicting_draw','duplicate','member_identity','invalid_type_proof','wrong_gender'):
+        d=copy.deepcopy(baseline)
+        if variant=='conflicting_draw':d['matches'][0][16]['catalogueTournamentConflict']=True
+        if variant=='duplicate':
+            other=copy.deepcopy(d['matches'][0]);other[7]='6-2';d['matches'].append(other)
+        if variant=='member_identity':d['players']['team-a']['members'][0]['url']=urls[2]
+        if variant=='invalid_type_proof':d['matches'][0][16]['doublesTypeEvidence']={'teams':[]}
+        if variant=='wrong_gender':d['players']['team-a']['members'][0]['gender']='women'
+        assert recover(d)==0,variant
+    pub('women',{**women,urls[0]:{'rank':999}})
+    assert recover(copy.deepcopy(baseline))==0
+    pub('women',women)
+    d=copy.deepcopy(baseline);d['players']['team-a']['members'][0]['matchRank']=0
+    assert recover(d)==2 and d['players']['team-a']['members'][0]['matchRank']==0
+    d=copy.deepcopy(baseline);d['date']='2026-12-17';d['matches'][0][12]=d['date']
+    assert fields['apply_doubles_rankings'](d,directory,today,current_only=True)==0
+print('PASS V9: unknown draw individual ranks, complete same-week tables, conflict rejection, no invented rank or draw.')
+
+# Read-only replay against the retained December 16 daily board. Report
+# numeric sides separately from individual member recovery; never publish.
+v9_archive=HERE.parent/'dist/daily/dates/2026-12-16.json.gz'
+v9_directory=HERE.parent/'dist/daily/rankings'
+if v9_archive.exists():
+    v9_doc=json.loads(gzip.decompress(v9_archive.read_bytes()))
+    v9_today=dt.date.fromisoformat(v9_doc['date'])
+    def v9_metrics(d):
+        known={'A':set(),'B':set(),'AB':set()}
+        for r in d['matches']:
+            if r[10]=='doubles':
+                flags=[len(team)==2 and all(type(p.get('matchRank')) is int and p['matchRank']>0 and '0000'<(p.get('matchRankDate') or '')<=d['date'] for p in team)
+                       for team in [fields['bound_team_members'](d['players'].get(k,{})) for k in r[3:5]]]
+            else:
+                flags=[type(v) is int and v>0 for v in r[13]] if isinstance(r[13],list) and len(r[13])==2 else [False,False]
+            for side,flag in zip(('A','B'),flags):
+                if flag:known[side].add(r[0])
+            if all(flags):known['AB'].add(r[0])
+        return known
+    before=v9_metrics(v9_doc)
+    changes=fields['apply_doubles_rankings'](v9_doc,v9_directory,v9_today)
+    after=v9_metrics(v9_doc)
+    assert all(before[k]<=after[k] for k in before)
+    assert fields['apply_doubles_rankings'](v9_doc,v9_directory,v9_today)==0
+    print('V9 RANK OFFLINE REPLAY '+json.dumps({'fixtures':len({r[0] for r in v9_doc['matches']}),'memberUpdates':changes,
+          'numericSides':{k:{'before':len(before[k]),'after':len(after[k]),'recovered':len(after[k]-before[k])} for k in before},
+          'networkRequests':0,'published':False},sort_keys=True))
