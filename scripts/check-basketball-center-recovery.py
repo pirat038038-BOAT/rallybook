@@ -85,3 +85,32 @@ for h in range(24):
     assert report['maxSummaryAttempts']==1
 assert MODULE['MAX_SUMMARY_ATTEMPTS']==1
 print('PASS recovery scheduling, queue accounting and window-local feed fairness')
+
+# Historical repairs cannot consume the recent repair reservation.
+recent_new={**fresh,'mid':'recent-new','historical':False}
+recent_repair={**fresh,'mid':'recent-repair','repair':True,'historical':False}
+old_repair={**old,'mid':'old-repair','repair':True}
+state={'old-repair':{**checkpoint(normal_time,1,nba_feed,'historical'),'kind':'repair'}}
+assert rank([recent_new,recent_repair],state,normal_time)==recent_repair
+state['recent-repair']={**checkpoint(normal_time,0,nba_feed,'recent'),'kind':'repair'}
+assert rank([recent_new,recent_repair],state,normal_time)==recent_new
+state['recent-new-1']=checkpoint(normal_time,0,nba_feed,'recent')
+state['recent-new-2']=checkpoint(normal_time,0,nba_feed,'recent')
+# Distinct timestamps reflect the actual order of hourly attempts.
+state['recent-repair']['at']=(normal_time-dt.timedelta(hours=3)).isoformat()
+state['recent-new-1']['at']=(normal_time-dt.timedelta(hours=2)).isoformat()
+state['recent-new-2']['at']=(normal_time-dt.timedelta(hours=1)).isoformat()
+assert rank([recent_new,recent_repair],state,normal_time)==recent_repair
+# When the scheduled window is empty, the borrowed window uses its own cadence.
+assert rank([old,old_repair],state,normal_time)==old
+assert rank([recent_new,recent_repair],state,historical_time+dt.timedelta(days=1))==recent_repair
+assert rank([recent_new],state,normal_time)==recent_new
+assert rank([recent_repair],state,normal_time)==recent_repair
+for clock, candidate, expected in ((normal_time,old,True),(historical_time,fresh,True),
+                                    (normal_time,fresh,False),(historical_time,old,False)):
+    report=MODULE['queue_report']([candidate],candidate,clock)
+    assert report['windowFallback'] is expected
+    assert report['selectedWindow']==report['selected']['window']
+empty=MODULE['queue_report']([],None,normal_time)
+assert empty['selectedWindow'] is None and empty['windowFallback'] is False
+print('PASS independent recent/historical repair cadence and explicit window fallback')
