@@ -259,17 +259,18 @@ function mount(panel,options){
   const saveWindow=el('button','บันทึกช่วงโปรด'),loadWindow=el('button','ใช้ช่วงโปรด');saveWindow.type=loadWindow.type='button';
   const favoriteName=el('input'),favoriteSelect=el('select'),removeWindow=el('button','ลบช่วงโปรด');favoriteName.placeholder='ชื่อช่วงโปรด';favoriteName.maxLength=60;favoriteName.setAttribute('aria-label','ชื่อช่วงโปรด');favoriteSelect.setAttribute('aria-label','ชุดช่วงโปรด');removeWindow.type='button';
   const fitLabel=el('label'),fitOn=el('input');fitOn.type='checkbox';fitLabel.append(fitOn,doc.createTextNode(' พอดีหน้าจอ'));const compactLabel=el('label'),compactOn=el('input');compactOn.type='checkbox';compactLabel.append(compactOn,doc.createTextNode(' แถวกระชับ'));
-  controls.append(fitLabel,compactLabel,windowLabel,startLabel,endLabel,customBtn,favoriteName,favoriteSelect,saveWindow,loadWindow,removeWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
+  const sortLabel=el('label','เรียง Timeline '),sortSelect=el('select');for(const [value,label] of [['default','ตามรายการเดิม'],['first','เวลาเริ่มคู่แรก'],['last','เวลาเริ่มคู่สุดท้าย'],['matches','จำนวนคู่ มาก–น้อย'],['span','ช่วงเวลา ยาว–สั้น']]){const option=el('option',label);option.value=value;sortSelect.append(option);}sortLabel.append(sortSelect);
+  controls.append(sortLabel,fitLabel,compactLabel,windowLabel,startLabel,endLabel,customBtn,favoriteName,favoriteSelect,saveWindow,loadWindow,removeWindow,customMsg,tickLabel,selectedLabel,lowLabel,pointsLabel,exportBtn,excel,png,gantt,full);
   const legend=el('div',undefined,'rb-tl-legend'),status=el('p',undefined,'rb-tl-note');status.setAttribute('role','status');
   const scroll=el('div',undefined,'rb-tl-scroll'),unknown=el('div',undefined,'rb-tl-note');
   const density=el('div',undefined,'rb-tl-note');density.setAttribute('aria-live','polite');
   const coverage=el('div',undefined,'rb-tl-note');
   css.textContent+=' .rb-timeline.rb-tl-fit .rb-tl-row{grid-template-columns:minmax(110px,20%) minmax(0,1fr);min-width:0}.rb-timeline.rb-tl-fit .rb-tl-tick{font-size:9px}.rb-timeline.rb-tl-fit .rb-tl-indicator{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.rb-timeline.rb-tl-compact .rb-tl-track:not(.rb-tl-axis){min-height:54px}.rb-timeline.rb-tl-compact .rb-tl-name{padding:3px 6px;font-size:12px}.rb-timeline.rb-tl-compact .rb-tl-bar{top:20px}.rb-timeline.rb-tl-compact .rb-tl-point{top:40px}.rb-timeline button.rb-tl-bar{min-height:17px;max-height:17px;margin:0;line-height:normal;appearance:none}.rb-timeline button.rb-tl-point{min-height:9px;max-height:9px;min-width:9px;max-width:9px;margin:0;line-height:normal;box-sizing:border-box;appearance:none}.rb-timeline .rb-tl-point{position:absolute;top:47px;width:9px;height:9px;border-radius:50%;border:1px solid white;transform:translateX(-50%);padding:0;z-index:2;cursor:pointer}.rb-timeline .rb-tl-point:focus-visible{outline:2px solid #111;outline-offset:2px}.rb-timeline .rb-tl-track:not(.rb-tl-axis){min-height:72px}.rb-timeline:fullscreen{background:#fff;color:#123f31;overflow:auto;padding:20px}.rb-timeline .rb-tl-density{display:flex;align-items:end;gap:2px;height:50px;margin:6px 0}.rb-timeline .rb-tl-density span{flex:1;min-width:0;background:#4d806c;min-height:1px}.rb-timeline .rb-tl-density span[data-peak]{background:#b45309}';
   wrap.append(title,css,note,controls,legend,status,coverage,density,scroll,unknown);panel.append(wrap);
-  state={wrap,windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn,legend,status,coverage,density,scroll,unknown,options};
+  state={wrap,windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn,sortSelect,legend,status,coverage,density,scroll,unknown,options};
   states.set(panel,state);
   if(typeof root.ResizeObserver==='function'){let lastWidth=-1;state.axisObserver=new root.ResizeObserver(()=>{const width=scroll.clientWidth;if(width===lastWidth)return;lastWidth=width;if(state.fitOn.checked&&state.refreshAxis)state.refreshAxis();});state.axisObserver.observe(scroll);}
-  for(const c of [windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn])c.addEventListener('change',()=>render(state));
+  for(const c of [windowSelect,tickSelect,selectedOnly,lowOnly,pointsOn,fitOn,compactOn,sortSelect])c.addEventListener('change',()=>render(state));
   customBtn.onclick=()=>{const range=customWindow(customStart.value,customEnd.value.trim());if(!range){customMsg.textContent='กรุณาใช้ HH:MM และเวลาสิ้นสุดมากกว่าเวลาเริ่ม (24:00 ได้)';return;}
    const value=range.join(',');let option=[...windowSelect.options].find(o=>o.value===value);
    if(!option){windowSelect.querySelector('[data-custom-window]')?.remove();option=el('option',hhmm(range[0])+'–'+hhmm(range[1])+' (กำหนดเอง)');option.value=value;option.dataset.customWindow='';windowSelect.append(option);}
@@ -330,6 +331,7 @@ function mount(panel,options){
   const all=scopeEntries(o.entries,s.selectedOnly.checked,s.lowOnly.checked);
   const rows=all.map(e=>({...e,r:range(e.g),kind:o.sport==='all'?entrySport(e,o.sport):category(e.g,o.sport)}));
   const timed=rows.filter(e=>visibleRange(e.r,lo,hi)),missing=rows.filter(e=>!e.r);
+  const sortMode=s.sortSelect.value;if(sortMode!=='default'){const compare=(a,b)=>sortMode==='first'?a.r.first-b.r.first:sortMode==='last'?a.r.last-b.r.last:sortMode==='matches'?(b.g.matches||0)-(a.g.matches||0):(b.r.last-b.r.first)-(a.r.last-a.r.first);timed.sort((a,b)=>compare(a,b)||String(a.g.title).localeCompare(String(b.g.title)));}
   s.legend.replaceChildren();
   const keys=o.sport==='all'?Object.keys(SPORTS):o.sport==='tennis'?Object.keys(LABELS):[o.sport];
   for(const k of keys){const label=el('span'),dot=el('i');dot.style.background=COLORS[k];label.append(dot,doc.createTextNode(LABELS[k]||SPORTS[k]));s.legend.append(label);}
