@@ -2436,6 +2436,19 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=
     profile_catalog=profile_catalog if isinstance(profile_catalog,dict) else {}
     ranking_bios=ranking_bios if isinstance(ranking_bios,dict) else {}
     day=doc['date']
+    # WTA records already carry a verified Explorer crosswalk from the official
+    # profile collector. Reject ambiguous URL-to-official-ID mappings.
+    official=collections.defaultdict(list)
+    wta_records=profiles.get('players',{})
+    if isinstance(wta_records,dict):
+        for key,record in wta_records.items():
+            if not isinstance(key,str) or not isinstance(record,dict) or record.get('provider')!='WTA':continue
+            pid=re.fullmatch(r'women:([1-9][0-9]*)',key)
+            url=canonical_profile_url(record.get('explorerUrl'))
+            if not pid or not url or record.get('explorerUrl')!=url:continue
+            source=record.get('source')
+            if not isinstance(source,str) or not re.fullmatch(r'https://www\.wtatennis\.com/players/'+pid[1]+r'/[^/?#]+/stats',source):continue
+            official[url].append(record)
     def valid(value):
         try:return isinstance(value,str) and dt.date.fromisoformat(value).isoformat()==value and '1900-01-01'<=value<=day
         except (TypeError,ValueError):return False
@@ -2478,12 +2491,22 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=
                     and ODDS['team_key'](ranked_bio.get('name') or '', 'tennis','')==name
                     and valid(ranked_bio.get('birthDate'))):
                     ranking_observation=(ranked_bio['birthDate'],tour)
-            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])
+            wta_observation=None
+            wta_candidates=official.get(url,[])
+            if len(wta_candidates)>1:
+                conflicts+=1;continue
+            if len(wta_candidates)==1:
+                wta=wta_candidates[0]
+                if (member.get('gender') in (None,'','unconfirmed','women')
+                    and ODDS['team_key'](wta.get('name') or '', 'tennis','')==name
+                    and valid(wta.get('birthDate'))):
+                    wta_observation=(wta['birthDate'],'women')
+            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])+([wta_observation] if wta_observation else [])
             if len(set(combined))>1:conflicts+=1;continue
             if combined:
                 member['birthDate']=combined[0][0]
-                member['birthDateSource']=url
-                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography'
+                member['birthDateSource']=url if observations or catalog_observation or ranking_observation else wta_candidates[0]['source']
+                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography' if ranking_observation else 'verified_wta_profile'
                 count+=1
     return count,conflicts
 
