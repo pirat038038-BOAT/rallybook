@@ -189,10 +189,29 @@ def historical_date(now):
     offset=31+block%60 if slot==3 else 3+(block*3+slot)%28
     return (local.date()-dt.timedelta(days=offset)).isoformat()
 
+def extended_history_slot(dist,now):
+    """Reserve one of eight historical slots for existing D-91..D-365 pairs.
+    If no pair exists, preserve the original D-3..D-90 schedule. Rotate
+    through available pairs, not through absent calendar dates. Path checks
+    only; the existing single-date reader still validates all evidence."""
+    local=now.astimezone(ZoneInfo('Asia/Bangkok'))
+    today=local.date()
+    block,slot=divmod(today.toordinal()*24+local.hour,8)
+    if slot!=7:return None
+    pairs=[]
+    for offset in range(91,366):
+        day=(today-dt.timedelta(days=offset)).isoformat()
+        if (dist/'basketball-api'/(day+'.json.gz')).is_file() and (dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file():
+            pairs.append(day)
+    if not pairs:return None
+    return pairs[block%len(pairs)]
+
 def available_history_slot(dist,now):
     """Use one existing source/canonical pair in the planned offset band.
     The scheduled date wins when present; otherwise rotate forward in the
     same band, checking paths only. No API calls or extra archive reads."""
+    extended=extended_history_slot(dist,now)
+    if extended is not None:return extended,extended
     planned=historical_date(now)
     today=now.astimezone(ZoneInfo('Asia/Bangkok')).date()
     offset=(today-dt.date.fromisoformat(planned)).days
@@ -213,7 +232,8 @@ def run_rolling(dist,apply=False,now=None,runner=None):
         result={'date':planned,'status':'no_retained_snapshot','dryRun':not apply,'saved':False}
     else:
         result=run_isolated(day,dist,apply,now,runner)
-    result.update(historicalSlot=True,plannedHistoricalDate=planned,historicalFallbackUsed=day is not None and day!=planned)
+    age=(now.astimezone(ZoneInfo('Asia/Bangkok')).date()-dt.date.fromisoformat(planned)).days
+    result.update(historicalSlot=True,plannedHistoricalDate=planned,historicalFallbackUsed=day is not None and day!=planned,historicalBand='D91-D365' if age>90 else 'D31-D90' if age>30 else 'D3-D30')
     results.append(result)
     return results
 
@@ -223,15 +243,17 @@ def archive_inventory(dist,stamp):
     today=stamp.astimezone(ZoneInfo('Asia/Bangkok')).date()
     windows=[]
     canonical=source=paired=0
-    for offset in range(1,91):
+    for offset in range(1,366):
         day=(today-dt.timedelta(days=offset)).isoformat()
         c=(dist/'sports-daily'/'basketball'/(day+'.json.gz')).is_file()
         s=(dist/'basketball-api'/(day+'.json.gz')).is_file()
         canonical+=int(c);source+=int(s);paired+=int(c and s)
-        if offset in (7,15,30,60,90):
+        if offset in (7,15,30,60,90,180,365):
             windows.append({'lookbackDays':offset,'canonicalDatesPresent':canonical,
                             'sourceDatesPresent':source,'pairedDatesPresent':paired,
-                            'datesWithoutPair':offset-paired})
+                            'datesWithoutPair':offset-paired,
+                            'canonicalOnlyDates':canonical-paired,'sourceOnlyDates':source-paired,
+                            'neitherDatePresent':offset-canonical-source+paired})
     return {'scope':'file_presence_only_excludes_today','windows':windows}
 
 def summarize_round(results,stamp):
@@ -253,7 +275,7 @@ def summarize_round(results,stamp):
                     saved=0
         if status=='no_retained_snapshot':unavailable+=1
         elif status!='ok' or saved is None:failed+=1
-        rows.append({'date':r['date'],'status':status,'historicalSlot':r.get('historicalSlot') is True,'proposedAdditionalCompleteRows':delta,'verifiedAdditionalCompleteRows':saved})
+        rows.append({'date':r['date'],'status':status,'historicalSlot':r.get('historicalSlot') is True,'historicalBand':r.get('historicalBand'),'proposedAdditionalCompleteRows':delta,'verifiedAdditionalCompleteRows':saved})
     return {'schema':1,'sport':'basketball','scope':'retained_result_recovery_round_not_total_coverage','checkedAt':stamp.isoformat(),'status':'partial' if failed or unavailable else 'ok','datesInspected':len(rows),'unavailableDates':unavailable,'failedDates':failed,'verifiedSavedDates':verified,'proposedAdditionalCompleteRows':proposed,'verifiedAdditionalCompleteRows':persisted,'requestsAttempted':0,'days':rows}
 
 if __name__=='__main__':
@@ -261,7 +283,7 @@ if __name__=='__main__':
     selection=parser.add_mutually_exclusive_group(required=True)
     selection.add_argument('--date',action='append',help='Explicit YYYY-MM-DD, repeat for more dates')
     selection.add_argument('--recent',action='store_true',help='Today and the two previous Bangkok dates')
-    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date D-3..D-90')
+    selection.add_argument('--rolling',action='store_true',help='Recent three dates plus one retained historical date, up to D-365 when paired archives exist')
     parser.add_argument('--apply',action='store_true',help='Write eligible missing canonical fields in a sequential maintenance step')
     args=parser.parse_args()
     stamp=dt.datetime.now(dt.timezone.utc)
