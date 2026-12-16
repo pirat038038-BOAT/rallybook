@@ -166,9 +166,15 @@ function compareIndexed(previous, current) {
     totals.previousOnlyAvailable = prior.available - totals.retained - totals.lost;
     totals.currentOnlyAvailable = latest.available - totals.retained - totals.recovered;
   }
+  const matchedCoverage = Object.fromEntries(fields.map(field => {
+    const t = changes[field], target = periodFields.has(field) ? 95 : 90;
+    const before = coverage(t.compared, t.retained + t.lost, target);
+    const after = coverage(t.compared, t.retained + t.recovered, target);
+    return [field, {before, after, deltaPercentagePoints: t.compared ? Math.round((t.recovered - t.lost) * 10000 / t.compared) / 100 : null}];
+  }));
   return {schema: 1, sport: 'basketball', basis: 'same_native_final_both_sides_and_eligible_field',
     before: previous.summary, after: current.summary, sharedFixtures, recoveredFixtures, fixturesWithLosses,
-    changes, recovered, unexpectedLosses};
+    changes, matchedCoverage, recovered, unexpectedLosses};
 }
 
 function compare(before, after) {
@@ -183,9 +189,9 @@ function compare(before, after) {
     const [leagueId, provider] = JSON.parse(key);
     const prior = previous.byLeague.get(key), latest = current.byLeague.get(key);
     const row = compareIndexed(prior || empty(before.checkedAt), latest || empty(after.checkedAt));
-    const {before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes} = row;
+    const {before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes, matchedCoverage} = row;
     return {leagueId, provider, scope: prior && latest ? 'both' : prior ? 'previous_only' : 'current_only',
-      before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes,
+      before: b, after: a, sharedFixtures, recoveredFixtures, fixturesWithLosses, changes, matchedCoverage,
       recoveredFields: row.recovered.length, unexpectedLosses: row.unexpectedLosses.length};
   });
   return result;
