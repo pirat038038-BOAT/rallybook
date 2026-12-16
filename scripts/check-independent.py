@@ -72,3 +72,21 @@ for changes in ({'eligibleJobs':4},{'eligibleJobs':True},{'summaryAttempts':2},{
  except ValueError:pass
  else:raise AssertionError('Invalid basketball queue accepted: '+repr(changes))
 print('PASS basketball published queue accounting, reviewed feed scope and attempt budget.')
+
+# Old schema-1 reports and new window-aware reports both remain publishable.
+selection={'date':'2026-12-01','window':'historical','feed':'basketball/nba','kind':'new'}
+validate({**queue,'selected':selection})
+window_queue={**queue,'selected':selection,'preferredWindow':'recent',
+              'selectedWindow':'historical','windowFallback':True}
+validate(window_queue)
+validate({**window_queue,'preferredWindow':'historical','windowFallback':False})
+validate({**window_queue,'eligibleJobs':0,'groups':[],'summaryAttempts':0,
+          'selected':None,'selectedWindow':None,'windowFallback':False})
+for changes in ({'selected':None},{'selected':{**selection,'feed':'basketball/wnba'}},
+                {'selected':{**selection,'kind':'unknown'}},{'selected':{**selection,'date':'2026-02-30'}},
+                {'selectedWindow':'recent'},{'windowFallback':False},{'windowFallback':1},
+                {'preferredWindow':'unknown'}):
+ try:validate({**window_queue,**changes})
+ except ValueError:pass
+ else:raise AssertionError('Invalid basketball window selection accepted: '+repr(changes))
+print('PASS legacy and window-aware basketball recovery selection validation.')
