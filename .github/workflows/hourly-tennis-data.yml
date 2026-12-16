@@ -377,6 +377,12 @@ jobs:
           RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
         run: python scripts/publish-github-data.py
       # Keep the verified fixture snapshot exactly as it was if providers failed.
+      - name: Review missing football Match IDs against committed history
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          python3 scripts/review-football-daily-id-recovery.py --self-test
+          python3 scripts/review-football-daily-id-recovery.py
       - name: Plan narrow four-sport recovery against committed baseline
         if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
         continue-on-error: true
