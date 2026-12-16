@@ -31,7 +31,7 @@ def coverage_metrics(report,rows,now):
             except (KeyError,TypeError,ValueError,AttributeError,OverflowError):counts['unknown']+=1
         freshness[side]=counts
     return dict(columns=columns,observationFreshness=freshness,checkedAt=now.isoformat(),
-        rankingGapDiagnostics=report.get('rankingGapDiagnostics',{}))
+        rankingGapDiagnostics=report.get('rankingGapDiagnostics',{}),rankingCoverage=report.get('rankingCoverage',{}))
 
 def atomic_text(dest,content):
     fd,tmp=tempfile.mkstemp(prefix='.badminton-',suffix='.tmp',dir=dest.parent)
@@ -83,13 +83,18 @@ def snapshot_health(board,now):
     fresh=age is not None and 0<=age<=5400
     connection=board.get('connectionStatus')
     errors=board.get('errors')
-    confirmed_collection=connection=='ok' and isinstance(errors,list) and not errors
+    try:
+        day=dt.date.fromisoformat(board['date'])
+        evidence=Q['dated_board_health'](board,day,now)
+    except (KeyError,TypeError,ValueError):
+        evidence={'status':'no_verified_fresh_dated_board','freshProviders':[]}
+    confirmed_collection=connection=='ok' and isinstance(errors,list) and not errors and evidence['status']=='fresh_dated_board'
     state=('stored_rows' if count else 'empty_snapshot') if confirmed_collection and fresh else ('stored_rows_unverified' if count else 'empty_snapshot_unverified')
     return dict(fixtureRows=count,scheduledRows=sum(r.get('status')=='scheduled' for r in board['matches']),
         liveRows=sum(r.get('status')=='live' for r in board['matches']),snapshotStatus=state,
         collectorAttemptedAt=stamp.isoformat() if stamp and age>=0 else None,
         collectorAttemptFresh=fresh,collectorConnectionStatus=connection if connection in ('ok','partial','error') else 'unknown',
-        worldwideScheduleConfirmed=False)
+        datedBoardHealth=evidence,worldwideScheduleConfirmed=False)
 
 def snapshot_notice(info):
     if not info:return ''
@@ -98,6 +103,22 @@ def snapshot_notice(info):
         'empty_snapshot':'ไม่พบรายการใน Snapshot ที่ดึงล่าสุด (ไม่ยืนยันว่าไม่มีการแข่งขันทั่วโลก)',
         'empty_snapshot_unverified':'ไม่พบรายการ และยังยืนยันการดึงข้อมูลล่าสุดไม่ได้'}
     return '<p>'+html.escape(labels[state])+' · จำนวน '+str(info['fixtureRows'])+' แมตช์ · Scheduled '+str(info['scheduledRows'])+' · Live '+str(info['liveRows'])+' · Collector attempt: '+html.escape(str(info.get('collectorAttemptedAt') or '—'))+'</p>'
+
+def category_coverage_notice(coverage):
+    if not coverage:return ''
+    fields=('referenceRankA','referenceRankB','referencePointsA','referencePointsB','referenceRankBoth','referencePointsBoth')
+    def cell(m):
+        n,a=m['eligible'],m['available']
+        if not n:return '<td> N/A </td>'
+        pct=m['coveragePct']
+        color='#166534' if m['targetMet'] else '#b91c1c'
+        return f'<td style="color:{color}">{a}/{n} ({pct:.2f}%) · ขาด {m["additionalTo90"]}</td>'
+    body=[]
+    for category in ('MS','WS','MD','WD','XD','unknown'):
+        group=coverage['byCategory'][category]
+        metrics=group['columns']|group['bothSides']
+        body.append('<tr><th>'+html.escape(category)+'</th><td>'+str(group['fixtureRows'])+'</td>'+''.join(cell(metrics[k]) for k in fields)+'</tr>')
+    return '<details open><summary>Coverage 90% แยกประเภทการแข่งขัน</summary><p>อันดับอ้างอิงเท่านั้น · ขาด = จำนวนที่ต้องเติมเพื่อถึง 90% · N/A = ไม่มีแมตช์ในฐานข้อมูล</p><div class="scroll" style="overflow:auto"><table><thead><tr><th>ประเภท</th><th>แมตช์</th><th>อันดับ A</th><th>อันดับ B</th><th>คะแนน A</th><th>คะแนน B</th><th>อันดับครบ A+B</th><th>คะแนนครบ A+B</th></tr></thead><tbody>'+''.join(body)+'</tbody></table></div></details>'
 
 def render(report,rows):
     def esc(v):return html.escape('—' if v is None else str(v),quote=True)
@@ -108,7 +129,7 @@ def render(report,rows):
         m=report['columns'][k];n=m['eligible'];a=m['available']
         metrics.append(esc(k)+': '+str(a)+'/'+str(n)+' ('+(f'{100*a/n:.2f}%' if n else 'N/A')+') · ขาดถึง 90%: '+str(max(0,(9*n+9)//10-a)))
     body=''.join('<tr>'+''.join('<td'+(' class="rank"' if k in ('referenceRankA','referenceRankB') else '')+'>'+esc(r.get(k))+'</td>' for k in cols)+'</tr>' for r in rows)
-    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+snapshot_notice(report.get('snapshotHealth'))+gap_notice(report.get('rankingGapDiagnostics'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
+    return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Badminton Daily</title><style>body{font:15px system-ui;margin:24px;color:#172536}table{border-collapse:collapse;white-space:nowrap}td,th{padding:9px;border:1px solid #d8e0e8}th{background:#edf2f7}.rank{font-weight:bold;font-size:20px;color:#1559ad}.scroll{overflow:auto}</style><h1>Rallybook Private Badminton Daily</h1><p>'+esc(report['date'])+' · อันดับอ้างอิงจากฐานข้อมูลภายใน ไม่ใช่อันดับ BWF ที่รับรอง</p>'+freshness_banner(report.get('generatedAt'))+snapshot_notice(report.get('snapshotHealth'))+gap_notice(report.get('rankingGapDiagnostics'))+category_coverage_notice(report.get('rankingCoverage'))+'<p>'+ ' | '.join(metrics)+'</p><div class="scroll"><table><thead><tr>'+''.join('<th>'+esc(x)+'</th>' for x in labels)+'</tr></thead><tbody>'+body+'</tbody></table></div></html>'
 
 def gap_notice(diagnostics):
     if not diagnostics:return ''
@@ -146,7 +167,7 @@ def render_index(summary):
             pct=m['coveragePct']
             text='N/A' if pct is None else f'{pct:.2f}%'
             metrics.append('<li>'+esc(label)+': '+text+' · ขาดถึง 90%: '+str(m['additionalTo90'])+'</li>')
-        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+snapshot_notice(r.get('snapshotHealth'))+gap_notice(r.get('rankingGapDiagnostics'))+link+'<ul>'+''.join(metrics)+'</ul></section>')
+        cards.append('<section><h2>'+day+'</h2><p>'+esc(status)+'</p>'+snapshot_notice(r.get('snapshotHealth'))+gap_notice(r.get('rankingGapDiagnostics'))+category_coverage_notice(r.get('rankingCoverage'))+link+'<ul>'+''.join(metrics)+'</ul></section>')
     return '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rallybook Private Ranking Center</title><style>body{font:16px system-ui;margin:24px;color:#172536}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}section{border:1px solid #d8e0e8;border-radius:12px;padding:16px}a{color:#1559ad}li{margin:7px 0}</style><h1>Badminton Private Ranking Center</h1><p>สถานะ: '+esc(summary['status'])+' · ประมวลผล: '+esc(summary.get('completedAt','ยังไม่เสร็จ'))+'</p>'+freshness_banner(summary.get('completedAt'))+'<p>ข้อมูลอ้างอิงจาก Rallybook Sport · เป้าหมาย 90% · ใช้งานส่วนตัวเท่านั้น</p><main>'+''.join(cards)+'</main></html>'
 
 def self_test():
@@ -184,8 +205,17 @@ def self_test():
     try:attach_daily_fields(board,[dict(joined,playerA='Different')],now)
     except ValueError:pass
     else:raise AssertionError('mismatched join accepted')
-    fresh_board=dict(matches=[],attemptedAt=now.isoformat(),connectionStatus='ok',errors=[])
+    day=now.date().isoformat()
+    fresh_board=dict(date=day,matches=[],attemptedAt=now.isoformat(),connectionStatus='ok',errors=[],
+        sourceHealth=[dict(provider='Scores24',date=day,scope='board',status='ok',matches=0,checkedAt=now.isoformat())])
     assert snapshot_health(fresh_board,now)['snapshotStatus']=='empty_snapshot'
+    assert snapshot_health(dict(fresh_board,sourceHealth=[]),now)['snapshotStatus']=='empty_snapshot_unverified'
+    assert snapshot_health(dict(fresh_board,sourceHealth=[dict(fresh_board['sourceHealth'][0],retainedObservation=True)]),now)['snapshotStatus']=='empty_snapshot_unverified'
+    coverage=E['ranking_coverage']([dict(category='MS',referenceRankA=10,referencePointsA=0),dict(category='XD')])
+    table=category_coverage_notice(coverage)
+    assert 'Coverage 90%' in table and '1/1 (100.00%)' in table and '0/1 (0.00%)' in table and 'N/A' in table
+    assert 'Coverage 90%' in render(dict(report,rankingCoverage=coverage),[row])
+    assert 'Coverage 90%' in render_index(dict(status='completed',results=[dict(date=day,status='private_html_written',rankingCoverage=coverage)]))
     assert snapshot_health(dict(fresh_board,errors=['failed']),now)['snapshotStatus']=='empty_snapshot_unverified'
     assert snapshot_health(dict(fresh_board,attemptedAt=(now-dt.timedelta(hours=2)).isoformat()),now)['snapshotStatus']=='empty_snapshot_unverified'
     assert snapshot_health(dict(fresh_board,matches=[dict(status='scheduled')]),now)['scheduledRows']==1

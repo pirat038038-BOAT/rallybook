@@ -12,12 +12,20 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/football-leagues.*'
       - 'dist/football.js'
+      - 'dist/football-standings.html'
+      - 'scripts/check-football-standings.cjs'
+      - 'scripts/audit-football-standings-target.cjs'
+      - 'scripts/football-weekly-standings.py'
+      - 'scripts/build-sports-details.py'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
       - 'scripts/badminton-order-of-play.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-football-metadata.py'
+      - 'scripts/check-badminton-column-recovery.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-data-quality.py'
       - 'scripts/check-badminton-historical-import.py'
       - 'scripts/check-badminton-league-archive.cjs'
       - 'dist/sport-center-dashboard.js'
@@ -62,12 +70,20 @@ on:
       - 'dist/sports-navigation.*'
       - 'dist/football-leagues.*'
       - 'dist/football.js'
+      - 'dist/football-standings.html'
+      - 'scripts/check-football-standings.cjs'
+      - 'scripts/audit-football-standings-target.cjs'
+      - 'scripts/football-weekly-standings.py'
+      - 'scripts/build-sports-details.py'
       - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
       - 'scripts/badminton-order-of-play.py'
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/check-football-metadata.py'
+      - 'scripts/check-badminton-column-recovery.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-data-quality.py'
       - 'scripts/check-badminton-historical-import.py'
       - 'scripts/check-badminton-league-archive.cjs'
       - 'dist/sport-center-dashboard.js'
@@ -122,6 +138,27 @@ jobs:
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
+      - run: node scripts/check-football-standings.cjs
+      - name: Verify weekly archive capture from retained data
+        run: |
+          python3 scripts/football-weekly-standings.py --self-test
+          python3 - <<'PY'
+          import pathlib,runpy,tempfile,json
+          m=runpy.run_path('scripts/football-weekly-standings.py')
+          tables=m['read'](pathlib.Path('dist/sports-detail/football/tables.json.gz'))['tables']
+          with tempfile.TemporaryDirectory() as tmp:
+              result=m['capture'](pathlib.Path(tmp),tables)
+              assert result['weeks']>0, 'No source-observed standings available'
+              print('FOOTBALL_WEEKLY_CAPTURE '+json.dumps(result))
+          PY
+      - name: Audit retained football standings coverage
+        run: node scripts/audit-football-standings-target.cjs --output "$RUNNER_TEMP/football-standings-coverage.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-standings-coverage-target
+          path: ${{ runner.temp }}/football-standings-coverage.json
+          retention-days: 7
+          if-no-files-found: error
       - run: node scripts/check-sports-dashboard.cjs
       - run: node scripts/check-sports-quality.cjs
       - run: node scripts/check-rank-history-charts.cjs
@@ -130,6 +167,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/check-badminton-column-recovery.py
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-football-metadata.py
       - run: python scripts/check-badminton-historical-import.py

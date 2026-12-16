@@ -36,3 +36,6 @@ for(const [pathname,search,hash,expected] of [
 console.log('PASS: 7 homepage routing cases');
 
 require('./check-badminton-league-center.cjs');
+
+// Run the football standings regression before deployment.
+require('./check-football-standings.cjs').checkFootballStandings(read('football-standings.html')).then(checks=>console.log('PASS: '+checks.length+' football standings integration checks')).catch(error=>{console.error(error);process.exitCode=1});

@@ -3,7 +3,7 @@ import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys
 from urllib.parse import urlsplit
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'.rallybook-deploy'
-REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json'}
+REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-source-center.html','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json','basketball-center.html','basketball-center.js','basketball-api/league-master-priority-a.json'}
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
@@ -20,7 +20,7 @@ def inventory(root,tracked):
   if src.stat().st_size>25*1024*1024:raise ValueError('Static asset exceeds 25 MiB: '+raw)
   files[str(p)]=src
  if not REQUIRED<=files.keys():raise ValueError('Required files missing: '+str(sorted(REQUIRED-files.keys())))
- if {'release-status.json','career-high.json.gz'} & files.keys():raise ValueError('Reserved generated path')
+ if {'release-status.json','career-high.json.gz','daily/tournament-master.json'} & files.keys():raise ValueError('Reserved generated path')
  if len(files)+2>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
  return files,excluded
 def stage_profile(public):
@@ -30,6 +30,28 @@ def stage_profile(public):
  packed=gzip.compress(raw,compresslevel=9,mtime=0)
  if len(packed)>25*1024*1024 or gzip.decompress(packed)!=raw:raise ValueError('Invalid compressed career-high asset')
  (public/'career-high.json.gz').write_bytes(packed)
+
+def stage_tournament_master(public, capacity):
+ # Optional derived asset: never prevent the core site from deploying if an archive shard is unavailable.
+ target=public/'daily/tournament-master.json'
+ if not capacity:return {'status':'skipped_file_limit'}
+ try:
+  subprocess.run(['node',str(ROOT/'scripts/build-tennis-tournament-master.mjs'),'--staged','--allow-partial'],cwd=ROOT,check=True,timeout=180)
+  if not target.is_file() or target.stat().st_size>25*1024*1024:raise ValueError('Tournament master exceeds asset limit or is missing')
+  a=json.loads(target.read_text(encoding='utf-8'))
+  if a.get('schema')!=1 or not isinstance(a.get('rows'),list) or not a.get('loadedDays'):raise ValueError('Invalid tournament master')
+  return {'status':'partial' if a.get('failedDays') else 'ready','indexDays':a['indexDays'],'loadedDays':a['loadedDays'],'failedDays':len(a.get('failedDays',[])),'records':len(a['rows']),'indexAsOf':a.get('indexAsOf')}
+ except (OSError,ValueError,KeyError,subprocess.SubprocessError) as e:
+  target.unlink(missing_ok=True)
+  print('Optional tournament master generation failed: '+str(e),file=sys.stderr)
+  return {'status':'unavailable'}
+def basketball_readback_names(files,today):
+ # Reports and archive days are optional observations, not fabricated if absent.
+ day=dt.date.fromisoformat(today)
+ days=[day.isoformat(),(day+dt.timedelta(days=1)).isoformat(),(day+dt.timedelta(days=2)).isoformat()]
+ names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json'}
+ names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
+ return names.intersection(files)
 
 def main():
  check='--check-only' in sys.argv
@@ -47,6 +69,8 @@ def main():
  for name,src in files.items():
   dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
  stage_profile(public)
+ master=stage_tournament_master(public,len(files)+3<=20000)
+ master_ready=master['status'] in ('ready','partial')
  index=json.loads((public/'daily/index.json').read_text())
  source=index.get('lastSuccessAt') or index.get('updatedAt')
  if not source:raise RuntimeError('Missing source timestamp')
@@ -54,10 +78,13 @@ def main():
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
- status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2,'site':origin}
+ status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready),'tournamentMaster':master,'site':origin}
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
+ if master_ready:names.add('daily/tournament-master.json')
+ if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ names.update(basketball_readback_names(files,today))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
  (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')
 if __name__=='__main__':main()
