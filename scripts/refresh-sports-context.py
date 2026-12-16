@@ -609,6 +609,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
  previous=read(previous_path) if previous_path.exists() else {}
  previous_checks=state.setdefault('previousTableChecks',{})
  prior_scores=RECOVERY['previous_targets'](docs,today,previous)
+ basketball_active_prior_docs={(sport,day):(path,{**doc,'matches':[r for r in doc.get('matches',[]) if day==today.isoformat() or r.get('status')=='scheduled']})
+  for (sport,day),(path,doc) in docs.items() if sport=='basketball' and today.isoformat()<=day<=(today+dt.timedelta(days=7)).isoformat()}
+ basketball_active_prior=RECOVERY['previous_targets'](basketball_active_prior_docs,today,previous)
  prior_candidates=RECOVERY['basketball_prior_jobs'](docs,today,previous,jobs) if hourly_odds else []
  football_prior_scores={}
  if hourly_odds:
@@ -619,7 +622,7 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
   for key,score in football_prior_scores.items():prior_scores[key]=max(prior_scores[key],score)
  scores24_prior_jobs=RECOVERY['basketball_scores24_prior_queue'](docs,today,state['tables'],previous,previous_checks,dt.datetime.now(TZ)) if hourly_odds else []
  # Reserve at most one of the existing four prior-season league slots.
- prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs)) if hourly_odds else []
+ prior_jobs=RECOVERY['prior_queue']([(k,c) for k,c in prior_candidates if prior_scores.get(k,0)>0],previous,previous_checks,dt.datetime.now(TZ),prior_scores,4-len(scores24_prior_jobs),basketball_active=basketball_active_prior) if hourly_odds else []
  def prior_fetch(job):
   key,ctx,year=job;url='https://site.api.espn.com/apis/v2/sports/'+ctx['feed']+'/standings?season='+str(year)+'&groups=50&limit=1000'
   try:
