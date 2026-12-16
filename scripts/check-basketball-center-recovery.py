@@ -22,7 +22,7 @@ assert rank([new],{},now)==new
 assert rank([repair,women],{'x':attempt(1,'basketball/nba','new')},now)==women
 assert rank([repair,women],{},now)==repair
 assert rank([repair],{'x':attempt(1,'basketball/nba','repair')},now)==repair
-# History gets two of the existing hourly opportunities, but never
+# History gets six of the existing hourly opportunities, but never
 # increases the number of selected jobs. All timestamps below are UTC.
 historical_time=dt.datetime.fromisoformat('2026-12-14T09:00:00+00:00')
 normal_time=dt.datetime.fromisoformat('2026-12-14T10:00:00+00:00')
@@ -70,5 +70,18 @@ assert rank(historical_jobs,legacy,historical_time)['feed']==women_feed
 recent_jobs=[{**j,'historical':False} for j in historical_jobs]
 assert rank(recent_jobs,state,normal_time)['feed']!=nba_feed
 assert rank(recent_jobs,state,historical_time)['feed']!=nba_feed
+# Exhaust all Bangkok hours, including midnight across UTC day boundaries.
+bangkok=MODULE['TZ']
+day=dt.datetime(2026,12,14,tzinfo=bangkok)
+slots=[h for h in range(24) if MODULE['historical_slot']((day+dt.timedelta(hours=h)).astimezone(dt.timezone.utc))]
+assert slots==[0,4,8,12,16,20]
+for h in range(24):
+    clock=(day+dt.timedelta(hours=h)).astimezone(dt.timezone.utc)
+    assert rank([old,fresh],{},clock)==(old if h in slots else fresh)
+    assert rank([old],{},clock)==old
+    assert rank([fresh],{},clock)==fresh
+    report=MODULE['queue_report']([old,fresh],rank([old,fresh],{},clock),clock)
+    assert report['historicalSlotsPerDay']==6 and report['recentSlotsPerDay']==18
+    assert report['maxSummaryAttempts']==1
 assert MODULE['MAX_SUMMARY_ATTEMPTS']==1
 print('PASS recovery scheduling, queue accounting and window-local feed fairness')
