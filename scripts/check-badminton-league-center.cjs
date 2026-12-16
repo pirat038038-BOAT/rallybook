@@ -541,3 +541,19 @@ console.log('PASS country / level / series navigation');
  assert(c.masterCsv(c.masterFilter(m,{},priorities)).includes('"local_priority"'));assert(c.masterMappingCsv(map.groups).includes('"master-a"'));
  console.log('PASS tournament master, raw duplicate audit, registry integrity, scoped priority and exact provider evidence');
 }
+
+{
+ const a={...e,id:'perf-a',series:'s1'},b={...e,id:'perf-b',series:'s1',from:'2025-12-29',to:'2026-01-03'};
+ const cal={seasons:{2026:{events:[a]},2025:{events:[b]}}},master=c.tournamentMaster(cal);
+ const make=(id,event,date,extra={})=>({...final,id,date,competition:event.name,time:'12:30',start:date+'T05:30:00Z',source:'https://example.com/match',periodScores:[[21,18,21],[18,21,19]],tournamentCalendar:{...final.tournamentCalendar,id:event.id,from:event.from,to:event.to},...extra});
+ const x=make('perf1',a,'2026-05-02'),y=make('perf2',a,'2026-05-03',{score:[2,0],periodScores:[[21,21],[18,19]]}),z=make('perf3',b,'2026-01-01',{status:'scheduled',score:null,winner:null,periodScores:null}),u=make('perf4',a,'2026-05-02',{tournamentCalendar:null});
+ const d=c.performanceIndex(master,[x,y,z,u,{...x,id:'dup'},{...x,id:'dup'},{...x,id:'conflict',sourceConflicts:['x']}]);
+ assert.equal(d.entries.length,3);assert.equal(d.unlinked,1);assert.equal(d.excluded,3);
+ const s=c.performanceSummary(d.entries);assert.equal(s.observed,3);assert.equal(s.completed,2);assert.equal(s.verified,2);assert.equal(s.straight,1);assert.equal(s.decider,1);assert.equal(s.game1,2);assert.equal(s.game2,2);assert.equal(s.game3,1);assert.equal(s.gameCount,5);assert.equal(s.scheduled,1);assert.equal(s.columns.find(x=>x.key==='game3').eligible,1);
+ assert.equal(c.performancePeriod('2026-01-01','week'),'2025-12-29');assert.equal(c.performancePeriod('2026-02-30','week'),null);
+ assert.equal(c.performanceGroups(d.entries,'season')[0].key,'2025');assert.equal(c.performanceGroups(d.entries,'year').length,1);assert.equal(c.performanceGroups(d.entries,'series').length,1);
+ assert.equal(c.performanceFilter(d,{year:'2025'}).length,1);assert.equal(c.performanceFilter(d,{from:'2026-05-03',to:'2026-05-02'}),null);assert.equal(c.performanceFilter(d,{edition:c.masterKey('2026',a.id),from:'2026-05-03'}).length,1);
+ const empty=c.performanceSummary([]);assert.equal(empty.coverage,null);assert.equal(empty.noSample,c.performanceFields.length);assert.equal(empty.avgGamePoints,null);
+ const groups=c.performanceGroups(d.entries,'month');assert(c.performanceCsv(groups,'month').includes('"historical_coverage_pct"'));assert(c.performanceCoverageCsv(groups,'month').includes('"needed_for_90"'));
+ console.log('PASS league performance archive scope, period grouping, verified games, coverage denominators and exports');
+}
