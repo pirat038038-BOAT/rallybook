@@ -1342,7 +1342,7 @@ def badminton_column_recovery_order(jobs,today,folder,now):
  if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
  try:
   audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
-  demand={};overdue={};unverified_upcoming={};unknown_history={}
+  demand={};column_deficits={};overdue={};unverified_upcoming={};unknown_history={}
   # Only fields a fixture/result collector can reasonably recover.
   # Private ranking, market quotes and calendar-only fields have separate collectors.
   fields={'verifiedKickoff','competition','country','category','round',
@@ -1373,7 +1373,9 @@ def badminton_column_recovery_order(jobs,today,folder,now):
      health=report.get('datedBoardHealth',{})
      unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or
          board.get('connectionStatus')!='ok' or health.get('status')!='fresh_dated_board')
-    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in report['columns'] if c['column'] in fields)
+    column_deficits[day]={c['column']:c['additionalTo90'] for c in report['columns']
+                          if c['column'] in fields and c['additionalTo90']>0}
+    demand[day]=sum(column_deficits[day].values())
    except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
     if day>today:unverified_upcoming[day]=1
     else:unknown_history[day]='missing_or_invalid_board'
@@ -1381,7 +1383,7 @@ def badminton_column_recovery_order(jobs,today,folder,now):
   ordered=list(jobs)
   selected=sorted((jobs[i] for i in slots),key=lambda j:(
       -overdue.get(j[4],0),-int(j[4] in unknown_history),
-      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
+      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0),-len(column_deficits.get(j[4],{}))))
   for i,j in zip(slots,selected):ordered[i]=j
   return ordered,{'active':ordered!=jobs,
       'prioritizedDates':[j[4].isoformat() for j in selected if overdue.get(j[4],0) or j[4] in unknown_history or unverified_upcoming.get(j[4],0) or demand.get(j[4],0)>0],
@@ -1389,6 +1391,7 @@ def badminton_column_recovery_order(jobs,today,folder,now):
       'unknownHistoricalDates':{d.isoformat():v for d,v in sorted(unknown_history.items())},
       'unverifiedUpcomingDates':[d.isoformat() for d,v in sorted(unverified_upcoming.items()) if v],
       'columnShortfallCells':{d.isoformat():v for d,v in sorted(demand.items())},
+      'columnShortfallsByField':{d.isoformat():v for d,v in sorted(column_deficits.items())},
       'policy':'existing_scores24_slots_only_overdue_then_unknown_history_then_unverified_upcoming_then_column_gap','targetPct':90}
  except (OSError,ValueError,TypeError,KeyError,OverflowError):
   return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
