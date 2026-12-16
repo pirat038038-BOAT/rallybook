@@ -62,6 +62,7 @@ SUITES=(
  "test-volleyball-multi-source-odds-v675.py",
  "test-volleyball-win-loss-recovery-v676.py",
  "test-volleyball-upcoming-rotation-v678.py",
+ "test-volleyball-focus-recovery-v679.py",
  "test-volleyball-native-adapter-v660.py",
  "test-volleyball-website-snapshot-v661.py",
  "test-volleyball-hourly-snapshot-v662.py",

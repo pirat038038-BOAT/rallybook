@@ -69,11 +69,11 @@ def volleyball_today_priority(docs,today):
         for key in keys:scores[key]+=gap
     return scores
 
-def volleyball_forward_priority(docs,today,now):
+def volleyball_forward_priority(docs,today,now,offsets=(1,2,3)):
     """Exact existing table demand for upcoming fixtures, Bangkok D+1..D+3."""
     from zoneinfo import ZoneInfo
     scores=collections.Counter()
-    for offset in (1,2,3):
+    for offset in offsets:
         day=today+dt.timedelta(days=offset)
         key=('volleyball',day.isoformat())
         if key not in docs:continue
@@ -144,7 +144,7 @@ def volleyball_board_recovery_order(jobs,docs,today,state,now,winner_gap):
 
 def _board_recovery_order(original,docs,today,state,now,winner_gap,target_sport,ahead):
     """Prioritize existing board jobs by current/forward gaps and real attempt age."""
-    weights=collections.Counter();urgent=collections.Counter()
+    weights=collections.Counter();urgent=collections.Counter();focus=collections.Counter()
     from zoneinfo import ZoneInfo
     tz=ZoneInfo('Asia/Bangkok')
     for (sport,day),(_,doc) in docs.items():
@@ -162,6 +162,7 @@ def _board_recovery_order(original,docs,today,state,now,winner_gap,target_sport,
             # The source board can use the preceding date for early Bangkok games.
             for source_day in (day,(dt.date.fromisoformat(day)-dt.timedelta(days=1)).isoformat()):
                 weights[source_day]+=gap*(3 if day==today.isoformat() else 1)
+                if target_sport=='volleyball' and day<=(today+dt.timedelta(days=1)).isoformat():focus[source_day]+=gap
                 # Only actual upcoming moneyline gaps get the deadline boost.
                 # Never treat a live or elapsed fixture as pre-match.
                 if row['status']=='scheduled' and 0<(start-now).total_seconds()<=10800:
@@ -176,9 +177,10 @@ def _board_recovery_order(original,docs,today,state,now,winner_gap,target_sport,
         except (ValueError,TypeError,AttributeError,OverflowError):age=0
         # Alternate deadline and oldest-attempt ordering in existing hourly slots.
         # The shared fetch/cache/backoff limits remain unchanged.
+        prefix=(-int(focus[day]>0),) if target_sport=='volleyball' else ()
         if now.astimezone(tz).hour%2==0:
-            return (-int(weights[day]>0),-urgent[day],age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
-        return (-int(weights[day]>0),age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
+            return prefix+(-int(weights[day]>0),-urgent[day],age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
+        return prefix+(-int(weights[day]>0),age,-weights[day],abs((dt.date.fromisoformat(day)-today).days),day)
     # Reorder only the selected sport; other sports retain their exact order.
     ranked=iter(sorted((j for j in original if j[0]==target_sport),key=priority))
     return [next(ranked) if j[0]==target_sport else j for j in original]
@@ -192,7 +194,7 @@ def basketball_forward_priority(docs,today):
             scores[key]+=weight*gap
     return scores
 
-def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,volleyball_forward=None):
+def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,volleyball_forward=None,volleyball_tomorrow=None):
     # Half of each pair of jobs is oldest-attempt rotation, the other targets
     # missing displayed fields. Interleave sports so one large league cannot starve others.
     lanes=collections.defaultdict(list)
@@ -206,9 +208,15 @@ def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,v
             lane=lanes[sport]
             today_scores=(volleyball_today if sport=='volleyball' else basketball_today if sport=='basketball' else None) or {}
             forward=(volleyball_forward or {}) if sport=='volleyball' else {}
-            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-forward.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
+            tomorrow=(volleyball_tomorrow or {}) if sport=='volleyball' else {}
+            job=min(lane,key=lambda j:(-today_scores.get(j[0],0),-tomorrow.get(j[0],0),-forward.get(j[0],0),-scores.get(j[0],0),age(j)));lane.remove(job);out.append(job)
             if lane:
-                job=min(lane,key=age);lane.remove(job);out.append(job)
+                # Reserve the second volleyball slot for tomorrow when there
+                # is exact outstanding demand. If today's selected table also
+                # serves tomorrow, it is already counted once.
+                candidates=[j for j in lane if tomorrow.get(j[0],0)>0]
+                job=min(candidates,key=lambda j:(-tomorrow[j[0]],age(j))) if candidates else min(lane,key=age)
+                lane.remove(job);out.append(job)
             if not lane:del lanes[sport]
     return out
 
@@ -374,6 +382,38 @@ def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
         except (TypeError,ValueError,AttributeError):pass
         eligible.append((key,weight))
     return [key for key,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:max(0,min(1,limit))]]
+
+def volleyball_scores24_focus_prior_queue(docs,today,tables,cache,checks,now):
+    """At most one missing prior-season table in the existing hourly budget."""
+    from volleyball_daily_recovery_v411 import cached_native_rank_pair
+    scores=collections.Counter()
+    for offset in (0,1):
+        day=(today+dt.timedelta(days=offset)).isoformat()
+        item=docs.get(('volleyball',day))
+        if not item:continue
+        rows=item[1].get('matches',[])
+        counts=collections.Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        for row in rows:
+            if not isinstance(row,dict) or not isinstance(row.get('id'),str) or counts[row['id']]!=1 or row.get('date')!=day or row.get('status')!='scheduled':continue
+            try:
+                start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+                if start.tzinfo is None or start<=now:continue
+            except (KeyError,ValueError,TypeError,AttributeError):continue
+            pair,_=cached_native_rank_pair(row,tables,now)
+            if not pair:continue
+            keys={c.get('tableKey') for c in row.get('sourceContexts',[]) if isinstance(c,dict) and c.get('provider')=='Scores24' and c.get('tableEligible') is not False and isinstance(c.get('tableKey'),str) and c['tableKey'].startswith('Scores24|volleyball|')}
+            if len(keys)!=1:continue
+            key=next(iter(keys))
+            if key in cache:continue # never replace existing closed-season evidence here
+            scores[key]+=4 if offset==0 else 2
+    eligible=[]
+    for key,weight in scores.items():
+        try:
+            at=dt.datetime.fromisoformat(checks.get(key,{}).get('checkedAt','').replace('Z','+00:00'))
+            if at.tzinfo is not None and 0<=(now-at).total_seconds()<21600:continue
+        except (ValueError,TypeError,AttributeError):pass
+        eligible.append((key,weight))
+    return [k for k,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:1]]
 
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
