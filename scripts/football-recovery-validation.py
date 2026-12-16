@@ -13,6 +13,9 @@ def read(p):
         raw=f.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:raise ValueError('Input exceeds decompressed size limit: '+p.name)
     return json.loads(raw)
+def native_pair(r):
+    t=instant(r.get('start'));a=str(r.get('aId'));b=str(r.get('bId'))
+    return (t,tuple(sorted((a,b)))) if r.get('provider')=='ESPN' and t and a!=b and B['native_id'](a) and B['native_id'](b) else None
 def unique(rows,key):
     groups=collections.defaultdict(list)
     for r in rows:
@@ -95,19 +98,20 @@ def validate_history(doc,report,history,tables,now):
     if doc.get('sport')!='football' or doc.get('basis')!=basis or report.get('schema')!=1 or report.get('basis')!=basis or report.get('canonicalWrites')!=0 or not all(isinstance(x,list) for x in (candidates,queue,receipts)):raise ValueError('History artifact schema')
     if report.get('newCandidates')!=len(candidates) or report.get('requests')!=len(receipts):raise ValueError('History artifact count mismatch')
     q=unique(queue,'key');rc=unique(receipts,'key');tg=unique(tables,'key');ids=unique(candidates,'id')
-    existing=set();pairs=set()
+    existing=set();pairs=set();native_pairs=set()
     for r in history:
         existing.add(r.get('id'));existing.update(x for x in r.get('aliasIds',[]) or [] if isinstance(x,str))
         if pair(r):pairs.add(pair(r))
-    cp=collections.Counter(pair(r) for r in candidates)
+        if native_pair(r):native_pairs.add(native_pair(r))
+    cp=collections.Counter(pair(r) for r in candidates);np=collections.Counter(native_pair(r) for r in candidates)
     by_key=collections.Counter((r.get('historicalRecovery') or {}).get('seasonKey') for r in candidates)
     out=[]
     for r in candidates:
         errors=[];proof=r.get('historicalRecovery') or {};k=proof.get('seasonKey');g=one(q,k);receipt=one(rc,k)
         b=bound(r,now);seen=instant(r.get('checkedAt'));p=pair(r);rid=r.get('id')
-        if not b or b[0]!=k or not seen or b[1]>=seen or r.get('status')!='completed' or score(r) is None:errors.append('match_identity_or_result')
-        if rid in existing or p in pairs:errors.append('canonical_duplicate')
-        if len(ids[rid])!=1 or not p or cp[p]!=1:errors.append('candidate_duplicate')
+        if not b or b[0]!=k or not seen or b[1]>=seen or r.get('status')!='completed' or type(r.get('winner')) not in (int,str) or score(r) is None:errors.append('match_identity_or_result')
+        if rid in existing or p in pairs or native_pair(r) in native_pairs:errors.append('canonical_duplicate')
+        if len(ids[rid])!=1 or not p or cp[p]!=1 or not native_pair(r) or np[native_pair(r)]!=1:errors.append('candidate_duplicate')
         if any(x in r for x in ('preKickoffRanks','rankA','rankB','priceQuotes','priceInfo')) or r.get('prices')!=[None,None]:errors.append('unsupported_historical_fields')
         try:
             if not g or proof.get('basis')!='native_scoreboard_observed_now' or proof.get('board')!=B['url_for'](g) or proof.get('checkedAt')!=r.get('checkedAt'):errors.append('queue_binding')
@@ -124,6 +128,11 @@ def validate_history(doc,report,history,tables,now):
             if not roster or roster.get(i,{}).get('key')!=key or not g or g.get('teams',{}).get(i,{}).get('key')!=key:errors.append('canonical_roster_mismatch')
         md=r.get('matchMetadata') or {}
         if md.get('provider')!='ESPN' or md.get('eventId')!=str(rid).rsplit('-',1)[-1] or md.get('teamIds')!=[str(r.get('aId')),str(r.get('bId'))] or md.get('source')!=r.get('source') or md.get('checkedAt')!=r.get('checkedAt') or md.get('start')!=r.get('start') or md.get('homeAwayVerified') is not True:errors.append('match_metadata_mismatch')
+        halves=md.get('regulationHalves')
+        if halves is not None:
+            hs=halves.get('scores') if isinstance(halves,dict) else None
+            if not isinstance(halves,dict) or halves.get('basis')!='ESPN explicit period IDs, regulation final' or halves.get('periods')!=[1,2] or not isinstance(hs,list) or len(hs)!=2 or not all(isinstance(side,list) and len(side)==2 and all(type(v) is int and v>=0 for v in side) for side in hs) or tuple(map(sum,hs))!=score(r):errors.append('regulation_halves_conflict')
+        if md.get('neutralSite') is not None and type(md['neutralSite']) is not bool:errors.append('neutral_site_invalid')
         out.append(result('history',rid,r,errors))
     return out
 
@@ -157,13 +166,16 @@ def self_test():
     assert hv(t=[])['quarantined']==1
     assert hv(d=dict(hd,matches=[dict(new,preKickoffRanks={})]))['quarantined']==1
     assert hv(d=dict(hd,matches=[dict(new,winner=2)]))['quarantined']==1
+    assert hv(d=dict(hd,matches=[dict(new,winner=True)]))['quarantined']==1
+    assert hv(h=[row,dict(new,id='espn-football-9',aKey='ESPN|football|||1',bKey='ESPN|football|||2')])['quarantined']==1
+    assert hv(d=dict(hd,matches=[dict(new,matchMetadata=dict(new['matchMetadata'],regulationHalves={'basis':'ESPN explicit period IDs, regulation final','periods':[1,2],'scores':[[1,0],[1,0]]}))]))['quarantined']==1
     assert hv(d=dict(hd,matches=[dict(new,matchMetadata={})]))['quarantined']==1
     assert hv(r=dict(hr,receipts=[dict(hr['receipts'][0],sha256='bad')]))['quarantined']==1
     assert hv(d=dict(hd,matches=[new,new]),r=dict(hr,newCandidates=2))['quarantined']==2
     try:v(r=dict(tr,verifiedCandidates=2))
     except ValueError:pass
     else:raise AssertionError('count mismatch accepted')
-    print('PASS football recovery validation: 16 checks')
+    print('PASS football recovery validation: 19 checks')
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--self-test',action='store_true');p.add_argument('--kind',choices=['history','standings']);p.add_argument('--input',type=pathlib.Path);p.add_argument('--output',type=pathlib.Path)
