@@ -425,20 +425,47 @@ def retain_fixture_metadata(row, candidates, now):
         if proof is not None and not isinstance(proof,dict):
             continue
         eligible.append((candidate,t,proof or {}))
+    def native_round_proof(r, proof):
+        from volleyball_native_round_v673 import round_label
+        p=proof.get("round")
+        if not isinstance(p,dict) or r.get("provider") not in ("Scores24","Betapilive"):
+            return None
+        if p.get("basis") not in ("explicit_native_round_fields","explicit_numbered_native_stage_title"):
+            return None
+        if (p.get("basis")!=r.get("roundBasis") or p.get("provider")!=r["provider"]
+            or p.get("source")!=r["source"] or r["source"]!=row["source"]
+            or p.get("sourceMatchId")!=r["id"] or p.get("sourceTeamIds")!=list(map(str,ids(r)))
+            or not time(p.get("checkedAt")) or time(p["checkedAt"])>time(r["checkedAt"])
+            or round_label(r.get("round"))!=r.get("round")):
+            return None
+        return p
+
+    def usable(key,r,proof):
+        if key=="round" and str(r.get("roundBasis","")).startswith(("conflicting_","unsupported_")):
+            return False
+        return metadata_value(r.get(key)) and (key not in proof or (key=="round" and native_round_proof(r,proof)))
+
     # Check scope and metadata disagreement as a whole before filling anything.
     for key in METADATA_FIELDS:
-        values={r[key].strip() for r,_,proof in eligible if key not in proof and metadata_value(r.get(key))}
+        values={r[key].strip() for r,_,proof in eligible if usable(key,r,proof)}
         if metadata_value(row.get(key)):values.add(row[key].strip())
         if len(values)>1:return []
     recovered=[]
     for key in METADATA_FIELDS:
-        observations=[(r,t) for r,t,proof in eligible if key not in proof and metadata_value(r.get(key))]
+        if key=="round" and str(row.get("roundBasis","")).startswith(("conflicting_","unsupported_")):
+            continue
+        observations=[(r,t,proof) for r,t,proof in eligible if usable(key,r,proof)]
         if not observations:continue
-        chosen,_=max(observations,key=lambda item:item[1])
+        chosen,_,original= max(observations,key=lambda item:item[1])
         proof={"provider":chosen["provider"],"source":chosen["source"],"checkedAt":chosen["checkedAt"],
             "sourceMatchId":chosen["id"],"teamIds":list(ids(chosen)),
             "competition":chosen["competition"],"basis":"retained_exact_native_fixture_metadata"}
-        if fill_missing(row,key,chosen[key].strip(),proof):recovered.append(key)
+        native=native_round_proof(chosen,original) if key=="round" else None
+        if native:
+            proof=deepcopy(native)
+        if fill_missing(row,key,chosen[key].strip(),proof):
+            if native:row["roundBasis"]=native["basis"]
+            recovered.append(key)
     return recovered
 
 

@@ -57,6 +57,7 @@ SUITES=(
  "test-volleyball-recovery-preview-v659.py",
  "test-volleyball-current-rank-recovery-v671.py",
  "test-volleyball-league-points-recovery-v672.py",
+ "test-volleyball-native-round-recovery-v673.py",
  "test-volleyball-native-adapter-v660.py",
  "test-volleyball-website-snapshot-v661.py",
  "test-volleyball-hourly-snapshot-v662.py",
