@@ -37,10 +37,14 @@ def explicit_court_fields(value):
     """Normalize explicit court synonyms; never infer surface from venue."""
     if not isinstance(value,str):return {}
     label=' '.join(value.lower().replace('(',' ').replace(')',' ').split())
-    # A court suffix is accepted only immediately after a known surface.
-    # Unknown modifiers (e.g. synthetic, red, or hard/clay) stay unresolved.
+    # Explicit surface variants only; color without the word clay and
+    # unspecified synthetic materials are not a physical surface observation.
+    label=re.sub(r'\b(?:red|green|blue) clay\b','clay',label)
+    label=re.sub(r'\bhard[- ]?courts?\b','hard',label)
     label=re.sub(r'\b(hard|clay|grass|carpet) courts?\b',r'\1',label)
-    label=re.sub(r'\bhardcourt\b','hard',label)
+    # Explicitly labeled court summaries may use a colon, not free text.
+    label=re.sub(r'^(?:court surface|surface)\s*:\s*','',label)
+    label=re.sub(r'\b(indoor|outdoor)-(?=hard|clay|grass|carpet)',r'\1 ',label)
     tokens=label.split()
     if not tokens or not all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
         return {}
