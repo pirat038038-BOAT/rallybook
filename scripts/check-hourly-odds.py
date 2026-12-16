@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # Isolate the pure scheduler from source network setup.
 import ast
 p=ROOT/'scripts/refresh-sports-odds-fallback.py';tree=ast.parse(p.read_text())
-funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','basketball_active','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
+funcs=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ('fair_jobs','select_jobs','basketball_active','football_active','winner_gap','recovery_metrics','blocked_status','cooldown_active','set_cooldown')]
 ns={'dt':dt,'TZ':TZ,'re':__import__('re'),'C':{'P':runpy.run_path(str(ROOT/'scripts/scores24-markets.py')),'C':runpy.run_path(str(ROOT/'scripts/sports-context.py'))}};exec(compile(ast.Module(body=funcs,type_ignores=[]),str(p),'exec'),ns)
 sports=['football','basketball','volleyball','badminton']
 league=[(sport,f'{sport}-{i}') for sport in sports for i in range(20 if sport=='football' else 3)]
@@ -155,7 +155,7 @@ for sport in (s for s in sports if s!='basketball'):
   if sport in ('football','volleyball','basketball'):
    kickoff=now+dt.timedelta(hours=2) if status=='scheduled' else now-dt.timedelta(hours=3)
    offer={**offer,'phase':'prematch' if status=='scheduled' else 'live'}
-   fixture={'id':'test-'+sport,'aId':'a','bId':'b','date':kickoff.astimezone(TZ).date().isoformat(),'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
+   fixture={'id':'test-'+sport+'-1','a':'Alpha','b':'Beta','prices':[1.8,2.1],'aId':'a','bId':'b','date':kickoff.astimezone(TZ).date().isoformat(),'status':status,'start':kickoff.isoformat(),'priceInfo':offer}
   assert winner(fixture,sport,now)==0
   assert winner({'status':status},sport,now)==(0 if sport in ('football','basketball') else 2)
   assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp}},sport,now)==1
@@ -165,7 +165,7 @@ for sport in (s for s in sports if s!='basketball'):
   assert winner({**fixture,'priceInfo':{**offer,'observationBasis':'last_price_change'}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'draw':None}},sport,now)==(2 if sport=='football' else 0)
   assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':True},{'price':2}]}},sport,now)==2
-  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp},'priceQuotes':[offer]},sport,now)==0
+  assert winner({**fixture,'priceInfo':{**offer,'checkedAt':old_stamp},'priceQuotes':[offer]},sport,now)==(1 if sport=='football' else 0)
   assert winner({**fixture,'priceInfo':{**offer,'sides':[{'price':1.8},{'price':2.1}]}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'sides':[offer['sides'][0],{'price':2.1,'bookmaker':'Other'}]}},sport,now)==2
   assert winner({**fixture,'priceInfo':{**offer,'drawBookmaker':'Other'}},sport,now)==(2 if sport=='football' else 0)
@@ -201,7 +201,7 @@ assert winner({'id':'b','aId':'a','bId':'a','status':'scheduled','date':day.isof
 # Football fallback recovery is stage-bound and not triggered by stale fixture status.
 for status in ('scheduled','live'):
  kickoff=now+dt.timedelta(hours=1) if status=='scheduled' else now-dt.timedelta(hours=3)
- row={'id':'f','aId':'a','bId':'b','status':status,'start':kickoff.isoformat()}
+ row={'id':'test-football-1','a':'Alpha','b':'Beta','prices':[1.8,2.1],'aId':'a','bId':'b','date':kickoff.astimezone(TZ).date().isoformat(),'status':status,'start':kickoff.isoformat()}
  q={**offer,'phase':'prematch' if status=='scheduled' else 'live','stage':'prematch' if status=='scheduled' else 'inplay','period':'match' if status=='scheduled' else 'match-inplay','checkedAt':fresh_stamp,'rowBinding':{k:row[k] for k in ('id','aId','bId','start')}}
  assert winner(dict(row,priceInfo=q),'football',now)==0
  for patch in (dict(phase='live' if status=='scheduled' else 'prematch'),dict(period='half-1'),dict(conflict=True),dict(rowBinding=dict(q['rowBinding'],bId='wrong'))):

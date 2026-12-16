@@ -52,7 +52,26 @@ def basketball_active(row,now):
   return kickoff<=now and now-kickoff<=dt.timedelta(hours=4)
  except (KeyError,AttributeError,TypeError,ValueError):return False
 
+def football_active(row,now):
+ # Count only canonical, uniquely identifiable active football fixtures.
+ if not isinstance(row,dict) or row.get('status') not in ('scheduled','live') or row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return False
+ if not isinstance(row.get('id'),str) or '-football-' not in row['id']:return False
+ ids=[str(row.get(k)).strip().casefold() for k in ('aId','bId')]
+ if ids[0]==ids[1] or any(v in ('','none','null','0','-1','-2','unknown','undefined') for v in ids):return False
+ names=[str(row.get(k) or '').strip().casefold() for k in ('a','b')]
+ if names[0]==names[1] or any(v in ('','tbd','tba','unknown','to be determined','to be announced') for v in names):return False
+ try:
+  kick=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
+  if kick.utcoffset() is None or kick.astimezone(TZ).date().isoformat()!=row.get('date'):return False
+  return kick>now if row['status']=='scheduled' else dt.timedelta(0)<=now-kick<=dt.timedelta(hours=4)
+ except (KeyError,AttributeError,TypeError,ValueError):return False
+
 def active_gap_map(rows,sport,now):
+ if sport=='football':
+  from collections import Counter
+  ids=Counter(r.get('id') for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+  return {r['id']:winner_gap(r,sport,now) for r in rows if football_active(r,now) and ids[r['id']]==1}
+
  if sport!='basketball':
   return {r['id']:winner_gap(r,sport,now) for r in rows if str(r.get('status') or '').strip().lower() in ('scheduled','live')}
  from collections import Counter
@@ -77,6 +96,7 @@ def winner_gap(row,sport,now):
  if sport=='volleyball':return C['P']['winner_coverage_gap'](row,sport,now)
  football=sport=='football'
  if football:
+  if not football_active(row,now):return 0
   if row.get('sourceConflicts') or row.get('supplemental') or row.get('kickoffConfirmed') is False:return 0
   try:
    kickoff=dt.datetime.fromisoformat(row.get('start','').replace('Z','+00:00'))
@@ -87,6 +107,11 @@ def winner_gap(row,sport,now):
   if (status=='scheduled' and kickoff<=now) or (status=='live' and (kickoff>now or now-kickoff>dt.timedelta(hours=4))):return 0
  offers=list(row.get('priceQuotes') or []) if isinstance(row.get('priceQuotes'),list) else []
  if isinstance(row.get('priceInfo'),dict):offers.append(row['priceInfo'])
+ if football:
+  # A valid archived offer does not mean the selected daily A/X/B cells
+  # are complete. Prioritize the visible selected triplet only.
+  selected=row.get('priceInfo')
+  offers=[selected] if isinstance(selected,dict) else []
  def valid_price(v):return type(v) in (int,float) and 1<v<100000
  def book(v):return v.strip().casefold() if isinstance(v,str) and v.strip() and v.strip().casefold() not in ('ไม่ระบุ bookmaker','unknown','not disclosed','not_disclosed','n/a','-') else None
  has_old=False
@@ -104,6 +129,8 @@ def winner_gap(row,sport,now):
    if t.tzinfo is None or t>now:continue
   except (AttributeError,TypeError,ValueError):continue
   if football:
+   if q.get('identityVerified') is not True or q.get('sameBookmaker') is not True or q.get('sourceConflicts') or row.get('prices')!=[x['price'] for x in sides]:continue
+   if name in ('none','null','undefined','tbd','—','ไม่ระบุ','ไม่มีข้อมูล'):continue
    phase=str(q.get('phase') or '').strip().lower()
    stage=str(q.get('stage') or '').strip().lower()
    markers={phase,stage}
@@ -118,6 +145,47 @@ def winner_gap(row,sport,now):
   if (now-t).total_seconds()<=3600:return 0
  # Both missing and stale fixtures need another look; missing gets first priority.
  return 1 if has_old else 2
+
+def recover_selected_football(row,now):
+ # A newer incomplete offer can displace a valid triplet in the generic
+ # selector. Restore only a fresh, independently bound full observation.
+ if not football_active(row,now) or winner_gap(row,'football',now)==0:return False
+ offers=row.get('priceQuotes')
+ if not isinstance(offers,list):return False
+ groups={}
+ for q in offers:
+  if not isinstance(q,dict) or q.get('observationBasis') not in ('market_polled_at','provider_snapshot_update'):continue
+  binding=q.get('rowBinding')
+  keys=('id','provider','aId','bId','start')
+  if not isinstance(binding,dict) or set(binding)!=set(keys) or any(binding[k]!=row.get(k) for k in keys):continue
+  if not isinstance(q.get('source'),str) or not q['source'].startswith('https://') or not isinstance(q.get('provider'),str) or not q['provider'].strip():continue
+  sides=q.get('sides')
+  if not isinstance(sides,list) or len(sides)!=2 or not all(isinstance(s,dict) for s in sides):continue
+  prices=[s.get('price') for s in sides]
+  probe={**row,'priceInfo':q,'prices':prices}
+  if winner_gap(probe,'football',now)!=0:continue
+  t=dt.datetime.fromisoformat(q['checkedAt'].replace('Z','+00:00'))
+  book=sides[0]['bookmaker'].strip().casefold()
+  key=(t,q['provider'],book)
+  groups.setdefault(key,[]).append((tuple(prices+[q['draw']]),q))
+ candidates=[]
+ for key,observations in groups.items():
+  if len({v for v,_ in observations})!=1:continue
+  candidates.append((key,observations[0][1]))
+ if not candidates:return False
+ _,best=max(candidates,key=lambda item:item[0])
+ row['priceInfo']=best
+ row['prices']=[s['price'] for s in best['sides']]
+ return True
+
+def football_forward_gap_rows(rows,now):
+ days={(now.astimezone(TZ).date()+dt.timedelta(days=i)).isoformat() for i in (1,2)}
+ forward=[r for r in rows if isinstance(r,dict) and r.get('date') in days and r.get('status')=='scheduled']
+ gaps=active_gap_map(forward,'football',now)
+ return [(r,gaps[r['id']]) for r in forward if gaps.get(r.get('id'),0)>0]
+
+def football_daily_gap_maps(rows,now,days):
+ return {day:active_gap_map([r for r in rows if isinstance(r,dict) and r.get('date')==day],'football',now) for day in days}
 
 def basketball_forward_gap_rows(rows,now):
  # Tomorrow and the following day are eligible only for verified future fixtures.
@@ -238,7 +306,7 @@ def refresh(seconds=80,pages=128):
   sport=url.split('/odds/',1)[-1].split('/',1)[0]
   if sport in rows and (sport,url)not in seed:jobs.append((sport,url))
  age=lambda j:source['pages'].get(j[1],{}).get('lastAttemptAt')or source['pages'].get(j[1],{}).get('checkedAt','')
- # Only today's fixtures guide the gap priority. Historical catalogue rotation remains.
+ # Today's fixtures and bounded football/basketball forward gaps guide priority.
  current={sport:[r for r in rs if r.get('date')==today] for sport,rs in rows.items()}
  priority_now=dt.datetime.now(TZ)
  gaps={sport:active_gap_map(rs,sport,priority_now) for sport,rs in current.items()}
@@ -246,6 +314,9 @@ def refresh(seconds=80,pages=128):
  basketball_before=basketball_daily_gap_maps(rows.get('basketball',[]),priority_now,basketball_days)
  forward=basketball_forward_gap_rows(rows.get('basketball',[]),priority_now)
  forward_ids={r['id']:gap for r,gap in forward}
+ football_before=football_daily_gap_maps(rows.get('football',[]),priority_now,basketball_days)
+ football_forward=football_forward_gap_rows(rows.get('football',[]),priority_now)
+ football_forward_ids={r['id']:gap for r,gap in football_forward}
  def relevance(job):
   sport,url=job;parts=url.split('/');country=G['country'](parts[-2]);league=G['C']['league'](parts[-1]);score=0
   for row in current[sport]:
@@ -253,8 +324,8 @@ def refresh(seconds=80,pages=128):
    if not gap or G['country'](row.get('country',''))!=country:continue
    target=G['C']['league'](row.get('competition',''))
    if league and target and (league in target or target in league):score+=gap*(3 if sport=='basketball' else 1)
-  if sport=='basketball':
-   for row,gap in forward:
+  if sport in ('basketball','football'):
+   for row,gap in (forward if sport=='basketball' else football_forward):
     target=G['C']['league'](row.get('competition',''))
     if G['country'](row.get('country',''))==country and league and target and (league in target or target in league):score+=gap
   return score
@@ -269,6 +340,8 @@ def refresh(seconds=80,pages=128):
       current_known.add(job);scores[job]=max(scores.get(job,0),gaps[sport].get(row['id'],0)*(3 if sport=='basketball' else 1))
      elif sport=='basketball' and row['id'] in forward_ids:
       scores[job]=max(scores.get(job,0),forward_ids[row['id']])
+     elif sport=='football' and row['id'] in football_forward_ids:
+      scores[job]=max(scores.get(job,0),football_forward_ids[row['id']])
  slots=max(0,pages-len(seed))
  jobs=select_jobs(jobs,known-set(seed),current_known,slots,age,lambda j:scores.get(j,0))
  dispatch(jobs)
@@ -283,9 +356,13 @@ def refresh(seconds=80,pages=128):
   if sport=='football'and event['countrySlug']=='mexico'and event['leagueSlug']=='liga-tdp'and proof['finalScoreVerified']:
    state.setdefault('eventMetadata',{})[row['id']]={'rowBinding':fresh[0]['rowBinding'],'competition':'Liga TDP','source':fresh[0]['source'],'checkedAt':stamp};corrections+=1
  C['save'](C['C']['STATE'],state)
- coverage={};daily={}
+ coverage={};daily={};football_selected_recovered=0
  for (sport,day),(path,doc)in docs.items():
-  for row in doc['matches']:C['C']['apply'](row,state,sport)
+  eligible_recovery=active_gap_map(doc['matches'],'football',dt.datetime.now(TZ)) if sport=='football' and day in basketball_days else {}
+  for row in doc['matches']:
+   C['C']['apply'](row,state,sport)
+   if row.get('id') in eligible_recovery and recover_selected_football(row,dt.datetime.now(TZ)):
+    football_selected_recovered+=1
   actual=[r['priceInfo']['checkedAt']for r in doc['matches']if r.get('priceInfo',{}).get('checkedAt')]
   if doc.get('enrichedAt'):actual.append(doc['enrichedAt'])
   if actual:doc['enrichedAt']=max(actual,key=lambda s:dt.datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
@@ -302,7 +379,13 @@ def refresh(seconds=80,pages=128):
  for day in basketball_days:
   a,b=basketball_before[day],basketball_after[day]
   basketball_recovery.append({'date':day,'beforeEligible':len(a),'afterEligible':len(b),'beforeFresh':sum(v==0 for v in a.values()),'afterFresh':sum(v==0 for v in b.values()),'afterMissing':sum(v==2 for v in b.values()),'afterStale':sum(v==1 for v in b.values()),'afterFreshPct':round(100*sum(v==0 for v in b.values())/len(b),2) if b else None,'pairsTo90':max(0,(9*len(b)+9)//10-sum(v==0 for v in b.values())) if b else None,**recovery_metrics(a,b)})
- report={'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'basketballDailyRecovery':basketball_recovery,'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
+ football_after=football_daily_gap_maps(rows.get('football',[]),measured_at,basketball_days)
+ football_recovery=[]
+ for day in basketball_days:
+  a,b=football_before[day],football_after[day]
+  fresh=sum(v==0 for v in b.values())
+  football_recovery.append({'date':day,'beforeEligible':len(a),'afterEligible':len(b),'beforeFresh':sum(v==0 for v in a.values()),'afterFresh':fresh,'afterMissing':sum(v==2 for v in b.values()),'afterStale':sum(v==1 for v in b.values()),'afterFreshPct':round(100*fresh/len(b),2) if b else None,'tripletsTo90':max(0,(9*len(b)+9)//10-fresh) if b else None,**recovery_metrics(a,b)})
+ report={'footballSelectedTripletsRecovered':football_selected_recovered,'footballForwardGapFixtures':len(football_forward),'footballDailyRecovery':football_recovery,'checkedAt':measured_at.isoformat(),'recoveryBaselineAt':priority_now.isoformat(),'recoveryMeasuredAt':measured_at.isoformat(),'activeWinnerRecovery':recovery,'boardPageBudget':max(0,pages),'deferredPagesThisRun':deferred,'providerCooldown':dict(cooldown) if cooldown_active(cooldown,measured_at) else None,'catalogueChecksThisRun':catalogue_attempts,'attemptedPagesBySport':attempted_by_sport,'successfulPagesBySport':successful_by_sport,'pages':len(source['pages']),'sourceEvents':len(events),'matched':matched,'bookmakerQuotes':quotes,'leagueCorrections':corrections,'catalogues':source.get('catalogues',{}),'queuedLeagues':len(source['leagues']),'attemptedPagesThisRun':attempted,'plannedPagesBySport':{sport:sum(j[0]==sport for j in seed+jobs) for sport in rows},'priorityMode':'today_active_plus_football_basketball_next_two_days_fair_sport_rotation','basketballForwardGapFixtures':len(forward),'basketballDailyRecovery':basketball_recovery,'activeWinnerGaps':{sport:{'missing':sum(v==2 for v in g.values()),'stale':sum(v==1 for v in g.values())} for sport,g in gaps.items()},'archivedEvents':len(source.get('events',{})),'errors':errors};C['save'](ROOT/'dist/sports-daily/fallback-odds-health.json',report)
  healthpath=ROOT/'dist/sports-daily/enrichment-health.json'
  if healthpath.exists():
   health=C['read'](healthpath);health['coverage'].update(coverage);health.setdefault('dates',{}).update(daily);health['fallbackOdds']={k:report[k]for k in ['checkedAt','matched','bookmakerQuotes']};C['save'](healthpath,health)
