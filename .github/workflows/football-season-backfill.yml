@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install shared sports parser dependency
+        run: python -m pip install --disable-pip-version-check lxml
       - name: Test historical season evidence rules
         run: python scripts/football-season-backfill.py --self-test
       - uses: actions/cache/restore@v4
