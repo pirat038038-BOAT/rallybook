@@ -145,8 +145,11 @@ def overlay_binding(row):
     digest=hashlib.sha256(json.dumps(s,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
     return row.get('id')==f'mo-football-{sid}-{digest}' and row.get('source')=='https://moviodds.com/odds?sport=soccer'
 
-def domestic_standings(row,tables):
-    code=DOMESTIC_TABLES.get((row.get('country'),row.get('competition')))
+def domestic_standings(row,tables,now=None):
+    now=now or dt.datetime.now(dt.timezone.utc)
+    scope=(row.get('country'),row.get('competition'))
+    code=domestic_table_candidate(row,now)
+    expanded=scope not in DOMESTIC_TABLES and row.get('provider')=='Betapilive'
     if row.get('provider')=='MoviOdds' and row.get('supplemental') is True:
         code=MOVIODDS_TABLES.get(row.get('competition'))
         if not code or not overlay_binding(row):return None
@@ -166,6 +169,7 @@ def domestic_standings(row,tables):
         if table.get('sport')!='football' or table.get('provider')!='ESPN':continue
         source=table.get('source','');checked=instant(table.get('checkedAt'))
         if not source.startswith(f'https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings?season={year}&') or not checked or not dt.timedelta(0)<=kickoff-checked<=dt.timedelta(days=14):continue
+        if expanded and (table.get('leagueName') not in ESPN_GENDER_TITLES[code] or checked>now):continue
         sides=[[],[]]
         for entry in table.get('rows',[]):
             if entry.get('seasonYear')!=year or entry.get('source')!=source or entry.get('checkedAt')!=table['checkedAt']:continue
@@ -175,6 +179,8 @@ def domestic_standings(row,tables):
         if any(len(side)!=1 for side in sides):continue
         a,b=sides[0][0],sides[1][0]
         if not a.get('teamId') or not b.get('teamId') or a['teamId']==b['teamId'] or a.get('scope')!=b.get('scope') or not a.get('season') or a['season']!=b.get('season'):continue
+        if expanded and any(p.get('provider')!='ESPN' or p.get('league') not in ESPN_GENDER_TITLES[code] or p.get('gender') not in (None,'men') or not re.fullmatch(r'[1-9][0-9]*',str(p.get('teamId',''))) for p in (a,b)):continue
+        if expanded and (not isinstance(a.get('scope'),str) or not a['scope'].strip() or any(type(p.get('rank')) is not int or p['rank']<1 for p in (a,b)) or a['rank']==b['rank']):continue
         candidates.append(([a,b],{'provider':'ESPN','tableKey':key,'teamIds':[a['teamId'],b['teamId']],'leagueName':table.get('leagueName'),'source':source}))
     return candidates[0] if len(candidates)==1 else None
 
@@ -302,6 +308,33 @@ def recover_verified_competition_type(row,now=None):
         row.setdefault('fieldEvidence',{})['gender']={**p,'basis':'reviewed exact domestic league mapping','leagueCode':code}
         n+=1
     return n
+
+def domestic_table_candidate(row,now=None):
+    """Expand fetch candidates only when both reviewed title registries agree.
+
+    The new path requires a native Betapilive match URL and explicit ESPN
+    league title in the returned table and both rows. No fuzzy league joins.
+    """
+    scope=(row.get('country'),row.get('competition'))
+    if scope in DOMESTIC_TABLES:
+        return DOMESTIC_TABLES[scope]
+    code=GENDER_DOMESTIC.get(scope)
+    if (not code or code not in ESPN_GENDER_TITLES or row.get('provider')!='Betapilive'
+            or row.get('countryBasis')!='league' or row.get('gender') not in ('men','',None)
+            or not eligible(row)):
+        return None
+    mid=row['id']
+    sid=mid.removeprefix('betapilive-football-')
+    source=row.get('source')
+    if (not mid.startswith('betapilive-football-') or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',sid)
+            or not isinstance(source,str) or not re.fullmatch(r'https://stats\.betapilive\.com/football/match/[A-Za-z0-9_-]+-'+re.escape(sid),source)):
+        return None
+    probe=copy.deepcopy(row)
+    probe['gender']=''
+    if isinstance(probe.get('fieldEvidence'),dict):
+        probe['fieldEvidence'].pop('gender',None)
+    recover_verified_competition_type(probe,now)
+    return code if probe.get('gender')=='men' else None
 
 def retain_regulation_halves(row,prior,now=None):
     """Preserve explicit verified halves across an exact completed ESPN refresh."""

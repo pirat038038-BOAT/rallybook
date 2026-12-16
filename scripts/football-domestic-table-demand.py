@@ -36,7 +36,7 @@ def plan(docs, today, now, jobs, max_new=4, checks=None):
                            ('','0','-1','-2','none','null','unknown','undefined') for v in team_ids)
                     or str(team_ids[0])==str(team_ids[1])):
                 continue
-            code=R['DOMESTIC_TABLES'].get((row.get('country'),row.get('competition')))
+            code=R['domestic_table_candidate'](row,now)
             # Classification uses the same reviewed scope and youth/women guard.
             from copy import deepcopy
             probe=deepcopy(row)
@@ -102,7 +102,7 @@ def prior_plan(docs, today, now, tables, previous):
                            ('','0','-1','-2','none','null','unknown','undefined') for v in team_ids)
                     or str(team_ids[0])==str(team_ids[1])):
                 continue
-            scoped=R['domestic_standings'](row,tables)
+            scoped=R['domestic_standings'](row,tables,now)
             if not scoped:
                 continue
             pair,ctx=scoped
@@ -138,6 +138,33 @@ def self_test():
              checkedAt=now.isoformat(),source='https://stats.betapilive.com/football/match/alpha-beta-abc')
     def run(rows,jobs=None,max_new=4):
         return plan({('football',day.isoformat()):(None,{'matches':rows})},day,now,jobs or {},max_new)
+    # Expanded scopes need independent title and ordered team evidence.
+    expanded={**row,'country':'England','competition':'England. Premier League'}
+    key='ESPN|soccer/eng.1|2026'
+    url='https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings?season=2026&groups=50'
+    title='English Premier League'
+    common=dict(provider='ESPN',league=title,scope=title,season='2026/27',seasonYear=2026,
+                source=url,checkedAt=now.isoformat())
+    table=dict(sport='football',provider='ESPN',leagueName=title,source=url,checkedAt=now.isoformat(),
+               rows=[dict(common,teamId='101',name='Alpha',rank=1),
+                     dict(common,teamId='102',name='Beta',rank=2)])
+    assert R['domestic_table_candidate'](expanded,now)=='eng.1'
+    assert set(run([expanded])[0])=={'ESPN|soccer/eng.1|2025',key}
+    assert R['domestic_standings'](expanded,{key:table},now)[1]['teamIds']==['101','102']
+    for patch in ({'source':'https://example.com/abc'},{'source':'https://statsXbetapilive.com/football/match/alpha-beta-abc'},{'source':'https://stats.betapilive.com/football/match/alpha-beta-other'},{'a':'Alpha U19'},{'gender':'women'},
+                  {'countryBasis':'venue'},{'kickoffConfirmed':False},{'supplemental':True}):
+        assert not run([{**expanded,**patch}])[0],patch
+        assert R['domestic_standings']({**expanded,**patch},{key:table},now) is None,patch
+    for patch in ({'leagueName':'English League Championship'},
+                  {'rows':[table['rows'][0],{**table['rows'][1],'league':'Other League'}]},
+                  {'rows':[table['rows'][0],{**table['rows'][1],'rank':1}]},
+                  {'rows':table['rows']+[table['rows'][0]]},
+                  {'rows':table['rows']+[{**table['rows'][0],'league':'Other League'}]},
+                  {'checkedAt':'2026-12-16T11:00:00+07:00'}):
+        assert R['domestic_standings'](expanded,{key:{**table,**patch}},now) is None,patch
+    assert R['domestic_table_candidate']({**row,'country':'Japan','competition':'Japan. J-League 2'},now) is None
+    jobs,weights=prior_plan({('football',day.isoformat()):(None,{'matches':[expanded]})},day,now,{key:table},{})
+    assert set(jobs)=={key} and weights[key]==6
     extra,scores=run([row])
     assert set(extra)=={'ESPN|soccer/ger.1|2025','ESPN|soccer/ger.1|2026'}
     assert all(v==30 for v in scores.values())
