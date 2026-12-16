@@ -34,18 +34,39 @@ function resultMetrics(results){
 function summarize(doc,id){
  if(!supported.includes(id)||!Array.isArray(doc?.matches))throw Error('รูปแบบ snapshot ไม่ถูกต้อง');
  const tennis=id==='tennis',states={scheduled:0,live:0,completed:0,other:0},prices={both:0,partial:0,none:0,unverified:0,unsupported:0},gender={men:0,women:0,mixed:0,unknown:0},countries=new Map(),events=new Map(),results=emptyResults(),priceRanges=emptyPriceRanges();
+ const ids=new Set(),integrity={missingIds:0,duplicateIds:0};
  const clean=v=>typeof v==='string'&&v.trim()?v.trim():'ไม่ระบุ';
  const bump=(map,key)=>map.set(key,(map.get(key)||0)+1);
  for(const m of doc.matches){if(tennis?(!Array.isArray(m)||m.length<6):(!m||typeof m!=='object'||Array.isArray(m)))throw Error('แถวการแข่งขันไม่ถูกต้อง');
+ const mid=tennis?m[0]:m.id;
+ if(typeof mid!=='string'||!mid.trim())integrity.missingIds++;else if(ids.has(mid))integrity.duplicateIds++;else ids.add(mid);
  const event=tennis?doc.events?.[m[2]]||{}:m,st=tennis?m[5]:m.status,g=tennis?(m[15]||event.gender):m.gender;
  states[['scheduled','live','completed'].includes(st)?st:'other']++;results[outcome(id,m)]++;const ps=priceState(id,m);prices[ps]++;tallyPriceRanges(priceRanges,id,m,ps);gender[['men','women','mixed'].includes(g)?g:'unknown']++;
  const country=clean(tennis?(event.country||event.hostName):m.country),title=clean(tennis?event.title:m.competition);bump(countries,country);bump(events,JSON.stringify([country,title]));
  }
  const sort=map=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
  const eligible=prices.both+prices.partial+prices.none+prices.unverified;
- return {rows:doc.matches.length,states,prices,gender,results,priceRanges,resultMetrics:resultMetrics(results),eligible,coverage:eligible?100*prices.both/eligible:null,countries:sort(countries),events:sort(events).map(([key,n])=>[JSON.parse(key).join(' · '),n]),eventGroups:sort(events).map(([key,matches])=>{const [country,title]=JSON.parse(key);return {country,title,matches}})};
+ return {rows:doc.matches.length,integrity,states,prices,gender,results,priceRanges,resultMetrics:resultMetrics(results),eligible,coverage:eligible?100*prices.both/eligible:null,countries:sort(countries),events:sort(events).map(([key,n])=>[JSON.parse(key).join(' · '),n]),eventGroups:sort(events).map(([key,matches])=>{const [country,title]=JSON.parse(key);return {country,title,matches}})};
 }
 function combine(items){const out={rows:0,eligible:0,results:emptyResults(),prices:{both:0,partial:0,none:0,unverified:0,unsupported:0},states:{scheduled:0,live:0,completed:0,other:0},gender:{men:0,women:0,mixed:0,unknown:0}};for(const m of items){out.rows+=m.rows;out.eligible+=m.eligible;for(const k of ['prices','states','gender','results'])for(const key of Object.keys(out[k]))out[k][key]+=(m[k]?.[key]??0)}return {...out,priceRanges:mergePriceRanges(items),resultMetrics:resultMetrics(out.results),coverage:out.eligible?100*out.prices.both/out.eligible:null}}
+// Target gaps use the current stored board as denominator, not a worldwide
+// fixture estimate. Count parity is not proof of identical fixture IDs.
+function coverageTargets(items,indexRows){
+ const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+ const gap=(n,good)=>n>0?Math.max(0,Math.ceil(n*9/10)-good):null;
+ return supported.slice(0,5).map(id=>{
+  const item=items.find(x=>x.id===id),m=item?.value,idx=indexRows.find(x=>x.id===id),indexed=count(idx?.matches);
+  const rows=count(m?.rows),both=count(m?.prices?.both),completed=count(m?.resultMetrics?.completed),confirmed=count(m?.resultMetrics?.confirmed);
+  const missingIds=count(m?.integrity?.missingIds),duplicateIds=count(m?.integrity?.duplicateIds);
+  const valid=rows!==null&&both!==null&&both<=rows&&m.eligible===rows&&completed!==null&&completed<=rows&&confirmed!==null&&confirmed<=completed;
+  const state=!m?'load_failed':!valid?'invalid_snapshot':indexed===null?'index_unknown':rows!==indexed?'count_mismatch':missingIds!==0||duplicateIds!==0?'identity_issue':rows===0?'empty':'checked';
+  const checked=state==='checked',oddsGap=checked?gap(rows,both):null,resultGap=checked?gap(completed,confirmed):null;
+  return {id,indexed,rows,both,completed,confirmed,missingIds,duplicateIds,state,
+    oddsPct:valid&&rows?100*both/rows:null,resultPct:valid&&completed?100*confirmed/completed:null,
+    oddsGap,resultGap,oddsTarget:oddsGap===null?'unknown':oddsGap===0?'met':'below',
+    resultTarget:resultGap===null?'unknown':resultGap===0?'met':'below'};
+ });
+}
 function breakdown(items,options={}){
  const {sport='',country='',query='',mode='league'}=options;
  if(!['league','country'].includes(mode))throw Error('invalid breakdown mode');
@@ -64,5 +85,5 @@ function breakdown(items,options={}){
  return [...groups.values()].map(g=>({...g,sports:[...g.sports].sort()})).sort((a,b)=>b.matches-a.matches||a.country.localeCompare(b.country)||a.title.localeCompare(b.title)||a.sport.localeCompare(b.sport));
 }
 async function readSnapshot(id,date){const path=snapshotPath(id,date);if(!path)throw Error('ไม่รองรับกีฬา / วันที่');const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const bytes=await r.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));if(doc.date&&doc.date!==date)throw Error('วันที่ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('กีฬาไม่ตรง');return summarize(doc,id)}
-const api={supported,snapshotPath,summarize,combine,breakdown,readSnapshot,outcome,resultMetrics,priceBand,rangeRows};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookDashboardQuality=api;
+const api={supported,snapshotPath,summarize,combine,breakdown,readSnapshot,outcome,resultMetrics,priceBand,rangeRows,coverageTargets};if(typeof module!=='undefined'&&module.exports)module.exports=api;else window.RallybookDashboardQuality=api;
 })();

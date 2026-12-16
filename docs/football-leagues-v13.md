@@ -11,3 +11,6 @@ Adds browser-local favorites, Thai-date presets, kickoff timeline (not inferred 
 
 ## V13.3
 Observed standings history: previous calendar week, prior numeric season, or explicit older snapshot of the same ESPN competition. Exact provider league key and verified team ID required; scope must match for rank deltas. Cross-season points deltas are not calculated. Weekly chart uses the latest actual observation in each Thai week; duplicate latest observations are ambiguous, no synthetic data or interpolation across missing weeks. Best/worst refers only to observed weekly samples. Existing standalone standings form and season comparison remain available. Main synchronized again to preserve concurrent work.
+
+## V13.4
+League form table 5/10/15/20/25, overall/verified home/away, cutoff at selected source snapshot observation. Rejects duplicate IDs, aliases, pair/time, inconsistent scores, uncertain identity, ambiguous season and mismatched Thai date. Only full windows ranked within group; query does not change ranks. Points are form-only 3/1/0. Weekly points chart and CSV exports with formula escaping. Restores static anchor for dynamically rendered Five-Sport Coverage panel to resolve navigation regression without removing the existing panel.
