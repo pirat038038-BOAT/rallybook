@@ -19,7 +19,7 @@ def start_time(r):
 def score_pair(v):
     return isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=999 or isinstance(x,str) and re.fullmatch(r'[0-9]{1,3}',x) for x in v)
 def valid_final(r):
-    return isinstance(r,dict) and isinstance(r.get('id'),str) and bool(r['id']) and r.get('status')=='completed' and not r.get('sourceConflicts') and not r.get('supplemental') and type(r.get('winner')) in (int,str) and r['winner'] in (1,2,'draw') and score_pair(r.get('score')) and day(r.get('date')) is not None and valid_key(r.get('aKey')) and valid_key(r.get('bKey')) and r['aKey']!=r['bKey']
+    return isinstance(r,dict) and isinstance(r.get('id'),str) and bool(r['id']) and r.get('status')=='completed' and not r.get('sourceConflicts') and not r.get('genderConflict') and not r.get('supplemental') and type(r.get('winner')) in (int,str) and r['winner'] in (1,2,'draw') and score_pair(r.get('score')) and day(r.get('date')) is not None and valid_key(r.get('aKey')) and valid_key(r.get('bKey')) and r['aKey']!=r['bKey']
 
 class Archive:
     def __init__(self,matches):
@@ -64,7 +64,7 @@ class Archive:
             k=tuple(sorted((a,b)))
             pairs[k].append((d,stamp,r['id'],outcome if a==k[0] else opposite))
             venues[(a,b)].append((d,stamp,r['id'],outcome))
-            if valid_key(r.get('provider')) and not r.get('genderConflict'):
+            if valid_key(r.get('provider')) and r.get('gender') in (None,'','men','women','mixed'):
                 for side,tid in (('a',a),('b',b)):
                     raw=r.get(side+'Id')
                     if type(raw) not in (str,int) or not valid_key(str(raw)):continue
@@ -109,7 +109,7 @@ class Archive:
             return None
         if row.get('sourceConflicts') or row.get('genderConflict') or row.get('supplemental') or row.get('kickoffConfirmed') is False:
             return None
-        if not valid_key(row.get('id')) or not valid_key(row.get('provider')) or not isinstance(pair,(list,tuple)) or len(pair)!=2 or not all(valid_key(v) for v in pair) or pair[0]==pair[1]:
+        if row.get('gender') not in (None,'','men','women','mixed') or not valid_key(row.get('id')) or not valid_key(row.get('provider')) or not isinstance(pair,(list,tuple)) or len(pair)!=2 or not all(valid_key(v) for v in pair) or pair[0]==pair[1]:
             return None
         raw=[row.get('aId'),row.get('bId')]
         if any(type(v) not in (str,int) or not valid_key(str(v)) for v in raw) or str(raw[0])==str(raw[1]):return None
