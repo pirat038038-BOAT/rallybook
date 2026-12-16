@@ -70,8 +70,18 @@ function selfTest(){
  assert.equal(validate(g,doc,rows.map(r=>({...r,source:'https://example.com'})),at,now).status,'row_provenance_mismatch');
  console.log('PASS missing standings recovery: 12 checks');
 }
+function parserTest(){
+ const assert=require('node:assert/strict'),at='2026-12-16T10:00:00Z',g={key:'ESPN|soccer/eng.1|2026',feed:'soccer/eng.1',year:2026,ids:['1','2']};
+ const doc={name:'Test League',season:{year:2026,displayName:'2026'},children:[{name:'Overall',standings:{entries:[1,2].map(i=>({team:{id:String(i),displayName:'Team '+i},stats:[{type:'rank',value:i},{type:'gamesplayed',value:1},{type:'wins',value:i===1?1:0},{type:'draws',value:0},{type:'losses',value:i===1?0:1},{type:'points',value:i===1?3:0}]}))}}]};
+ const rows=parse(doc,urlFor(g),at);
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].views.overall.rank,1);
+ assert.equal(validate(g,doc,rows,at,Date.parse(at)+1000).status,'verified_candidate');
+ console.log('PASS real Python ESPN parser bridge: 3 checks');
+}
 async function main(){
  selfTest();if(process.argv.includes('--self-test'))return;
+ parserTest();if(process.argv.includes('--parser-test'))return;
  const base=path.join(ROOT,'dist/sports-detail/football'),read=n=>JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(base,n+'.json.gz'))));
  const h=read('history'),t=read('tables');if(h.sport!=='football'||t.sport!=='football')throw Error('Football archives required');
  const queue=plan(h.matches,t.tables,Date.now()),results=[],candidates=[];
