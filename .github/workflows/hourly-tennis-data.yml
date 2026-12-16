@@ -120,7 +120,7 @@ jobs:
       due: ${{ steps.due.outputs.due }}
       scope: ${{ steps.due.outputs.scope }}
     steps:
-      - name: Read latest verified tennis publication receipt and gate script
+      - name: Read latest five-sport cadence and verified tennis publication receipt
         uses: actions/checkout@v4
         with:
           ref: main
@@ -131,6 +131,7 @@ jobs:
             /dist/daily/index.json
             /dist/daily/last-attempt.json
             /dist/daily/reconciliation-report.json
+            /dist/sports-daily/index.json
             /data/github-readback.json
             /scripts/tennis-hourly-schedule-gate.py
       - name: Test hourly decision boundaries without provider requests
@@ -432,13 +433,25 @@ jobs:
     if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Only the actual Worker deployment shares a queue with code deployments.
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit }}
+          ref: main
+          fetch-depth: 100
           persist-credentials: false
+      - name: Require verified data commit in latest main before deployment
+        env:
+          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$VERIFIED_DATA_COMMIT" HEAD || { echo 'Verified data commit not in retained main ancestry; refuse older deployment'; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
