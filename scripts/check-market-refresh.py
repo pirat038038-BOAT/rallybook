@@ -1,5 +1,5 @@
 """Offline regression checks for resumable market import and lossless migration."""
-import copy,datetime as dt,gzip,json,pathlib,runpy,tempfile,types
+import copy,datetime as dt,gzip,io,json,pathlib,runpy,tempfile,types
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];R=runpy.run_path(str(ROOT/'scripts/refresh-market-odds.py'));G=R['refresh'].__globals__;now=dt.datetime.now(ZoneInfo('Asia/Bangkok'));today=now.date();old=(now-dt.timedelta(days=8)).isoformat();row=['te-1',None,'e','a','b','completed',1,'6-2 6-2',[None,None],None,'singles']
 assert R['eligible']({'checkedAt':old,'quotes':1,'markets':{'moneyline':1}},row,today-dt.timedelta(days=20),today,now)
@@ -46,8 +46,8 @@ with tempfile.TemporaryDirectory() as temp:
  original={'id':'te-1','day':day,'category':'men-singles','source':'https://www.tennisexplorer.com/match-detail/?id=1','checkedAt':old,'sourceHash':'original-proof','markets':{k:[] for k in R['CORE']+['oddEven']}};original['markets']['moneyline']=[{'id':'one','period':'match','unit':'winner','line':'','outcomes':['A','B'],'bookmakers':[{'name':'Source','selections':{'A':{'price':2},'B':{'price':2}}}]}]
  save(OUT/'matches/te-1.json.gz',original);save(OUT/'index.json',{'matches':{'te-1':{'day':day,'category':'men-singles','checkedAt':old,'quotes':1,'markets':{'moneyline':1}}}})
  def parse(body,people,mid,checked):return {'id':mid,'checkedAt':checked,'sourceHash':'new-proof','markets':{k:[] for k in R['CORE']+['oddEven']},'marketStatus':{k:{'state':'not_offered'} for k in R['CORE']}}
- G['M']={'parse':parse};calls=[]
- def source(req,timeout):calls.append(req.full_url);return types.SimpleNamespace(read=lambda:b'public verified fixture')
+ original_parser=G['M'];G['M']={**original_parser,'parse':parse};calls=[]
+ def source(req,timeout):calls.append(req.full_url);return io.BytesIO(b'public verified fixture')
  real=G['urllib'].request.urlopen;G['urllib'].request.urlopen=source
  try:
   result=R['refresh'](limit=5,seconds=20)
@@ -62,7 +62,9 @@ with tempfile.TemporaryDirectory() as temp:
   def failed(req,timeout):raise OSError('fixture outage')
   G['urllib'].request.urlopen=failed
   before=copy.deepcopy(d);r=R['refresh'](limit=5,seconds=20,force=True);assert r['errors'];after=R['read'](OUT/'dates'/(day+'.json.gz'));assert after['matches']['te-1']['markets']==before['matches']['te-1']['markets'];assert after['matches']['te-1']['checkedAt']==before['matches']['te-1']['checkedAt'];assert after['matches']['te-1']['lastError']=='fixture outage'
- finally:G['urllib'].request.urlopen=real
+ finally:
+  G['urllib'].request.urlopen=real
+  G['M']=original_parser
 print('All five disciplines without aggregate prices, migration, durable progress, missing-market retention and provider failure preservation passed')
 
 
