@@ -10,6 +10,10 @@ on:
       - 'scripts/daily-column-recovery.py'
       - 'scripts/refresh-sports-context.py'
       - 'scripts/refresh-sports-daily.py'
+      - 'scripts/basketball-source-freshness.py'
+      - 'scripts/test-basketball-source-freshness.py'
+      - 'scripts/basketball-hourly-health.cjs'
+      - 'dist/basketball-center.js'
       - 'scripts/sports-statistics.py'
       - 'scripts/aiscore-context.py'
       - 'scripts/scores24-markets.py'
@@ -37,6 +41,7 @@ jobs:
             scripts
             dist/hub-core.js
             dist/sports-daily.js
+            dist/basketball-center.js
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
@@ -48,6 +53,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/test-daily-column-recovery.py
+      - run: python scripts/test-basketball-source-freshness.py
+      - run: node scripts/basketball-hourly-health.cjs
+      - run: node --check dist/basketball-center.js
       - run: python -m py_compile scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/daily-column-recovery.py scripts/sports-statistics.py scripts/aiscore-context.py
       - run: python scripts/test-basketball-market-recovery.py
       - run: python scripts/test-basketball-multi-overtime.py
