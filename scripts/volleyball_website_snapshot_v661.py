@@ -18,9 +18,13 @@ PATTERN=re.compile(r'(<script type="application/json" id="snapshot">)(.*?)(</scr
 def build(root=ROOT):
     def read(name):return json.loads((root/"data"/name).read_text(encoding="utf-8"))
     targets=[]
+    discovery={}
     for name in REGISTRIES:
         for r in read(name)["targets"]:
             targets.append({**{k:r[k] for k in ("key","continent","country","gender","priority")},"league":r["candidateLeague"]})
+            # Public summary only: never emit provider external IDs, URLs or binding records.
+            leads=r.get("providerLeads",[])
+            discovery[r["key"]]={"leadCount":len(leads),"bindingCount":len(r.get("providerBindings",[]))}
     if len(targets)!=250 or len({r["key"] for r in targets})!=250 or Counter(r["priority"] for r in targets)!=Counter(A=33,B=67,C=100,D=50):raise ValueError("Invalid registry")
     raw=read("volleyball-coverage-target-v412.json")
     days={}
@@ -30,7 +34,7 @@ def build(root=ROOT):
             "columns":[{"column":k,"available":c.get("available"),"applicable":c.get("applicable"),"percent":c.get("coveragePct"),"additional":c.get("additionalNeeded")} for k,c in d.get("columns",{}).items()],
             "candidates":[{"key":r["key"],"rows":r["storedProviderRows"]} for r in p.get("leagues",[]) if r.get("storedProviderRows",0)>0],
             "unresolvedRows":p.get("unresolvedStoredProviderRows")}
-    return {"version":"6.61","reportGeneratedAt":raw.get("generatedAt"),"sourceGeneratedAt":raw.get("sourceGeneratedAt"),"targets":targets,"days":days}
+    return {"version":"6.61","reportGeneratedAt":raw.get("generatedAt"),"sourceGeneratedAt":raw.get("sourceGeneratedAt"),"targets":targets,"days":days,"registryDiscovery":discovery}
 
 def render(html,snapshot):
     data=json.dumps(snapshot,ensure_ascii=False,separators=(",",":"),allow_nan=False).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
