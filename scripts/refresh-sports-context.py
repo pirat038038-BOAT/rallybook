@@ -520,6 +520,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
        if isinstance(prior,dict) and prior.get('status')=='deferred' and not prior.get('deferredAt'):prior=None
        checks[row['id']]=P['deferred_market_check'](prior,ctx['source'],at,reason)
       else:checks[row['id']]={'status':status,'source':ctx['source'],'checkedAt':at,'attemptedAt':at}
+      if sport=='basketball':
+       checks[row['id']]['priceGapReason']=reason
+       gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
       if sport=='volleyball':
        gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
        volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
@@ -541,6 +544,9 @@ def refresh(seconds=130,recent=False,hourly_odds=False):
      reason=check.get('priceGapReason','unclassified')
      gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
      volleyball_market_observations.setdefault((row['date'],row['id']),set()).add(reason)
+    if sport=='basketball':
+     reason=check.get('priceGapReason','unclassified')
+     gaps=health.setdefault('priceGapReasons',{});gaps[reason]=gaps.get(reason,0)+1
     if q:
      health['verifiedQuotes']+=1
      row['priceQuotes']=row.get('priceQuotes',[])+[q]
