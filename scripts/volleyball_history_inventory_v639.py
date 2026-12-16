@@ -84,6 +84,22 @@ def build(conn,now,*,start_day=None,days=90,priority=None,country=None,
                     if valid and (oh,oa)==(h,a):proofs.add(source)
                     else:conflicts=True
                 except (ValueError,TypeError,AttributeError,OverflowError):continue
+        # A valid score sequence alone does not establish source provenance.
+        set_proofs=set();set_conflict=False
+        if parts and "vb6_set_score_observations" in tables:
+            groups=defaultdict(list)
+            for source,seen,url,no,hp,ap in conn.execute("""SELECT source_id,observed_at,evidence_url,set_no,home_points,away_points
+                FROM vb6_set_score_observations WHERE match_id=?""",(mid,)):
+                try:
+                    parsed=urlsplit(url)
+                    if source not in proofs or not dt<=_stamp(seen)<=clock or parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password:continue
+                    groups[(source,seen,url)].append((no,hp,ap))
+                except (ValueError,TypeError,AttributeError,OverflowError):continue
+            expected=sorted(tuple(p) for p in parts)
+            for (source,seen,url),observed in groups.items():
+                if any(tuple(p) not in expected for p in observed):set_conflict=True
+                elif sorted(observed)==expected:set_proofs.add(source)
+        set_state="conflicting_observation" if set_conflict or conflicts else "reviewed_matching_sets" if set_proofs else "set_evidence_missing"
         local=dt.astimezone(TH)
         row={"id":mid,"key":league["key"],"priority":league["priority"],"country":league["country"],
             "gender":league["gender"],"league":league["league"],"season":label,
@@ -94,18 +110,19 @@ def build(conn,now,*,start_day=None,days=90,priority=None,country=None,
             **{f"set{i}":f"{parts[i-1][1]}:{parts[i-1][2]}" if len(parts)>=i else None for i in range(1,6)},
             "pointsA":sum(x[1] for x in parts) if parts else None,"pointsB":sum(x[2] for x in parts) if parts else None,
             "evidenceState":"conflicting_observation" if conflicts else "reviewed_matching_result" if proofs else "result_evidence_missing",
-            "reviewedResultSourceCount":len(proofs),"setSequenceValid":bool(parts)}
+            "reviewedResultSourceCount":len(proofs),"setSequenceValid":bool(parts),"setEvidenceState":set_state,"reviewedSetSourceCount":len(set_proofs)}
         output.append((dt,row))
     output.sort(key=lambda x:(x[0],x[1]["id"]),reverse=True)
     n=len(output)
     fields={"finalScore":sum(r["score"] is not None for _,r in output),
             "completeSetSequence":sum(r["setSequenceValid"] for _,r in output),
+            "reviewedMatchingSets":sum(r["setEvidenceState"]=="reviewed_matching_sets" for _,r in output),
             "reviewedMatchingResult":sum(r["evidenceState"]=="reviewed_matching_result" for _,r in output)}
     coverage={k:{"available":v,"applicableStored":n,"percent":round(100*v/n,2) if n else None,
                  "additionalTo90":max(0,(9*n+9)//10-v)} for k,v in fields.items()}
     per=defaultdict(Counter)
     for _,r in output:
-        c=per[r["key"]];c["stored"]+=1;c["validScore"]+=int(r["score"] is not None);c["validSetSequence"]+=int(r["setSequenceValid"]);c["reviewedResult"]+=int(r["evidenceState"]=="reviewed_matching_result")
+        c=per[r["key"]];c["stored"]+=1;c["validScore"]+=int(r["score"] is not None);c["validSetSequence"]+=int(r["setSequenceValid"]);c["reviewedResult"]+=int(r["evidenceState"]=="reviewed_matching_result");c["reviewedSets"]+=int(r["setEvidenceState"]=="reviewed_matching_sets")
     offset=(page-1)*page_size
     return {"version":"6.39","state":"audited","asOf":clock.isoformat(),"timezone":"Asia/Bangkok",
         "startDay":start_day,"days":days,"targetCompetitions":base["targetCompetitions"],
