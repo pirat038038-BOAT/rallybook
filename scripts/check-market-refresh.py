@@ -39,13 +39,15 @@ with tempfile.TemporaryDirectory() as temp:
  root=pathlib.Path(temp);D=root/'dist';OUT=D/'markets';state=root/'data/state.json.gz';cache=root/'cache';cache.mkdir();G.update(D=D,OUT=OUT,STATE=state,CACHE=cache)
  def save(p,o):R['save'](p,o)
  day=today.isoformat();matches=[];players={'a':{'url':'https://www.tennisexplorer.com/player/a/','name':'A'},'b':{'url':'https://www.tennisexplorer.com/player/b/','name':'B'}}
+ players.update({'ab':{'url':'https://www.tennisexplorer.com/doubles-team/a/b/','members':[players['a'],players['b']]},'cd':{'url':'https://www.tennisexplorer.com/doubles-team/c/d/','members':[{'url':'https://www.tennisexplorer.com/player/c/'},{'url':'https://www.tennisexplorer.com/player/d/'}]}})
  cats=[('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')]
  for n,(gender,discipline) in enumerate(cats,1):
   r=copy.deepcopy(row);r[0]='te-'+str(n);r[5]='scheduled';r[10]=discipline;r.extend(['source',day,[],[],gender,{}]);matches.append(r)
+  if discipline=='doubles':r[3:5]=['ab','cd']
  save(D/'daily/dates'/(day+'.json.gz'),{'date':day,'matches':matches,'players':players,'events':{'e':{'gender':'men'}}})
- original={'id':'te-1','day':day,'category':'men-singles','source':'https://www.tennisexplorer.com/match-detail/?id=1','checkedAt':old,'sourceHash':'original-proof','markets':{k:[] for k in R['CORE']+['oddEven']}};original['markets']['moneyline']=[{'id':'one','period':'match','unit':'winner','line':'','outcomes':['A','B'],'bookmakers':[{'name':'Source','selections':{'A':{'price':2},'B':{'price':2}}}]}]
+ original={'id':'te-1','day':day,'category':'men-singles','discipline':'singles','participantProof':[[players['a']['url']],[players['b']['url']]],'source':'https://www.tennisexplorer.com/match-detail/?id=1','checkedAt':old,'sourceHash':'original-proof','markets':{k:[] for k in R['CORE']+['oddEven']}};original['markets']['moneyline']=[{'id':'one','period':'match','unit':'winner','line':'','outcomes':['A','B'],'bookmakers':[{'name':'Source','selections':{'A':{'price':2},'B':{'price':2}}}]}]
  save(OUT/'matches/te-1.json.gz',original);save(OUT/'index.json',{'matches':{'te-1':{'day':day,'category':'men-singles','checkedAt':old,'quotes':1,'markets':{'moneyline':1}}}})
- def parse(body,people,mid,checked):return {'id':mid,'checkedAt':checked,'sourceHash':'new-proof','markets':{k:[] for k in R['CORE']+['oddEven']},'marketStatus':{k:{'state':'not_offered'} for k in R['CORE']}}
+ def parse(body,people,mid,checked):return {'id':mid,'participantProof':[sorted(original_parser['expected_members'](p)) for p in people],'checkedAt':checked,'sourceHash':'new-proof','markets':{k:[] for k in R['CORE']+['oddEven']},'marketStatus':{k:{'state':'not_offered'} for k in R['CORE']}}
  original_parser=G['M'];G['M']={**original_parser,'parse':parse};calls=[]
  def source(req,timeout):calls.append(req.full_url);return io.BytesIO(b'public verified fixture')
  real=G['urllib'].request.urlopen;G['urllib'].request.urlopen=source
