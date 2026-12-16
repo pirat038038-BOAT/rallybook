@@ -515,6 +515,7 @@ def self_test():
 
 COURT_COVERAGE_DEFINITION='identity_bound_agreed_event_detail_reviewed_catalogue_v2'
 COURT_COLUMNS=('venue','specificSurface')
+ROUND_COVERAGE_DEFINITION='explicit_normalized_agreeing_round_v2'
 
 def court_audit_values(row,event,reviewed,verified_surface):
     """Resolve independent court and venue facts; conflicting values stay missing."""
@@ -533,10 +534,12 @@ def court_audit_values(row,event,reviewed,verified_surface):
             'specificSurface':next(iter(surfaces)) if len(surfaces)==1 and 'MIXED' not in surfaces else None,
             'venueConflict':len(venues)>1,'surfaceConflict':len(surfaces)>1}
 
-def court_comparable_prior(day, same_definition):
-    if same_definition:return day
-    return {**day,'columns':{k:v for k,v in day.get('columns',{}).items() if k not in COURT_COLUMNS},
-            'persistentColumnGaps':{k:v for k,v in day.get('persistentColumnGaps',{}).items() if k not in COURT_COLUMNS}}
+def court_comparable_prior(day, same_definition, same_round=True):
+    excluded=set() if same_definition else set(COURT_COLUMNS)
+    if not same_round:excluded.add('round')
+    if not excluded:return day
+    return {**day,'columns':{k:v for k,v in day.get('columns',{}).items() if k not in excluded},
+            'persistentColumnGaps':{k:v for k,v in day.get('persistentColumnGaps',{}).items() if k not in excluded}}
 
 def main():
     f=runpy.run_path(str(ROOT/'scripts/tennis-match-fields.py'))
@@ -610,11 +613,12 @@ def main():
                      'profileAudit':profile_status,'profilePerformance':{'requestedSides':len(requests),'uniqueRequests':unique_requests,'reusedRequests':len(requests)-unique_requests if unique_requests is not None else None,'elapsedMs':round((time.monotonic()-profile_started)*1000)},'careerHighSideStates':high_states,'columns':cols,'rankGroups':grouped_rank_coverage(groups,doc['events'],cols),'below90':[k for k,v in cols.items() if v['state']=='below_target'],
                      'allApplicableMet':bool(groups) and all(v['state'] in ('met','not_applicable') for v in cols.values())})
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
-            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed courts. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
+            'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed courts. Round requires explicit normalized agreeing labels; qualifying is distinct from main draw. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
     report['auditState']='checked'
     report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
     report['courtCoverageDefinition']=COURT_COVERAGE_DEFINITION
+    report['roundCoverageDefinition']=ROUND_COVERAGE_DEFINITION
     dest=DAILY/'auto-column-coverage.json';tmp=dest.with_suffix('.tmp')
     try:previous=json.loads(dest.read_text())
     except (OSError,ValueError):previous={}
@@ -623,7 +627,8 @@ def main():
         for d in days:
             original_old=previous_days.get(d['date'],{})
             same_court=previous.get('courtCoverageDefinition')==COURT_COVERAGE_DEFINITION
-            old_day=court_comparable_prior(original_old,same_court)
+            same_round=previous.get('roundCoverageDefinition')==ROUND_COVERAGE_DEFINITION
+            old_day=court_comparable_prior(original_old,same_court,same_round)
             same_definition=previous.get('careerHighCoverageDefinition')==report['careerHighCoverageDefinition']
             d['changeSincePreviousAudit']=compare_missing(d,old_day,same_definition)
             d['rankGroupChanges']=compare_rank_groups(d,old_day,same_definition)
@@ -631,8 +636,9 @@ def main():
             d['beforeAfter']={'beforeGeneratedAt':previous.get('generatedAt'),'afterGeneratedAt':report['generatedAt'],
                 'beforeFixtureSourceUpdatedAt':previous.get('fixtureSourceUpdatedAt'),'afterFixtureSourceUpdatedAt':report['fixtureSourceUpdatedAt'],
                 'columns':before_after(d,old_day,same_definition)}
-            if not same_court and original_old.get('state')=='checked' and d.get('state')=='checked':
-                for field in COURT_COLUMNS:
+            changed_fields=(() if same_court else COURT_COLUMNS)+(() if same_round else ('round',))
+            if changed_fields and original_old.get('state')=='checked' and d.get('state')=='checked':
+                for field in changed_fields:
                     d['beforeAfter']['columns'][field]={'state':'definition_changed','beforePct':original_old.get('columns',{}).get(field,{}).get('pct'),'afterPct':d['columns'][field].get('pct')}
     prior_days={d['date']:d for d in previous.get('days',[]) if isinstance(d,dict) and 'date' in d} if isinstance(previous,dict) and previous.get('auditState')=='checked' else {}
     prior_stamp=previous.get('generatedAt') if prior_days else None
@@ -641,7 +647,7 @@ def main():
     for d in days:
         d['rankRecoveryPriorities']=rank_recovery_priorities(d)
         d['rankGapStreaks']=rank_gap_streaks(d,prior_days.get(d['date'],{}),report['generatedAt'],prior_stamp,same_definition)
-        d['persistentColumnGaps']=persistent_column_gaps(d,court_comparable_prior(prior_days.get(d['date'],{}),previous.get('courtCoverageDefinition')==COURT_COVERAGE_DEFINITION),report['generatedAt'],prior_stamp,same_definition)
+        d['persistentColumnGaps']=persistent_column_gaps(d,court_comparable_prior(prior_days.get(d['date'],{}),previous.get('courtCoverageDefinition')==COURT_COVERAGE_DEFINITION,previous.get('roundCoverageDefinition')==ROUND_COVERAGE_DEFINITION),report['generatedAt'],prior_stamp,same_definition)
         d['dataQualityVerification']=verify_column_integrity(d)
         d['matchRecoveryPlan']=match_recovery_plan(d) if d['dataQualityVerification']['state']=='valid' else []
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
