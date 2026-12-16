@@ -25,6 +25,51 @@ def missing_table_fields(row,sport):
         n+=sum(not count(overall.get(k) if overall.get(k) is not None else s.get(k)) for k in keys)
     return n
 
+def basketball_current_table_decision(old,new,now):
+    """Bounded retention of a more complete, same-season source snapshot.
+
+    Never splice records across observation times. A partial response may
+    temporarily lose teams or W/L fields. Retain the whole older observation
+    for at most six hours, without claiming a new successful observation.
+    """
+    def instant(v):
+        try:
+            t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.tzinfo is not None and t<=now else None
+        except (TypeError,ValueError,AttributeError):return None
+    def evidence(table):
+        if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider') not in ('ESPN','Scores24','AiScore'):return None
+        at=instant(table.get('checkedAt'))
+        rows=table.get('rows')
+        if not at or not isinstance(rows,list) or not rows or not isinstance(table.get('source'),str) or not table['source'].startswith('https://'):return None
+        seasons=set();teams=collections.defaultdict(list)
+        for r in rows:
+            if not isinstance(r,dict) or r.get('provider')!=table['provider'] or r.get('source')!=table['source'] or r.get('basis')!='latest_verified_table' or instant(r.get('checkedAt'))!=at:return None
+            tid=r.get('teamId');scope=r.get('scope');season=r.get('season')
+            if not isinstance(tid,str) or tid.strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') or not isinstance(scope,str) or not scope.strip() or not isinstance(season,str) or not season.strip():return None
+            seasons.add((season,r.get('seasonYear'),r.get('seasonId')))
+            teams[tid].append(r)
+        if len(seasons)!=1:return None
+        fields={}
+        for tid,records in teams.items():
+            # Do not count ambiguous multi-group identities as recoverable cells.
+            if len(records)!=1:continue
+            r=records[0]
+            fields[tid]=(r['scope'],int(count(r.get('rank')) and r['rank']>0)+3*int(BASKETBALL_RECORD(r)))
+        return at,seasons,fields
+    if not isinstance(old,dict) or not isinstance(new,dict):return 'replace'
+    if any(old.get(k)!=new.get(k) for k in ('sport','provider','source','leagueName','gender')):return 'replace'
+    before=evidence(old);after=evidence(new)
+    if not before or not after:return 'replace'
+    old_at,old_seasons,old_fields=before
+    new_at,new_seasons,new_fields=after
+    if old_seasons!=new_seasons or now-old_at>=dt.timedelta(hours=6):return 'replace'
+    if new_at<old_at:return 'newer_cache_retained'
+    # A stage/scope change for a shared team is not a partial refresh.
+    if any(old_fields[t][0]!=new_fields[t][0] for t in old_fields.keys()&new_fields.keys()):return 'replace'
+    if sum(v[1] for v in old_fields.values())>sum(v[1] for v in new_fields.values()):return 'partial_retained'
+    return 'replace'
+
 def table_priority(docs,today):
     scores=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
