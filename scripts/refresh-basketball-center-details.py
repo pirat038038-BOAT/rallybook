@@ -40,14 +40,15 @@ def rank_jobs(jobs,attempts,now):
         if stamp and 0<=(now-stamp).total_seconds()<=14*86400:
             recent.append((stamp,value))
     recent.sort(key=lambda item:item[0],reverse=True)
-    prefer_repair=not any(v.get('kind')=='repair' for _,v in recent[:2])
-    # If all previous attempts have been repairs, prefer new matches.
-    if recent and recent[0][1].get('kind')=='repair':prefer_repair=False
+    window='historical' if jobs[0].get('historical') is True else 'recent'
+    # Repair cadence is local to the actual window, not the scheduled slot.
+    # Legacy checkpoints count until replaced by window-aware observations.
+    local=[v for _,v in recent if v.get('window',window)==window and v.get('kind') in ('new','repair')]
+    prefer_repair=not any(v['kind']=='repair' for v in local[:2])
     preferred=[j for j in jobs if j['repair']==prefer_repair] or jobs
     # Keep independent fairness clocks for the actual selected window.
     # Older checkpoints have no window: use their global timestamp as a
     # conservative fallback until that feed is attempted in this window.
-    window='historical' if jobs[0].get('historical') is True else 'recent'
     feed_last={};legacy_last={}
     for stamp,value in recent:
         feed=value.get('feed')
@@ -113,9 +114,12 @@ def queue_report(jobs,job,now):
         key=('historical' if j['historical'] else 'recent',j['feed'])
         group=groups.setdefault(key,{'window':key[0],'feed':key[1],'new':0,'repair':0})
         group['repair' if j['repair'] else 'new']+=1
+    preferred_window='historical' if historical_slot(now) else 'recent'
+    selected_window=('historical' if job['historical'] else 'recent') if job else None
     return {'schema':1,'sport':'basketball','basis':'eligible_retained_espn_summary_jobs_after_cooldown',
             'checkedAt':now.isoformat(),'historyDays':HISTORY_DAYS,'recentDays':RECENT_DAYS,
-            'preferredWindow':'historical' if historical_slot(now) else 'recent',
+            'preferredWindow':preferred_window,'selectedWindow':selected_window,
+            'windowFallback':selected_window is not None and selected_window!=preferred_window,
             'historicalHoursBangkok':list(HISTORICAL_HOURS),'historicalSlotsPerDay':len(HISTORICAL_HOURS),'recentSlotsPerDay':24-len(HISTORICAL_HOURS),
             'maxSummaryAttempts':MAX_SUMMARY_ATTEMPTS,'eligibleJobs':len(jobs),
             'matchedHints':sum(bool(j.get('hintFields')) for j in jobs),
