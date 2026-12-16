@@ -192,7 +192,7 @@ function coverageTarget(rows,hasArchive,target=90){
  const metric=(id,label,n,d,action,blocked=false,extra={})=>{
   const pct=d>0&&n!==null?100*n/d:null;
   const need=d>0&&n!==null?Math.max(0,Math.ceil(d*threshold/100)-n):null;
-  metrics.push({id,label,n,d,pct,need,target:threshold,status:blocked?'review':pct===null?'unknown':pct>=threshold?'pass':'below',action,...extra});
+  metrics.push({id,label,n,d,pct,need,target:threshold,status:blocked?'review':pct===null?'unknown':pct>=threshold&&(extra.need??need)===0?'pass':'below',action,...extra});
  };
  const m=coverageSummary(rows),matched=rows.filter(r=>r.gap!==null),known=rows.filter(r=>r.n!==null);
  metric('fields','ช่องสถิติตาราง',m.fields,m.fieldTotal,'เติมช่องสถิติจากตารางต้นทาง');
