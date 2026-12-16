@@ -309,11 +309,15 @@ if basketball_snapshot_dir is not None:
   summary_args=['--recovery-hints',str(pathlib.Path(summary_dir)/'summary-hints.json')]
   comparison_args=['--compare-summary',summary_dir]
  except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
-  print('Basketball hints unavailable, using existing rotation:',type(e).__name__,flush=True)
-try:
- guarded_run([sys.executable,'scripts/refresh-basketball-center-details.py',*summary_args],cwd=ROOT,check=True,timeout=35)
-except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
- print('Optional basketball center detail refresh unavailable:',type(e).__name__,flush=True)
+  print('Basketball summary baseline unavailable; skip optional recovery:',type(e).__name__,flush=True)
+# No optional Summary writes without a same-run baseline for verification.
+if comparison_args:
+ try:
+  guarded_run([sys.executable,'scripts/refresh-basketball-center-details.py',*summary_args],cwd=ROOT,check=True,timeout=35)
+ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
+  print('Optional basketball center detail refresh unavailable:',type(e).__name__,flush=True)
+else:
+ print('Basketball Summary recovery skipped: no verified baseline',flush=True)
 # Compare exactly the same retained dates, not aggregate counts from different days.
 football_after=None
 if football_before is not None:
@@ -387,10 +391,12 @@ except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as e:
 try:
  guarded_run(['node','scripts/basketball-center-readiness.cjs',*comparison_args],cwd=ROOT,check=True,timeout=60)
 except subprocess.CalledProcessError as e:
- if e.returncode==3:
-  raise RuntimeError('Basketball verified detail evidence decreased on unchanged fixtures') from e
+ if e.returncode==3 or comparison_args:
+  raise RuntimeError('Basketball Summary publication blocked: comparison failed or prior evidence decreased') from e
  print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
 except (OSError,subprocess.TimeoutExpired) as e:
+ if comparison_args:
+  raise RuntimeError('Basketball Summary publication blocked: comparison unavailable') from e
  print('Basketball league readiness unavailable:',type(e).__name__,flush=True)
 finally:
  if basketball_snapshot_dir is not None:
