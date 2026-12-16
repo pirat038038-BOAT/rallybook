@@ -155,7 +155,7 @@ class SummaryHintsTest(unittest.TestCase):
         self.assertEqual(load(path, NOW), {})
         legacy = {'at':(NOW-dt.timedelta(hours=1)).isoformat(), 'feed':FEED}
         current = {'at':NOW.isoformat(), 'feed':FEED, 'kind':'repair', 'window':'recent'}
-        expired = {'at':(NOW-dt.timedelta(days=15)).isoformat()}
+        expired = {'at':(NOW-dt.timedelta(days=15)).isoformat(),'feed':FEED}
         save(path, {MID:legacy, OTHER:current, 'espn-basketball-125':expired})
         self.assertEqual(load(path, NOW), {MID:legacy, OTHER:current})
         original = path.read_bytes()
@@ -202,6 +202,12 @@ class SummaryHintsTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 method()
             self.assertEqual(len(calls), 1)
+            # Another eligible ID cannot consume a second reservation this hour.
+            with patch.dict(method.__globals__, {'collect_jobs':lambda *a:[{**job,'mid':OTHER}]}):
+                method()
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(reports[-1]['outcome'], 'hour_already_reserved')
+            self.assertEqual(reports[-1]['summaryAttempts'], 0)
             def resumed(dist, now, attempts, hints):
                 self.assertIn(job['mid'], attempts)
                 return []
@@ -209,6 +215,17 @@ class SummaryHintsTest(unittest.TestCase):
                 method()
             self.assertEqual(len(calls), 1)
             self.assertEqual(reports[-1]['outcome'], 'no_eligible_job')
+
+    def test_hour_reservation_boundary(self):
+        reserved = MODULE['hour_reserved']
+        clock = NOW + dt.timedelta(minutes=25)
+        for stamp, expected in ((NOW,True),(NOW-dt.timedelta(microseconds=1),False),
+                                (clock,True),(NOW-dt.timedelta(hours=1),False)):
+            self.assertEqual(reserved({MID:{'at':stamp.isoformat(),'feed':FEED}},clock),expected)
+        self.assertFalse(reserved({},clock))
+        self.assertFalse(reserved({MID:{'at':clock.isoformat(),'feed':FEED}},NOW+dt.timedelta(hours=1)))
+        # The same instant in Bangkok and UTC must share the reservation.
+        self.assertTrue(reserved({MID:{'at':NOW.isoformat(),'feed':FEED}},clock.astimezone(MODULE['TZ'])))
 
     def test_backoff_prevents_provider_call_and_attempt_write(self):
         hold = self.dist / 'hold.json'
