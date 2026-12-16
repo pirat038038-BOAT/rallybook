@@ -1,6 +1,12 @@
 name: Rallybook independent website deploy
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '47 * * * *'
+  workflow_run:
+    workflows: ["Rallybook hourly five-sport data refresh"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -11,6 +17,7 @@ on:
       - 'wrangler.independent.json'
       - 'scripts/prepare-independent.py'
       - 'scripts/verify-independent.py'
+      - 'scripts/independent-deploy-needed.py'
       - 'scripts/check-*.cjs'
       - 'scripts/check-independent.*'
       - '.github/actions/deploy-independent/**'
@@ -22,7 +29,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -35,7 +47,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check committed release identity without provider requests
+        id: release
+        env:
+          RALLYBOOK_SITE_URL: ${{ vars.RALLYBOOK_SITE_URL }}
+        run: |
+          python scripts/independent-deploy-needed.py --self-test
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_run" ]; then
+            python scripts/independent-deploy-needed.py
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify source without provider requests
+        if: steps.release.outputs.needed == 'true'
         run: |
           node scripts/check-daily-ui.cjs
           node scripts/check-rank-history-charts.cjs
@@ -52,6 +76,7 @@ jobs:
           node scripts/check-research-online.cjs
           python scripts/check-independent.py
       - uses: ./.github/actions/deploy-independent
+        if: steps.release.outputs.needed == 'true'
         with:
           site-url: ${{ vars.RALLYBOOK_SITE_URL }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
