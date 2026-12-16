@@ -3,6 +3,7 @@
 No network calls, no synthetic observations, no changes to fixture identity.
 """
 import datetime as dt
+from copy import deepcopy
 import gzip
 import json
 import pathlib
@@ -179,15 +180,78 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
                                  invalidArchiveMatchIds=invalid_ids)
     return best
 
+def observation_key(q):
+    """Compare complete observations, not individual prices across providers."""
+    return (q.get("provider"),q.get("source")," ".join(q["sides"][0]["bookmaker"].split()).casefold(),
+            instant(q.get("checkedAt")),stage(q),q.get("period") or "match")
+
+
+def direct_candidates(row,now,verify):
+    # Existing board observations are a second recovery route when the
+    # archive is absent, incomplete or stale. Never re-stamp a quote.
+    if row.get("status") not in ("scheduled","live") or row.get("sourceConflicts"):
+        return [],0
+    offers=row.get("priceQuotes")
+    if not isinstance(offers,list):
+        return [],0
+    result=[];rejected=0
+    for q in offers:
+        if not isinstance(q,dict):
+            rejected+=1;continue
+        if q.get("observationBasis")=="archive_verified_pair" or q.get("dailyArchiveBridge") is True:
+            continue
+        if not isinstance(q.get("provider"),str) or not q["provider"].strip():
+            rejected+=1;continue
+        # Require a native, exact binding and actual provider URL. The
+        # existing shared validator handles Scores24 native team context.
+        try:
+            u=urlsplit(q.get("source") or "")
+            if u.scheme!="https" or not u.hostname or u.username or u.password:
+                rejected+=1;continue
+            b=q.get("rowBinding")
+            if b is not None and (not isinstance(b,dict) or any(type(row.get(k)) is not type(v) for k,v in b.items())):
+                rejected+=1;continue
+            if not verify(row,q,now):
+                rejected+=1;continue
+        except (TypeError,ValueError,KeyError,AttributeError):
+            rejected+=1;continue
+        result.append(q)
+    return result,rejected
+
+
+def select_recovery_pair(row,archived,now,verify):
+    direct,rejected=direct_candidates(row,now,verify)
+    groups=defaultdict(list)
+    for q,origin in [(q,"direct") for q in direct]+([(archived,"archive")] if archived else []):
+        groups[observation_key(q)].append((q,origin))
+    choices=[];conflicts=0
+    for key,entries in groups.items():
+        if len({tuple(s["price"] for s in q["sides"]) for q,_ in entries})!=1:
+            conflicts+=1;continue
+        # Prefer original direct proof for an identical archived observation.
+        q,origin=min(entries,key=lambda item:(item[1]!="direct",json.dumps(item[0],sort_keys=True)))
+        choices.append((q,origin))
+    if not choices:return None,None,rejected,conflicts,len(direct)
+    # Timestamp is primary; prefer direct proof for equal timestamps.
+    q,origin=max(choices,key=lambda item:(instant(item[0]["checkedAt"]),item[1]=="direct",
+                                        item[0]["provider"],item[0]["source"],json.dumps(item[0],sort_keys=True)))
+    return q,origin,rejected,conflicts,len(direct)
+
+
 def apply(doc,archive,now):
     if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
         raise ValueError("Snapshot identity mismatch")
     gaps={};rejections={};segments={}
     found=pairs(doc["matches"],archive["records"],now,gaps,rejections,segments)
     changed=0
+    routes=Counter();providers=Counter();direct_rows=0;rejected_direct=0;conflicting_groups=0
+    verify=runpy.run_path(str(ROOT/"scripts/sports-context.py"))["volleyball_named_current"]
+    counts=Counter(m["id"] for m in doc["matches"])
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
-        q=found.get(m["id"])
+        if counts[m["id"]]!=1:continue
+        q,origin,rejected,conflicts,direct_count=select_recovery_pair(m,found.get(m["id"]),now,verify)
+        rejected_direct+=rejected;conflicting_groups+=conflicts;direct_rows+=bool(direct_count)
         if not q: continue
         # Never project a pair that would fail the board's freshness audit.
         candidate={**m,"prices":[s["price"] for s in q["sides"]],"priceInfo":q}
@@ -198,14 +262,18 @@ def apply(doc,archive,now):
         # Do not let a newer but invalid board pair block verified recovery.
         if fresh_pair(m,now) and old_time and old_time>=instant(q["checkedAt"]):continue
         m["prices"]=[s["price"] for s in q["sides"]]
-        m["priceInfo"]=q
+        m["priceInfo"]=deepcopy(q)
         changed+=1
+        routes[origin]+=1;providers[q["provider"]]+=1
     active={m["id"] for m in doc["matches"] if m.get("status") in ("scheduled","live")}
     live={m["id"] for m in doc["matches"] if m.get("status")=="live"}
     return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
             "activeWithArchivePair":len(active.intersection(found)),
             "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
-            "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections,"activeArchiveGapSegments":segments}
+            "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections,"activeArchiveGapSegments":segments,
+            "multiSourceRecovery":{"directCandidateFixtures":direct_rows,"rejectedDirectOffers":rejected_direct,
+                "conflictingObservationGroups":conflicting_groups,"changedByRoute":dict(sorted(routes.items())),
+                "changedByProvider":dict(sorted(providers.items())),"networkRequests":0}}
 
 def recover_superlega_round(doc,manifest,now):
     # Manually corroborated, fixture-specific evidence only. Never bind a
