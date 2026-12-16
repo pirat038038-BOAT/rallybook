@@ -25,7 +25,7 @@ permissions:
   actions: read
 jobs:
   validate:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.name == 'Football missing standings recovery')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -54,7 +54,7 @@ jobs:
           run=json.loads(subprocess.check_output(['gh','api','repos/'+os.environ['REPO']+'/actions/runs/'+rid]))
           allowed={'Football historical season backfill':('history','football-season-backfill-review','.github/workflows/football-season-backfill.yml'),'Football missing standings recovery':('standings','football-missing-standings-review','.github/workflows/football-missing-standings.yml')}
           entry=allowed.get(run.get('name'))
-          if not entry or run.get('path')!=entry[2] or run.get('head_branch')!='main' or run.get('conclusion')!='success' or run.get('event') not in ('push','workflow_dispatch') or (run.get('head_repository') or {}).get('full_name')!=os.environ['REPO']:raise SystemExit('Untrusted or incomplete recovery run')
+          if not entry or run.get('path')!=entry[2] or run.get('head_branch')!='main' or run.get('conclusion')!='success' or run.get('event') not in ('push','workflow_dispatch','schedule') or (run.get('head_repository') or {}).get('full_name')!=os.environ['REPO']:raise SystemExit('Untrusted or incomplete recovery run')
           if os.environ['KIND'] and os.environ['KIND']!=entry[0]:raise SystemExit('Candidate type mismatch')
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('run_id='+rid,file=f)
