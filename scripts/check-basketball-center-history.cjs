@@ -132,3 +132,27 @@ const apiInv=C.matchStatisticsInventory([C.matchStatObservation(api,{binding:{pr
 assert.equal(A.matchStatisticsSlice(apiInv).individualOT.pct,null);
 assert.equal(A.matchStatisticsSlice(apiInv).groups.teamBox,null);
 console.log('PASS known overtime denominator, individual versus aggregate OT, legacy inventory and season-specific period coverage');
+
+
+// V8.59: exercise the actual producer -> JSON -> browser validator boundary.
+const mapped={...otLeague,id:'BB0003',status:'verified'};
+const makeReport=rows=>JSON.parse(JSON.stringify({
+ schema:1,sport:'basketball',basis:'retained_native_fixture_observations_not_worldwide_coverage',
+ checkedAt:new Date(now).toISOString(),from:'2020-12-01',to:'2020-12-31',
+ leagues:[{id:mapped.id,provider:'ESPN',mappingStatus:mapped.status,completed:rows.length,
+ detailCoverage:{matchStatisticsInventory:C.matchStatisticsInventory(rows,'ESPN')}}]
+}));
+const roundTrip=A.matchStatisticsCoverage(makeReport([observed,missing,legacy]),mapped,now);
+assert.ok(roundTrip);
+assert.equal(A.matchStatisticsSlice(roundTrip).overtime.pct,50);
+assert.equal(A.matchStatisticsSlice(roundTrip).individualOT.pct,50);
+assert.equal(A.matchStatisticsSlice(roundTrip).otUnknown,1);
+for(const row of [
+ {...observed,otExpected:false},{...observed,otIndividualCount:0},
+ {...observed,otIndividualCount:19},{...observed,otIndividualVerified:undefined},
+ {...observed,otIndividualCount:null},{...observed,observedOT:false}
+])assert.equal(A.matchStatisticsCoverage(makeReport([row]),mapped,now),null);
+const legacyOnly=A.matchStatisticsCoverage(makeReport([legacy]),mapped,now);
+assert.ok(legacyOnly);
+assert.equal(A.matchStatisticsSlice(legacyOnly).overtime.pct,null);
+console.log('PASS readiness producer/JSON/browser validation round-trip and malformed overtime rejection');
