@@ -32,6 +32,17 @@ def listing_failure_kind(error):
   return 'no_verified_rows'
  return 'parse_or_source_error'
 
+def listing_shape_kind(shape):
+ # An empty result is not proof of no matches. Distinguish layout, date
+ # and row rejection without exposing provider HTML or guessing dates.
+ if not shape:return 'response_unavailable'
+ if not shape.get('resultTables'):return 'no_result_tables'
+ if not shape.get('datedTables'):return 'no_verified_table_date'
+ if not shape.get('requestedDateTables'):return 'requested_date_not_present'
+ if not shape.get('matchRows'):return 'no_match_rows'
+ if not shape.get('requestedDateRows'):return 'rows_rejected_or_other_date'
+ return 'dated_rows_present'
+
 def overdue(date,time,now=NOW):
  if time:
   try:return now-dt.datetime.fromisoformat(date+'T'+time).replace(tzinfo=TZ)>dt.timedelta(hours=6)
@@ -782,11 +793,12 @@ def refresh():
  dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
+  shape={}
   try:
-   body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat()) if r['sourceDate']==day.isoformat()]
+   body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
-   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows)}
-  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e)}
+   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows),'listingShape':shape}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   for day,rows,evidence in pool.map(get_day,sorted(dates)):
@@ -804,6 +816,7 @@ def refresh():
   for failure in report['sourceFailures']:
    kind=failure['failureKind'];failure_counts[kind]=failure_counts.get(kind,0)+1
   print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
+  print('Tennis listing structural evidence:',json.dumps([{'date':f['sourceDate'],'kind':f['listingShapeKind'],'counts':f['listingShape']} for f in report['sourceFailures']],sort_keys=True),flush=True)
  if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
  report['listingUnconfirmedTerminal']=0
  for r in fresh.values():
