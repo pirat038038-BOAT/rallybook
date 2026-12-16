@@ -47,10 +47,11 @@ def plan(old_index, new_index, day, now, read_old, read_new):
                     report['blockers'].append('candidate_asset_too_large')
                     report['state']='blocked'
                 else:
-                    old_meta=merged['sports'][sport]
+                    old_meta=copy.deepcopy(merged['sports'][sport])
                     old_meta['dates'][day]=copy.deepcopy(meta['dates'][day])
                     # Only replace evidence for the reviewed day.
                     old_meta['sources']=[s for s in old_meta.get('sources',[]) if s.get('date')!=day]+[copy.deepcopy(s) for s in meta.get('sources',[]) if s.get('date')==day]
+                    merged['sports'][sport]=old_meta
                     if old_raw!=new_raw:
                         assets[path]=new_raw
                     report['state']='staged_dry_run'
