@@ -49,7 +49,18 @@ assert M['football_player_match_stats']({'statistics':{'goals':5}})=={}
 explicit=event('post')
 explicit['rosters']=[{'team':{'id':'11'},'roster':[{**athlete(1,True),**stats_entry}]}]
 assert M['normalize'](explicit,'football','League','stamp')['matchMetadata']['lineups'][0]['players'][0]['matchStats']=={'minutesPlayed':90,'goals':0,'played':True}
-print('PASS: football metadata, events, lineup identity, formation and explicit per-match statistics')
+# Explicit goalkeeper observations; do not substitute team clean sheets.
+keeper={'position':{'abbreviation':'GK'},'played':True,'stats':[{'name':'saves','value':'4'},{'name':'shotsOnTargetFaced','value':5},{'name':'goalsConceded','value':1},{'name':'cleanSheets','value':0},{'name':'seasonSaves','value':99}]}
+assert M['football_player_match_stats'](keeper)=={'saves':4,'shotsOnTargetFaced':5,'goalsConceded':1,'cleanSheets':0,'played':True}
+assert M['football_player_match_stats']({**keeper,'position':{'abbreviation':'DF'}})=={'played':True}
+assert M['football_player_match_stats']({**keeper,'played':False})=={'played':False}
+assert M['football_player_match_stats']({**keeper,'played':None})=={}
+assert M['football_player_match_stats']({**keeper,'stats':[{'name':'saves','value':6},{'name':'shotsOnTargetFaced','value':5},{'name':'cleanSheets','value':1},{'name':'goalsConceded','value':1}]})=={'played':True,'goalsConceded':1}
+assert M['football_player_match_stats']({**keeper,'stats':[{'name':'cleanSheets','value':2},{'name':'saves','value':0},{'name':'saves','value':1}]})=={'played':True}
+gk=event('post')
+gk['rosters']=[{'team':{'id':'11'},'roster':[{**athlete(1,True),**keeper}]}]
+assert M['normalize'](gk,'football','League','stamp')['matchMetadata']['lineups'][0]['players'][0]['matchStats']['saves']==4
+print('PASS: football metadata, events, lineup identity, formation and explicit per-match statistics including goalkeepers')
 
 # Regulation halves: require two explicit IDs, final state and score reconciliation.
 half=event('post')

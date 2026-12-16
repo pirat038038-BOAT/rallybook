@@ -130,6 +130,11 @@ def football_player_match_stats(entry):
  # Accept only explicitly named numeric per-match roster stats. Do not use
  # season totals, generic scoring events, or the score of the team.
  keys={'minutesPlayed','goals','assists','yellowCards','redCards'}
+ # Exact, explicit match-level goalkeeper fields only. No team-score inference.
+ pos=entry.get('position')
+ is_keeper=isinstance(pos,dict) and any(isinstance(pos.get(k),str) and pos[k].strip().lower() in ('g','gk','goalkeeper') for k in ('displayName','abbreviation'))
+ keeper_keys={'saves','goalsConceded','shotsOnTargetFaced','cleanSheets'}
+ if is_keeper:keys.update(keeper_keys)
  raw=entry.get('stats')
  result={}
  if isinstance(raw,list):
@@ -148,6 +153,13 @@ def football_player_match_stats(entry):
  if result.get('played') is False and any(result.get(k,0)>0 for k in ('minutesPlayed','goals','assists')):
   result.pop('played',None)
   for k in ('minutesPlayed','goals','assists'):result.pop(k,None)
+ if is_keeper:
+  # A listed substitute is not proof of a goalkeeper appearance.
+  if entry.get('played') is False or not (result.get('played') is True or result.get('minutesPlayed',0)>0):
+   for k in keeper_keys:result.pop(k,None)
+  if result.get('cleanSheets') not in (None,0,1) or result.get('cleanSheets')==1 and result.get('goalsConceded',0)>0:result.pop('cleanSheets',None)
+  if 'saves' in result and 'shotsOnTargetFaced' in result and result['saves']>result['shotsOnTargetFaced']:
+   result.pop('saves');result.pop('shotsOnTargetFaced')
  return result
 
 def football_match_lineups(event,competition,team_ids):
