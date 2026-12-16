@@ -364,6 +364,11 @@ jobs:
         run: |
           node scripts/football-v12-league-master.cjs dist/sports-detail/football/league-master.json.gz
           node scripts/check-football-v12-league-master.cjs --retained
+      - name: Build canonical Football daily column dashboard
+        run: |
+          python scripts/check-football-column-dashboard.py
+          node scripts/check-football-column-dashboard.cjs
+          python scripts/football-column-dashboard.py --output dist/sports-detail/football/column-dashboard.json.gz
       - name: Preserve verified data on private main
         id: verified_main
         shell: bash
