@@ -43,6 +43,10 @@ def listing_shape_kind(shape):
  if not shape.get('requestedDateRows'):return 'rows_rejected_or_other_date'
  return 'dated_rows_present'
 
+def listing_dates(start,today):
+ # Collect through D+7 (source date); Bangkok board dates can differ.
+ return {start+dt.timedelta(days=i) for i in range((today-start).days+8)}
+
 def listing_empty_allowed(day,today,shape):
  # Future zero rows require an explicitly dated empty result table.
  # A generic landing page, wrong date or rejected rows is not an empty board.
@@ -810,7 +814,7 @@ def refresh():
    ids.add(row[0]);unique.append(row);old[row[0]]=(date,row)
   doc['matches']=unique
  start=min(dt.date.fromisoformat(index['asOf']),TODAY-dt.timedelta(days=3))-dt.timedelta(days=1)
- dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
+ dates=listing_dates(start,TODAY)
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
   shape={};digest=None
