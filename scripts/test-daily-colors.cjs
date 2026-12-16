@@ -19,4 +19,13 @@ for(const sport of ['football','basketball','volleyball','badminton']){
  check(6,{...base,prices:[null,2.5]},'');
  check(6,{...base,prices:[Infinity,2.5]},'');
 }
-console.log('Daily color checks passed: '+count);
+const cssText=fs.readFileSync(path.join(__dirname,'../dist/sports-board.css'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../dist/sports.html'),'utf8');
+const palette=[['rank-current','#003399'],['rank-previous','#006400'],['stat-win','#0000FF'],['stat-draw','#000000'],['stat-loss','#FF0000'],['odds-win','#D6EEFF'],['odds-draw','#FFE4CC'],['odds-loss','#FFD6E0']];
+for(const [name,color] of palette){
+ assert.ok(cssText.split('\n').some(line=>line.includes('#sports-results td.rb-'+name)&&line.includes(color)&&line.includes('!important')),name+' CSS missing');count++;
+}
+assert.ok(html.includes('sports-board.css?v='));count++;
+assert.ok(html.includes('sports-daily.js?v='));count++;
+console.log('Daily color and asset checks passed: '+count);
+
