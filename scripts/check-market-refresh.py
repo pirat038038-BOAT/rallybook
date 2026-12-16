@@ -125,3 +125,23 @@ assert selected[0][0]=='te-1034' and selected[4][0]=='te-1030' and selected[14][
 assert selected[6][0]=='te-1032' and selected[16][0]=='te-1033'
 assert selected[9][1]==selected[19][1]==(today+dt.timedelta(days=1)).isoformat()
 print('PASS: specific-court reservation, no duplicated round requests, unchanged budget and future allocation.')
+
+
+# V10: protect tomorrow through D+3 even when today's board is large.
+future_jobs=[]
+for i in range(90):
+    offset=0 if i<60 else 1+(i-60)//10
+    day=today+dt.timedelta(days=offset)
+    future_jobs.append((offset,'2026-12-01T00:00:00+07:00','te-'+str(5000+i),
+        day.isoformat(),roundrow,{}, {},'men-singles',i%10))
+planned=R['hourly_order'](future_jobs,today,30)
+assert len(planned)==len({x[0] for x in planned})==30
+assert [planned[i][1] for i in (3,9,13,19,23,29)]==[
+    (today+dt.timedelta(days=n)).isoformat() for n in (1,2,3,1,2,3)]
+assert planned[3][0]=='te-5069' and planned[9][0]=='te-5079' and planned[13][0]=='te-5089'
+assert sum(x[1]==today.isoformat() for x in planned)==24
+short=R['hourly_order'](future_jobs,today,5)
+assert len(short)==5 and short[3][1]==(today+dt.timedelta(days=1)).isoformat()
+only_today=R['hourly_order'](future_jobs[:60],today,30)
+assert len(only_today)==30 and all(x[1]==today.isoformat() for x in only_today)
+print('PASS V10: 20% upcoming reservation, early future slot, three-date rotation, unchanged cap and current-day fallback.')
