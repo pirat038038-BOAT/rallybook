@@ -245,7 +245,7 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    gap=winner_coverage_gap(row,sport,now)
    # A price about to expire should enter the current-day recovery lane
    # before the next hourly run. Keep the published 60-minute rule intact.
-   if sport in ('badminton','volleyball','basketball') and day==today and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
+   if sport in ('badminton','volleyball','basketball') and (day==today or sport=='volleyball' and day==today+dt.timedelta(days=1)) and active and gap==0 and winner_coverage_gap(row,sport,now,fresh_seconds=2700)==1:
     gap=1
    # For badminton, tomorrow's scheduled price gaps are more useful than
    # terminal matches. Keep current-day recovery first and a regular refresh lane.
@@ -255,6 +255,24 @@ def ordered_recovery_slugs(targets,today,state,sport,now):
    keys.append((lane,abs((day-today).days),attempted,-gap))
   return min(keys)
  ranked=sorted(targets,key=lambda slug:(priority(targets[slug]),slug))
+ if sport=='volleyball':
+  # Keep tomorrow's gaps ahead of routine and D+2 work, even if
+  # today's gap queue alone would fill several 40-event batches.
+  lanes=[[],[],[],[]];remaining=[]
+  for slug in ranked:
+   lane,distance,attempted,gap=priority(targets[slug])
+   if lane==0:lanes[0].append(slug)
+   elif lane==2 and distance==1:lanes[1].append(slug)
+   elif lane==1:lanes[2].append(slug)
+   elif lane==3 and distance==1:lanes[3].append(slug)
+   else:remaining.append(slug)
+  out=[]
+  for i in range(max((len(lanes[0])+1)//2,*(len(q) for q in lanes[1:]))):
+   out.extend(lanes[0][2*i:2*i+2])
+   if i<len(lanes[1]):out.append(lanes[1][i])
+   if i<len(lanes[2]):out.append(lanes[2][i])
+   if i<len(lanes[3]):out.append(lanes[3][i])
+  return out+remaining
  recovery=[];regular=[];other=[]
  for slug in ranked:
   lane=priority(targets[slug])[0]
