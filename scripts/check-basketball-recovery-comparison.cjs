@@ -149,3 +149,47 @@ test('a provider change creates two separate league scopes rather than a false r
   assert.equal(result.sharedFixtures,0);
   assert.equal(result.recovered.length,0);
 });
+
+test('previously verified fields cannot disappear into unmeasured or not-applicable scope', () => {
+  const result = compare(snapshot(),snapshot([{...game, teamBox:undefined, ratings:null, quarterApplicable:false, events:null}]));
+  assert.equal(result.sharedFixtures,1);
+  assert.equal(result.unexpectedLosses.length,0);
+  assert.deepEqual(result.unverifiedPriorEvidence.map(r=>r.field).sort(),['quarters','ratings','teamBox']);
+  assert.equal(result.publicationBlocked,true);
+  assert.equal(result.byLeague[0].unverifiedPriorEvidence,3);
+  assert.equal(result.byLeague[0].publicationBlocked,true);
+  assert.equal(result.changes.teamBox.compared,0);
+  assert.equal(result.matchedCoverage.teamBox.deltaPercentagePoints,null);
+  const clean=compare(snapshot(),snapshot([{...game,events:null,playerShooting:undefined}]));
+  assert.equal(clean.publicationBlocked,false);
+});
+test('in-window disappearance blocks publication, but a normal window rollover does not', () => {
+  const before={...snapshot(),from:'2026-12-01',to:'2026-12-09'};
+  const replacement={...game,id:'espn-basketball-101'};
+  const after={...snapshot([replacement]),from:'2026-12-02',to:'2026-12-10'};
+  const result=compare(before,after);
+  assert.equal(result.missingPriorFixtures.length,1);
+  assert.equal(result.missingPriorFixtures[0].matchId,game.id);
+  assert.ok(result.missingPriorFixtures[0].verifiedFields.includes('playerBox'));
+  assert.equal(result.publicationBlocked,true);
+  assert.equal(result.byLeague[0].missingPriorFixtures,1);
+  assert.equal(result.sharedFixtures,0);
+  assert.equal(result.unexpectedLosses.length,0);
+  const rolled=compare(before,{...after,from:'2026-12-09'});
+  assert.equal(rolled.missingPriorFixtures.length,0);
+  assert.equal(rolled.publicationBlocked,false);
+  const changed=compare(before,{...after,leagues:snapshot([{...game,score:[91,83]}]).leagues});
+  assert.equal(changed.missingPriorFixtures.length,1);
+  assert.equal(changed.publicationBlocked,true);
+  const missingInventory=compare(before,{...after,leagues:snapshot([],{completed:1}).leagues});
+  assert.equal(missingInventory.publicationBlocked,true);
+  const noVerified=compare({...before,leagues:snapshot([{...game,period:false,quarters:false,halves:false,teamBox:false,playerBox:false,shooting:false,ratings:false}]).leagues},after);
+  assert.equal(noVerified.publicationBlocked,false);
+});
+test('explicit losses block publication even when other fields recover', () => {
+  const result=compare(snapshot(),snapshot([{...game,ratings:false,events:true}]));
+  assert.equal(result.recovered.length,1);
+  assert.equal(result.unexpectedLosses.length,1);
+  assert.equal(result.publicationBlocked,true);
+  assert.equal(result.byLeague[0].publicationBlocked,true);
+});
