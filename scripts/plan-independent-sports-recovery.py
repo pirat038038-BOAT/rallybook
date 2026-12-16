@@ -200,7 +200,31 @@ def self_test():
     assert 'new_fixture_requires_full_detail_build' in activation_blockers(prior,{'matches':[dict(row,id='new')]},detail)
     assert loss_paths({'rank':0},{'rank':None})==['.rank']
     assert not loss_paths({'observedAt':'old','rank':None},{'observedAt':'new','rank':2})
-    print('PASS: 19 recovery bundle isolation and activation assertions')
+    # Existing basketball alias may be used only with committed form identity.
+    daily=dict(row,aId='a1',bId='b1',start=day+'T12:00:00+07:00',
+               gender='men',discipline='teams',competition='League',periodScores=[[1,1],[0,0]],halfScores=[[1,0],[1,0]])
+    canonical=dict(daily,id='canonical',aKey='keyA',bKey='keyB',aliasIds=['x','canonical'])
+    history={'sport':'basketball','matches':[canonical],'lookup':{'x':'canonical'},'reversedAliases':[]}
+    form={'matches':{'x':{'ids':['a1','b1'],'keys':['keyA','keyB'],'start':daily['start']}}}
+    board={'matches':[daily]}
+    def check(h=history,f=form,d=board,p=board):
+        return activation_review(p,d,h,f)
+    assert check()['blockers']==[] and check()['verifiedBasketballAliases']==1
+    assert check(f=None)['blockers']==['alias_form_identity_unverified']
+    assert check(h=dict(history,matches=[dict(canonical,aliasIds=['canonical'])]))['blockers']==['alias_membership_unverified']
+    assert check(h=dict(history,matches=[dict(canonical,sourceConflicts=True)]))['blockers']==['alias_conflicting_evidence']
+    assert check(h=dict(history,matches=[dict(canonical,competition='Other')]))['blockers']==['alias_detail_context_mismatch']
+    assert check(h=dict(history,matches=[dict(canonical,a='Other')]))['blockers']==['alias_participant_order_mismatch']
+    assert check(h=dict(history,matches=[dict(canonical,prices=[1.6,2.5])]))['blockers']==['alias_result_or_price_mismatch']
+    assert check(h=dict(history,matches=[dict(canonical,halfScores=[[0,1],[1,0]])]))['blockers']==['alias_result_or_price_mismatch']
+    reverse=dict(canonical,a='B',b='A',aKey='keyB',bKey='keyA',score=[0,2],winner=2,prices=[2.5,1.5],periodScores=[[0,0],[1,1]],halfScores=[[0,1],[0,1]])
+    assert check(h=dict(history,matches=[reverse],reversedAliases=['x']))['verifiedBasketballAliases']==1
+    assert check(h=dict(history,matches=[reverse]))['blockers']==['alias_form_identity_unverified']
+    assert check(d={'matches':[dict(daily,score=[0,2])]})['blockers']==['existing_fixture_field_changed_or_lost']
+    assert check(d={'matches':[daily,dict(daily,id='new')]})['counts']=={'new_fixture_requires_full_detail_build':1}
+    assert check(d={'matches':[dict(daily,score=[0,2]),dict(daily,id='new')]})['counts']=={'existing_fixture_field_changed_or_lost':1,'new_fixture_requires_full_detail_build':1}
+    assert check(h=dict(history,sport='volleyball'))['blockers']==['alias_requires_full_detail_build']
+    print('PASS: 33 recovery bundle isolation and activation assertions')
 
 def main():
     parser=argparse.ArgumentParser()
