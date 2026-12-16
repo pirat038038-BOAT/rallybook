@@ -331,17 +331,18 @@ function forwardDailyTargets(now=Date.now(),reader=read,activeOnly=false){
   checkedAt:new Date(now).toISOString(),targetPct:90,requestsAttempted:0,days};
 }
 function publishForwardTargets(now=Date.now(),root=ROOT,reader=(date,clock)=>read(date,clock,root,true)){
- const report=forwardDailyTargets(now,reader),file=path.join(root,'dist/basketball-api/forward-column-targets.json');
+ const cache=new Map();
+ const shared=(date,clock)=>{
+  if(!cache.has(date))cache.set(date,reader(date,clock));
+  return cache.get(date);
+ };
+ const report=forwardDailyTargets(now,shared),file=path.join(root,'dist/basketball-api/forward-column-targets.json');
  fs.mkdirSync(path.dirname(file),{recursive:true});const tmp=file+'.tmp';
  fs.writeFileSync(tmp,JSON.stringify(report));fs.renameSync(tmp,file);
  // Preserve the original five-day contract for existing dashboards.
  // The active horizon is independently measured and never assumes absent
  // boards or inapplicable result columns have reached the target.
- const cache=new Map();
- const active=forwardDailyTargets(now,(date,clock)=>{
-  if(!cache.has(date))cache.set(date,reader(date,clock));
-  return cache.get(date);
- },true);
+ const active=forwardDailyTargets(now,shared,true);
  const activeFile=path.join(root,'dist/basketball-api/active-column-targets.json'),activeTmp=activeFile+'.tmp';
  fs.writeFileSync(activeTmp,JSON.stringify(active));fs.renameSync(activeTmp,activeFile);
  return report;
