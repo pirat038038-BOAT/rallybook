@@ -162,6 +162,32 @@ class Tests(unittest.TestCase):
     def test_invalid_values_missing(self):
         side={"rank":0,"points":-1,"wins":True,"losses":float("nan")}
         self.assertEqual(M["missing_table_fields"]({"standings":[side,side]},"volleyball"),8)
+    def test_basketball_current_table_retention(self):
+        now=dt.datetime(2026,12,16,12,tzinfo=dt.timezone.utc)
+        source='https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2027&groups=50&limit=1000'
+        def table(hours,teams,season='2026/2027',scope='East'):
+            at=(now-dt.timedelta(hours=hours)).isoformat()
+            rows=[{'teamId':str(t),'provider':'ESPN','source':source,'basis':'latest_verified_table','checkedAt':at,'season':season,'scope':scope,'rank':rank,'wins':w,'losses':l,'played':w+l if w is not None and l is not None else None} for t,rank,w,l in teams]
+            return {'sport':'basketball','provider':'ESPN','source':source,'leagueName':'NBA','gender':'men','checkedAt':at,'rows':rows}
+        decide=M['basketball_current_table_decision']
+        full=[(1,1,8,2),(2,2,7,3)]
+        old=table(2,full)
+        partial=table(0,[(1,1,8,2)])
+        self.assertEqual(decide(old,partial,now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,1,None,None),(2,2,7,3)]),now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,None,8,2),(2,2,7,3)]),now),'partial_retained')
+        self.assertEqual(decide(old,table(0,[(1,2,8,3),(2,1,8,3)]),now),'replace')
+        self.assertEqual(decide(old,table(0,full+[(3,3,5,5)]),now),'replace')
+        self.assertEqual(decide(table(6,full),partial,now),'replace')
+        self.assertEqual(decide(old,table(3,full),now),'newer_cache_retained')
+        self.assertEqual(decide(old,table(0,[(1,1,8,2)],season='2027/2028'),now),'replace')
+        self.assertEqual(decide(old,table(0,[(1,1,8,2)],scope='West'),now),'replace')
+        self.assertEqual(decide(old,{**partial,'sport':'volleyball'},now),'replace')
+        self.assertEqual(decide(old,{**partial,'source':'https://example.com/'},now),'replace')
+        self.assertEqual(decide(None,partial,now),'replace')
+        self.assertEqual(old,table(2,full))
+        self.assertEqual(partial,table(0,[(1,1,8,2)]))
+
     def test_basketball_coherent_record_gap_priority(self):
         gap=M['missing_table_fields']
         side={'rank':3,'wins':6,'losses':4,'played':10,'draws':0}
