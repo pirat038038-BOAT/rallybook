@@ -12,6 +12,8 @@ on:
       - 'scripts/badminton-data-quality.py'
       - 'scripts/badminton-title-level.py'
       - 'scripts/check-badminton-title-level.py'
+      - 'scripts/sync-badminton-daily-odds.py'
+      - 'scripts/check-badminton-archive-bridge.py'
       - '.github/workflows/badminton-daily-column-check.yml'
 permissions:
   contents: read
@@ -99,11 +101,51 @@ jobs:
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
           PY
+      - name: Replay retained price recovery at original board observation (no writes)
+        run: |
+          python3 - <<'PY'
+          import copy, datetime as dt, json, os, pathlib, runpy
+          root=pathlib.Path.cwd()
+          q=runpy.run_path('scripts/badminton-daily-column-check.py')
+          m=runpy.run_path('scripts/sync-badminton-daily-odds.py')
+          with open('daily-column-report.json',encoding='utf-8') as f:report=json.load(f)
+          anchor=dt.date.fromisoformat(report['date'])
+          lines=['## Retained A/B price recovery replay','Historical observation only; not current prices. No provider requests or archive writes.',
+                 '', '| Date | Archive | Eligible verified-pair scope | Before | After | To 90% |','|---|---|---:|---:|---:|---:|']
+          results=[]
+          for i in range(2,-1,-1):
+              day=anchor-dt.timedelta(days=i)
+              name=day.isoformat()+'.json.gz'
+              board_path=root/'dist/sports-daily/badminton'/name
+              odds_path=root/'dist/odds-history/badminton'/name
+              if not board_path.is_file():
+                  results.append(dict(date=day.isoformat(),status='board_missing'));continue
+              board=q['read'](board_path)
+              at=q['Q']['timestamp'](board.get('attemptedAt'))
+              if not at or at>dt.datetime.now(dt.timezone.utc):
+                  results.append(dict(date=day.isoformat(),status='invalid_observation'));continue
+              archive=q['read'](odds_path) if odds_path.is_file() else None
+              candidate=copy.deepcopy(board)
+              result=m['apply'](candidate,archive,at)
+              c=result['verifiedPairCoverage']
+              assert c['after']>=c['before']
+              assert c['additionalTo90']==max(0,(9*c['eligible']+9)//10-c['after'])
+              results.append(dict(date=day.isoformat(),status='replayed',evaluatedAt=at.isoformat(),archiveAvailable=result['archiveAvailable'],
+                  storedPairRecovered=result['storedPairRecovered'],updatedMatches=result['updatedMatches'],coverage=c))
+              lines.append(f"| {day} | {'present' if archive is not None else 'missing'} | {c['eligible']} | {c['before']} | {c['after']} | {c['additionalTo90']} |")
+          with open('badminton-price-replay.json','w',encoding='utf-8') as f:
+              json.dump(dict(scope='historical_in_memory_replay',requestsAttempted=0,productionWrites=0,results=results),f,sort_keys=True)
+          output='\n'.join(lines)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
       - name: Save aggregate report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: badminton-daily-column-report
-          path: daily-column-report.json
+          path: |
+            daily-column-report.json
+            badminton-price-replay.json
           if-no-files-found: ignore
           retention-days: 7
