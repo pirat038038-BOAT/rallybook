@@ -1,12 +1,6 @@
 name: Rallybook independent website deploy
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '47 * * * *'
-  workflow_run:
-    workflows: ["Rallybook hourly five-sport data refresh"]
-    types: [completed]
-    branches: [main]
   push:
     branches: [main]
     paths:
@@ -29,12 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,7 +42,7 @@ jobs:
           RALLYBOOK_SITE_URL: ${{ vars.RALLYBOOK_SITE_URL }}
         run: |
           python scripts/independent-deploy-needed.py --self-test
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_run" ]; then
+          if [ "${{ github.event_name }}" = "push" ]; then
             python scripts/independent-deploy-needed.py
           else
             echo 'needed=true' >> "$GITHUB_OUTPUT"
