@@ -14,6 +14,8 @@ const code=[
  section('const norm=','function sameScope('),
  section('function textValue(','// V6.76:'),
  section('function validLocalId(','function teamInventory('),
+ section('function teamResult(','function teamEntries('),
+ section('function setPoint(','function setStatistics('),
  section('function kickoffMinute(','function timelineGroups('),
  section('function auditPresent(','function auditStats('),
  section('const mappingHints=','let mappingPage='),
@@ -102,10 +104,32 @@ assert.equal(os.n,3);assert.equal(os.fresh,2);assert.equal(os.additional,1);asse
 assert.equal(c.oddsSelection(oi.rows,'unmapped').length,1);assert.equal(c.oddsSelection(oi.rows,'all','','all','gap').length,1);
 assert.equal(c.oddsSummary([]).percent,null);assert.equal(c.oddsDayValues(oi,oi.rows)[1][2],null);
 assert.equal(c.oddsGroups(oi.rows,x=>x.m.provider)[0].fresh,2);
+// V6.84: retained historical results, explicit season labels, provider isolation.
+const past={...a,competition:'Bundesliga',date:'2026-12-15',start:'2026-12-15T12:00:00Z',status:'completed',score:[3,0],winner:1,periodScores:[[25,25,25],[20,20,20]]};
+assert.equal(c.historyResultState(past,now),'sets_complete');
+assert.equal(c.historyResultState({...past,periodScores:null},now),'final_only');
+assert.equal(c.historyResultState({...past,winner:2},now),'result_review');
+assert.equal(c.historyResultState({...past,aId:'-1'},now),'identity_review');
+assert.equal(c.historyResultState({...past,time:'20:00'},now),'time_review');
+assert.equal(c.historyResultState({...past,discipline:'beach'},now),'format_review');
+assert.equal(c.historyResultState({...past,sourceConflicts:['x']},now),'conflict');
+assert.equal(c.historyResultState({...past,status:'scheduled'},now),'not_completed');
+const historyRows=[past,past,{...past,id:'h2',provider:'Other'},{...past,id:'h3',season:'unknown',periodScores:null},{...past,id:'h4',season:'2025/26',winner:2},{...past,id:'h5',competition:'Other'},{...past,id:'h6'},{...past,id:'h6',winner:2},{...past,id:null},{...past,id:'h7',status:'scheduled'}];
+const hi=c.historyInventory([{date:past.date,kind:'loaded',partial:true,rows:historyRows},{date:'2026-12-14',kind:'missing',rows:[]},{date:a.date,kind:'loaded',rows:[a]}],targets,now);
+assert.equal(hi.days.length,2);assert.equal(hi.raw,historyRows.length);assert.equal(hi.inventory.duplicates,1);assert.equal(hi.inventory.conflicts,1);assert.equal(hi.inventory.missing,1);assert.equal(hi.inventory.unmatched,1);
+const hs=c.historySummary(hi.rows);assert.equal(hs.n,5);assert.equal(hs.completed,4);assert.equal(hs.finals,3);assert.equal(hs.sets,2);assert.equal(hs.review,1);assert.equal(hs.unknown,1);assert.equal(hs.finalPct,75);assert.equal(hs.setPct,50);
+assert.equal(c.historyGroups(hi.rows).length,4);assert.equal(c.historySelection(hi.rows,'all','','unknown').length,1);assert.equal(c.historySelection(hi.rows,'all','Other').length,1);assert.equal(c.historyDetail(hi.rows,'review').length,1);
+assert.equal(c.historySummary([]).finalPct,null);assert.equal(c.historyDayValues(hi,hi.rows)[0][2],null);assert.equal(c.historyDayValues(hi,hi.rows)[1][3],5);
+assert.equal(c.historySelection(hi.rows,'all','','all','',hi.rows[0].key).every(x=>x.key===hi.rows[0].key),true);
 const rows=report.reduce((n,d)=>n+d.rows.length,0);
 assert(rows<=50000,'retained test range exceeds web audit limit');
 const retained=c.mappingInventory(report,snapshot.targets,Date.now());
 const priority=c.priorityReadiness(snapshot.targets,[],retained);
 assert.equal(priority.length,33);
 assert(retained.groups.every(g=>g.providerSeasonId===null));
+const historical=c.historyInventory(report,snapshot.targets,Date.now()),historySummary=c.historySummary(historical.rows);
+assert.equal(historySummary.completed,historySummary.finals+historySummary.review);
+assert(historySummary.sets<=historySummary.finals);
+assert.equal(c.historyGroups(historical.rows).reduce((n,g)=>n+g.n,0),historySummary.n);
+console.log('VOLLEYBALL_HISTORY_V684 '+JSON.stringify({days:historical.days.length,loaded:historical.days.filter(d=>d.kind==='loaded').length,raw:historical.raw,matched:historySummary.n,completed:historySummary.completed,finals:historySummary.finals,sets:historySummary.sets,unknownSeason:historySummary.unknown,groups:c.historyGroups(historical.rows).length,officialSeasonCoverage:null}));
 console.log('VOLLEYBALL_MAPPING_V680 '+JSON.stringify({days:report.length,rows,groups:retained.groups.length,priorityAWithNameLeads:priority.filter(p=>p.providers.length).length,priorityAWithNativeLeads:priority.filter(p=>p.ids.length).length,priorityAWithSeasonLabels:priority.filter(p=>p.labels.length).length,productionValidated:null}));
