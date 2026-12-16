@@ -145,9 +145,10 @@ def overlay_binding(row):
     digest=hashlib.sha256(json.dumps(s,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
     return row.get('id')==f'mo-football-{sid}-{digest}' and row.get('source')=='https://moviodds.com/odds?sport=soccer'
 
-def domestic_standings(row,tables):
+def domestic_standings(row,tables,now=None):
+    now=now or dt.datetime.now(dt.timezone.utc)
     scope=(row.get('country'),row.get('competition'))
-    code=domestic_table_candidate(row)
+    code=domestic_table_candidate(row,now)
     expanded=scope not in DOMESTIC_TABLES and row.get('provider')=='Betapilive'
     if row.get('provider')=='MoviOdds' and row.get('supplemental') is True:
         code=MOVIODDS_TABLES.get(row.get('competition'))
@@ -168,7 +169,7 @@ def domestic_standings(row,tables):
         if table.get('sport')!='football' or table.get('provider')!='ESPN':continue
         source=table.get('source','');checked=instant(table.get('checkedAt'))
         if not source.startswith(f'https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings?season={year}&') or not checked or not dt.timedelta(0)<=kickoff-checked<=dt.timedelta(days=14):continue
-        if expanded and (table.get('leagueName') not in ESPN_GENDER_TITLES[code] or checked>dt.datetime.now(dt.timezone.utc)):continue
+        if expanded and (table.get('leagueName') not in ESPN_GENDER_TITLES[code] or checked>now):continue
         sides=[[],[]]
         for entry in table.get('rows',[]):
             if entry.get('seasonYear')!=year or entry.get('source')!=source or entry.get('checkedAt')!=table['checkedAt']:continue
