@@ -60,6 +60,45 @@ class Tests(unittest.TestCase):
         job=(key,dict(ctx,sport='volleyball'))
         other=('Scores24|volleyball|other',dict(ctx,sport='volleyball',leagueSlug='other'))
         self.assertEqual(M['ordered_jobs']([other,job],{other[0]:99}, {},volleyball_today=priority([row]))[0],job)
+    def test_volleyball_forward_table_priority(self):
+        today=dt.date(2026,12,16)
+        now=dt.datetime(2026,12,16,5,tzinfo=dt.timezone.utc)
+        def row(day,slug):
+            return {'id':slug,'date':day,'status':'scheduled','start':day+'T20:00:00+07:00',
+                    'sourceContexts':[{'provider':'Scores24','leagueSlug':slug,'tableKey':'Scores24|volleyball|'+slug,'teamIds':['1','2']}]}
+        a,b,c,d=[row((today+dt.timedelta(days=i)).isoformat(),slug) for i,slug in enumerate(('today','tomorrow','next','third'))]
+        bad=dict(b,id='bad',kickoffConfirmed=False)
+        dup=dict(b,id='dup')
+        docs={('volleyball',x['date']):(None,{'matches':[x]}) for x in (a,b,c,d)}
+        docs[('volleyball',b['date'])][1]['matches'] += [bad,dup,dup,dict(b,id='completed',status='completed')]
+        future=M['volleyball_forward_priority'](docs,today,now)
+        key=lambda x:x['sourceContexts'][0]['tableKey']
+        self.assertEqual(future,{key(b):24,key(c):16,key(d):8})
+        jobs=[(key(x),{'sport':'volleyball'}) for x in (a,b,c,d)]
+        ordered=M['ordered_jobs'](jobs,{key(d):999},{},volleyball_today={key(a):1},volleyball_forward=future)
+        self.assertEqual(ordered[0][0],key(a))
+        self.assertEqual(set(k for k,_ in ordered),set(k for k,_ in jobs))
+        self.assertEqual(M['ordered_jobs'](jobs[1:],{key(d):999},{},volleyball_forward=future)[0][0],key(b))
+        self.assertEqual(M['volleyball_forward_priority']({},today,now),{})
+
+    def test_volleyball_forward_odds_slots(self):
+        today=dt.date(2026,12,16)
+        now=dt.datetime(2026,12,16,5,tzinfo=dt.timezone.utc)
+        day=today.isoformat();future='2026-12-19'
+        row={'id':'v1','date':future,'status':'scheduled','start':future+'T20:00:00+07:00'}
+        docs={('volleyball',future):(None,{'matches':[row]})}
+        jobs=[('football',day),('volleyball',day),('basketball',day),('volleyball',future)]
+        calls=[]
+        def gap(row,sport,now):
+            calls.append(sport)
+            return 2
+        order=M['volleyball_board_recovery_order']
+        self.assertEqual(order(jobs,docs,today,{},now,gap),[jobs[0],jobs[3],jobs[2],jobs[1]])
+        self.assertEqual(calls,['volleyball'])
+        docs[('volleyball',future)][1]['matches']=[row,row]
+        self.assertEqual(order(jobs,docs,today,{},now,gap),jobs)
+        self.assertEqual(order(jobs,{},today,{},now,gap),jobs)
+
     def test_basketball_board_recovery_order(self):
         today=dt.date(2026,12,13)
         now=dt.datetime(2026,12,13,5,tzinfo=dt.timezone.utc)
