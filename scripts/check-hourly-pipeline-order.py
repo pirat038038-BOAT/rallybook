@@ -234,3 +234,48 @@ assert len(script_calls(details_fn.body,'reconcile-basketball-fixture-dates.py')
 assert (script_calls(details_fn.body,'reconcile-basketball-fixture-dates.py')[0].lineno
         <script_calls(details_fn.body,'build-sports-details.py')[0].lineno)
 print('PASS: strict ESPN Bangkok date move, retained old observation and unchanged publication guard')
+
+
+# Exercise the actual Summary baseline/collector/verification blocks. A
+# successful provider response is never sufficient to authorize publication.
+summary_start=next(i for i,n in enumerate(body) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='summary_args' for t in n.targets))
+summary_end=next(i for i,n in enumerate(body) if i>=summary_start and script_calls([n],'refresh-basketball-center-details.py'))
+summary_verify=next(n for n in body if isinstance(n,ast.Try) and script_calls(n.body,'basketball-center-readiness.cjs'))
+summary_plan=compile(ast.Module(body=[*body[summary_start:summary_end+1],summary_verify],type_ignores=[]),'summary-guard-offline','exec')
+
+def summary_exercise(baseline=True,fail_stage=None,fail_kind='exit',exit_code=1):
+    calls=[]
+    cleaned=[]
+    def fake_run(args,**kwargs):
+        name=pathlib.Path(args[1]).name
+        stage=('collect' if name=='refresh-basketball-center-details.py' else
+               'prepare' if '--prepare-summary' in args else
+               'compare' if '--compare-summary' in args else 'readiness')
+        calls.append(stage)
+        assert kwargs['check'] is True
+        if stage==fail_stage:
+            if fail_kind=='timeout':raise subprocess.TimeoutExpired(args,kwargs['timeout'])
+            if fail_kind=='io':raise OSError('offline simulated disk failure')
+            raise subprocess.CalledProcessError(exit_code,args)
+        return SimpleNamespace(returncode=0)
+    with tempfile.TemporaryDirectory() as folder:
+        snapshot=SimpleNamespace(name=folder,cleanup=lambda:cleaned.append(True)) if baseline else None
+        blocked=False
+        try:
+            exec(summary_plan,{'ROOT':pathlib.Path(folder),'pathlib':pathlib,'sys':sys,
+                 'subprocess':subprocess,'guarded_run':fake_run,'basketball_snapshot_dir':snapshot})
+        except RuntimeError as e:
+            assert 'Basketball Summary publication blocked' in str(e)
+            blocked=True
+        assert cleaned==([True] if baseline else [])
+        return calls,blocked
+
+assert summary_exercise()==(['prepare','collect','compare'],False)
+assert summary_exercise(baseline=False)==(['readiness'],False)
+for kind in ('exit','timeout','io'):
+    assert summary_exercise(fail_stage='prepare',fail_kind=kind)==(['prepare','readiness'],False)
+    assert summary_exercise(fail_stage='collect',fail_kind=kind)==(['prepare','collect','compare'],False)
+    assert summary_exercise(fail_stage='compare',fail_kind=kind)==(['prepare','collect','compare'],True)
+    assert summary_exercise(baseline=False,fail_stage='readiness',fail_kind=kind)==(['readiness'],False)
+assert summary_exercise(fail_stage='compare',exit_code=3)==(['prepare','collect','compare'],True)
+print('PASS: Summary baseline required, comparison fail-closed, cleanup and optional-stage isolation (offline)')
