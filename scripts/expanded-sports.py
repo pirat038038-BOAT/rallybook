@@ -2,6 +2,7 @@
 import concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
 from lxml import html
 VOLLEYBALL_ROUND=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_round_v673.py')))
+VOLLEYBALL_GENDER=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_gender_v674.py')))
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
 SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();BETA_WIRE_LOCK=threading.Lock();SOURCE_ERRORS={}
@@ -258,10 +259,11 @@ def beta_normalize(game,stage,sport,checked):
     row['round']=claims[0];row['roundBasis']='explicit_native_round_fields'
     row.setdefault('fieldEvidence',{})['round']={'provider':'Betapilive','source':row['source'],
       'checkedAt':checked,'sourceMatchId':row['id'],'basis':row['roundBasis']}
- if sport=='volleyball' and not row['gender']:
-  explicit=beta_volleyball_native_gender(a,b,league)
-  if explicit:
-   row['gender']=explicit;row['genderBasis']='both_explicit_native_team_gender_fields'
+ if sport=='volleyball':
+  row['gender'],basis=VOLLEYBALL_GENDER['beta_gender'](game,stage,league,[a,b])
+  row['genderBasis']=basis
+  if row['gender']:
+   row.setdefault('fieldEvidence',{})['gender']={'provider':'Betapilive','source':row['source'],'checkedAt':checked,'sourceMatchId':row['id'],'basis':basis,'sourceTeamIds':[str(row['aId']),str(row['bId'])]}
  if sport=='football':
   round_name=beta_football_round(game,stage,league)
   if round_name:
@@ -418,6 +420,8 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   except Exception:
    report['tournamentCategoryEvidence']={'status':'review_unavailable','requestsAttempted':0,'actualCategoriesWritten':0}
  if sport=='basketball':report['periodEvidence']=beta_basketball_period_evidence(basketball_observations)
- if sport=='volleyball':report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
+ if sport=='volleyball':
+  report['periodEvidence']=beta_volleyball_period_evidence(volleyball_observations)
+  report['genderEvidence']=VOLLEYBALL_GENDER['summarize'](rows.values())
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  return list(rows.values()),report
