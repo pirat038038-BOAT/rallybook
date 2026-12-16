@@ -187,15 +187,54 @@ def pairs(matches,records,now,diagnostics=None,rejection_details=None,segments=N
                                  invalidArchiveMatchIds=invalid_ids)
     return best
 
+def bound_board_pair(row,now,validate):
+    """Read existing original offers, independent of archive availability."""
+    offers=row.get("priceQuotes")
+    if not isinstance(offers,list) or row.get("status") not in ("scheduled","live"):
+        return None
+    groups=defaultdict(list)
+    for q in offers:
+        if not isinstance(q,dict) or q.get("observationBasis")=="archive_verified_pair" or q.get("dailyArchiveBridge") is True:
+            continue
+        b=q.get("rowBinding")
+        if not isinstance(b,dict) or set(b)!={"id","provider","aId","bId","start"} or any(type(v) is not type(row.get(k)) or v!=row.get(k) for k,v in b.items()):
+            continue
+        provider=q.get("provider")
+        if not isinstance(provider,str) or not provider.strip() or not validate(row,q,now):
+            continue
+        try:
+            u=urlsplit(q["source"])
+            if u.scheme!="https" or not u.hostname or u.username or u.password:continue
+        except (ValueError,TypeError):continue
+        if q.get("draw") is not None:continue
+        gid=q.get("sourceMarketGroupId")
+        if gid is not None and (type(gid) not in (str,int) or not str(gid).strip()):continue
+        key=(instant(q["checkedAt"]),provider,q["source"],q["sides"][0]["bookmaker"].strip().casefold(),
+             str(q.get("sourceMatchId") or ""),str(gid or ""),q.get("period") or "match",stage(q))
+        groups[key].append(q)
+    candidates=[]
+    for key,qs in groups.items():
+        if len({tuple(s["price"] for s in q["sides"]) for q in qs})==1:
+            candidates.append((key,qs[0]))
+    return max(candidates,key=lambda item:item[0])[1] if candidates else None
+
+
 def apply(doc,archive,now):
     if doc.get("sport")!="volleyball" or archive.get("sport")!="volleyball" or doc.get("date")!=archive.get("date"):
         raise ValueError("Snapshot identity mismatch")
     gaps={};rejections={};segments={}
     found=pairs(doc["matches"],archive["records"],now,gaps,rejections,segments)
-    changed=0
+    changed=0; board_changed=0; board_eligible=0; selected_sources=Counter()
+    validate=runpy.run_path(str(ROOT/"scripts/sports-context.py"))["volleyball_named_current"]
     fresh_pair=runpy.run_path(str(ROOT/"scripts/volleyball-column-audit.py"))["fresh_pair"]
     for m in doc["matches"]:
         q=found.get(m["id"])
+        direct=bound_board_pair(m,now,validate)
+        if direct:board_eligible+=1
+        # A directly bound original observation wins a timestamp tie over
+        # an archive projection. Both preserve their original timestamps.
+        use_direct=bool(direct and (not q or instant(direct["checkedAt"])>=instant(q["checkedAt"])))
+        if use_direct:q=direct
         if not q: continue
         # Never project a pair that would fail the board's freshness audit.
         candidate={**m,"prices":[s["price"] for s in q["sides"]],"priceInfo":q}
@@ -208,9 +247,13 @@ def apply(doc,archive,now):
         m["prices"]=[s["price"] for s in q["sides"]]
         m["priceInfo"]=q
         changed+=1
+        board_changed+=int(use_direct)
+        selected_sources[q["provider"]]+=1
     active={m["id"] for m in doc["matches"] if m.get("status") in ("scheduled","live")}
     live={m["id"] for m in doc["matches"] if m.get("status")=="live"}
     return {"eligiblePairs":len(found),"changed":changed,"activeFixtures":len(active),
+            "eligibleBoundBoardPairs":board_eligible,"boundBoardPairsChanged":board_changed,
+            "archivePairsChanged":changed-board_changed,"changedByQuoteProvider":dict(sorted(selected_sources.items())),
             "activeWithArchivePair":len(active.intersection(found)),
             "liveFixtures":len(live),"liveWithArchivePair":len(live.intersection(found)),
             "activeArchiveGapReasons":gaps,"activeArchiveRejectionDetails":rejections,"activeArchiveGapSegments":segments}
