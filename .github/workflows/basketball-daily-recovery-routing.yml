@@ -9,6 +9,8 @@ on:
       - 'scripts/refresh-sports-context.py'
       - 'scripts/sports-statistics.py'
       - 'scripts/aiscore-context.py'
+      - 'scripts/scores24-markets.py'
+      - 'scripts/test-basketball-market-recovery.py'
       - 'scripts/test-daily-column-recovery.py'
       - '.github/workflows/basketball-daily-recovery-routing.yml'
   workflow_dispatch:
@@ -36,3 +38,4 @@ jobs:
           python-version: '3.11'
       - run: python scripts/test-daily-column-recovery.py
       - run: python -m py_compile scripts/refresh-sports-context.py scripts/daily-column-recovery.py scripts/sports-statistics.py scripts/aiscore-context.py
+      - run: python scripts/test-basketball-market-recovery.py
