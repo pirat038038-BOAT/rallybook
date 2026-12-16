@@ -258,3 +258,26 @@ for i,r,a in [
  except RuntimeError:pass
  else:raise AssertionError('Invalid tennis publication proof accepted')
 print('PASS: tennis source proof rejects ten invalid publication scenarios')
+
+# Football registry and its real reader are paired, including unchanged assets.
+with tempfile.TemporaryDirectory() as tmp:
+ folder=pathlib.Path(tmp)
+ master,reader=module['FOOTBALL_MASTER'],module['FOOTBALL_MASTER_READER']
+ master_bytes=gzip.compress(json.dumps({'sport':'football','version':'12.0',
+    'totals':{'verifiedEspnNative':1},'leagues':[{'leagueId':'ESPN|soccer/eng.1'}]}).encode(),mtime=0)
+ files={}
+ for field,raw in ((master,master_bytes),(reader,b'football reader')):
+  file=folder/pathlib.Path(field).name
+  file.write_bytes(raw)
+  files[field]=(hashlib.sha256(raw).hexdigest(),len(raw),file)
+ verify_master=module['football_master_readback']
+ hashes={k:v[0] for k,v in files.items()}
+ assert verify_master({},hashes) is None
+ proof=verify_master(files,hashes)
+ assert proof['verifiedEspnNative']==1 and proof['sha256']==hashes[master] and proof['readbackVerified']
+ try:
+  verify_master(files,{**hashes,reader:'wrong'})
+  raise AssertionError('Mismatched Football reader accepted')
+ except RuntimeError as exc:
+  assert 'checksum' in str(exc)
+print('PASS: Football league master and reader must both be checksum verified')

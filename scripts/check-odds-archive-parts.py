@@ -226,7 +226,14 @@ def simulate_publication(mode):
         def document(path,obj):
             asset(path,json.dumps(obj).encode())
         document('daily/index.json',{'verifiedThrough':today,'lastSuccessAt':now})
-        document('daily/reconciliation-report.json',{'sourcePages':[{'sourceDate':today,'matches':1}],'freshMatches':1})
+        document('daily/reconciliation-report.json',{
+            'startedAt':now, 'sourcePages':[{'sourceDate':today,'matches':1}],
+            'freshMatches':1, 'sourceFailures':[],
+        })
+        document('daily/last-attempt.json',{
+            'startedAt':now, 'finishedAt':now, 'status':'updated',
+            'freshMatches':0 if mode=='unverified-source' else 1,
+        })
         document('daily/update-health.json',{})
         document('sports-daily/index.json',{'updatedAt':now})
         asset('daily/dates/'+today+'.json.gz',gzip.compress(b'{}'))
@@ -303,7 +310,7 @@ def simulate_publication(mode):
                     publish(root/'stage')
                     raise AssertionError('Expected publication failure: '+mode)
                 except RuntimeError as exc:
-                    assert 'Simulated' in str(exc) or 'source missing' in str(exc)
+                    assert any(reason in str(exc) for reason in ('Simulated', 'source missing', 'collection evidence mismatch'))
         if mode=='success':
             assert active and receipt.exists() and len(git)==3
             assert git==[['git','add','data/github-readback.json'],['git','commit','-m','Record verified Rallybook live data readback'],['python3','scripts/push-verified-main.py']]
@@ -324,15 +331,17 @@ def simulate_publication(mode):
             assert report['readbackFiles']==len({path for rev,path in verified if rev=='new'})
         else:
             assert not receipt.exists() and not git
-            if mode in ('reader-failure','missing-source'):
+            if mode in ('reader-failure','missing-source','unverified-source'):
                 assert '/api/updates/start' not in calls and not active
+            if mode=='unverified-source':
+                assert not calls
             if mode=='upload-failure':
                 assert not active and '/api/updates/activate' not in calls
             if mode=='readback-failure':
                 assert active and '/api/updates/status' not in calls
         assert (root/'dist'/logical).read_bytes()==large
 
-for mode in ('success','reader-failure','missing-source','upload-failure','readback-failure'):
+for mode in ('success','reader-failure','missing-source','unverified-source','upload-failure','readback-failure'):
     simulate_publication(mode)
 print('PASS: full simulated publisher transaction and receipt; failed reader, missing source, failed upload, failed readback never report success.')
 

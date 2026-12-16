@@ -350,6 +350,10 @@ jobs:
           if not any(p.get('sourceDate')==today and not p.get('error') and p.get('matches',0)>0 for p in report.get('sourcePages',[])) or not report.get('freshMatches'):
               raise SystemExit('No verified current-day evidence; retain last published snapshot')
           PY
+      - name: Build verified Football league master from retained archives
+        run: |
+          node scripts/football-v12-league-master.cjs dist/sports-detail/football/league-master.json.gz
+          node scripts/check-football-v12-league-master.cjs --retained
       - name: Preserve verified data on private main
         shell: bash
         run: |
