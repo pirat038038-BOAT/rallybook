@@ -1025,7 +1025,26 @@ function validCachedArchive(p,d){
  if(p.startsWith('sports-detail/'))return !!d.matches&&typeof d.matches==='object'&&!Array.isArray(d.matches);
  return Array.isArray(d.matches)&&(!p.startsWith('basketball-api/')||d.provider==='API-Basketball'&&d.source===API_SOURCE&&d.sourceOnly===true);
 }
-const api={indexBrowserOverlay,archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
+// Schedule summary uses only the selected, source-bound fixture list.
+function fixtureScheduleSummary(list,now=Date.now()){
+ const counts=new Map(),days=new Map();
+ for(const r of list)if(typeof r?.id==='string'&&r.id)counts.set(r.id,(counts.get(r.id)||0)+1);
+ const localDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'});
+ const localTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ for(const r of list){
+  if(!r||counts.get(r.id)!==1||r.sourceConflicts||r.kickoffConfirmed===false||!dateOk(r.date)||typeof r.start!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/.test(r.start))continue;
+  const at=Date.parse(r.start);if(!Number.isFinite(at)||localDate.format(new Date(at))!==r.date)continue;
+  const d=days.get(r.date)??{date:r.date,matches:0,completed:0,upcoming:0,other:0,first:at,last:at};
+  d.matches++;if(at<=now&&final(r))d.completed++;else if(r.status==='scheduled'&&at>now)d.upcoming++;else d.other++;
+  d.first=Math.min(d.first,at);d.last=Math.max(d.last,at);days.set(r.date,d);
+ }
+ return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>({date:d.date,matches:d.matches,completed:d.completed,upcoming:d.upcoming,other:d.other,first:localTime.format(new Date(d.first)),last:localTime.format(new Date(d.last))}));
+}
+function fixtureScheduleCsv(summary,league){
+ const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^\s*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ return '\ufeff'+[['League ID','League','Provider','Date (ICT)','Matches','Verified final','Future scheduled','Other','First scheduled start (ICT)','Last scheduled start (ICT)'],...summary.map(d=>[league.id,league.name,league.binding?.provider,d.date,d.matches,d.completed,d.upcoming,d.other,d.first,d.last])].map(r=>r.map(safe).join(',')).join('\r\n');
+}
+const api={fixtureScheduleSummary,fixtureScheduleCsv,indexBrowserOverlay,archiveCache,basketballCachePath,validCachedArchive,matchStatisticsCoverage,lineupCoverageInventory,playerProfileInventory,teamProfileInventory,historicalResultLifecycle,mappingReviewQueue,leaguePortfolioValidation,hourlyLeagueRows,leagueSeasonInventory,boundPlayerMetadata,playerBiography,teamDossier,teamDossierCsv,basketballOddsWindow,basketballOddsMovementSvg,basketballOddsMovementCsv,basketballPrematchHistory,leagueDailyFieldGoals,leagueModuleMatrix,leagueCoverageGroups,leagueRows,history,teamDirectory,final,dateOk,sourceScope,nativeOrientation,seasonOf,seasonChoices,scopedApiDoc,apiTeamList,teamProfile,profileApiRanks,verifiedPlayerTeams,playerRecords,playerDirectory,playerHistory,boundBox,playerShooting,advancedPlayerStats,playerTrend,boundEvents,periodEventSummary,lineupHistory,verifiedPeriods,historyPeriods,historicalComparison,historicalRankPair,historicalPreOdds,rankTrendSvg,historicalChartSvg,historicalCsv,standingsEvidence,compareStandingSeasons,teamEvidence,combinedTeamDirectory,archiveRangePlan,sampleReadiness,boundApiPlayers,apiPlayerRecords,lineupContinuity,playerCareer,performanceWindows,playerMetricWindows,teamPerformanceWindows,performanceWindowSvg,teamSeasonPerformance,performanceExport,reviewedApiFixture};
 if(typeof window!=='undefined')window.RallybookBasketballCenter=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof document==='undefined')return;
@@ -1784,32 +1803,37 @@ function render(){
  }
  let list=view==='upcoming'?rows.filter(r=>r.status==='scheduled'&&Date.parse(r.start)>Date.now()):view==='history'?rows.filter(r=>final(r)):view==='daily'?rows.filter(r=>r.date===$('bc-cutoff').value):rows;
  if(view==='history')list=[...list].reverse();
- $('bc-data').innerHTML='<p>พบ '+list.length+' นัด · แสดงไม่เกิน 50 นัดต่อหน้า</p>'+matchTable(list.slice(page*50,page*50+50))+'<div class="bc-pages"><button id="bc-prev" '+(!page?'disabled':'')+'>ก่อนหน้า</button><span>'+Math.min(page+1,Math.max(1,Math.ceil(list.length/50)))+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button id="bc-next" '+((page+1)*50>=list.length?'disabled':'')+'>ถัดไป</button></div>';
+ const schedule=fixtureScheduleSummary(list);
+ const schedulePanel='<h3>ช่วงเวลาแข่งขันรายวัน (ICT)</h3><p class="muted">เวลาเริ่มนัดแรก–นัดสุดท้ายตามกำหนด ไม่ใช่เวลาจบจริง · เฉพาะแมตช์ที่โหลดและผ่านตัวกรอง · วันที่ไม่มีแถวไม่ได้ยืนยันว่าไม่มีการแข่งขัน</p>'+table(['Date','Matches','Verified final','Future scheduled','Other','First start','Last start'],schedule.map(d=>'<tr>'+[d.date,d.matches,d.completed,d.upcoming,d.other,d.first,d.last].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'))+'<button id="bc-schedule-csv" type="button" '+(!schedule.length?'disabled':'')+'>Export schedule CSV</button>';
+ page=Math.max(0,Math.min(page,Math.max(0,Math.ceil(list.length/50)-1)));
+ $('bc-data').innerHTML=schedulePanel+'<p>พบ '+list.length+' นัด · แสดงไม่เกิน 50 นัดต่อหน้า</p>'+matchTable(list.slice(page*50,page*50+50))+'<div class="bc-pages"><button id="bc-prev" '+(!page?'disabled':'')+'>ก่อนหน้า</button><span>'+Math.min(page+1,Math.max(1,Math.ceil(list.length/50)))+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button id="bc-next" '+((page+1)*50>=list.length?'disabled':'')+'>ถัดไป</button></div>';
+ const scheduleExport=$('bc-schedule-csv');if(scheduleExport)scheduleExport.onclick=()=>saveHistoryFile(fixtureScheduleCsv(schedule,selected),'text/csv;charset=utf-8','basketball-schedule-'+selected.id+'.csv');
  $('bc-prev').onclick=()=>{page--;render()};$('bc-next').onclick=()=>{page++;render()};
 }
 function matchTable(list){return table(['วัน / เวลาไทย','ทีม A','ทีม B','FT / Live','สถานะ','รายละเอียด'],list.map(r=>'<tr>'+[r.date+' '+(r.time||''),r.a,r.b,Array.isArray(r.score)?r.score.map(v=>v??'—').join(' : '):'—',r.status].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td>'+(r.provider==='API-Basketball'?'Source ID '+esc(r.sourceMatchId)+' · <a href="sports.html?sport=basketball&amp;date='+esc(r.date)+'">Daily Source Board</a>':'<a href="'+esc(link(r))+'">Match / Form / H2H</a>')+'</td></tr>'));}
 async function loadLeague(){
- const n=++epoch;const collected=[],started=performance.now(),beforeCache=dataCache.stats();leagueLoadMetrics=null;playerId='';playerMatchId='';playerSearch='';rows=[];allRows=[];seasons=seasonChoices(selected,[],catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');$('bc-season').value='';loaded=failed=0;scopeDates=[];populateTeams();render();
+ const n=++epoch;const collected=[],started=performance.now(),beforeCache=dataCache.stats();leagueLoadMetrics=null;page=0;$('bc-load-status').textContent='';playerId='';playerMatchId='';playerSearch='';rows=[];allRows=[];seasons=seasonChoices(selected,[],catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');$('bc-season').value='';loaded=failed=0;scopeDates=[];populateTeams();render();
  if(!sourceScope(selected))return;
  const a=$('bc-from').value,b=$('bc-to').value;
  const league=selected,apiOnly=league.binding.provider==='API-Basketball';
  const manifest=apiOnly?readiness?.archiveDates?.api:Object.keys(index?.sports?.basketball?.dates||{});
  const plan=archiveRangePlan(a,b,manifest);
- if(!plan){$('bc-data').textContent='เลือกช่วงวันที่ไม่เกิน 366 วัน';return;}
+ if(!plan){$('bc-load-status').textContent='เลือกช่วงวันที่ไม่เกิน 366 วัน';return;}
  // When an archive manifest is unavailable, retain the old bounded discovery
  // limit instead of probing hundreds of missing paths.
- if(plan.dates===null&&plan.days>45){$('bc-data').textContent='ยังไม่มีรายการวันที่ของคลังสำหรับโหลดเกิน 45 วัน';return;}
+ if(plan.dates===null&&plan.days>45){$('bc-load-status').textContent='ยังไม่มีรายการวันที่ของคลังสำหรับโหลดเกิน 45 วัน';return;}
  const dates=plan.dates??Array.from({length:plan.days},(_,i)=>shift(a,i));scopeDates=dates;failed=plan.days-dates.length;
- $('bc-data').textContent='กำลังโหลดคลังการแข่งขัน…';
+ $('bc-load-status').textContent='กำลังโหลดคลังการแข่งขัน…';
  for(let i=0;i<dates.length;i+=4){
   const result=await Promise.all(dates.slice(i,i+4).map(async d=>{try{const doc=await get((apiOnly?'basketball-api/':'sports-daily/basketball/')+d+'.json.gz');if(doc?.sport!=='basketball'||doc.date!==d||!Array.isArray(doc.matches)||apiOnly&&(doc.provider!=='API-Basketball'||doc.source!==API_SOURCE||doc.sourceOnly!==true))throw Error('wrong board');return {ok:true,rows:leagueRows(doc,league,d)}}catch{return {ok:false,rows:[]}}}));
   if(n!==epoch)return;
   for(const r of result){if(r.ok)loaded++;else failed++;collected.push(...r.rows)}
-  $('bc-data').textContent='ตรวจคลังแล้ว '+Math.min(i+4,dates.length)+' / '+dates.length+' ไฟล์';
+  $('bc-load-status').textContent='ตรวจคลังแล้ว '+Math.min(i+4,dates.length)+' / '+dates.length+' ไฟล์';
  }
  const counts=new Map();for(const r of collected)counts.set(r.id,(counts.get(r.id)||0)+1);
  rows=collected.filter(r=>counts.get(r.id)===1).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)||a.id.localeCompare(b.id));
  const afterCache=dataCache.stats();leagueLoadMetrics={leagueId:league.id,elapsedMs:Math.round(performance.now()-started),files:dates.length,requests:afterCache.requests-beforeCache.requests,loads:afterCache.loads-beforeCache.loads,hits:afterCache.hits-beforeCache.hits,joined:afterCache.joined-beforeCache.joined,errors:afterCache.errors-beforeCache.errors};
+ $('bc-load-status').textContent='ตรวจคลังเสร็จ · โหลดได้ '+loaded+' / '+plan.days+' วัน · ไม่มีไฟล์/โหลดไม่ได้ '+failed+' วัน';
  allRows=rows;seasons=seasonChoices(league,allRows,catalogue);options($('bc-season'),seasons,'ทุกฤดูกาล');applySeason();
 }
 async function start(){
@@ -1833,6 +1857,7 @@ async function start(){
   }else if(['30','90','180','365'].includes(choice)){$('bc-from').value=shift(t,-(Number(choice)-1));$('bc-to').value=t;}
  };
  const cacheHealth=document.createElement('p');cacheHealth.id='bc-cache-health';cacheHealth.className='muted';$('bc-scope').after(cacheHealth);
+ const loadStatus=document.createElement('p');loadStatus.id='bc-load-status';loadStatus.className='muted';loadStatus.setAttribute('role','status');cacheHealth.after(loadStatus);
  const moduleTab=document.createElement('button');moduleTab.type='button';moduleTab.dataset.bcView='modules';moduleTab.setAttribute('aria-pressed','false');moduleTab.textContent='20 Modules';document.querySelector('[data-bc-view="coverage"]').before(moduleTab);
  $('bc-reload').onclick=()=>{dataCache.clear();clearRankOverlay();loadLeague()};document.querySelectorAll('[data-bc-view]').forEach(b=>b.onclick=()=>{view=b.dataset.bcView;page=0;document.querySelectorAll('[data-bc-view]').forEach(v=>v.setAttribute('aria-pressed',String(v===b)));render()});
  const leagueParam=new URLSearchParams(location.search).get('league');selected=leagues.find(l=>l.id===leagueParam)||leagues.find(l=>l.id==='BB0001');filterCatalog();await loadLeague();
