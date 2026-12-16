@@ -1290,9 +1290,20 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
 function table(rows,sport) {
   const showDraw=sport==='football'||(sport==='basketball' && rows.some(m=>m.priceInfo?.draw>1));
   const headers=columns(sport,showDraw);
-  const css=i=>headers[i].startsWith('ราคา')?'sports-odds':i===3||i===4?'sports-team':'';
+  const css=(i,m)=>{const h=headers[i];let c=h.startsWith('ราคา')?'sports-odds':i===3||i===4?'sports-team':'';
+    if(!m||extraSports.has(sport))return c;
+    if(h.startsWith('อันดับในลีกปัจจุบัน')||h.startsWith('อันดับโลก'))c+=' rb-rank-current';
+    else if(h.startsWith('อันดับในลีก/ทัวร์นาเมนต์ก่อน'))c+=' rb-rank-previous';
+    else if(h.startsWith('ชนะ ทีม'))c+=' rb-stat-win';
+    else if(h.startsWith('เสมอ ทีม'))c+=' rb-stat-draw';
+    else if(h.startsWith('แพ้ ทีม'))c+=' rb-stat-loss';
+    if(m.status==='completed'&&!m.sourceConflicts?.length&&[1,2,'draw'].includes(m.winner)&&m.priceInfo){
+      const side=h==='ราคา A'?1:h==='ราคา B'?2:h==='ราคา X'?'draw':null;
+      const p=side==='draw'?m.priceInfo.draw:side===null?null:m.prices?.[side-1];
+      if(side!==null&&typeof p==='number'&&Number.isFinite(p)&&p>1)c+=' rb-odds-'+(m.winner==='draw'&&side==='draw'?'draw':m.winner===side?'win':'loss');
+    }return c.trim();};
   return '<table class="sports-table sports-excel-table"'+(sport==='volleyball'?' data-export-sport="volleyball"':'')+' style="min-width:100%"><thead><tr>'+headers.map((h,i)=>'<th scope="col" class="'+css(i)+'">'+esc(h)+'</th>').join('')+
-    '</tr></thead><tbody>'+rows.map(m=>'<tr>'+rowCells(m,sport,showDraw).map((v,i)=>'<td class="'+css(i)+'"'+(i===0?' data-export-date="'+esc(m.date)+'" data-export-time="'+esc(m.time||'')+'"':i===1?' data-export-competition="'+esc(m.competition||'')+'" data-export-country="'+esc(countryText(m.country)||'')+'" data-export-round="'+esc(m.round||'')+'"'+(sport==='volleyball'?' data-export-season="'+esc(m.season||'')+'" data-export-venue="'+esc(m.venue||'')+'"':''):i===2?' data-export-gender="'+esc(({men:'ชาย',women:'หญิง',mixed:'ผสม'})[m.gender]||'')+'" data-export-discipline="'+esc(({teams:'ทีม',singles:'เดี่ยว',doubles:'คู่'})[m.discipline]||'')+'"':'')+'>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+    '</tr></thead><tbody>'+rows.map(m=>'<tr>'+rowCells(m,sport,showDraw).map((v,i)=>'<td class="'+css(i,m)+'"'+(i===0?' data-export-date="'+esc(m.date)+'" data-export-time="'+esc(m.time||'')+'"':i===1?' data-export-competition="'+esc(m.competition||'')+'" data-export-country="'+esc(countryText(m.country)||'')+'" data-export-round="'+esc(m.round||'')+'"'+(sport==='volleyball'?' data-export-season="'+esc(m.season||'')+'" data-export-venue="'+esc(m.venue||'')+'"':''):i===2?' data-export-gender="'+esc(({men:'ชาย',women:'หญิง',mixed:'ผสม'})[m.gender]||'')+'" data-export-discipline="'+esc(({teams:'ทีม',singles:'เดี่ยว',doubles:'คู่'})[m.discipline]||'')+'"':'')+'>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 function grouped(rows,sport){const countries=new Map();for(const row of rows){const country=row.country||'ยังไม่ยืนยันประเทศ';if(!countries.has(country))countries.set(country,new Map());const leagues=countries.get(country);if(!leagues.has(row.competition))leagues.set(row.competition,[]);leagues.get(row.competition).push(row)}return [...countries].map(([country,leagues])=>'<section class="sports-country"><h2>'+esc(country)+'</h2>'+[...leagues].map(([league,matches])=>'<details class="sports-league" open><summary>'+esc(league)+'<span>'+matches.length+' คู่</span></summary><div class="sports-scroll">'+table(matches,sport)+'</div></details>').join('')+'</section>').join('')}
 function badmintonEventWatch(doc,date,rows){
