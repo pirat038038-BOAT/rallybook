@@ -2,7 +2,6 @@
 import argparse
 import collections
 import datetime as dt
-import gzip
 import json
 import os
 import pathlib
@@ -11,6 +10,16 @@ import runpy
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 M=runpy.run_path(str(ROOT/'scripts/badmintonstatistics-daily-map-builder.py'))
 P=M['P']; Q=M['O']['Q']; BKK=Q['BKK']
+CATEGORIES=('MS','WS','MD','WD','XD','unknown')
+
+def readiness(n,a):
+    if not 0<=a<=n:raise ValueError('invalid_readiness_counts')
+    target=(9*n+9)//10
+    return dict(available=a,eligible=n,coveragePct=round(100*a/n,2) if n else None,
+        targetCount=target,additionalTo90=max(0,target-a),targetMet=a>=target if n else None)
+
+def category_readiness(counts):
+    return {c:dict(rows=counts[c]['rows'],sides={s:readiness(counts[c]['rows'],counts[c]['usable'+s]) for s in ('A','B')}) for c in CATEGORIES}
 
 def build_queue(boards,registry,anchor,now,*,past=7,future=2,baseline=False):
     if type(anchor) is not dt.date or now.utcoffset() is None or not 0<=past<=30 or not 0<=future<=7:
@@ -18,6 +27,8 @@ def build_queue(boards,registry,anchor,now,*,past=7,future=2,baseline=False):
     # Validate the registry even if no snapshots are present.
     M['build'](dict(sport='badminton',date=anchor.isoformat(),matches=[]),registry,anchor,now)
     entries={}; dates=[]; totals=collections.Counter(); grouped=collections.Counter()
+    category_totals={c:collections.Counter() for c in CATEGORIES}
+    blocker_totals={s:collections.Counter() for s in ('A','B')}
     for offset in range(-past,future+1):
         day=anchor+dt.timedelta(days=offset)
         board=boards.get(day)
@@ -27,18 +38,33 @@ def build_queue(boards,registry,anchor,now,*,past=7,future=2,baseline=False):
             dates.append(dict(date=day.isoformat(),status='snapshot_invalid',rows=None));continue
         unresolved=[];partial=[]
         try:
-            report,_=M['build'](board,registry,day,now,collect_unmapped=unresolved,collect_partial=partial)
+            report,mapping=M['build'](board,registry,day,now,collect_unmapped=unresolved,collect_partial=partial)
         except (ValueError,TypeError,KeyError,OverflowError):
             dates.append(dict(date=day.isoformat(),status='snapshot_invalid',rows=None));continue
         n=report['fixtureRows']
         # A mapped side on an ambiguous fixture is not necessarily usable.
         # Only full and permitted one-sided maps count toward readiness.
         usable={s:report['mappedFixtureRows']+sum(f['sourceMemberIds'+s] is not None for f in partial) for s in ('A','B')}
-        metrics={s:dict(available=a,eligible=n,coveragePct=round(100*a/n,2) if n else None,
-            targetCount=(9*n+9)//10,additionalTo90=max(0,(9*n+9)//10-a),
-            targetMet=10*a>=9*n if n else None) for s,a in usable.items()}
+        metrics={s:readiness(n,a) for s,a in usable.items()}
+        categories={c:collections.Counter() for c in CATEGORIES}
+        for row in board['matches']:
+            categories[Q['Q']['game_category'](row)]['rows']+=1
+        for fixture in mapping['fixtures']+partial:
+            for s in ('A','B'):
+                if fixture['sourceMemberIds'+s] is not None:
+                    categories[fixture['discipline']]['usable'+s]+=1
+        if sum(c['rows'] for c in categories.values())!=n or any(sum(c['usable'+s] for c in categories.values())!=a for s,a in usable.items()):
+            raise ValueError('identity_category_partition_mismatch')
+        for c,counts in categories.items():category_totals[c].update(counts)
+        for s in ('A','B'):blocker_totals[s].update(report['sideReasons'][s])
+        known=n-categories['unknown']['rows']
+        # Even perfect identity matching cannot overcome unknown disciplines.
+        # This is a theoretical ceiling, not a forecast of available rankings.
+        category_prerequisite=dict(knownCategoryRows=known,unknownCategoryRows=n-known,
+            additionalKnownCategoryRowsTo90=max(0,(9*n+9)//10-known))
         dates.append(dict(date=day.isoformat(),status='stored_rows' if n else 'empty_snapshot',
-            rows=n,identityReadiness=metrics,fullMappedFixtures=report['mappedFixtureRows'],
+            rows=n,identityReadiness=metrics,identityReadinessByCategory=category_readiness(categories),
+            categoryPrerequisite=category_prerequisite,fullMappedFixtures=report['mappedFixtureRows'],
             partialMappedFixtures=len(partial),sideReasons=report['sideReasons']))
         totals['rows']+=n
         for s,a in usable.items():totals['usable'+s]+=a
@@ -60,6 +86,9 @@ def build_queue(boards,registry,anchor,now,*,past=7,future=2,baseline=False):
     summary=dict(status='ranking_identity_recovery_queue',anchor=anchor.isoformat(),pastDays=past,futureDays=future,
         registryMode='empty_registry_baseline' if baseline else 'provided_reviewed_registry',
         dates=dates,storedFixtureOccurrences=totals['rows'],distinctReviewKeys=len(queue),
+        identityReadiness={s:readiness(totals['rows'],totals['usable'+s]) for s in ('A','B')},
+        identityReadinessByCategory=category_readiness(category_totals),
+        sideReasonOccurrences={s:dict(v) for s,v in blocker_totals.items()},
         todayReviewKeys=sum(e['todayOccurrences']>0 for e in queue),
         upcomingReviewKeys=sum(e['upcomingOccurrences']>0 for e in queue),
         reviewGroups=[dict(provider=p,discipline=c,action=a,distinctKeys=n) for (p,c,a),n in sorted(grouped.items())],
@@ -98,6 +127,16 @@ def self_test():
     today=next(d for d in report['dates'] if d['date']==day.isoformat())
     assert today['identityReadiness']['A']['available']==1 and today['identityReadiness']['B']['available']==0
     assert today['identityReadiness']['A']['additionalTo90']==1
+    assert today['identityReadinessByCategory']['MS']['sides']['A']['available']==1
+    assert today['identityReadinessByCategory']['WD']['sides']['A']['targetMet'] is None
+    assert report['identityReadiness']['A']['eligible']==4
+    assert report['identityReadiness']['A']['available']==1
+    assert report['identityReadinessByCategory']['MS']['rows']==4
+    unknown=dict(boards[day],matches=[dict(boards[day]['matches'][0],gender=None)])
+    blocked,_=build_queue({day:unknown},registry,day,now,past=0,future=0)
+    assert blocked['dates'][0]['categoryPrerequisite']['additionalKnownCategoryRowsTo90']==1
+    assert blocked['identityReadinessByCategory']['unknown']['rows']==1
+    assert blocked['sideReasonOccurrences']['A']=={'unknown_category':1}
     assert report['dates'][0]['status']=='snapshot_missing'
     assert report['dates'][-2]['identityReadiness']['A']['targetMet'] is None
     assert 'repeat' not in json.dumps(report) and 'historic' not in json.dumps(report)
