@@ -4,11 +4,13 @@ on:
     paths:
       - 'scripts/refresh-daily.py'
       - 'scripts/test-tennis-listing-failures.py'
+      - 'scripts/audit-five-sport-freshness.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   pull_request:
     paths:
       - 'scripts/refresh-daily.py'
       - 'scripts/test-tennis-listing-failures.py'
+      - 'scripts/audit-five-sport-freshness.py'
       - '.github/workflows/tennis-listing-diagnostics.yml'
   workflow_dispatch:
 permissions:
@@ -23,9 +25,11 @@ jobs:
           sparse-checkout: |
             scripts/refresh-daily.py
             scripts/test-tennis-listing-failures.py
+            scripts/audit-five-sport-freshness.py
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m py_compile scripts/refresh-daily.py
       - run: python scripts/test-tennis-listing-failures.py -v
+      - run: python scripts/audit-five-sport-freshness.py --self-test
