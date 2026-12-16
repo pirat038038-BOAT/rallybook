@@ -10,6 +10,8 @@ on:
       - 'worker/independent.mjs'
       - 'wrangler.independent.json'
       - 'scripts/prepare-independent.py'
+      - 'scripts/build-football-standings-quality.cjs'
+      - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/build-tennis-tournament-master.mjs'
       - 'scripts/verify-independent.py'
       - 'scripts/independent-deploy-needed.py'
@@ -65,6 +67,7 @@ jobs:
           node scripts/check-odds-trends.cjs
           node scripts/check-runtime-data.cjs
           node scripts/check-sports-navigation.cjs
+          node scripts/check-football-standings-quality.cjs --retained
           node scripts/check-sports-dashboard.cjs
           node scripts/check-sports-quality.cjs
           node scripts/check-independent.mjs
