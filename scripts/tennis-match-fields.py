@@ -2198,7 +2198,9 @@ def official_wta_doubles_recovery(doc,directory,today,official_directory,profile
                 born=o.get('birthDate')
                 try:valid_birth=isinstance(born,str) and dt.date.fromisoformat(born).isoformat()==born and '1900-01-01'<=born<=doc['date']
                 except (ValueError,TypeError):valid_birth=False
-                known_births={v for v in (p.get('birthDate'),bio.get('birthDate')) if v}
+                independent_birth=p.get('birthDate') if p.get('birthDateSource')!=WTA_DOUBLES_PAGE else None
+                known_births={v for v in (independent_birth,bio.get('birthDate')) if v}
+                if p.get('birthDate') and p['birthDate']!=born:known_births.add(p['birthDate'])
                 if not valid_birth or known_births!={born}:
                     reasons['birthdate_not_corroborated']+=1;continue
                 if p.get('matchRankDate') not in (None,'',week) or p.get('matchRankSource') not in (None,'',WTA_DOUBLES_PAGE):
@@ -2617,13 +2619,14 @@ def read_health_input(path):
     except (OSError,ValueError):return {}
 
 
-def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=None):
+def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=None, official_doubles=None):
     """Fill missing DOB only from exact saved profile identity, never current age or rank."""
     count=0
     conflicts=0
     profile_catalog=profile_catalog if isinstance(profile_catalog,dict) else {}
     ranking_bios=ranking_bios if isinstance(ranking_bios,dict) else {}
     day=doc['date']
+    official_doubles=official_doubles if isinstance(official_doubles,dict) else {}
     # WTA records already carry a verified Explorer crosswalk from the official
     # profile collector. Reject ambiguous URL-to-official-ID mappings.
     official=collections.defaultdict(list)
@@ -2689,12 +2692,24 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=
                     and ODDS['team_key'](wta.get('name') or '', 'tennis','')==name
                     and valid(wta.get('birthDate'))):
                     wta_observation=(wta['birthDate'],'women')
-            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])+([wta_observation] if wta_observation else [])
+            # Official doubles ranking biographies are another exact URL/ID
+            # source. Require the independent catalog to confirm full name and
+            # tour; a missing DOB is not inferred from the ranking itself.
+            official_observation=None
+            ranked_official=official_doubles.get(url)
+            if (isinstance(ranked_official,dict) and isinstance(record,dict)
+                and record.get('gender')=='women' and ODDS['team_key'](record.get('name') or '','tennis','')==name
+                and (not record.get('url') or canonical_profile_url(record['url'])==url)
+                and member.get('gender') in (None,'','unconfirmed','women')
+                and ODDS['team_key'](ranked_official.get('name') or '','tennis','')==name
+                and valid(ranked_official.get('birthDate'))):
+                official_observation=(ranked_official['birthDate'],'women')
+            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])+([wta_observation] if wta_observation else [])+([official_observation] if official_observation else [])
             if len(set(combined))>1:conflicts+=1;continue
             if combined:
                 member['birthDate']=combined[0][0]
-                member['birthDateSource']=url if observations or catalog_observation or ranking_observation else wta_candidates[0]['source']
-                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography' if ranking_observation else 'verified_wta_profile'
+                member['birthDateSource']=url if observations or catalog_observation or ranking_observation else wta_candidates[0]['source'] if wta_observation else WTA_DOUBLES_PAGE
+                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography' if ranking_observation else 'verified_wta_profile' if wta_observation else 'verified_wta_doubles_publication'
                 count+=1
     return count,conflicts
 
@@ -2754,7 +2769,10 @@ def update(today, cache, daily=DAILY):
             continue
         before_columns=daily_column_coverage(doc,include_eligible_ids=True)
         counts=recover(doc,cache)
-        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog,ranking_bios)
+        date=dt.date.fromisoformat(day)
+        week=(date-dt.timedelta(days=date.weekday())).isoformat()
+        official_bios=load_official_wta_doubles(ROOT/'dist/doubles-data/official-rankings',week) if date<=today else {}
+        counts['birthDatesRecovered'],counts['birthDateConflicts']=recover_daily_birth_dates(doc,saved_profiles,profile_catalog,ranking_bios,official_bios)
         ranking_names=ranking_profile_names(daily/'rankings',day,today,ranking_cache)
         # Never rebind old fixtures against a current provider board.
         counts['catalogueTitles']=0 if offset<-2 else apply_catalogue(doc,catalogue,profile_catalog,ranking_names)
