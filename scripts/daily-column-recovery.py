@@ -250,6 +250,9 @@ def ordered_jobs(jobs,scores,state,volleyball_today=None,basketball_today=None,b
                     turn=basketball_turn%3;basketball_turn+=1
                     preferred=today_scores if turn==0 else future
                     candidates=[j for j in active if preferred.get(j[0],0)>0] if turn!=2 else []
+                    if turn!=2 and not candidates:
+                        preferred=future if turn==0 else today_scores
+                        candidates=[j for j in active if preferred.get(j[0],0)>0]
                     if candidates:job=min(candidates,key=lambda j:(-preferred[j[0]],age(j)))
                     elif active:job=min(active,key=age)
                     else:job=min(lane,key=lambda j:(age(j),-scores.get(j[0],0)))
