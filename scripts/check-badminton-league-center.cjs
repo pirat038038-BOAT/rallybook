@@ -446,3 +446,27 @@ console.log('PASS country / level / series navigation');
  assert(c.rankingComparisonCsv(r,r.rows).includes('"missing-observation"'));
  console.log('PASS dated ranking comparison, reference windows, missing observations and snapshot validation');
 }
+
+{
+ const day='2026-05-02',now=Date.parse(day+'T05:00:00Z'),stamp=day+'T04:30:00Z';
+ const q={market:'match_winner',source:'https://example.com/odds',identityVerified:true,phase:'prematch',checkedAt:stamp,sides:[{price:1.4,bookmaker:'Book'},{price:2.8,bookmaker:'Book'}]};
+ const base={...final,id:'cov1',date:day,time:'12:30',start:day+'T05:30:00Z',status:'scheduled',competition:e.name,country:'THA',round:'Round of 32',checkedAt:stamp,source:'https://example.com/match',prices:[1.4,2.8],priceInfo:q};
+ const finished={...base,id:'cov2',status:'completed',periodScores:[[21,18,21],[18,21,19]]};
+ const unlinked={...base,id:'cov3',tournamentCalendar:null,priceInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Other'}]}};
+ const conflict={...base,id:'cov4',sourceConflicts:['x']};
+ const duplicate={...base,id:'cov5'};
+ const board={sport:'badminton',date:day,connectionStatus:'partial',matches:[base,finished,unlinked,conflict,duplicate,duplicate,{...base,id:'cov6',date:'2026-05-03'}]};
+ const r=c.dailyColumnCoverage(board,[e],day,now),col=k=>r.columns.find(x=>x.key===k);
+ assert.equal(r.matches,4);assert.equal(r.duplicateOrMissing,2);assert.equal(r.wrongDate,1);assert.equal(r.unlinked,2);assert.equal(r.conflicts,1);
+ assert.equal(col('date').valid,4);assert.equal(col('time').valid,3);assert.equal(col('event').valid,2);assert.equal(col('priceA').eligible,3);assert.equal(col('priceA').valid,1);
+ assert.equal(col('priceA').need,2);assert.equal(col('game3').eligible,1);assert.equal(col('game3').valid,1);
+ assert.equal(c.coverageQuote(base,now),'fresh');assert.equal(c.coverageQuote({...base,priceInfo:{...q,checkedAt:day+'T03:00:00Z'}},now),'stale');assert.equal(c.coverageQuote(unlinked,now),'unverified');
+ assert.equal(c.coverageQuote({...base,status:'live'},now),'unverified');assert.equal(c.coverageKickoff({...base,time:'00:00'}),false);
+ assert.equal(c.coverageGroups(r,'category','priceA')[0].eligible,3);assert.equal(c.coverageGapRows(r,'priceA').length,2);
+ assert(c.coverageCsv(r).includes('"needed_for_90"'));assert(c.coverageGapCsv(r,c.coverageGapRows(r,'priceA')).includes('"cov3"'));
+ const filtered=c.dailyColumnCoverage(board,[e],day,now,new Set([e.id]));assert.equal(filtered.matches,2);assert.equal(filtered.scope,'linked-filtered');
+ const empty=c.dailyColumnCoverage({...board,matches:[]},[e],day,now);assert.equal(empty.rate,null);assert.equal(empty.pass,0);assert.equal(empty.noSample,c.coverageColumns.length);
+ assert.equal(c.dailyColumnCoverage({...board,sport:'tennis'},[e],day,now),null);
+ const two={...finished,id:'cov7',score:[2,0],periodScores:[[21,21],[18,19]]};assert.equal(c.coverageChecks(two,e,day,now).game3,null);
+ console.log('PASS daily column coverage target, eligibility, conflict quarantine, verified quote and gap export');
+}

@@ -44,3 +44,5 @@
 #bl-content button[data-view=players]{font-weight:650}#bl-content .bl-controls select{max-width:min(100%,440px)}#bl-content .bl-table td button{white-space:normal;text-align:left}#bl-tabs button[data-view=players]{border-color:#5295b9}
 
 .bl-rank-prior{color:#17603a;font-weight:650}.bl-rank-movement{margin:12px 0}.bl-rank-move-row{display:grid;grid-template-columns:minmax(140px,1fr) 70px minmax(100px,2fr);gap:8px;align-items:center;margin:6px 0}.bl-rank-move-track{background:#edf3f0;height:12px;border-radius:4px;overflow:hidden}.bl-rank-up-bar{height:100%;background:#1767c5}.bl-rank-down-bar{height:100%;background:#c53030}
+
+.bl-coverage-box{margin:18px 0;padding:14px;border:1px solid #d4e3dd;border-radius:8px}.bl-cov-pass{background:#e0f1e6;color:#185e36;font-weight:700}.bl-cov-gap{background:#ffe4e7;color:#a52035;font-weight:700}.bl-cov-no-sample{color:#69766e}.bl-coverage-box .bl-table{max-height:440px;overflow:auto}.bl-coverage-box .bl-table th{position:sticky;top:0;z-index:1;background:#edf3f0}

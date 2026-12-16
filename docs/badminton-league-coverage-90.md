@@ -1,0 +1,7 @@
+# Badminton League Center — daily column coverage (90% target)
+
+Measures the selected stored daily board, not worldwide fixture coverage. No new provider calls. Default scope includes unlinked rows; linked scope applies calendar country/level/tier/search filters. Duplicate or missing IDs and mismatched dates are reported separately and excluded. Conflicted/supplemental rows remain in the denominator but cannot certify disputed fields. Calendar metadata is measured only when linked and checked within 24 hours, except explicit linkage and literal tier indicators. A/B rank uses the strict historical rank validator. Prices require an ordered, identity-verified, same-bookmaker match-winner pair with a valid timestamp; freshness is separate (one hour). These are selected prices, not market-wide coverage.
+
+Each field has its own eligible denominator. Regular completed results use the existing score validator; third game only applies to a confirmed 2:1 result. Active price/freshness applies to scheduled/live rows. Zero eligible rows means no sample. Required additions = max(0, ceil(0.9 * eligible) - valid). Overall cell ratio is informational, not a substitute for each field meeting target. Gap export is an audit queue, not an automated source request. No synthetic data is inserted.
+
+Test: scripts/check-badminton-league-center.cjs. Actual production coverage must be measured from deployed board data; this change does not certify 90% or alter ingestion.
