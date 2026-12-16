@@ -2,6 +2,7 @@
 import runpy,pathlib,json,urllib.request,re,concurrent.futures,datetime as dt,tempfile,os
 from lxml import html
 M=runpy.run_path(str(pathlib.Path(__file__).with_name('explorer-data.py')));text=M['text'];BASE=M['BASE'];CACHE=M['CACHE'];OUT=pathlib.Path('/tmp/rally-explorer-meta');OUT.mkdir(exist_ok=True)
+ROUND_LABEL=runpy.run_path(str(pathlib.Path(__file__).with_name('tennis-round-labels.py')))['explicit_round_label']
 def edition_identity(url):
  if not isinstance(url,str):return None
  m=re.fullmatch(r'https://www\.tennisexplorer\.com/([a-z0-9-]+)/(20[0-9]{2})/(atp-men|wta-women)/?(?:\?type=(?:single|double))?',url)
@@ -74,11 +75,11 @@ def event_round_observations(doc):
  rounds={};conflicts=set()
  for row in doc.xpath('//table[contains(@class,"result")]//tr'):
   refs=row.xpath('.//a[contains(@href,"match-detail")]/@href')
-  ids={m[1] for ref in refs if (m:=re.search(r'(?:[?&])id=(\d+)(?:&|$)',ref))}
+  ids={m[1] for ref in refs if (m:=re.fullmatch(r'(?:https://www\.tennisexplorer\.com)?/match-detail/\?id=(\d+)',ref))}
   cells=row.xpath('./td[contains(concat(" ",normalize-space(@class)," ")," round ")]')
   if len(ids)!=1 or len(cells)!=1:continue
-  mid='te-'+next(iter(ids));label=text(cells[0]).strip()
-  if not label or label=='-':continue
+  mid='te-'+next(iter(ids));label=ROUND_LABEL(text(cells[0]))
+  if not label:continue
   if mid in rounds and rounds[mid]!=label:conflicts.add(mid)
   rounds[mid]=label
  return {mid:label for mid,label in rounds.items() if mid not in conflicts},sorted(conflicts)
@@ -88,7 +89,7 @@ def fetch(url,kind,refresh=False):
  if path.exists() and not refresh:
   try:
    cached=json.loads(path.read_text())
-   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=10) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
+   if (kind=='event' and cached.get('title') and cached.get('parserVersion',0)>=11) or (kind=='player' and cached.get('name') and (cached.get('countryName') or cached.get('parserVersion',0)>=2)):return cached
   except (OSError,ValueError):pass
  try:
   fetch_url=url
@@ -102,7 +103,7 @@ def fetch(url,kind,refresh=False):
    if kind!='event' or '?' in url:raise
    fetch_url=url+'?type=double'
    body=read(fetch_url)
-  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':10,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
+  doc=html.fromstring(body);result={'url':url,'source':fetch_url,'parserVersion':11,'sourceCheckedAt':dt.datetime.now(dt.timezone.utc).isoformat()}
   if kind=='event':
    h=doc.xpath('//h1')
    if not h:raise ValueError('Tournament metadata page has no verified heading')
