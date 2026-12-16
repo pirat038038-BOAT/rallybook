@@ -1,0 +1,53 @@
+name: Football missing standings recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/football-missing-standings-recovery.cjs'
+      - '.github/workflows/football-missing-standings.yml'
+permissions:
+  contents: read
+concurrency:
+  group: football-missing-standings-review
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test exact season and provenance guards
+        run: node scripts/football-missing-standings-recovery.cjs --self-test
+      - name: Request only missing native standings (maximum 24)
+        run: node scripts/football-missing-standings-recovery.cjs --collect
+      - name: Summarize observed recovery candidates
+        run: |
+          python - <<'PY'
+          import json,os,pathlib
+          d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'football-missing-standings-report.json').read_text())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('## Football missing native season standings',file=f)
+              print('Missing keys: %s | Requests: %s | Verified candidates: %s | Team rows: %s'%(d['missingKeys'],d['requests'],d['verifiedCandidates'],d['teamRows']),file=f)
+              print('No canonical writes. Source observations require review before publication.',file=f)
+              for r in d['results']:
+                  print('- '+r['key']+': '+r['status']+' ('+str(r['teamRows'])+' rows)',file=f)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-missing-standings-review
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/football-missing-standings-report.json
+            ${{ runner.temp }}/football-missing-standings-candidates.json.gz

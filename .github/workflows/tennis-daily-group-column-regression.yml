@@ -1,0 +1,46 @@
+name: Tennis daily group column regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/tennis-auto-column-target.py'
+      - 'scripts/tennis-match-fields.py'
+      - 'scripts/tennis-round-labels.py'
+      - 'scripts/refresh-market-odds.py'
+      - 'scripts/check-market-refresh.py'
+      - 'scripts/enrich-schedule.py'
+      - 'scripts/enrich-daily.py'
+      - 'scripts/check-tennis-match-fields.py'
+      - 'scripts/reviewed-tennis-catalogue-metadata.json'
+      - 'scripts/refresh-explorer-career-high.py'
+      - 'scripts/check-career-high.py'
+      - '.github/workflows/tennis-daily-group-column-regression.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m py_compile scripts/tennis-auto-column-target.py
+          python scripts/tennis-auto-column-target.py --self-test
+      - run: python -m pip install --disable-pip-version-check lxml
+      - name: Match field and career-high recovery regressions
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          TZ: Asia/Bangkok
+        run: |
+          python -m py_compile scripts/tennis-match-fields.py scripts/refresh-explorer-career-high.py scripts/enrich-schedule.py scripts/enrich-daily.py scripts/tennis-round-labels.py scripts/refresh-market-odds.py
+          python scripts/check-tennis-match-fields.py
+          python scripts/check-career-high.py
+          python scripts/check-market-refresh.py

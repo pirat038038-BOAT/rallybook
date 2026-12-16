@@ -19,43 +19,32 @@ EDITIONS = runpy.run_path(str(ROOT / 'scripts/enrich-daily.py'))
 RANKS = runpy.run_path(str(ROOT / 'scripts/build-doubles.py'))
 ODDS = runpy.run_path(str(ROOT / 'scripts/free-odds-supplement.py'))
 COURTS = {'hard': 'HARD', 'grass': 'GRASS', 'clay': 'CLAY', 'carpet': 'CARPET'}
-ROUNDS = {'final':'F', 'semifinal':'SF', 'quarterfinal':'QF', **{
-    f'round of {n}':f'R{n}' for n in (16,32,64,128)}, **{
-    f'{n}. round':f'{n}R' for n in range(1,5)}}
+ROUND_LABELS=runpy.run_path(str(ROOT/'scripts/tennis-round-labels.py'))
+ROUNDS=ROUND_LABELS['ROUNDS']
+explicit_round_label=ROUND_LABELS['explicit_round_label']
+CANONICAL_ROUNDS=ROUND_LABELS['CANONICAL']
 
-
-def explicit_round_label(value):
-    """Normalize explicit round labels only, not a predicted bracket position."""
-    if not isinstance(value,str):return None
-    label=' '.join(value.strip().lower().split())
-    if label in ROUNDS:return ROUNDS[label]
-    # Only explicit synonyms of the existing canonical rounds. Do not
-    # infer a bracket round from the tournament tier, date or score.
-    aliases={'quarter-final':'QF','quarter-finals':'QF','quarterfinals':'QF',
-             'semi-final':'SF','semi-finals':'SF','semifinals':'SF',
-             'first round':'1R','second round':'2R','third round':'3R','fourth round':'4R',
-             '1st round':'1R','2nd round':'2R','3rd round':'3R','4th round':'4R'}
-    if label in aliases:return aliases[label]
-    if label in ('qualification','qualifying'):return 'QUAL'
-    match=re.fullmatch(r'(?:qualification|qualifying) (?:round )?([1-4])',label)
-    if not match:match=re.fullmatch(r'([1-4])\.? (?:qualification|qualifying) round',label)
-    if match:return 'Q'+match[1]
-    # Ordinal qualification labels must explicitly name qualifying and
-    # agree with the ordinal suffix; qualification final is still ambiguous.
-    match=re.fullmatch(r'(1st|2nd|3rd|4th) (?:qualification|qualifying) round',label)
-    if match:return 'Q'+match[1][0]
-    if label in ('round robin','round-robin','group stage'):return 'RR'
-    return None
+def agreed_round(row):
+    proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+    detail=proof.get('matchFields') or {}
+    if not isinstance(detail,dict):detail={}
+    values={explicit_round_label(v) for v in (row[9],detail.get('round'))}
+    values.discard(None)
+    return next(iter(values)) if len(values)==1 else None
 
 
 def explicit_court_fields(value):
     """Normalize explicit court synonyms; never infer surface from venue."""
     if not isinstance(value,str):return {}
     label=' '.join(value.lower().replace('(',' ').replace(')',' ').split())
-    # A court suffix is accepted only immediately after a known surface.
-    # Unknown modifiers (e.g. synthetic, red, or hard/clay) stay unresolved.
+    # Explicit surface variants only; color without the word clay and
+    # unspecified synthetic materials are not a physical surface observation.
+    label=re.sub(r'\b(?:red|green|blue) clay\b','clay',label)
+    label=re.sub(r'\bhard[- ]?courts?\b','hard',label)
     label=re.sub(r'\b(hard|clay|grass|carpet) courts?\b',r'\1',label)
-    label=re.sub(r'\bhardcourt\b','hard',label)
+    # Explicitly labeled court summaries may use a colon, not free text.
+    label=re.sub(r'^(?:court surface|surface)\s*:\s*','',label)
+    label=re.sub(r'\b(indoor|outdoor)-(?=hard|clay|grass|carpet)',r'\1 ',label)
     tokens=label.split()
     if not tokens or not all(t in {*COURTS,'indoor','indoors','outdoor','outdoors'} for t in tokens):
         return {}
@@ -102,8 +91,23 @@ def parse_fields(body, row, players, observed):
     if len(boxes) != 1:
         return None
     parts = [v.strip().lower() for v in boxes[0].text_content().split(',')]
-    if len(parts) != 5:
+    if len(parts) not in (5,6):
         return None
+    court_facts=explicit_court_fields(parts[4])
+    if len(parts)==6:
+        # Some summaries separate court and setting with a comma. Accept
+        # only an explicit standalone venue or a court paired with venue.
+        # The date, clock, tournament and round positions remain unchanged.
+        tail=explicit_court_fields(parts[5])
+        if not court_facts or not tail or not (
+                set(tail)=={'venue'} or
+                (set(court_facts)=={'venue'} and set(tail)=={'surface'})):
+            return None
+        for key,value in tail.items():
+            if key in court_facts and court_facts[key]!=value:
+                court_facts.pop(key)
+            else:
+                court_facts[key]=value
     if parts[0] == 'today':
         # Resolve relative dates only from the page's own clock and source timezone.
         clocks = doc.xpath('//*[@id="tzLink"]/a[span[@class="timezone" and @title="Timezone: Berlin, Prague, Vienna"]]/text()[1]')
@@ -123,7 +127,7 @@ def parse_fields(body, row, players, observed):
     facts = {}
     candidate=detail_start_candidate(doc,row,day,parts[1],observed)
     if candidate:facts['startCandidateUtc']=candidate
-    facts.update(explicit_court_fields(parts[4]))
+    facts.update(court_facts)
     round_code=explicit_round_label(parts[3])
     if round_code:facts['round']=round_code
     if not facts:
@@ -447,9 +451,9 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
                  if g in ('men','women','mixed')}
         teams=[bound_team_members(doc['players'].get(key,{})) for key in keys]
         urls=[canonical_profile_url(p.get('url')) for team in teams for p in team]
-        if len(genders)!=1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
+        if len(genders)>1 or not genders<={'men','women','mixed'} or proof.get('catalogueTournamentConflict') or len(urls)!=4 or len(set(urls))!=4 or len(set(keys))!=2:
             blocked.update(keys);continue
-        gender=next(iter(genders))
+        gender=next(iter(genders),None)
         # Mixed teams require explicit four-profile composition proof. Each
         # member then uses their own gender's same-week doubles publication.
         if gender=='mixed':
@@ -457,6 +461,15 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
                 blocked.update(keys);continue
             verified=proof['doublesTypeEvidence']['teams']
             member_genders=[[p['gender'] for p in team] for team in verified]
+        elif gender is None:
+            # A positive rank belongs to an individual, not to the draw.
+            # For an unclassified draw use both complete same-week doubles
+            # tables, requiring a unique exact profile hit per member. Do
+            # not infer the competition type, team rank or unranked status.
+            # Existing draw proof that failed validation is not an unknown draw.
+            if current_only or proof.get('doublesTypeEvidence'):
+                blocked.update(keys);continue
+            member_genders=[[None,None],[None,None]]
         else:
             if any(p.get('gender') not in (None,'','unconfirmed',gender) for team in teams for p in team):
                 blocked.update(keys);continue
@@ -469,7 +482,23 @@ def apply_doubles_rankings(doc,directory,today,current_only=False):
             cache[week]={g:table for g,table in weekly_publications(directory,week,'doubles').items()
                 if exact_rank_publication_source(table['source'],week,g,'doubles')}
         tables=cache[week]
-        if any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
+        unknown_draw=all(g is None for team in member_genders for g in team)
+        if unknown_draw:
+            if set(tables)!={'men','women'} or any(not t['players'] for t in tables.values()):continue
+            resolved=[]
+            conflict=False
+            for team in teams:
+                team_genders=[]
+                for p in team:
+                    url=canonical_profile_url(p.get('url'))
+                    hits=[g for g,t in tables.items() if url in t['players']]
+                    if len(hits)>1 or (hits and p.get('gender') not in (None,'','unconfirmed',hits[0])):
+                        conflict=True
+                    team_genders.append(hits[0] if len(hits)==1 else None)
+                resolved.append(team_genders)
+            if conflict:continue
+            member_genders=resolved
+        elif any(p['url'].rstrip('/')+'/' in other['players'] for team,genders in zip(teams,member_genders) for p,gender in zip(team,genders) for g,other in tables.items() if g!=gender):
             continue
         for key,team,genders in zip(keys,teams,member_genders):
             for i,(p,gender) in enumerate(zip(team,genders)):
@@ -1298,7 +1327,7 @@ def round_recovery_queue(doc):
     """Distinguish missing rounds from disputed identity or round evidence."""
     observations=collections.defaultdict(set);groups={};known=0
     def round_value(value):
-        return value.strip().upper() if isinstance(value,str) and value.strip().lower() not in ('','-','—','unknown','unconfirmed','n/a','none') else None
+        return explicit_round_label(value)
     for row in doc['matches']:
         proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
         detail=proof.get('matchFields') or {}
@@ -1374,6 +1403,41 @@ def metadata_recovery_queue(doc):
             lane[field]+=g[field]
     return {'basis':'Distinct daily match IDs; no inference of prize, court or weekly edition from catalogue labels.',
             'byLane':lanes,'groups':rows}
+
+
+def venue_recovery_queue(doc):
+    """Route missing or conflicting venue observations without guessing a court."""
+    observations=collections.defaultdict(list)
+    for row in doc.get('matches',[]):
+        if isinstance(row,list) and len(row)>=16 and isinstance(row[0],str):
+            observations[row[0]].append(row)
+    groups={};known=0
+    for mid,rows in sorted(observations.items()):
+        row=rows[0];event=doc.get('events',{}).get(row[2],{})
+        proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
+        detail=proof.get('matchFields') or {};meta=proof.get('catalogueMetadata') or {}
+        edition=EDITIONS['exact_edition'](event)
+        venues={e.get('venue') for e in (event,detail,meta) if isinstance(e,dict) and e.get('venue') in ('I','O')}
+        external=proof.get('catalogueTournament') or {}
+        if any(r!=row for r in rows):lane='conflicting_duplicate'
+        elif len(venues)>1:lane='venue_conflict_review'
+        elif len(venues)==1:
+            known+=1;continue
+        elif proof.get('catalogueTournamentConflict'):lane='identity_conflict'
+        elif edition and '/utr-' in edition:lane='recurring_week_unverified'
+        elif edition:lane='exact_edition'
+        elif external:lane='catalogue_only_needs_edition'
+        else:lane='unresolved_identity'
+        key=(lane,edition or external.get('title') or str(row[2]))
+        group=groups.setdefault(key,{'lane':lane,'editionOrGroup':key[1],'matchIds':[]})
+        group['matchIds'].append(mid)
+    items=sorted(groups.values(),key=lambda g:(-len(g['matchIds']),g['lane'],g['editionOrGroup']))
+    lanes=collections.Counter()
+    for g in items:
+        g['affectedMatches']=len(g['matchIds']);lanes[g['lane']]+=g['affectedMatches']
+    return {'known':known,'missing':len(observations)-known,'total':len(observations),
+            'byLane':dict(sorted(lanes.items())),'groups':items,
+            'basis':'Same recorded venue agreement as supplemental coverage; diagnostic only. No venue inferred from surface, country, season or source group.'}
 
 
 def valid_daily_price(value):
@@ -1602,7 +1666,7 @@ def daily_column_coverage(doc, include_eligible_ids=False):
                 'country':present(e.get('country') or e.get('hostName')) or bool(not proof.get('catalogueTournamentConflict') and metadata.get('hostCountry') and metadata.get('hostCountrySource')==metadata.get('source')),
                 'level':present(external.get('level') or e.get('level')),
                 'competitionType':(gender,row[10]) in {('men','singles'),('women','singles'),('men','doubles'),('women','doubles'),('mixed','doubles')},
-                'round':present(row[9]) or present(detail.get('round')),
+                'round':bool(agreed_round(row)),
                 'prize':EDITIONS['valid_prize'](e) or EDITIONS['valid_prize'](metadata),
                 'surface':bool(surface),
                 'playerA':present(players[0].get('name')),'playerB':present(players[1].get('name')),
@@ -1945,7 +2009,7 @@ def provider_evidence_audit(doc, reviewed_records=None):
         detail=p.get('matchFields')
         if isinstance(detail,dict) and detail.get('matchId')==mid and detail.get('participants')==row[3:5] and detail.get('sourceDate')==row[12] and detail.get('discipline')==row[10] and detail.get('source')=='https://www.tennisexplorer.com/match-detail/?id='+mid[3:] and ODDS['instant'](detail.get('checkedAt')):
             lane='TennisExplorer detail';add(lane,'boundDetail',mid)
-            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in (set(ROUNDS.values())|{'QUAL','RR','Q1','Q2','Q3','Q4'})),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
+            for field,valid in (('surface',detail.get('surface') in COURTS.values()),('venue',detail.get('venue') in ('I','O')),('round',isinstance(detail.get('round'),str) and detail['round'] in CANONICAL_ROUNDS),('startCandidate',bool(ODDS['instant'](detail.get('startCandidateUtc'))))):
                 if valid:add(lane,field,mid)
         catalogue=p.get('catalogueTournament')
         lane='MoviOdds catalogue'
@@ -2010,7 +2074,7 @@ def quality(doc):
                    priceAB=int(pair(row[8]) and all(valid_daily_price(n) for n in row[8])),
                    completed=int(completed),winner=int(completed and type(row[6]) is int and row[6] in (1,2)),
                    withSetScore=int(completed and bool(re.search(r'\d+-\d+',row[7] or ''))),
-                   round=int(any(isinstance(v,str) and v.strip().lower() not in ('','-','—','unknown','n/a','none') for v in (row[9],detail.get('round')))))
+                   round=int(bool(agreed_round(row))))
         gender=external.get('gender') or singles_type_gender(doc,row) or doubles_type_gender(doc,row) or row[15] or event.get('gender')
         competition_type={('women','singles'):'WS',('men','singles'):'MS',
                           ('women','doubles'):'WD',('men','doubles'):'MD',
@@ -2027,7 +2091,7 @@ def quality(doc):
         return result
     grouped={dimension:{name:metrics(tally) for name,tally in values.items()} for dimension,values in groups.items()}
     return {'date':doc['date'],'metrics':metrics(counts),'duplicateMatchIds':len(doc['matches'])-len({r[0] for r in doc['matches']}),
-            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
+            'groups':grouped,'dailyColumnCoverage':daily_column_coverage(doc),'supplementalColumnCoverage':supplemental_column_coverage(doc),'completedSetScoreAudit':completed_set_score_audit(doc),'dailyPriceRecoveryQueue':daily_price_recovery_queue(doc),'metadataRecoveryQueue':metadata_recovery_queue(doc),'venueRecoveryQueue':venue_recovery_queue(doc),'roundRecoveryQueue':round_recovery_queue(doc),'missingStartReviewQueue':missing_start_review_queue(doc),'surfaceConflicts':conflicts,'catalogueConflicts':catalogue_conflicts,'priceBasis':'Archived daily A/B listing, including retained pairs; not necessarily current or from one bookmaker.',
             'setScoreBasis':'Completed matches with at least one recorded set score.'}
 
 
@@ -2436,6 +2500,19 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=
     profile_catalog=profile_catalog if isinstance(profile_catalog,dict) else {}
     ranking_bios=ranking_bios if isinstance(ranking_bios,dict) else {}
     day=doc['date']
+    # WTA records already carry a verified Explorer crosswalk from the official
+    # profile collector. Reject ambiguous URL-to-official-ID mappings.
+    official=collections.defaultdict(list)
+    wta_records=profiles.get('players',{})
+    if isinstance(wta_records,dict):
+        for key,record in wta_records.items():
+            if not isinstance(key,str) or not isinstance(record,dict) or record.get('provider')!='WTA':continue
+            pid=re.fullmatch(r'women:([1-9][0-9]*)',key)
+            url=canonical_profile_url(record.get('explorerUrl'))
+            if not pid or not url or record.get('explorerUrl')!=url:continue
+            source=record.get('source')
+            if not isinstance(source,str) or not re.fullmatch(r'https://www\.wtatennis\.com/players/'+pid[1]+r'/[^/?#]+/stats',source):continue
+            official[url].append(record)
     def valid(value):
         try:return isinstance(value,str) and dt.date.fromisoformat(value).isoformat()==value and '1900-01-01'<=value<=day
         except (TypeError,ValueError):return False
@@ -2478,12 +2555,22 @@ def recover_daily_birth_dates(doc, profiles, profile_catalog=None, ranking_bios=
                     and ODDS['team_key'](ranked_bio.get('name') or '', 'tennis','')==name
                     and valid(ranked_bio.get('birthDate'))):
                     ranking_observation=(ranked_bio['birthDate'],tour)
-            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])
+            wta_observation=None
+            wta_candidates=official.get(url,[])
+            if len(wta_candidates)>1:
+                conflicts+=1;continue
+            if len(wta_candidates)==1:
+                wta=wta_candidates[0]
+                if (member.get('gender') in (None,'','unconfirmed','women')
+                    and ODDS['team_key'](wta.get('name') or '', 'tennis','')==name
+                    and valid(wta.get('birthDate'))):
+                    wta_observation=(wta['birthDate'],'women')
+            combined=observations+([catalog_observation] if catalog_observation else [])+([ranking_observation] if ranking_observation else [])+([wta_observation] if wta_observation else [])
             if len(set(combined))>1:conflicts+=1;continue
             if combined:
                 member['birthDate']=combined[0][0]
-                member['birthDateSource']=url
-                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography'
+                member['birthDateSource']=url if observations or catalog_observation or ranking_observation else wta_candidates[0]['source']
+                member['birthDateEvidence']='verified_explorer_profile' if observations else 'retained_profile_catalog' if catalog_observation else 'retained_ranking_biography' if ranking_observation else 'verified_wta_profile'
                 count+=1
     return count,conflicts
 

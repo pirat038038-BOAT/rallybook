@@ -1,0 +1,38 @@
+name: Football standings public watchdog
+on:
+  schedule:
+    # Independent of the collector and its tennis-driven freshness gate.
+    # GitHub scheduled delivery is best-effort, not a guaranteed SLA.
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/monitor-football-standings-server.cjs'
+      - '.github/workflows/football-standings-watchdog.yml'
+permissions:
+  contents: read
+concurrency:
+  group: football-standings-public-watchdog
+  cancel-in-progress: false
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify watchdog decision rules
+        run: node scripts/monitor-football-standings-server.cjs --self-test
+      - name: Read public website and verify freshness
+        run: node scripts/monitor-football-standings-server.cjs --output "$RUNNER_TEMP/football-public-watchdog.json"
+      - name: Retain observation even when checks fail
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: football-public-watchdog
+          path: ${{ runner.temp }}/football-public-watchdog.json
+          retention-days: 14
+          if-no-files-found: warn

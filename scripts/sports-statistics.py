@@ -143,9 +143,45 @@ def aiscore(raw,sport):
   views[name]=finish(view,sport)
  return views
 
+def football_scores24_view(raw,name,suffix):
+ """Strict integer counts within one native league table scope."""
+ def integer(v,signed=False):
+  if type(v) in (int,float) and math.isfinite(v) and int(v)==v and abs(v)<=1000000 and (signed or v>=0):return int(v)
+  if isinstance(v,str) and re.fullmatch(r'[+-]?[0-9]{1,7}' if signed else r'[0-9]{1,7}',v.strip()):
+   n=int(v);return n if abs(n)<=1000000 else None
+  return None
+ def read(keys,signed=False):
+  values=set();bad=False
+  for k in keys:
+   v=raw.get(k)
+   if v is None or v=='':continue
+   n=integer(v,signed)
+   if n is None:bad=True
+   else:values.add(n)
+  return (next(iter(values)) if len(values)==1 and not bad else None,bad or len(values)>1)
+ rank,_=read(('position'+suffix,) if raw.get('position'+suffix) is not None or name!='overall' else ('position',))
+ points,_=read(('points'+suffix,),True)
+ w,wb=read(('win'+suffix,));d,db=read(('draw'+suffix,));l,lb=read(('loss'+suffix,));p,pb=read(('matches'+suffix,))
+ bad=wb or db or lb or pb
+ if all(v is not None for v in (w,d,l)):
+  total=w+d+l
+  if total>1000000 or p not in (None,total):bad=True
+  elif p is None:p=total
+ elif p is not None and sum(v for v in (w,d,l) if v is not None)>p:bad=True
+ if bad:w=d=l=p=None
+ gf,gfb=read(('goalsFor'+suffix,));ga,gab=read(('goalsAgainst'+suffix,))
+ gd,gdb=read(('goalDifference'+suffix,'goalDiff'+suffix),True)
+ if gfb or gab or gdb or (gf is not None and ga is not None and gd is not None and gd!=gf-ga):
+  gf=ga=gd=None
+ elif gf is not None and ga is not None and gd is None:gd=gf-ga
+ return dict(rank=rank if rank and rank>0 else None,points=points,played=p,wins=w,draws=d,losses=l,
+             **{'for':gf,'against':ga,'difference':gd})
+
 def scores24(raw,sport):
  views={}
  for name,suffix in [('overall','Total'),('home','Home'),('away','Away')]:
+  if sport=='football':
+   views[name]=football_scores24_view(raw,name,suffix);continue
   def val(key):return num(raw.get(key+suffix))
   view={'rank':val('position')if raw.get('position'+suffix)is not None else num(raw.get('position'))if name=='overall'else None,'played':val('matches'),'wins':val('win'),'draws':val('draw'),'losses':val('loss'),'for':val('goalsFor'),'against':val('goalsAgainst'),'difference':None,'points':val('points')}
   views[name]=finish(view,sport)

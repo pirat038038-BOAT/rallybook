@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/sports-statistics.py'
+      - 'scripts/football-v913-column-audit.py'
+      - 'scripts/football-daily-90-demand.py'
       - 'scripts/sports-context.py'
       - 'scripts/check-football-v101082-espn-team-stat-recovery.py'
       - '.github/workflows/football-v101082-espn-team-stat-recovery.yml'
@@ -36,6 +38,6 @@ jobs:
               fp=d/'sports-detail/football/form'/(day+'.json.gz')
               f=A['read'](fp).get('matches',{}) if fp.exists() else {}
               r=A['measure'](b['matches'],f,day,now)
-              fields=[k+s for k in ('rank','points','wins','draws','losses','previousRank') for s in ('A','B')]
+              fields=[k+s for k in ('rank','points','wins','draws','losses','previousRank','played','goalsFor','goalsAgainst','goalDifference') for s in ('A','B')]
               print('FOOTBALL_TEAM_STATS_BASELINE '+json.dumps(dict(date=day,evaluatedRows=r['evaluatedRows'],columns={k:r['columns'].get(k) for k in fields},networkRequests=0,canonicalWrites=0)))
           PY

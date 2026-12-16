@@ -238,15 +238,19 @@ def build():
    except (OSError,ValueError,TypeError):calendar_cache={}
    calendar_audit=calendar['enrich_fixture_calendar'](matches,calendar_cache,dt.datetime.now(TZ))
   now=dt.datetime.now(TZ).isoformat();coverage={'records':len(matches),'completed':sum(r['status']=='completed'for r in matches),'confirmedResults':sum(r['status']=='completed'and r.get('winner')in [1,2,'draw']and not r.get('sourceConflicts')for r in matches),'from':min((r['date']for r in matches),default=None),'to':max((r['date']for r in matches),default=None),'note':'ประวัติจากรายการที่เก็บในคลังและหน้าประวัติที่ดึงได้ ไม่ใช่ประวัติอาชีพทั้งหมด'}
-  save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  weekly_report=None
   if sport=='football':
-   # Preserve actual observed tables, not a reconstructed week-end ranking.
+   # Seed from the previous canonical archive before replacing it, then merge new observations.
    try:
     weekly=runpy.run_path(str(ROOT/'scripts/football-weekly-standings.py'))
-    report[sport]['weeklyStandings']=weekly['capture'](OUT/sport/'weekly-standings',all_tables,dt.datetime.fromisoformat(now))
+    previous_path=OUT/sport/'tables.json.gz'
+    previous=read(previous_path)['tables'] if previous_path.exists() else []
+    weekly_report=weekly['capture'](OUT/sport/'weekly-standings',previous+all_tables,dt.datetime.fromisoformat(now))
    except (OSError,ValueError,TypeError,KeyError,EOFError) as e:
-    report[sport]['weeklyStandings']={'status':'unavailable','error':str(e)}
+    weekly_report={'status':'unavailable','error':str(e)}
     print('Weekly standings capture failed; retained shards preserved: '+str(e),flush=True)
+  save(OUT/sport/'history.json.gz',{'sport':sport,'generatedAt':now,'matches':matches,'lookup':lookup,'reversedAliases':sorted(reversed_aliases),'coverage':coverage});save(OUT/sport/'tables.json.gz',{'sport':sport,'generatedAt':now,'tables':all_tables});report[sport]={'history':len(matches),'tables':len(all_tables),'dailyLinks':len(daily_ids),'missingDailyLinks':len(daily_ids-set(lookup))}
+  if weekly_report is not None:report[sport]['weeklyStandings']=weekly_report
   if sport=='badminton':
    report[sport]['tournamentCalendarCoverage']=calendar_audit
    report[sport]['rankingPublication']=ranking_center['publish_refresh'](ranking_rows,rank_source,today=dt.datetime.now(TZ).date(),matches=matches,canonical=canonical)
