@@ -1089,11 +1089,11 @@ function leaguePeriodSummary(rows,now=Date.now()){
 }
 function leagueMatchCsv(league,items,now=Date.now()){
  const safe=v=>{let t=String(v??'');if(typeof v!=='number'&&/^[\s]*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
- const heads=['League ID','League','Provider','Season','Match ID','Date TH','Time TH','Start ISO','Team A','Team B','Status','Winner',...LEAGUE_PERIOD_KEYS.flatMap(k=>[k+' A',k+' B']),'FT A','FT B'];
+ const heads=['League ID','League','Provider','Season','Native stage','Match ID','Date TH','Time TH','Start ISO','Team A','Team B','Status','Winner',...LEAGUE_PERIOD_KEYS.flatMap(k=>[k+' A',k+' B']),'FT A','FT B'];
  const lines=[heads];
  for(const r of items){
   const score=Date.parse(r.start)<=now?final(r):null,p=score?verifiedPeriods(r):null;
-  lines.push([league.id,league.name,r.provider,seasonOf(r),r.id,r.date,bangkokClock(r.start),r.start,r.a,r.b,r.status,score?r.winner:null,...LEAGUE_PERIOD_KEYS.flatMap(k=>p?.[k]??[null,null]),...(score??[null,null])]);
+  lines.push([league.id,league.name,r.provider,seasonOf(r),r.provider==='API-Basketball'&&typeof r.round==='string'?r.round:null,r.id,r.date,bangkokClock(r.start),r.start,r.a,r.b,r.status,score?r.winner:null,...LEAGUE_PERIOD_KEYS.flatMap(k=>p?.[k]??[null,null]),...(score??[null,null])]);
  }
  return '\ufeff'+lines.map(r=>r.map(safe).join(',')).join('\r\n');
 }
@@ -2028,10 +2028,10 @@ function showLeagueCalendar(cutoff){
   if(!p){target.textContent='ยังไม่มีผลจบที่ตรวจสอบได้';return;}
   const teams=p.teams.filter(t=>t.matches>=Number(minimum.value));
   target.innerHTML='<h4>'+esc(p.start+' – '+p.end)+'</h4><p>ทีมที่ผ่านขั้นต่ำ '+teams.length+' / '+p.teams.length+' · เรียง Win % แล้ว Margin · ไม่ใช่การจัดอันดับทางการ</p>'+table(['Team','GP','W','L','Win %','PF avg','PA avg','Margin','PF min','PF max'],teams.map(t=>'<tr><td>'+teamProfileButton(t)+'</td>'+[t.matches,t.wins,t.losses,fmt(t.winPct),fmt(t.pf),fmt(t.pa),fmt(t.margin),t.min,t.max].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'));
-  const team=$('bc-team').value,series=data.slice().reverse().map(g=>({g,t:g.teams.find(t=>t.id===team)})).filter(x=>x.t).slice(-25);
-  if(series.length){
-   const name=series.at(-1).t.name;
-   target.insertAdjacentHTML('beforeend','<h4>'+esc(name)+' · แนวโน้มคะแนนเฉลี่ย / Win %</h4>'+performanceChart(series.map(({g,t})=>({label:g.start.slice(5),sample:t.matches,bar:t.pf,line:t.winPct,barN:t.matches,lineN:t.matches})),name,'PF avg','Win %',100)+table(['Period start','GP','PF min','PF avg','PF max','PA avg'],series.map(({g,t})=>'<tr>'+[g.start,t.matches,t.min,fmt(t.pf),t.max,fmt(t.pa)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')));
+  const team=$('bc-team').value,series=data.slice().reverse().slice(-25).map(g=>({g,t:g.teams.find(t=>t.id===team)}));
+  if(series.some(x=>x.t)){
+   const name=series.slice().reverse().find(x=>x.t).t.name;
+   target.insertAdjacentHTML('beforeend','<h4>'+esc(name)+' · แนวโน้มคะแนนเฉลี่ย / Win %</h4>'+performanceChart(series.map(({g,t})=>({label:g.start,sample:t?.matches??0,bar:t?.pf??null,line:t?.winPct??null,barN:t?.matches??0,lineN:t?.matches??0})),name,'PF avg','Win %',100)+table(['Period start','GP','PF min','PF avg','PF max','PA avg'],series.map(({g,t})=>'<tr>'+[g.start,t?.matches??0,t?.min,fmt(t?.pf),t?.max,fmt(t?.pa)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>')));
   }
   wireTeamProfiles();exporter.onclick=()=>saveHistoryFile(leagueCalendarCsv(selected,{...p,teams}),'text/csv;charset=utf-8','basketball-'+selected.id+'-'+unit.value+'-'+p.start+'.csv');
  };
