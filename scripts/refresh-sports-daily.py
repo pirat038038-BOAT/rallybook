@@ -11,6 +11,7 @@ SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
 VOLLEYBALL_DAILY_RECOVERY=runpy.run_path(str(ROOT/'scripts/volleyball_daily_recovery_v411.py'))
+VOLLEYBALL_UPCOMING=runpy.run_path(str(ROOT/'scripts/volleyball_upcoming_rotation_v678.py'))
 BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
 FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
@@ -1478,6 +1479,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  for date,hint in badminton_beta_page_history(previous_bad.get('betaPageHistory'),previous_bad.get('sources',[]),today,state.get('updatedAt') or checked).items():
   beta_prior[('badminton',date)]=hint
  volleyball_old=state['sports'].get('volleyball',{})
+ jobs,volleyball_sample_day=VOLLEYBALL_UPCOMING['choose'](jobs,today,ahead,now,volleyball_old.get('upcomingBoardObservations'))
  volleyball_beta_prior=volleyball_page_hints(volleyball_old.get('betaPaginationHints'),volleyball_old.get('sources',[]),today,now)
  for date,hint in volleyball_beta_prior.items():beta_prior[('volleyball',date)]=hint
  basketball_old=state['sports'].get('basketball',{})
@@ -1598,13 +1600,25 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    for r in read(p).get('matches',[]):
     if r.get('provider')=='ESPN':football_prior_dates.setdefault(r['id'],set()).add(date)
  results['football'],football_extra=football_future_rows(results['football'],days,today,football_prior_dates)
+ # Scan the nearby archive before adding a new far-date source identity.
+ volleyball_prior_dates={}
+ try:
+  for offset in range(-7,15):
+   date=(today+dt.timedelta(days=offset)).isoformat();p=OUT/'volleyball'/(date+'.json.gz')
+   if not p.exists():
+    if date in volleyball_old.get('dates',{}):raise ValueError('Indexed volleyball board missing')
+    continue
+   for r in read(p)['matches']:
+    if r.get('provider')=='Scores24':volleyball_prior_dates.setdefault(r['id'],set()).add(date)
+ except (OSError,ValueError,TypeError,KeyError,AttributeError):volleyball_prior_dates=None
+ results['volleyball'],volleyball_extra,volleyball_future_rejected=VOLLEYBALL_UPCOMING['future_rows'](results['volleyball'],days,today,now,reports['volleyball'],volleyball_prior_dates)
  # Optional providers have already completed in their independent workers.
  try:badminton_calendar=read(BADMINTONAPI['CALENDAR'])
  except (OSError,ValueError):badminton_calendar={}
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
-  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else sorted(set(days)|volleyball_extra) if sport=='volleyball' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -1682,6 +1696,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])
     if previous.get('supersededBracketSlots'):doc['supersededBracketSlots']=previous['supersededBracketSlots']
+    if day in volleyball_extra:
+     doc['connectionStatus']='partial'
+     doc['coverage']='Observed Scores24 upcoming fixtures only; other providers not comprehensively checked for this date'
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
     try:
@@ -1773,6 +1790,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
+   state['sports'][sport]['upcomingBoardObservations']=VOLLEYBALL_UPCOMING['observations'](old.get('upcomingBoardObservations'),reports[sport],today,dt.datetime.now(TZ))
+   state['sports'][sport]['upcomingDiscovery']={'horizonDays':7,'policy':'one_existing_scores24_board_slot','sampledSourceDate':volleyball_sample_day.isoformat() if volleyball_sample_day else None,'extraPublishedDates':sorted(d.isoformat() for d in volleyball_extra),'rejectedFutureRows':volleyball_future_rejected,'archiveIdentityScanAvailable':volleyball_prior_dates is not None}
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
   if sport=='basketball':
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
