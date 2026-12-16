@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const v=require('../dist/football-leagues.js');
+const f=require('../dist/football.js');
+const now=Date.parse('2026-12-16T00:00:00Z');
+const base={id:'a',date:'2026-12-17',start:'2026-12-17T12:00:00Z',status:'scheduled',tableKeys:['ESPN|soccer/eng.1|2026'],a:'A',b:'B'};
+const rows=[base,{...base,id:'b',status:'completed',score:[1,0],winner:1,start:'2026-12-15T12:00:00Z'},{...base,id:'c',kickoffConfirmed:false},{...base,id:'d',start:'2026-12-15T12:00:00Z'},{...base,id:'e',sourceConflicts:['x']},{...base,id:'f',tableKeys:[]},{...base,id:'g',tableKeys:['ESPN|soccer/eng.1|2026','ESPN|soccer/eng.1|2025']}];
+const p=v.v13Partition(rows,now,r=>r.status==='completed'&&!r.sourceConflicts&&r.winner===1,f.footballValidScore);
+assert.deepEqual(p.results.map(r=>r.id),['b']);assert.deepEqual(p.fixtures.map(r=>r.id),['a','f','g']);assert.equal(p.pending.length,3);
+assert.equal(v.v13Scope({matchRows:rows},'2026').length,5);assert.equal(v.v13Scope({matchRows:rows},'2025').length,0);
+assert.equal(v.v13Filter(rows,'2026-12-31','2026-12-01',''),null);assert.equal(v.v13Filter(rows,'2026-02-30','',''),null);
+assert.equal(v.v13Filter(rows,'','','zzz').length,0);
+assert.equal(v.v13StandingRows([{name:'A',rank:1}],'home')[0].v,null);
+assert.equal(v.v13Snapshots({tableSnapshots:[{rows:[{season:2025},{season:2026}]}]},'2026')[0].rows.length,1);
+assert.notEqual(v.v13Key({country:'England',category:'senior',name:'Premier League'}),v.v13Key({country:'England',category:'women',name:'Premier League'}));
+console.log('Football V13 archive model checks passed');
