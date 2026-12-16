@@ -107,5 +107,24 @@ class RecordTests(unittest.TestCase):
             self.assertIsNone(s["wins"]);self.assertIsNone(s["losses"])
             self.assertIsNone(s["views"]["overall"]["wins"])
 
+    def test_coverage_distinguishes_standing_and_form(self):
+        audit=run_path(str(HERE/"volleyball-column-audit.py"))["audit"]
+        row=fixture()
+        row.update(time="19:00",score=[None,None],periodScores=[[],[]])
+        row["standings"]=[{"wins":0,"losses":0},None]
+        doc={"sport":"volleyball","date":DAY,"matches":[row]}
+        form={"matches":{row["id"]:{"start":row["start"],"ids":[row["aId"],row["bId"]],
+                                    "records":[[1,0,2],[3,0,4]]}}}
+        a=audit(doc,form,NOW)
+        self.assertEqual(a["winLossAvailabilityBasis"]["winsA"],
+                         {"standing_count":1,"history_form_count":0,"missing":0})
+        self.assertEqual(a["winLossAvailabilityBasis"]["lossesB"],
+                         {"standing_count":0,"history_form_count":1,"missing":0})
+        self.assertEqual(a["columns"]["winsA"]["available"],1)
+        self.assertEqual(a["columns"]["lossesB"]["available"],1)
+        report=run_path(str(HERE/"volleyball-all-column-recovery.py"))["report"](
+            {DAY:{"audit":a,"recovered":{},"formStatus":"ok","archiveStatus":"ok"}},NOW)
+        self.assertEqual(report["dates"][DAY]["winLossAvailabilityBasis"],a["winLossAvailabilityBasis"])
+
 if __name__=="__main__":
     unittest.main()
