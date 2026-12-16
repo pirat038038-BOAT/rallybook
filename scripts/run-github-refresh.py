@@ -186,14 +186,16 @@ try:
  guarded_run([sys.executable,'scripts/refresh-daily.py',*args],cwd=ROOT,check=True)
 except subprocess.CalledProcessError as e:
  print('Tennis core refresh failed: exit='+str(e.returncode),flush=True)
- # Independently attempt the four-sport fixture collector for diagnostics.
- # The candidate remains unpublished: the existing tennis evidence gate
- # must still fail closed. Do not run paid supplements or reserve again.
- try:
-  guarded_run([sys.executable,'scripts/refresh-sports-daily.py','--back','2','--ahead','2','--seconds','80'],cwd=ROOT,check=True,timeout=125)
-  print('Independent four-sport fixture attempt completed; candidate not published',flush=True)
- except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as recovery_error:
-  print('Independent four-sport fixture attempt failed: '+type(recovery_error).__name__,flush=True)
+ # Full refresh already attempts multisport stages before tennis.
+ # Do not repeat provider calls in that mode; retain its candidate for review.
+ if full:
+  print('Full-mode multisport attempt not repeated; candidate not published',flush=True)
+ else:
+  try:
+   guarded_run([sys.executable,'scripts/refresh-sports-daily.py','--back','2','--ahead','2','--seconds','80'],cwd=ROOT,check=True,timeout=125)
+   print('Independent four-sport fixture attempt completed; candidate not published',flush=True)
+  except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as recovery_error:
+   print('Independent four-sport fixture attempt failed: '+type(recovery_error).__name__,flush=True)
  raise
 print('Tennis core refresh: completed; subsequent multisport failures are separate',flush=True)
 if full:
