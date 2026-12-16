@@ -7,6 +7,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 TZ=ZoneInfo('Asia/Bangkok')
 KEY=re.compile(r'ESPN\|(soccer/(?!all\|)[a-z0-9._-]+)\|(\d{4})')
 TEAM=re.compile(r'ESPN\|football\|[^|]*\|\|([1-9]\d*)')
+SCHED=runpy.run_path(str(ROOT/'scripts/football-recovery-scheduler.py'))
 MAX_REQUESTS=12
 MAX_BYTES=8*1024*1024
 DAYS=14
@@ -202,8 +203,8 @@ def self_test():
     print('PASS historical season backfill: 19 checks including real shared normalizer')
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--self-test',action='store_true');p.add_argument('--collect',action='store_true');p.add_argument('--output',type=pathlib.Path)
-    a=p.parse_args();self_test()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--self-test',action='store_true');p.add_argument('--collect',action='store_true');p.add_argument('--output',type=pathlib.Path);p.add_argument('--state',type=pathlib.Path);p.add_argument('--budget',type=int,default=MAX_REQUESTS)
+    a=p.parse_args();self_test();SCHED['self_test']()
     if a.self_test:return
     if not a.output:raise ValueError('Output directory required')
     out=a.output.resolve()
@@ -214,20 +215,37 @@ def main():
     h,t=read('history'),read('tables')
     if h.get('sport')!='football' or t.get('sport')!='football':raise ValueError('archive identity')
     now=dt.datetime.now(dt.timezone.utc);queue,skipped=make_plan(t['tables'],h['matches'],now)
+    state={}
+    if a.state:
+        state_path=a.state.resolve()
+        if any(state_path==ROOT/x or ROOT/x in state_path.parents for x in ('dist','data')):raise ValueError('No canonical state writes')
+        if state_path.exists():
+            if state_path.stat().st_size>2*1024*1024:raise ValueError('State size limit')
+            state=json.loads(state_path.read_text())
+    state=SCHED['clean'](state,now)
+    selected,scheduling=SCHED['schedule'](queue,state,now,a.budget)
     receipts=[];rows=[]
     if a.collect:
         normalize=runpy.run_path(str(ROOT/'scripts/refresh-sports-daily.py'))['normalize']
-        for g in queue[:MAX_REQUESTS]:
+        for g in selected:
+            found=[]
             try:
-                found,receipt=collect(g,normalize);rows.extend(found);receipts.append(receipt)
-            except (OSError,ValueError,TypeError) as e:
-                receipts.append(dict(key=g['key'],status='request_failed',error=str(e)[:200]))
-                if isinstance(e,urllib.error.HTTPError) and e.code in (403,429):break
+                found,receipt=collect(g,normalize);rows.extend(found)
+            except (OSError,ValueError,TypeError,AttributeError) as e:
+                receipt=dict(key=g['key'],status='request_failed',error=str(e)[:200],httpStatus=e.code if isinstance(e,urllib.error.HTTPError) else None)
+            new,_=select_new(found,h['matches'])
+            receipt.update(start=g['start'],end=g['end'],newCandidates=len(new))
+            receipts.append(receipt)
+            state=SCHED['record'](state,g,receipt,len(new),dt.datetime.now(dt.timezone.utc))
+            if receipt.get('httpStatus') in (403,429):break
             time.sleep(0.6)
     candidates,duplicates=select_new(rows,h['matches'])
-    summary=dict(schema=1,basis='exact native season historical candidates; not canonical',checkedAt=now.isoformat(),historyRows=len(h['matches']),eligibleSeasons=len(queue),skipped=skipped,requests=len(receipts),sourceAccepted=len(rows),newCandidates=len(candidates),duplicates=duplicates,canonicalWrites=0)
-    (out/'football-season-backfill-report.json').write_text(json.dumps(dict(summary,queue=queue,receipts=receipts),ensure_ascii=False,indent=2),encoding='utf8')
+    summary=dict(schema=1,basis='exact native season historical candidates; not canonical',checkedAt=now.isoformat(),historyRows=len(h['matches']),eligibleSeasons=len(queue),scheduling=scheduling,selectedWindows=len(selected),skipped=skipped,requests=len(receipts),sourceAccepted=len(rows),newCandidates=len(candidates),duplicates=duplicates,canonicalWrites=0)
+    (out/'football-season-backfill-report.json').write_text(json.dumps(dict(summary,queue=selected,plannedSeasons=queue,receipts=receipts),ensure_ascii=False,indent=2),encoding='utf8')
     (out/'football-season-backfill-candidates.json.gz').write_bytes(gzip.compress(json.dumps(dict(sport='football',basis=summary['basis'],matches=candidates),ensure_ascii=False).encode(),mtime=0))
+    if a.collect and a.state:
+        state_path.parent.mkdir(parents=True,exist_ok=True)
+        tmp=state_path.with_suffix('.tmp');tmp.write_text(json.dumps(state,ensure_ascii=False),encoding='utf8');tmp.replace(state_path)
     print('FOOTBALL_SEASON_BACKFILL '+json.dumps(summary,ensure_ascii=False))
 
 if __name__=='__main__':main()
