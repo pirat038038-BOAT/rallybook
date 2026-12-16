@@ -376,3 +376,24 @@ console.log('PASS country / level / series navigation');
  assert(c.groupStandingsCsv(groups).includes('"season-conflict"'));
  console.log('PASS source standings audit and evidence-based knockout progression');
 }
+
+{
+ const day='2026-05-02',other={...e,id:'timeline-other',country:'JPN'};
+ const ms=(id,time,status,extra={})=>({...final,id,time,status,...extra});
+ const matches=[ms('t0','00:00','scheduled'),ms('t1','09:00','live'),ms('t2','09:59','completed'),ms('t3','10:00','completed'),ms('t4','23:59','scheduled'),ms('t5','00:00','scheduled',{kickoffConfirmed:false}),ms('t6','24:00','scheduled'),ms('t7','13:00','cancelled',{tournamentCalendar:{...m.tournamentCalendar,id:other.id}})];
+ const d=c.dailyLeagueDashboard([e,other],{sport:'badminton',date:day,connectionStatus:'partial',matches},day);
+ const base=c.leagueMatchRows(d.rows),timeline=c.tournamentTimeline(base),th=timeline.find(r=>r.event.id===e.id);
+ assert.equal(timeline.length,2);assert.equal(th.total,7);assert.equal(th.first,'00:00');assert.equal(th.last,'23:59');
+ assert.equal(th.firstMinute,0);assert.equal(th.lastMinute,1439);assert.equal(th.hours.length,24);
+ assert.equal(th.hours[9].total,2);assert.equal(th.hours[9].live,1);assert.equal(th.hours[9].completed,1);
+ assert.equal(th.hours[10].total,1);assert.equal(th.unknown.total,2);assert.equal(th.hours.reduce((n,b)=>n+b.total,0)+th.unknown.total,th.total);
+ assert.deepEqual(c.timelineHourRows(base,'09').map(r=>r.match.id),['t1','t2']);
+ assert.deepEqual(c.timelineHourRows(base,'unknown').map(r=>r.match.id),['t5','t6']);
+ assert.equal(c.timelineHourRows(base,'24').length,0);assert.equal(c.timelineHourRows(base,'').length,8);
+ assert.equal(c.timelineMinute('9:00'),null);assert.equal(c.timelineMinute('24:00'),null);
+ const onlyUnknown=c.tournamentTimeline(c.timelineHourRows(base,'unknown'))[0];assert.equal(onlyUnknown.firstMinute,null);assert.equal(onlyUnknown.last,null);
+ assert.equal(c.tournamentTimeline([]).length,0);
+ const live=c.tournamentTimeline(c.leagueMatchRows(d.rows,{status:'live',categories:['MS']}));assert.equal(live[0].total,1);
+ const csv=c.tournamentTimelineCsv(timeline,day,'partial');assert(csv.includes('"hour_23_live"'));assert(csv.includes('"unknown_time_total"'));assert(csv.includes('"partial"'));
+ console.log('PASS 24-hour tournament timeline, hourly drilldown and unknown-time handling');
+}
