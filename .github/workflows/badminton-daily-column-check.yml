@@ -181,6 +181,35 @@ jobs:
           print(output)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
           PY
+      - name: Monitor today and next 14 Bangkok dates
+        if: always()
+        run: |
+          set -euo pipefail
+          TODAY=$(TZ=Asia/Bangkok date +%F)
+          python3 scripts/badminton-retained-daily-quality-monitor.py --date "$TODAY" --forward 14 > badminton-forward-monitor.json
+          python3 - <<'PY'
+          import json, os
+          with open('badminton-forward-monitor.json',encoding='utf-8') as f:r=json.load(f)
+          assert r['requestedDates']==len(r['dateReports'])==15
+          assert r['requestsAttempted']==r['productionWrites']==0
+          assert r['worldwideCoveragePct'] is None
+          assert r['datesWithSourceWithinTarget']==sum(d['sourceWithinTarget'] for d in r['dateReports'])
+          lines=['## Forward fixture coverage: today through D+14',
+                 'Source observation targets: D0/D+1 1h, D+2..7 8h, D+8..14 24h.',
+                 'Missing/empty stored dates are not proof of no worldwide matches.',
+                 '', '| Date | Offset | Board state | Rows | Source within target | Passed columns | Below 90% | N/A | Cells to 90% |',
+                 '|---|---:|---|---:|---|---:|---:|---:|---:|']
+          for d in r['dateReports']:
+              t=d.get('targetSummary',{})
+              if 'columns' in d:
+                  assert sum(g['fixtureRows'] for g in d['categories'])==d['fixtureRows']
+                  assert t['measuredColumns']+t['notApplicableColumns']==len(d['columns'])
+              lines.append(f"| {d['date']} | D+{d['offset']} | {d['status']} | {d['fixtureRows'] if d['fixtureRows'] is not None else '—'} | {'yes' if d['sourceWithinTarget'] else 'no'} | {t.get('passedColumns','—')} | {t.get('belowTargetColumns','—')} | {t.get('notApplicableColumns','—')} | {t.get('additionalCellsTo90','—')} |")
+          lines+=['','Priority dates without timely dated source evidence: '+(', '.join(r['priorityDates']) or 'none')]
+          output='\n'.join(lines)+'\n'
+          print(output)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write(output)
+          PY
       - name: Save aggregate report
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,5 +219,6 @@ jobs:
             daily-column-report.json
             badminton-price-replay.json
             badminton-quality-monitor.json
+            badminton-forward-monitor.json
           if-no-files-found: ignore
           retention-days: 7
