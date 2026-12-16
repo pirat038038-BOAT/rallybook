@@ -147,6 +147,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && needs.schedule_gate.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      verified_commit: ${{ steps.verified_main.outputs.commit }}
     steps:
       - name: Checkout source and retained history
         uses: actions/checkout@v4
@@ -355,6 +357,7 @@ jobs:
           node scripts/football-v12-league-master.cjs dist/sports-detail/football/league-master.json.gz
           node scripts/check-football-v12-league-master.cjs --retained
       - name: Preserve verified data on private main
+        id: verified_main
         shell: bash
         run: |
           set -euo pipefail
@@ -365,6 +368,7 @@ jobs:
             git commit -m "Refresh Rallybook verified sports data"
           fi
           python scripts/push-verified-main.py
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Atomically update the existing Rallybook Site and verify public bytes
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -397,3 +401,46 @@ jobs:
         run: |
           python3 scripts/preflight-independent-sports.py --self-test
           python3 scripts/preflight-independent-sports.py
+
+  deploy_independent:
+    needs: refresh
+    # A verified commit is required, but a later legacy-site failure must
+    # not prevent the new site from serving that committed release.
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.refresh.outputs.verified_commit != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.refresh.outputs.verified_commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check independent release identity
+        id: release
+        env:
+          RALLYBOOK_SITE_URL: ${{ vars.RALLYBOOK_SITE_URL }}
+        run: |
+          python scripts/independent-deploy-needed.py --self-test
+          python scripts/independent-deploy-needed.py
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.needed == 'true'
+        with:
+          node-version: '22'
+      - name: Verify committed public assets without provider requests
+        if: steps.release.outputs.needed == 'true'
+        run: |
+          node scripts/check-sports-daily.cjs
+          node scripts/check-daily-ui.cjs
+          node scripts/check-runtime-data.cjs
+          node scripts/check-independent.mjs
+          python scripts/check-independent.py
+      - uses: ./.github/actions/deploy-independent
+        if: steps.release.outputs.needed == 'true'
+        with:
+          site-url: ${{ vars.RALLYBOOK_SITE_URL }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
