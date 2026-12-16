@@ -311,37 +311,63 @@ def basketball_prior_jobs(docs,today,cache,jobs):
     return list(result.items())
 
 def basketball_scores24_prior_queue(docs,today,tables,cache,checks,now,limit=1):
-    """Schedule missing closed-season tables from already verified league scopes.
-    This selects requests only: the existing source parser validates season data.
+    """Schedule missing or partial closed-season tables from verified league scopes.
+    Keep the one-slot cap and existing parser/retention guard. A current team
+    missing from a prior table may be newly promoted: retry only after 7 days,
+    never manufacture a rank or treat a retry as a recovered side.
     """
+    def instant(v):
+        try:
+            t=dt.datetime.fromisoformat(v.replace('Z','+00:00'))
+            return t if t.tzinfo is not None else None
+        except (TypeError,ValueError,AttributeError):return None
+    def cached_missing(key,slug,ids):
+        if key not in cache:return set(ids)
+        prior=cache[key]
+        if not isinstance(prior,dict):return set()
+        source=prior.get('source')
+        prefix='https://scores24.live/en/basketball/l-'+slug+'/standings?season='
+        if not isinstance(source,str) or not source.startswith(prefix) or not re.fullmatch(r'[0-9%+/-]+',source[len(prefix):]):return set()
+        at=instant(prior.get('checkedAt'))
+        if not at or at>now or now-at<dt.timedelta(days=7):return set()
+        teams=prior.get('teams')
+        if not isinstance(teams,dict) or not teams or not isinstance(prior.get('season'),str) or not prior['season'].strip() or not prior.get('currentSeason'):return set()
+        def unique(rows):
+            return isinstance(rows,list) and bool(rows) and all(isinstance(r,list) and len(r)==2 and type(r[0]) is int and r[0]>0 and isinstance(r[1],str) and r[1].strip() and r==rows[0] for r in rows)
+        # A corrupt cache is a separate review problem, not retry authorization.
+        if not any(unique(v) for v in teams.values()):return set()
+        return {tid for tid in ids if not unique(teams.get(tid))}
     scores=collections.Counter()
     for (sport,day),(_,doc) in docs.items():
         if sport!='basketball' or not (today-dt.timedelta(days=2)).isoformat()<=day<=(today+dt.timedelta(days=2)).isoformat():continue
-        for row in doc.get('matches',[]):
+        rows=doc.get('matches',[])
+        if not isinstance(rows,list):continue
+        ids_count=collections.Counter(r['id'] for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str))
+        for row in rows:
             if not isinstance(row,dict) or row.get('date')!=day or row.get('status') not in ('scheduled','live','completed') or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False or row.get('discipline')=='ebasketball':continue
+            if isinstance(row.get('id'),str) and ids_count[row['id']]!=1:continue
             found=set()
             for ctx in row.get('sourceContexts') or []:
                 if not isinstance(ctx,dict) or ctx.get('provider')!='Scores24' or ctx.get('tableEligible') is False:continue
                 slug=ctx.get('leagueSlug');key=ctx.get('tableKey');ids=ctx.get('teamIds')
-                if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or key!='Scores24|basketball|'+slug or key in cache:continue
+                if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',slug) or key!='Scores24|basketball|'+slug:continue
                 if not isinstance(ids,list) or len(ids)!=2 or any(type(v) not in (str,int) or str(v).strip().lower() in ('','0','-1','-2','none','null','unknown','undefined') for v in ids) or str(ids[0])==str(ids[1]):continue
                 table=tables.get(key)
                 if not isinstance(table,dict) or table.get('sport')!='basketball' or table.get('provider')!='Scores24' or table.get('source')!='https://scores24.live/en/basketball/l-'+slug+'/standings':continue
-                rows=table.get('rows')
-                if not isinstance(rows,list):continue
-                # Prioritize only teams already evidenced by this current table.
-                known={str(t['teamId']) for t in rows if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
-                found.update((key,str(v)) for v in ids if str(v) in known)
+                entries=table.get('rows')
+                if not isinstance(entries,list):continue
+                known={str(t['teamId']) for t in entries if isinstance(t,dict) and t.get('teamId') and count(t.get('rank')) and t['rank']>0}
+                found.update((key,tid) for tid in cached_missing(key,slug,{str(v) for v in ids}&known))
             for key,team in found:scores[key]+=3 if day==today.isoformat() else 1
     eligible=[]
     for key,weight in scores.items():
         last=checks.get(key,{})
-        try:
-            at=dt.datetime.fromisoformat(last.get('checkedAt','').replace('Z','+00:00'))
-            if at.tzinfo is not None and (now-at).total_seconds()<21600:continue
-        except (TypeError,ValueError,AttributeError):pass
+        at=instant(last.get('checkedAt')) if isinstance(last,dict) else None
+        cooldown=dt.timedelta(days=7) if key in cache else dt.timedelta(hours=6)
+        if at and (at>now or now-at<cooldown):continue
+        # Missing entire tables take precedence over periodic partial retries.
         eligible.append((key,weight))
-    return [key for key,_ in sorted(eligible,key=lambda item:(-item[1],item[0]))[:max(0,min(1,limit))]]
+    return [key for key,_ in sorted(eligible,key=lambda item:(item[0] in cache,-item[1],item[0]))[:max(0,min(1,limit))]]
 
 def previous_status(doc,year,now):
     if not isinstance(doc,dict) or not isinstance(doc.get('season'),dict):return 'missing_season'
