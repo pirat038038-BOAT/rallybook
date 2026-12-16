@@ -86,3 +86,25 @@ conflict=dict(saved,sides=[dict(saved['sides'][0],price=1.9),saved['sides'][1]])
 assert M['stored_pair'](empty_with(saved,conflict),now) is None
 assert M['stored_pair'](dict(empty_with(saved),sourceConflicts=[{}]),now) is None
 print('PASS: fresh canonical quote recovery without archive, accurate provider attribution, no restamping or unbound pair')
+
+# Standalone sync must also recover retained quotes if the external
+# archive file is absent; shared bridge already supports this path.
+standalone=empty_with(saved)
+stats=M['apply'](dict(daily,matches=[standalone]),None,now)
+assert stats['archiveAvailable'] is False and stats['storedPairRecovered']==1
+assert stats['verifiedPairCoverage']==dict(eligible=1,before=0,after=1,beforePct=0.0,afterPct=100.0,targetCount=1,additionalTo90=0,targetMet=True)
+assert standalone['priceInfo']['checkedAt']==saved['checkedAt']
+assert M['apply'](dict(daily,matches=[standalone]),None,now)['changes']==0
+for extra in ({'kickoffConfirmed':False},{'alsoReportedBy':[{'mappingConflict':True}]},{'aId':'unknown'},{'bId':'a'},{'start':'2026-11-30T14:00:00Z'}):
+ invalid=dict(empty_with(saved),**extra)
+ assert M['apply'](dict(daily,matches=[invalid]),None,now)['updatedMatches']==0
+ assert M['pairs']([invalid],[a,b],now)=={}
+assert M['apply'](dict(daily,matches=[]),None,now)['verifiedPairCoverage']['targetMet'] is None
+# 9/11 is not 90%; measure both prices as one complete verified pair.
+rows=[dict(empty_with(),id='test-'+str(i)) for i in range(11)]
+for r in rows[:9]:
+ r['priceQuotes']=[dict(saved,rowBinding=M['binding'](r))]
+stats=M['apply'](dict(daily,matches=rows),None,now)
+assert stats['verifiedPairCoverage']['after']==9 and stats['verifiedPairCoverage']['additionalTo90']==1
+assert stats['verifiedPairCoverage']['targetMet'] is False
+print('PASS: standalone missing archive recovery, strict fixture gate, 90% pair coverage and empty denominator')
