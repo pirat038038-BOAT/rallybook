@@ -20,3 +20,6 @@ Team A/B comparison with verified source team identities, common league-season, 
 
 ## V13.6
 Player & Squad tab: lazy-loaded latest source roster, verified feed and team identity, search and CSV. Separate observed season statistics from accepted match records, validated metadata and unique lineup player IDs. Player identity scoped to club, no merging transfers. Goals, assists, minutes, appearances and cards only from explicit matchStats; missing values remain null. Counts of known metrics and validated team lineups are displayed. Sort observed totals, not official leaderboard ranks. Match detail and player history CSV. No inferred goalkeeper metrics or historical squads.
+
+## V13.7
+Advanced Player Analytics tab compares two verified player-club identities in one league-season, last 5/10/15/20/25 listed matches or all available. Explicit totals with known sample counts, goals/assists per 90 using only paired positive-minute observations, separate match histories and CSV. Chart aligns by recency (not dates), latest 25, labels above bars, missing values shown as gaps. Roster listing does not prove appearance. No inferred goalkeeper metrics or cross-season transfers. Shared player model cache reused.
