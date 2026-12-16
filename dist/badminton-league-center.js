@@ -91,10 +91,9 @@ function participantStats(rows){
  const ids=new Map(),duplicates=new Set();
  for(const m of rows){if(!m?.id)continue;if(ids.has(m.id)){duplicates.add(m.id);continue;}ids.set(m.id,m);}
  const map=new Map();let used=0,excluded=0;
- const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v)&&!['0','-1','-2','unknown','null','none','tbd','tba'].includes(v.toLowerCase());
  for(const m of ids.values()){
   if(m.status!=='completed')continue;
-  if(duplicates.has(m.id)||!validFinal(m)||category(m)==='unknown'||typeof m.provider!=='string'||!m.provider.trim()||!validId(m.aId)||!validId(m.bId)||m.aId===m.bId||![m.a,m.b].every(n=>typeof n==='string'&&n.trim()&&!/^(?:tbd|tba|unknown|none|null|-)$/i.test(n.trim()))){excluded++;continue;}
+  if(duplicates.has(m.id)||!validFinal(m)||category(m)==='unknown'||typeof m.provider!=='string'||!m.provider.trim()||!matchParticipantId(m,m.aId)||!matchParticipantId(m,m.bId)||m.aId===m.bId||![m.a,m.b].every(n=>typeof n==='string'&&n.trim()&&!/^(?:tbd|tba|unknown|none|null|-)$/i.test(n.trim()))){excluded++;continue;}
   used++;
   for(let i=0;i<2;i++){
    const id=i?m.bId:m.aId,name=i?m.b:m.a,key=JSON.stringify([m.provider,category(m),id]);
@@ -135,8 +134,9 @@ function category(m){
  return !g||g===expected?code:'unknown';
 }
 const participantId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v)&&!['0','-1','-2','unknown','null','none','tbd','tba'].includes(v.toLowerCase());
+function matchParticipantId(m,id){return participantId(id)||m.provider==='BWF import'&&category(m).endsWith('D')&&typeof id==='string'&&/^[1-9]\d{0,19}\+[1-9]\d{0,19}$/.test(id)&&new Set(id.split('+')).size===2;}
 function pairIdentity(m){
- if(!m||category(m)==='unknown'||typeof m.provider!=='string'||!m.provider.trim()||!participantId(m.aId)||!participantId(m.bId)||m.aId===m.bId||![m.a,m.b].every(n=>typeof n==='string'&&n.trim()&&!/^(?:tbd|tba|unknown|none|null|-)$/i.test(n.trim())))return null;
+ if(!m||category(m)==='unknown'||typeof m.provider!=='string'||!m.provider.trim()||!matchParticipantId(m,m.aId)||!matchParticipantId(m,m.bId)||m.aId===m.bId||![m.a,m.b].every(n=>typeof n==='string'&&n.trim()&&!/^(?:tbd|tba|unknown|none|null|-)$/i.test(n.trim())))return null;
  return {provider:m.provider,category:category(m),ids:[m.aId,m.bId]};
 }
 function uniqueMatches(rows){
@@ -239,7 +239,43 @@ function limitH2H(result,limit){
  return {matches,aWins,bWins:matches.length-aWins,total:result.matches.length};
 }
 
-const core={seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
+
+function formSeries(rows,cap=50){
+ const chronological=[...rows].reverse();let wins=0;
+ return chronological.map((r,i)=>{
+  if(r.won)wins++;
+  const own=r.rank?.rank??null,opponent=r.opponentRank?.rank??null;
+  return {date:r.match.date,id:r.match.id,won:r.won,own,opponent,difference:own!==null&&opponent!==null?opponent-own:null,winRate:100*wins/(i+1)};
+ }).slice(-cap);
+}
+function rankIdentity(history,reference,side){
+ const f=formHistory(history,reference,side,0);
+ if(!f)return {status:'missing',id:null};
+ const ids=new Set(f.rows.map(r=>r.rank?.bwfId).filter(Boolean));
+ const rank=observedRank(reference,side);if(rank)ids.add(rank.bwfId);
+ return {status:ids.size===1?'bound':ids.size?'conflict':'missing',id:ids.size===1?[...ids][0]:null};
+}
+function archiveBest(doc,discipline,id,cutoff){
+ if(!doc||doc.schema!==1||doc.discipline!==discipline||!validDay(cutoff)||!id||!Array.isArray(doc.dates)||!Object.hasOwn(doc.participants||{},id)||!Array.isArray(doc.participants[id]))return null;
+ const dates=new Set(doc.dates.filter(d=>validDay(d)&&d<cutoff)),byDate=new Map(),conflicts=new Set();
+ for(const r of doc.participants[id]){
+  if(!Array.isArray(r)||!dates.has(r[0])||!Number.isSafeInteger(r[1])||r[1]<1||!Number.isSafeInteger(r[2])||r[2]<0)continue;
+  if(byDate.has(r[0])&&(byDate.get(r[0])[1]!==r[1]||byDate.get(r[0])[2]!==r[2]))conflicts.add(r[0]);
+  byDate.set(r[0],r);
+ }
+ if(conflicts.size)return null;
+ const rows=[...byDate.values()].sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!rows.length)return null;
+ const best=rows.reduce((a,b)=>b[1]<a[1]?b:a);
+ return {rank:best[1],date:best[0],from:rows[0][0],to:rows.at(-1)[0],count:rows.length};
+}
+function chartScale(points){
+ const rankMax=Math.max(2,...points.flatMap(p=>[p.own,p.opponent]).filter(v=>v!==null));
+ const diffMax=Math.max(1,...points.map(p=>Math.abs(p.difference??0)));
+ return {rankMax,diffMax};
+}
+
+const core={formSeries,rankIdentity,archiveBest,chartScale,seriesEditions,compareEditions,observedRank,formHistory,limitH2H,validDay,range,editions,filterEvents,eventDays,linked,selectMatches,calendarSummary,dailySummary,archivedGroups,eventStandings,calendarTier,seriesCatalog,validFinal,participantStats,roundOrder,matchCsv,category,pairIdentity,uniqueMatches,finalsSummary,drawColumns,headToHead,freshness,nativeTier,tierEvidence};
 if(typeof module==='object'&&module.exports)module.exports=core;
 if(!root?.document)return;
 const doc=root.document,$=id=>doc.getElementById('bl-'+id),get=path=>root.RallybookHubCore.get(path);
@@ -435,25 +471,76 @@ function showComparison(host){
   out.append(el('h3','ประวัติผลรอบชิงตามฤดูกาล'),dataTable(['ปี','รายการ','ประเภท','ผู้ชนะ','รองชนะเลิศ','สกอร์','สถานะ'],finals));
  };host.append(b,out);
 }
+
+function svgNode(tag,attrs={},label){
+ const n=doc.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(label!==undefined)n.textContent=label;return n;
+}
+function showFormCharts(host,rows){
+ const p=formSeries(rows);if(!p.length)return;
+ const {rankMax,diffMax}=chartScale(p),w=Math.max(600,100+p.length*68),left=64,right=w-64,top=34,bottom=230,mid=(top+bottom)/2,x=i=>left+(i+.5)*(right-left)/p.length;
+ const rankY=v=>top+(bottom-top)*(v-1)/(rankMax-1),diffY=v=>mid-(bottom-top)*.45*v/diffMax;
+ const wrap=el('div');wrap.className='bl-chart-scroll';
+ const svg=svgNode('svg',{viewBox:'0 0 '+w+' 278',width:w,height:278,role:'img','aria-label':'กราฟผลต่างอันดับและอันดับตนเอง/คู่แข่ง'});
+ const line=(x1,y1,x2,y2,stroke,dash)=>svgNode('line',{x1,y1,x2,y2,stroke,'stroke-dasharray':dash||''});
+ const txt=(x,y,t,fill='#29463c',size=11,align='middle')=>svgNode('text',{x,y,fill,'font-size':size,'text-anchor':align},String(t));
+ svg.append(txt(left,15,'ผลต่างอันดับ (ซ้าย)','#29463c',11,'start'),txt(right,15,'อันดับ (ขวา)','#29463c',11,'end'),line(left,mid,right,mid,'#9eaaa5','4 3'));
+ for(const v of [diffMax,0,-diffMax])svg.append(txt(left-8,diffY(v)+4,v,'#29463c',11,'end'));
+ for(const v of [1,rankMax])svg.append(txt(right+8,rankY(v)+4,v,'#29463c',11,'start'));
+ p.forEach((r,i)=>{
+  const px=x(i);svg.append(txt(px,253,r.date.slice(5)),txt(px,268,r.won?'W':'L',r.won?'#1456a0':'#a51f3e'));
+  if(r.difference===null)return;
+  const y=diffY(r.difference),h=Math.abs(y-mid),rect=svgNode('rect',{x:px-15,y:Math.min(y,mid),width:30,height:Math.max(1,h),fill:r.difference>=0?'#b9dfc9':'#f6b9c8'});
+  rect.append(svgNode('title',{},r.date+' ผลต่าง '+r.difference));svg.append(rect,txt(px,h>=14?(y+mid)/2+4:mid-7,r.difference,'#203e34',11));
+ });
+ for(const [key,color,offset] of [['own','#175ab3',-5],['opponent','#a94f12',13]]){
+  let prev=null;p.forEach((r,i)=>{const v=r[key];if(v===null){prev=null;return;}const px=x(i),py=rankY(v);if(prev)svg.append(line(prev.x,prev.y,px,py,color));const dot=svgNode('circle',{cx:px,cy:py,r:4,fill:color});dot.append(svgNode('title',{},r.date+' '+key+' '+v));svg.append(dot,txt(px,py+offset,v,color,12));prev={x:px,y:py};});
+ }
+ wrap.append(svg);
+ if(p.some(r=>r.own!==null||r.opponent!==null))host.append(el('h4','กราฟอันดับย้อนหลัง · แกน Y คู่'),el('small','แท่ง: อันดับคู่แข่ง − ตนเอง (ตัวเลขกลางแท่ง) · เส้นน้ำเงิน: ตนเอง · เส้นส้ม: คู่แข่ง · อันดับ 1 อยู่บน · เว้นช่องที่ไม่มีหลักฐาน'),wrap);
+ else host.append(note('ไม่มีอันดับที่ยืนยันได้สำหรับกราฟอันดับ'));
+ const rate=svgNode('svg',{viewBox:'0 0 '+w+' 174',width:w,height:174,role:'img','aria-label':'เปอร์เซ็นต์ชนะสะสมในช่วงที่เลือก'}),y=v=>25+105*(1-v/100);
+ for(const v of [0,50,100])rate.append(line(left,y(v),right,y(v),'#d5e0da','3 3'),txt(left-8,y(v)+4,v+'%','#29463c',11,'end'));
+ let prev=null;p.forEach((r,i)=>{const px=x(i),py=y(r.winRate);if(prev)rate.append(line(prev.x,prev.y,px,py,'#175ab3'));rate.append(svgNode('circle',{cx:px,cy:py,r:4,fill:'#175ab3'}),txt(px,py-8,r.winRate.toFixed(1)+'%','#175ab3'),txt(px,150,r.date.slice(5)));prev={x:px,y:py};});
+ const rateWrap=el('div');rateWrap.className='bl-chart-scroll';rateWrap.append(rate);
+ host.append(el('h4','Win Rate สะสมในช่วงที่เลือก'),rateWrap,el('small','กราฟแสดงล่าสุด '+p.length+' จาก '+rows.length+' Match · คำนวณเปอร์เซ็นต์สะสมจากจุดเริ่มช่วงที่เลือก'));
+}
+async function showArchiveBest(host,history,ref,side){
+ const identity=rankIdentity(history,ref,side);
+ if(identity.status!=='bound'){host.append(note(identity.status==='conflict'?'BWF ID ขัดแย้ง ไม่สรุปอันดับสูงสุด':'ยังไม่มี BWF ID ที่เชื่อมกับอันดับที่ยืนยันได้'));return;}
+ try{
+  const d=category(ref),archive=await get('badminton-ranking/'+d+'/history.json.gz');
+  if(!host.isConnected)return;
+  const best=archiveBest(archive,d,identity.id,ref.date);
+  host.append(best?el('p','อันดับดีที่สุดในคลัง BWF ก่อน Match: '+best.rank+' · '+best.date+' · '+best.count+' ประกาศ ('+best.from+' – '+best.to+') · ไม่รับรองว่าครบตลอดอาชีพ'):note('ไม่พบประวัติอันดับ BWF ที่ใช้ยืนยันอันดับดีที่สุด'));
+ }catch(e){if(host.isConnected)host.append(note('โหลดคลังอันดับไม่สำเร็จ: '+e.message));}
+}
+function formPanel(host,f,history,ref,i){
+ const panel=el('section');panel.className='bl-group';
+ panel.append(el('h3',i?ref.b:ref.a),el('p','แสดง '+f.rows.length+' จาก '+f.total+' Match · ชนะ '+f.wins+' · แพ้ '+f.losses+' · Win '+(f.winRate===null?'—':f.winRate.toFixed(2)+'%')));
+ const bar=el('div');bar.className='bl-form-strip';for(const r of [...f.rows].reverse()){const tile=el('span',r.won?'W':'L');tile.className=r.won?'bl-form-win':'bl-form-loss';tile.title=r.match.date+' · '+r.opponent;bar.append(tile);}panel.append(bar);
+ showFormCharts(panel,f.rows);
+ panel.append(dataTable(['วันที่','รายการ','คู่แข่ง','ผล','สกอร์','อันดับตนเอง','อันดับคู่แข่ง','ผลต่างอันดับ (คู่แข่ง − ตนเอง)','วันที่อันดับตนเอง','วันที่อันดับคู่แข่ง'],f.rows.map(r=>[r.match.date,r.match.competition,r.opponent,r.won?'W':'L',r.score.join(' : '),r.rank?.rank,r.opponentRank?.rank,r.rank&&r.opponentRank?r.opponentRank.rank-r.rank.rank:null,r.rank?.publishedDate,r.opponentRank?.publishedDate])));
+ const ranked=f.rows.filter(r=>r.rank);
+ if(ranked.length)panel.append(el('p','อันดับดีที่สุดในช่วง Match ที่เลือก: '+Math.min(...ranked.map(r=>r.rank.rank))));
+ host.append(panel);showArchiveBest(panel,history,ref,i);
+}
+
 function showForm(host,rows){
  const candidates=uniqueMatches(rows).filter(m=>pairIdentity(m)&&validDay(m.date));
  host.append(note('ผลงานก่อนวันแข่งขันที่เลือก · ID ผู้ให้บริการและประเภทเดียวกัน · อันดับใช้หลักฐาน BWF ที่เผยแพร่ก่อนวันแข่งขันไม่เกิน 14 วัน · ไม่ใช้ชื่อเพื่อจับคู่'));
  if(!candidates.length){host.append(el('p','ยังไม่มี Match ที่มีตัวตนครบ'));return;}
  const select=el('select'),side=el('select'),limit=windowSelect(),out=el('div'),b=el('button','โหลดผลงานย้อนหลัง');
- options(select,candidates.map(m=>[m.id,m.date+' · '+category(m)+' · '+m.a+' / '+m.b]),'เลือก Match');options(side,[[0,'นักกีฬา A'],[1,'นักกีฬา B']]);b.disabled=true;
+ options(select,candidates.map(m=>[m.id,m.date+' · '+category(m)+' · '+m.a+' / '+m.b]),'เลือก Match');options(side,[[0,'นักกีฬา A'],[1,'นักกีฬา B'],[2,'เปรียบเทียบ A และ B']]);side.value='2';b.disabled=true;
  for(const s of [select,side,limit])s.onchange=()=>{++h2hEpoch;b.disabled=!select.value;out.replaceChildren();};
  b.onclick=async()=>{
   const ref=candidates.find(m=>m.id===select.value);if(!ref)return;
   const n=++h2hEpoch,current=epoch,i=Number(side.value),max=Number(limit.value);b.disabled=true;out.replaceChildren(el('p','กำลังโหลดประวัติ…'));
   const h=await loadHistory();if(n!==h2hEpoch||current!==epoch||view!=='form'||!out.isConnected)return;
   b.disabled=false;out.replaceChildren();if(!h){out.append(note('โหลดประวัติไม่สำเร็จ: '+historyError));return;}
-  const f=formHistory(h,ref,i,max);if(!f)return;
-  out.append(el('h3',i?ref.b:ref.a),el('p','แสดง '+f.rows.length+' จาก '+f.total+' Match · ชนะ '+f.wins+' · แพ้ '+f.losses+' · Win '+(f.winRate===null?'—':f.winRate.toFixed(2)+'%')));
-  const bar=el('div');bar.className='bl-form-strip';for(const r of [...f.rows].reverse()){const tile=el('span',r.won?'W':'L');tile.className=r.won?'bl-form-win':'bl-form-loss';tile.title=r.match.date+' · '+r.opponent;bar.append(tile);}out.append(bar);
-  out.append(dataTable(['วันที่','รายการ','คู่แข่ง','ผล','สกอร์','อันดับตนเอง','อันดับคู่แข่ง','ผลต่างอันดับ (คู่แข่ง − ตนเอง)','วันที่อันดับตนเอง','วันที่อันดับคู่แข่ง'],f.rows.map(r=>[r.match.date,r.match.competition,r.opponent,r.won?'W':'L',r.score.join(' : '),r.rank?.rank,r.opponentRank?.rank,r.rank&&r.opponentRank?r.opponentRank.rank-r.rank.rank:null,r.rank?.publishedDate,r.opponentRank?.publishedDate])));
-  const ranked=f.rows.filter(r=>r.rank);
-  if(ranked.length)out.append(el('p','อันดับดีที่สุดที่พบใน Match ช่วงนี้: '+Math.min(...ranked.map(r=>r.rank.rank))+' (ไม่ใช่อันดับสูงสุดตลอดอาชีพ)'));
-  else out.append(note('ยังไม่มีอันดับย้อนหลังที่ผ่านหลักฐานในช่วงนี้'));
+  const sides=i===2?[0,1]:[i],forms=sides.map(side=>formHistory(h,ref,side,max));
+  if(forms.some(f=>!f))return;
+  if(i===2)out.append(dataTable(['นักกีฬา / คู่','Match','ชนะ','แพ้','Win %'],forms.map((f,j)=>[j?ref.b:ref.a,f.rows.length,f.wins,f.losses,f.winRate===null?'—':f.winRate.toFixed(2)+'%'])));
+  sides.forEach((side,j)=>formPanel(out,forms[j],h,ref,side));
  };host.append(select,side,limit,b,out);
 }
 
