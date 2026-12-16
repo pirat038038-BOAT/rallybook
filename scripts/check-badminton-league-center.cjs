@@ -311,3 +311,21 @@ assert.equal(nav.find(x=>x.code==='JPN').groups[0].key,'level:senior');
 assert.equal(c.navigationGroup({name:'Malaysia Open'}).key,'unknown');
 assert.equal(c.navigationGroup({name:'Malaysia Open',level:'senior'}).key,'level:senior');
 console.log('PASS country / level / series navigation');
+
+{
+ const day='2026-05-02',event2={...e,id:'second',country:'JPN'},event3={...e,id:'later',from:'2026-06-01',to:'2026-06-02'};
+ const scheduled={...final,id:'scheduled',status:'scheduled',time:'09:15'};
+ const live={...final,id:'live',status:'live',time:'17:30',tournamentCalendar:{...m.tournamentCalendar,id:event2.id}};
+ const dup={...final,id:'duplicate'};
+ const board={sport:'badminton',date:day,connectionStatus:'partial',matches:[{...final,time:'13:00'},scheduled,live,{...final,id:'unconfirmed',time:'00:00',kickoffConfirmed:false},{...final,id:'unlinked',tournamentCalendar:null},dup,dup]};
+ const d=c.dailyLeagueDashboard([e,event2,event3],board,day);
+ assert.equal(d.rows.length,2);assert.equal(d.unlinked,1);assert.equal(d.duplicatesOrMissing,2);
+ assert.equal(d.rows[0].total,3);assert.equal(d.rows[0].verified,2);assert.equal(d.rows[0].scheduled,1);
+ assert.equal(d.rows[0].first,'09:15');assert.equal(d.rows[0].last,'13:00');
+ assert.equal(d.rows[1].live,1);assert.equal(d.status,'partial');
+ assert.equal(c.dailyCountryTotals(d.rows)[0].code,'THA');
+ assert.equal(c.dailyLeagueDashboard([e],{...board,date:'2026-05-03'},day),null);
+ assert.equal(c.dailyLeagueDashboard([e],{...board,matches:[]},day).rows[0].total,0);
+ assert(c.dailyLeagueCsv(d.rows,day,'2026',d.status).includes('"partial"'));
+ console.log('PASS daily country and league dashboard');
+}
