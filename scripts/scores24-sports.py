@@ -2,6 +2,7 @@
 import datetime as dt,json,math,re,urllib.request,pathlib,runpy
 BADMINTON_QUALITY=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('badminton-data-quality.py')))
 VOLLEYBALL_ROUND=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_round_v673.py')))
+VOLLEYBALL_GENDER=runpy.run_path(str(pathlib.Path(__file__).resolve().with_name('volleyball_native_gender_v674.py')))
 from zoneinfo import ZoneInfo
 BASE='https://scores24.live';TZ=ZoneInfo('Asia/Bangkok');SLUG={'football':'soccer','basketball':'basketball','volleyball':'volleyball','badminton':'badminton'}
 def extract(body,sport,day):
@@ -268,11 +269,11 @@ def normalize(m,league,sport,checked):
   if round_name:
    extra['round']=round_name
    extra.setdefault('fieldEvidence',{})['round']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-badminton-'+str(m['id']),'basis':basis}
- if sport=='volleyball' and not gender:
-  explicit=volleyball_native_gender(teams,name)
-  if explicit:
-   gender=explicit
-   extra['fieldEvidence']={'gender':{'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':'both_explicit_native_team_gender_fields','sourceTeamIds':[str(t['id']) for t in teams]}}
+ if sport=='volleyball':
+  gender,basis=VOLLEYBALL_GENDER['scores_gender'](m,league,teams)
+  extra['genderBasis']=basis
+  if gender:
+   extra.setdefault('fieldEvidence',{})['gender']={'provider':'Scores24','source':BASE+'/en/'+SLUG[sport]+'/m-'+m['slug'],'checkedAt':checked,'sourceMatchId':'scores24-volleyball-'+str(m['id']),'basis':basis,'sourceTeamIds':[str(t['id']) for t in teams]}
  if sport=='volleyball':
   round_name,basis=VOLLEYBALL_ROUND['explicit_round'](m)
   if basis:extra['roundBasis']=basis
@@ -407,6 +408,7 @@ def parse_daily_board(body,sport,day,checked,url):
    code={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}.get((row.get('gender'),row.get('discipline')),'unknown')
    counts[code]=counts.get(code,0)+1
   report['categoryEvidence']={'categories':counts,'participantGenderRecovered':sum(r.get('genderBasis')=='both_explicit_native_participant_gender_fields' for r in rows),'categoryConflicts':sum(str(r.get('categoryBasis','')).startswith('conflicting_') for r in rows),'scope':'accepted_provider_rows_only'}
+ if sport=='volleyball':report['genderEvidence']=VOLLEYBALL_GENDER['summarize'](rows)
  if sport in ('volleyball','basketball'):report['conflictingSourceIds']=len(conflicts)
  if sport=='badminton':
   totals={k:0 for k in ('openFixtures','not_open_fixture','identityMismatch','noMarkets','invalidMarketContainer','noWinnerMarket','winnerMarketRecords','missingBookmakerRecords','nonCurrentRecords','invalidPriceRecords','noUsableNamedMarket','conflictingBookmakerGroups','incompleteBookmakerGroups','fixturesWithVerifiedPairs','fixturesWithoutCompleteNamedPair')}
