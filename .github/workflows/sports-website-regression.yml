@@ -32,6 +32,9 @@ on:
       - 'scripts/check-ranking-release-v38.py'
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
+      - 'dist/sports-daily.js'
+      - 'dist/tournament-timeline.js'
+      - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
       - 'docs/ranking-source-register-v33.json'
       - 'scripts/build-rank-chart-history.py'
@@ -69,6 +72,9 @@ on:
       - 'scripts/check-ranking-release-v38.py'
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
+      - 'dist/sports-daily.js'
+      - 'dist/tournament-timeline.js'
+      - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
       - 'docs/ranking-source-register-v33.json'
       - 'scripts/build-rank-chart-history.py'
@@ -86,6 +92,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check dist/tournament-timeline.js
+      - run: node tests/tournament-timeline.cjs
+      - run: node scripts/check-daily-tournaments.cjs
       - run: node --check dist/sports-dashboard-quality.js
       - run: node --check dist/sports-home-dashboard.js
       - run: node --check dist/sports-navigation.js

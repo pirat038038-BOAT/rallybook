@@ -21,7 +21,7 @@ const docs={
  'daily/update-health.json':health,
  'odds-history/monitoring.json':monitoring
 };
-const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css']);
+const allowed=new Set(['daily-overview.html','runtime-data.js','excel-export.js','odds-history.js','style.css','tournament-timeline.js']);
 const requested=[],failedPaths=new Set();
 const server=http.createServer((req,res)=>{
  const u=new URL(req.url,'http://localhost'),p=u.pathname.replace(/^\/api\/data\//,'').replace(/^\//,'');
@@ -71,6 +71,41 @@ const server=http.createServer((req,res)=>{
   await text('#directory-rows','Thai Test League');
   await text('#match-rows','Alpha FC');
   assert.ok(requested.includes('/api/data/sports-daily/football/'+day+'.json.gz'));
+  await page.locator('#directory-timeline .rb-tl-bar').waitFor({state:'visible'});
+  assert.equal(await page.locator('#directory-timeline .rb-tl-point').count(),1);
+  await page.locator('#directory-timeline button').filter({hasText:'บันทึกช่วงโปรด'}).click();
+  await page.locator('#directory-timeline button').filter({hasText:'ใช้ช่วงโปรด'}).click();
+  const pngPromise=page.waitForEvent('download');await page.locator('#directory-timeline button').filter({hasText:'Export Gantt PNG'}).click();const png=await pngPromise;assert.ok(png.suggestedFilename().endsWith('.png'));
+  await openDetails('#timeline-history-load');await page.locator('#timeline-history-load').click();await text('#timeline-history-status','ตรวจแล้ว 7 ชุด');await text('#timeline-history-result','1/1');assert.equal(await page.locator('#timeline-history-result tbody tr').count(),7);
+  await download('#timeline-history-export','.xlsx');
+  await text('#timeline-history-analysis','Hourly Heatmap');
+  await page.locator('#timeline-history-analysis svg[aria-label="กราฟแท่งจำนวนแมตช์และเส้น Coverage เปอร์เซ็นต์"]').waitFor({state:'visible'});
+  await text('#timeline-history-analysis','Time Gap Priority');
+  await text('#timeline-history-analysis','Continent Analytics');
+  await page.locator('#timeline-history-continent').selectOption('asia');
+  await page.locator('#timeline-history-period').selectOption('month');
+  await page.locator('#timeline-history-compare').selectOption({index:0});
+  await text('#timeline-history-analysis','Tournament Comparison');
+  await page.locator('#timeline-history-analysis svg[aria-label="กราฟเส้นเปรียบเทียบเวลาเริ่มของลีกที่เลือก"]').waitFor({state:'visible'});
+  await page.locator('#timeline-history-gender').selectOption('men');
+  await text('#timeline-history-analysis','Weekday vs Weekend');
+  await page.locator('#timeline-history-day-type').selectOption('weekend');
+  await text('#timeline-history-analysis','Historical Time Profile');
+  await text('#timeline-history-analysis','Schedule Forecast Baseline');
+  await text('#timeline-history-analysis','Tournament Time Stability');
+  await text('#timeline-history-analysis','Missing Time Evidence');
+  await text('#timeline-history-analysis','Forecast Backtesting');
+  await page.locator('#timeline-history-backtest-window').selectOption('30');
+  await text('#timeline-history-analysis','Future Match Calendar');
+  await page.locator('#timeline-history-calendar-days').selectOption('14');
+  assert.equal(await page.locator('#timeline-history-analysis a[target="_blank"]').count(),14);
+  await page.locator('#timeline-history-forecast-date').fill(day);
+  await text('#timeline-history-analysis','กรุณาเลือกวันที่หลังวันสุดท้าย');
+  await text('#timeline-history-analysis','Monthly Timeline');
+  await text('#timeline-history-analysis','Yearly Timeline');
+  await page.locator('#timeline-history-league').fill('Thai Test League');
+  await text('#timeline-history-analysis','Thai Test League');
+  await download('#timeline-history-analysis-export','.xlsx');
   await page.locator('#match-all').click();
   await page.locator('#match-save').click();
   await text('#watch-rows','Alpha FC');
