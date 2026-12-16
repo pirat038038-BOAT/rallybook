@@ -385,3 +385,9 @@ jobs:
         run: |
           python3 scripts/audit-five-sport-freshness.py --self-test
           python3 scripts/audit-five-sport-freshness.py
+      - name: Review independent four-sport publication candidates without activation
+        if: ${{ always() && !cancelled() }}
+        continue-on-error: true
+        run: |
+          python3 scripts/preflight-independent-sports.py --self-test
+          python3 scripts/preflight-independent-sports.py
