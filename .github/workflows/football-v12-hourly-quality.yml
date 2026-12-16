@@ -35,7 +35,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: football-v12-quality-monitor
+  group: football-v12-quality-monitor-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'hourly' }}
   cancel-in-progress: false
 
 jobs:
