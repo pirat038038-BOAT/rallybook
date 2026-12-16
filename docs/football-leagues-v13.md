@@ -5,3 +5,6 @@ New read-only entry: dist/football-leagues.html. Uses existing footballLeagueDir
 Season filters use explicit single ESPN league-season keys; records without evidence remain visible in all-period view. Future fixtures require scheduled status, a timezone-qualified future kickoff and no explicit conflict or unconfirmed kickoff. Standings are provider snapshots, not reconstructed. No new API calls to external providers. No claim of full worldwide coverage.
 
 Run: node scripts/check-football-leagues-v13.cjs. Follow-up: timeline chart, favorite leagues, team/player deep links, official bracket data, independent browser smoke test and coverage audit.
+
+## V13.2
+Adds browser-local favorites, Thai-date presets, kickoff timeline (not inferred match duration), week/month summaries and sport-center entry. Synced latest main to preserve concurrent standings/form and badminton navigation changes. Legacy page guard checks actual body ID. Timeline displays up to 31 dates; table pagination remains independent.

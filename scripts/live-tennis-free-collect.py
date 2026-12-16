@@ -484,6 +484,72 @@ def canonical_fixture_audit(doc,payload,day):
             'counts':dict(counts),'candidateMissingFields':dict(gaps),
             'candidateProviderFieldsPresent':dict(available),'expandedReview':candidate_lanes(doc,rows,day),'verifiedImports':0}
 
+def live_recovery_review(doc,fixture_payload,live_payload,at):
+    """Count exact cross-source live candidates, without importing any rows."""
+    day=at.astimezone(TZ).date()
+    if doc.get('date')!=day.isoformat() or not isinstance(doc.get('matches'),list):
+        raise ValueError('canonical date mismatch')
+    players=obj(doc.get('players'));events=obj(doc.get('events'))
+    left={};right={};counts=Counter()
+    canonical_ids=Counter(r[0] for r in doc['matches'] if isinstance(r,list) and r and isinstance(r[0],str))
+    for r in doc['matches']:
+        if not isinstance(r,list) or len(r)<16 or r[10]!='singles' or r[5] not in ('scheduled','live','unconfirmed'):continue
+        counts['pendingCanonicalSingles']+=1
+        if not isinstance(r[0],str) or canonical_ids[r[0]]!=1 or obj(r[16] if len(r)>16 else None).get('sourceConflicts'):continue
+        a,b=(exact_full_name(obj(players.get(k)).get('name')) for k in r[3:5])
+        title=exact_title(obj(events.get(r[2])).get('title'));clock=r[1];gender=r[15]
+        if not a or not b or a==b or not title or gender not in ('men','women') or not isinstance(clock,str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',clock):continue
+        left.setdefault((gender,title,clock,*sorted((a,b))),[]).append((a,b))
+    fixtures_rows,_=unique_rows(fixture_payload)
+    live_rows,_=unique_rows(live_payload)
+    matches_by_id={r['id']:r for r in live_rows}
+    links=Counter(r['match_id'] for r in fixtures_rows if ident(r.get('match_id')))
+    for f in fixtures_rows:
+        if f.get('draw')!='singles' or f.get('status') not in ('scheduled','live'):continue
+        start=instant(f.get('start_time'));ed=date_only(f.get('event_date'))
+        if not start or start.astimezone(TZ).date()!=day or ed not in (start.astimezone(dt.timezone.utc).date(),day):continue
+        a,b=(exact_full_name(f.get(k)) for k in ('player1_name','player2_name'))
+        pa,pb=f.get('player1_id'),f.get('player2_id')
+        gender=f.get('gender');title=exact_title(f.get('tournament'));mid=f.get('match_id')
+        if not a or not b or a==b or not ident(pa) or not ident(pb) or pa==pb or gender not in ('men','women') or not title:continue
+        key=(gender,title,start.astimezone(TZ).strftime('%H:%M'),*sorted((a,b)))
+        # Keep every structurally eligible fixture in ambiguity checks,
+        # including one without a linked live match.
+        right.setdefault(key,[]).append((f,a,b,pa,pb,mid,start))
+    for key,rr in left.items():
+        if len(rr)!=1:counts['ambiguousCanonicalRows']+=len(rr);continue
+        pp=right.get(key,[])
+        if len(pp)!=1:
+            counts['ambiguousProviderFixtures' if pp else 'noExactFixtureCandidate']+=1;continue
+        f,a,b,pa,pb,mid,start=pp[0]
+        if not ident(mid) or links[mid]!=1:counts['missingOrAmbiguousProviderLink']+=1;continue
+        m=matches_by_id.get(mid)
+        if not m or m.get('status')!='live':counts['noLinkedLiveMatch']+=1;continue
+        p=obj(m.get('players'));ma,mb=(obj(p.get(k)).get('id') for k in ('p1','p2'))
+        if (ma,mb)!=(pa,pb) or m.get('draw')!='singles' or m.get('gender')!=f.get('gender') or exact_title(m.get('tournament'))!=key[1] or instant(m.get('scheduled_time'))!=start:
+            counts['providerIdentityConflict']+=1;continue
+        counts['exactLinkedLiveCandidates']+=1
+        counts['reversedCanonicalSides' if rr[0]!=(a,b) else 'sameCanonicalSides']+=1
+        score=obj(m.get('score'))
+        if (score_fields(score,at)['sourceAssertedWithinHour'] and score.get('stale') is False
+            and integer(score.get('sources_count')) and score['sources_count']>0
+            and integer(score.get('observed_age_seconds')) and score['observed_age_seconds']<=120):
+            counts['recentScoreReviewCandidates']+=1
+        else:counts['scoreNotRecentlyVerified']+=1
+    return {'status':'review_only','date':day.isoformat(),'counts':dict(counts),
+            'scope':'retrieved_fixture_and_live_pages_only; exact_name_title_minute_and_provider_link',
+            'verifiedImports':0,'publicationReady':False,'worldwideCoveragePct':None}
+
+def review_live_canonical(fixtures_payload,live_payload,at):
+    day=at.astimezone(TZ).date()
+    path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json.gz')
+    try:
+        import gzip
+        with gzip.open(path,'rt',encoding='utf-8') as f:doc=json.load(f)
+        return live_recovery_review(doc,fixtures_payload,live_payload,at)
+    except FileNotFoundError:return {'status':'canonical_day_missing','verifiedImports':0}
+    except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError):return {'status':'canonical_day_invalid','verifiedImports':0}
+
 def review_canonical_day(payload,day):
     path=ROOT/'dist/daily/dates'/(day.isoformat()+'.json')
     try:
@@ -599,6 +665,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
         if manual:report['status']='observed';return report
         live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live')
         if live is None:report['status']='partial';return report
+        report['liveCanonicalRecoveryReview']=review_live_canonical(f,live,at)
         # Offset pagination in the actual sample duplicated many rows even
         # with consistent totals. Prefer smaller documented server-side
         # slices; never sum overlapping scopes into a coverage percentage.
@@ -774,6 +841,24 @@ def self_test():
     row=['te-1','10:00','e','p1','p2','scheduled',None,'',[None,None],None,'singles','Thailand','2026-12-01',[],[],'men']
     doc={'date':day.isoformat(),'matches':[row],'players':{'p1':{'name':'John Example'},'p2':{'name':'Mark Sample'}},'events':{'e':{'title':'Test Open','surface':'MIXED'}}}
     src={'id':7,'tour':'challenger','status':'scheduled','gender':'men','is_qualifying':False,'draw':'singles','tournament':'Test Open','player1_name':'Mark Sample','player2_name':'John Example','player1_id':13,'player2_id':12,'start_time':'2026-12-01T03:00:00Z','event_date':'2026-12-01','round_code':'R32','surface':'hard'}
+    live_score={**sc,'stale':False,'sources_count':2,'observed_age_seconds':30}
+    live_fixture=dict(src,match_id=99)
+    live_match={'id':99,'status':'live','draw':'singles','gender':'men','tournament':'Test Open',
+        'scheduled_time':src['start_time'],'players':{'p1':{'id':13},'p2':{'id':12}},'score':live_score}
+    def review(f=live_fixture,m=live_match,d=doc):
+        return live_recovery_review(d,{'data':[f]},{'data':[m]},t)
+    lr=review()
+    assert lr['counts']['exactLinkedLiveCandidates']==1 and lr['counts']['recentScoreReviewCandidates']==1
+    assert lr['counts']['reversedCanonicalSides']==1 and lr['verifiedImports']==0 and not lr['publicationReady']
+    assert review(m=dict(live_match,score=dict(live_score,stale=True)))['counts']['scoreNotRecentlyVerified']==1
+    assert review(m=dict(live_match,score=dict(live_score,observed_age_seconds=121)))['counts']['scoreNotRecentlyVerified']==1
+    assert review(m=dict(live_match,players={'p1':{'id':12},'p2':{'id':13}}))['counts']['providerIdentityConflict']==1
+    assert review(m=dict(live_match,scheduled_time='2026-12-01T04:00:00Z'))['counts']['providerIdentityConflict']==1
+    assert review(f=dict(live_fixture,match_id=None))['counts']['missingOrAmbiguousProviderLink']==1
+    assert review(d=dict(doc,matches=[row,row]))['counts'].get('exactLinkedLiveCandidates',0)==0
+    assert live_recovery_review(doc,{'data':[live_fixture,dict(live_fixture,id=8,match_id=100)]},{'data':[live_match]},t)['counts']['ambiguousProviderFixtures']==1
+    assert review(f=dict(live_fixture,draw=None))['counts']['noExactFixtureCandidate']==1
+    assert review(d=dict(doc,matches=[row[:5]+['completed']+row[6:]]))['counts'].get('exactLinkedLiveCandidates',0)==0
     rev=canonical_fixture_audit(doc,{'data':[src]},day)
     assert rev['counts']['exactReviewCandidates']==1 and rev['candidateProviderFieldsPresent']=={'round':1,'surface':1} and rev['verifiedImports']==0
     assert canonical_fixture_audit(doc,{'data':[src,src]},day)['counts']['noExactCandidateOnPage']==1

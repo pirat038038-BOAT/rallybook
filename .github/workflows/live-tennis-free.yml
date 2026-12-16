@@ -101,6 +101,13 @@ jobs:
                       lines.append(f'| Review ambiguity: {name} | {n} |')
                   for name,n in sorted(audit.get('candidateProviderFieldsPresent',{}).items()):
                       lines.append(f'| Potential fill: {name} | {n} |')
+              if 'liveCanonicalRecoveryReview' in r:
+                  review = r['liveCanonicalRecoveryReview']
+                  lines += ['', '### Live recovery candidates (review only)', '', '| Diagnostic | Value |','|---|---|']
+                  lines.append(f"| Status | {review.get('status')} |")
+                  for name,n in sorted(review.get('counts',{}).items()):
+                      lines.append(f'| {name} | {n} |')
+                  lines.append('| Verified imports | 0 |')
               if r.get('futureCanonicalReview'):
                   lines += ['', '### Future daily-board review (no imports)', '', '| Date | Status | Exact candidates |','|---|---|---|']
                   for day,audit in sorted(r['futureCanonicalReview'].items()):

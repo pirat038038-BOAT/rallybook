@@ -43,6 +43,26 @@ def listing_shape_kind(shape):
  if not shape.get('requestedDateRows'):return 'rows_rejected_or_other_date'
  return 'dated_rows_present'
 
+def listing_empty_allowed(day,today,shape):
+ # Future zero rows require an explicitly dated empty result table.
+ # A generic landing page, wrong date or rejected rows is not an empty board.
+ return (day>today and shape.get('requestedDateTables',0)>0
+         and shape.get('matchRows')==0 and shape.get('requestedDateRows')==0)
+
+def listing_outage_summary(proofs,failures):
+ # Hash equality is diagnostic only; do not store provider response bodies.
+ groups={}
+ for p in failures:
+  digest=p.get('sha256')
+  if isinstance(digest,str) and re.fullmatch(r'[0-9a-f]{64}',digest):
+   groups.setdefault(digest,set()).add(p['sourceDate'])
+ return {'verifiedPages':sum(p.get('matches',0)>0 for p in proofs),
+         'verifiedEmptyFuturePages':sum(p.get('matches')==0 for p in proofs),
+         'failedPages':len(failures),
+         'failedDates':[{'date':p['sourceDate'],'kind':p['failureKind'],'shape':p['listingShapeKind']} for p in failures],
+         'identicalFailedResponseDateGroups':[sorted(v) for v in groups.values() if len(v)>1],
+         'archiveRetained':True,'alternativeSourcePublicationAuthorized':False}
+
 def overdue(date,time,now=NOW):
  if time:
   try:return now-dt.datetime.fromisoformat(date+'T'+time).replace(tzinfo=TZ)>dt.timedelta(hours=6)
@@ -793,12 +813,13 @@ def refresh():
  dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
-  shape={}
+  shape={};digest=None
   try:
-   body=fetch(url);rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
-   if not rows and day<=TODAY:raise ValueError('No verified dated match rows')
-   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':hashlib.sha256(body).hexdigest(),'matches':len(rows),'listingShape':shape}
-  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape}
+   body=fetch(url);digest=hashlib.sha256(body).hexdigest()
+   rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
+   if not rows and not listing_empty_allowed(day,TODAY,shape):raise ValueError('No verified dated match rows')
+   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   for day,rows,evidence in pool.map(get_day,sorted(dates)):
@@ -817,7 +838,11 @@ def refresh():
    kind=failure['failureKind'];failure_counts[kind]=failure_counts.get(kind,0)+1
   print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
   print('Tennis listing structural evidence:',json.dumps([{'date':f['sourceDate'],'kind':f['listingShapeKind'],'counts':f['listingShape']} for f in report['sourceFailures']],sort_keys=True),flush=True)
- if not fresh:raise RuntimeError('All fresh sources failed twice; existing archive retained')
+ if not fresh:
+  error=RuntimeError('No verified fresh listing matches; existing archive retained')
+  error.listingOutage=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
+  print('Tennis listing outage:',json.dumps(error.listingOutage,sort_keys=True),flush=True)
+  raise error
  report['listingUnconfirmedTerminal']=0
  for r in fresh.values():
   retain_recovered_event(r,old.get(r['id']),events)
@@ -1037,4 +1062,6 @@ if __name__=='__main__':
   try:
    result=refresh();atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':result['status'],'freshMatches':result['freshMatches'],'sourceFailures':len(result['sourceFailures'])}))
   except Exception as e:
-   atomic(OUT/'last-attempt.json',encode({'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':'failed','error':str(e)}));raise
+   failure={'startedAt':STAMP,'finishedAt':dt.datetime.now(TZ).isoformat(),'status':'failed','error':str(e)}
+   if isinstance(getattr(e,'listingOutage',None),dict):failure['listingOutage']=e.listingOutage
+   atomic(OUT/'last-attempt.json',encode(failure));raise
