@@ -42,4 +42,33 @@ assert inventory['eligibleJobs']==2 and inventory['maxSummaryAttempts']==1
 assert inventory['preferredWindow']=='historical' and inventory['selected']['window']=='historical'
 assert sum(g['new']+g['repair'] for g in inventory['groups'])==2
 assert MODULE['queue_report']([],None,normal_time)['selected'] is None
-print('PASS recovery scheduling and queue accounting: 21 assertions')
+# Window-local fairness: recent activity must not hide historical starvation.
+men_feed='basketball/mens-college-basketball'
+women_feed='basketball/womens-college-basketball'
+nba_feed='basketball/nba'
+historical_jobs=[{**job(feed,feed,False,3),'historical':True} for feed in (nba_feed,men_feed,women_feed)]
+def checkpoint(clock,hours,feed,window=None):
+    value=dict(at=(clock-dt.timedelta(hours=hours)).isoformat(),feed=feed,kind='new')
+    if window is not None:value['window']=window
+    return value
+state={'a':checkpoint(historical_time,24,nba_feed,'historical'),
+       'b':checkpoint(historical_time,12,men_feed,'historical'),
+       'c':checkpoint(historical_time,1,nba_feed,'recent'),
+       'd':checkpoint(historical_time,6,women_feed,'historical')}
+assert rank(historical_jobs,state,historical_time)['feed']==nba_feed
+assert rank(historical_jobs,state,normal_time)['feed']==nba_feed  # fallback window
+state['e']=checkpoint(historical_time,0,nba_feed,'historical')
+assert rank(historical_jobs,state,historical_time)['feed']==men_feed
+state['f']=checkpoint(historical_time,0,men_feed,'historical')
+assert rank(historical_jobs,state,historical_time)['feed']==women_feed
+# Existing checkpoints without a window remain usable.
+legacy={'a':checkpoint(historical_time,1,nba_feed),
+        'b':checkpoint(historical_time,2,men_feed),
+        'c':checkpoint(historical_time,3,women_feed)}
+assert rank(historical_jobs,legacy,historical_time)['feed']==women_feed
+# Recent jobs use their own clock; historical attempts do not suppress them.
+recent_jobs=[{**j,'historical':False} for j in historical_jobs]
+assert rank(recent_jobs,state,normal_time)['feed']!=nba_feed
+assert rank(recent_jobs,state,historical_time)['feed']!=nba_feed
+assert MODULE['MAX_SUMMARY_ATTEMPTS']==1
+print('PASS recovery scheduling, queue accounting and window-local feed fairness')
