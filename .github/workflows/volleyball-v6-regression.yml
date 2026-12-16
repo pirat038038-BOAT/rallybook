@@ -42,6 +42,8 @@ jobs:
           node-version: '22'
       - name: Verify league mapping and Priority A review
         run: node scripts/check-volleyball-league-mapping-v680.cjs
+      - name: Install existing public parser dependency
+        run: python -m pip install --disable-pip-version-check lxml
       - name: Compile and run offline tests
         run: |
           python -m py_compile scripts/volleyball-all-column-recovery.py scripts/build-odds-history.py scripts/sync-volleyball-daily-odds.py scripts/team-match-form.py scripts/recover-volleyball-daily-v411.py scripts/volleyball_*.py scripts/volleybox_database_v2.py scripts/test-volleyball-*.py scripts/run-volleyball-v6-tests.py
