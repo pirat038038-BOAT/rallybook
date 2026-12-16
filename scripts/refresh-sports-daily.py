@@ -1343,12 +1343,13 @@ def badminton_column_recovery_order(jobs,today,folder,now):
  if len(slots)<2:return jobs,{'active':False,'prioritizedDates':[]}
  try:
   audit=runpy.run_path(str(ROOT/'scripts/badminton-daily-column-check.py'))['audit']
-  demand={};overdue={};unverified_upcoming={}
+  demand={};overdue={};unverified_upcoming={};unknown_history={}
+  # Only fields a fixture/result collector can reasonably recover.
+  # Private ranking, market quotes and calendar-only fields have separate collectors.
+  fields={'verifiedKickoff','competition','country','category','round',
+          'participantA','participantB','status','score','winner','gameScores','game1','game2','game3'}
   for i in slots:
    day=jobs[i][4];path=folder/(day.isoformat()+'.json.gz')
-   if not path.exists():
-    if day>today:unverified_upcoming[day]=1
-    continue
    try:
     board=read(path)
     report=audit(board,None,day,now)
@@ -1361,22 +1362,35 @@ def badminton_column_recovery_order(jobs,today,folder,now):
        start=dt.datetime.fromisoformat(row['start'].replace('Z','+00:00'))
        if start.tzinfo is not None and start<now:overdue[day]+=1
       except (KeyError,TypeError,ValueError,AttributeError):continue
+     # An empty historical archive is not proof of a complete schedule.
+     if not report['rows']:unknown_history[day]='empty_board'
     if day>today:
      stamp=report.get('boardAttemptedAt')
      try:
       age=(now-dt.datetime.fromisoformat(stamp)).total_seconds()
      except (ValueError,TypeError,OverflowError):age=None
-     unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or board.get('connectionStatus')!='ok')
-    # Rankings are sourced from the private internal archive, not Scores24.
-    fields=[c for c in report['columns'] if c['column'] in ('category','round','gameScores','game1','game2','game3')]
-    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in fields)
+     # A recent write or successful connection alone does not establish
+     # that a provider actually observed this exact date.
+     health=report.get('datedBoardHealth',{})
+     unverified_upcoming[day]=int(age is None or not 0<=age<=5400 or
+         board.get('connectionStatus')!='ok' or health.get('status')!='fresh_dated_board')
+    demand[day]=sum(max(0,(9*c['eligible']+9)//10-c['available']) for c in report['columns'] if c['column'] in fields)
    except (OSError,ValueError,TypeError,KeyError,OverflowError,EOFError):
     if day>today:unverified_upcoming[day]=1
+    else:unknown_history[day]='missing_or_invalid_board'
     continue
   ordered=list(jobs)
-  selected=sorted((jobs[i] for i in slots),key=lambda j:(-overdue.get(j[4],0),-unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
+  selected=sorted((jobs[i] for i in slots),key=lambda j:(
+      -overdue.get(j[4],0),-int(j[4] in unknown_history),
+      -unverified_upcoming.get(j[4],0),-demand.get(j[4],0)))
   for i,j in zip(slots,selected):ordered[i]=j
-  return ordered,{'active':ordered!=jobs,'prioritizedDates':[j[4].isoformat() for j in selected if demand.get(j[4],0)>0],'overdueResultDates':{d.isoformat():v for d,v in overdue.items() if v},'unverifiedUpcomingDates':[d.isoformat() for d,v in unverified_upcoming.items() if v],'policy':'existing_scores24_slots_only_overdue_then_unverified_upcoming_then_column_gap','targetPct':90}
+  return ordered,{'active':ordered!=jobs,
+      'prioritizedDates':[j[4].isoformat() for j in selected if overdue.get(j[4],0) or j[4] in unknown_history or unverified_upcoming.get(j[4],0) or demand.get(j[4],0)>0],
+      'overdueResultDates':{d.isoformat():v for d,v in overdue.items() if v},
+      'unknownHistoricalDates':{d.isoformat():v for d,v in sorted(unknown_history.items())},
+      'unverifiedUpcomingDates':[d.isoformat() for d,v in sorted(unverified_upcoming.items()) if v],
+      'columnShortfallCells':{d.isoformat():v for d,v in sorted(demand.items())},
+      'policy':'existing_scores24_slots_only_overdue_then_unknown_history_then_unverified_upcoming_then_column_gap','targetPct':90}
  except (OSError,ValueError,TypeError,KeyError,OverflowError):
   return jobs,{'active':False,'prioritizedDates':[],'status':'audit_unavailable'}
 

@@ -1,0 +1,24 @@
+name: Basketball production readback regression
+on:
+  pull_request:
+    paths:
+      - 'scripts/prepare-independent.py'
+      - 'scripts/verify-independent.py'
+      - 'scripts/check-independent.py'
+      - '.github/workflows/basketball-production-readback.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/prepare-independent.py scripts/verify-independent.py scripts/check-independent.py
+      - run: python scripts/check-independent.py

@@ -6,7 +6,7 @@
 <main><section class="panel intro"><h1>ศูนย์ทัวร์นาเมนต์เทนนิส</h1><p>ทวีป → ประเทศ → Tour → ระดับ → ปี → ทัวร์นาเมนต์ → ประเภทการแข่งขัน · ข้อมูลจากคลังรายวันเดิม ไม่ใช่ผลสด</p><div class="quick"><a href="players.html?tour=men">ATP Ranking</a><a href="players.html?tour=women">WTA Ranking</a><a href="doubles.html">อันดับคู่</a><a href="index.html?section=history">ประวัตินักกีฬา</a><a href="index.html?section=tournaments">ปฏิทินเดิม</a><a href="coverage.html">Data Coverage</a></div></section>
 <section class="panel"><form id="range" class="controls"><label>ตั้งแต่ (เวลาไทย)<input id="from" type="date" required></label><label>ถึง<input id="to" type="date" required></label><button id="load">โหลดข้อมูล (สูงสุด 31 วัน)</button><button type="button" id="today">วันนี้</button><button type="button" id="week">7 วันข้างหน้า</button><button type="button" id="past">7 วันย้อนหลัง</button><label>เดือน / ปี<input id="month" type="month"></label><button type="button" id="monthload">โหลดทั้งเดือน</button></form><p id="freshness" class="note" role="status"></p><p id="status" role="status" aria-live="polite">กำลังเตรียมข้อมูล</p><details id="gaps" hidden><summary>วันที่ไม่มีข้อมูล / โหลดล้มเหลว</summary><p id="gaptext"></p></details></section>
 <div class="layout"><aside class="panel"><h2>ทะเบียนรายการ</h2><label>ค้นหาทวีป / ประเทศ / Tour / รายการ<input id="search" type="search"></label><label>ประเภท<select id="type"><option value="">ทั้งหมด</option><option>MS</option><option>WS</option><option>MD</option><option>WD</option><option>XD</option><option>ไม่ระบุ</option></select></label><button id="all" aria-pressed="true" type="button">ทุกทัวร์นาเมนต์</button><p class="note" id="treecount"></p><nav class="tree" id="tree" aria-label="ประเทศและทัวร์นาเมนต์"></nav></aside>
-<section class="panel"><h2 id="title">ทุกทัวร์นาเมนต์</h2><p id="crumb" class="note"></p><div class="controls"><button type="button" id="export" disabled>Export Match CSV (ตามตัวกรอง)</button><span class="note" id="export-note"></span></div><div class="metrics" id="metrics"></div><div class="tabs" id="tabs" aria-label="มุมมอง"><button data-tab="overview" aria-pressed="true">ภาพรวม</button><button data-tab="results" aria-pressed="false">ผลการแข่งขัน</button><button data-tab="upcoming" aria-pressed="false">Match ล่วงหน้า</button><button data-tab="live" aria-pressed="false">กำลังแข่ง ณ Snapshot</button><button data-tab="master" aria-pressed="false">ทะเบียนทัวร์นาเมนต์</button><button data-tab="regions" aria-pressed="false">สถิติประเทศ / Tour</button><button data-tab="audit" aria-pressed="false">Coverage รายคอลัมน์</button><button data-tab="profile" aria-pressed="false">Tournament Profile</button><button data-tab="finals" aria-pressed="false">ผลรอบชิง</button><button data-tab="timeline" aria-pressed="false">Timeline เวลาแข่ง</button><button data-tab="quality" aria-pressed="false">คุณภาพข้อมูล</button><button data-tab="draw" aria-pressed="false">Draw ตามรอบ</button><button data-tab="analysis" aria-pressed="false">สถิติการแข่งขัน</button><button data-tab="compare" aria-pressed="false">เปรียบเทียบข้ามปี</button><button data-tab="h2h" aria-pressed="false">Tournament H2H</button><button data-tab="history" aria-pressed="false">คลังย้อนหลังรายปี</button><button data-tab="rankgraph" aria-pressed="false">กราฟอันดับผู้เล่น</button><button data-tab="career" aria-pressed="false">อันดับสูงสุด</button><button data-tab="rounds" aria-pressed="false">รอบการแข่งขัน</button><button data-tab="players" aria-pressed="false">ผู้เล่น</button><button data-tab="standings" aria-pressed="false">ตารางคะแนน / อันดับ</button><button data-tab="calendar" aria-pressed="false">ปฏิทินรายการ</button></div><p id="note" class="note"></p><div id="master-controls" class="controls" hidden><label>แหล่งข้อมูล<select id="master-source"><option value="observed">Daily ที่โหลดสะสมในหน้านี้</option><option value="calendar">ปฏิทินประกาศทุกปีที่มี</option><option value="archive">ทะเบียนถาวรจาก Server (เมื่อสร้างแล้ว)</option></select></label><label>ปี<select id="master-year"><option value="">ทุกปี</option></select></label><label>ค้นหารายการ / ประเทศ / Tour<input id="master-query" type="search"></label><button type="button" id="archive-load" hidden>โหลดทะเบียนถาวร</button><span id="archive-status" role="status"></span><button type="button" id="master-reset">ล้างทะเบียนสะสม</button></div><div id="regions-controls" class="controls" hidden><label>จัดกลุ่ม<select id="regions-kind"><option value="country">ประเทศ</option><option value="continent">ทวีป</option><option value="tour">Tour</option><option value="level">ระดับ</option></select></label></div><div id="timeline-controls" class="controls" hidden><label>วันที่ใน Timeline<select id="timeline-day"><option value="">ทุกวันในช่วง</option></select></label></div><div id="analysis-controls" class="controls" hidden><label>มิติการวิเคราะห์<select id="analysis-kind"><option value="surface">พื้นสนาม</option><option value="rank">ความต่างอันดับ A/B</option><option value="odds">ราคา A</option><option value="season">ฤดูกาล</option><option value="round">รอบการแข่งขัน</option></select></label></div><div id="compare-controls" class="controls" hidden><label>ช่วง A เริ่ม<input type="date" id="cmp-a1"></label><label>ถึง<input type="date" id="cmp-a2"></label><label>ช่วง B เริ่ม<input type="date" id="cmp-b1"></label><label>ถึง<input type="date" id="cmp-b2"></label><button type="button" id="cmp-load">โหลดเปรียบเทียบ (≤31 วัน/ช่วง)</button><span id="cmp-status" role="status"></span></div><div id="h2h-controls" class="controls" hidden><label>นักกีฬา A<select id="h2h-a"></select></label><label>นักกีฬา B<select id="h2h-b"></select></label></div><div id="history-controls" class="controls" hidden><label>แสดง<select id="history-mode"><option value="year">รายปี</option><option value="month">รายเดือน</option></select></label><label>ปี<select id="history-year"><option value="">ทุกปี</option></select></label></div><div id="rankgraph-controls" class="controls" hidden><label>นักกีฬาเดี่ยว<select id="graph-player"></select></label><label>จำนวน Match ล่าสุด<select id="graph-limit"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label></div><div id="career-controls" class="controls" hidden><button type="button" id="career-load">โหลดอันดับสูงสุดจากฐานข้อมูล</button><span id="career-status" role="status"></span></div><div class="scroll" id="view"></div><div class="controls" id="paging" hidden><button id="prev">ก่อนหน้า</button><span id="page"></span><button id="next">ถัดไป</button></div></section></div></main><footer>Rallybook · ไม่สร้างผล คะแนน หรืออันดับที่ไม่มีหลักฐาน</footer>
+<section class="panel"><h2 id="title">ทุกทัวร์นาเมนต์</h2><p id="crumb" class="note"></p><div class="controls"><button type="button" id="export" disabled>Export Match CSV (ตามตัวกรอง)</button><span class="note" id="export-note"></span></div><div class="metrics" id="metrics"></div><div class="tabs" id="tabs" aria-label="มุมมอง"><button data-tab="overview" aria-pressed="true">ภาพรวม</button><button data-tab="results" aria-pressed="false">ผลการแข่งขัน</button><button data-tab="upcoming" aria-pressed="false">Match ล่วงหน้า</button><button data-tab="live" aria-pressed="false">กำลังแข่ง ณ Snapshot</button><button data-tab="performance" aria-pressed="false">ผลงานนักกีฬาย้อนหลัง</button><button data-tab="records" aria-pressed="false">สถิติสะสม / แชมป์</button><button data-tab="editions" aria-pressed="false">ประวัติแชมป์ / สถิติรายปี</button><button data-tab="master" aria-pressed="false">ทะเบียนทัวร์นาเมนต์</button><button data-tab="regions" aria-pressed="false">สถิติประเทศ / Tour</button><button data-tab="audit" aria-pressed="false">Coverage รายคอลัมน์</button><button data-tab="profile" aria-pressed="false">Tournament Profile</button><button data-tab="finals" aria-pressed="false">ผลรอบชิง</button><button data-tab="timeline" aria-pressed="false">Timeline เวลาแข่ง</button><button data-tab="quality" aria-pressed="false">คุณภาพข้อมูล</button><button data-tab="draw" aria-pressed="false">Draw ตามรอบ</button><button data-tab="analysis" aria-pressed="false">สถิติการแข่งขัน</button><button data-tab="compare" aria-pressed="false">เปรียบเทียบข้ามปี</button><button data-tab="h2h" aria-pressed="false">Tournament H2H</button><button data-tab="history" aria-pressed="false">คลังย้อนหลังรายปี</button><button data-tab="rankgraph" aria-pressed="false">กราฟอันดับผู้เล่น</button><button data-tab="career" aria-pressed="false">อันดับสูงสุด</button><button data-tab="rounds" aria-pressed="false">รอบการแข่งขัน</button><button data-tab="players" aria-pressed="false">ผู้เล่น</button><button data-tab="standings" aria-pressed="false">ตารางคะแนน / อันดับ</button><button data-tab="calendar" aria-pressed="false">ปฏิทินรายการ</button></div><p id="note" class="note"></p><div id="performance-controls" class="controls" hidden><label>ทะเบียน<select id="perf-source"><option value="observed">Daily สะสม</option><option value="archive">ทะเบียนถาวร</option></select></label><button type="button" id="perf-archive">โหลดทะเบียนถาวร</button><label>ค้นหารายการ<input type="search" id="perf-query"></label><label>รายการ / ประเภท<select id="perf-family"></select></label><label>ปี<select id="perf-year"></select></label><button type="button" id="perf-load">โหลด Match ย้อนหลัง</button><button type="button" id="perf-cancel" disabled>ยกเลิก</button><span id="perf-status" role="status"></span><label>ค้นหานักกีฬา<input type="search" id="perf-player-query"></label><label>นักกีฬา / คู่<select id="perf-player"></select></label><label>มุมมอง<select id="perf-kind"><option value="annual">รายปี</option><option value="round">รอบแข่งขัน</option><option value="ownrank">อันดับตนเอง</option><option value="opprank">อันดับคู่แข่ง</option><option value="surface">พื้นสนาม</option><option value="matches">ประวัติ Match</option></select></label><button type="button" id="perf-export" disabled>CSV ผลงาน</button></div><div id="records-controls" class="controls" hidden><label>แหล่งข้อมูล<select id="records-source"><option value="observed">Daily สะสม</option><option value="archive">ทะเบียนถาวร</option></select></label><button type="button" id="records-load">โหลดทะเบียนถาวร</button><span id="records-status" role="status"></span><label>ค้นหารายการ<input id="records-query" type="search"></label><label>ประเภท<select id="records-type"><option value="">ทุกประเภท</option><option>MS</option><option>WS</option><option>MD</option><option>WD</option><option>XD</option></select></label><label>รายการ<select id="records-family"></select></label><label>สถิติ<select id="records-kind"><option value="titles">แชมป์ / รองแชมป์</option><option value="surface">พื้นสนาม</option><option value="rank">ความต่างอันดับ</option><option value="odds">ช่วงราคาฝั่งต่อ</option><option value="health">คุณภาพทะเบียน</option></select></label></div><div id="editions-controls" class="controls" hidden><label>แหล่งข้อมูล<select id="editions-source"><option value="observed">Daily สะสม</option><option value="archive">ทะเบียนถาวร</option></select></label><button type="button" id="editions-load">โหลดทะเบียนถาวร</button><span id="editions-status" role="status"></span><label>ค้นหารายการ / ประเทศ / Tour<input type="search" id="editions-query"></label><label>รายการ A<select id="editions-a"></select></label><label>รายการ B<select id="editions-b"></select></label><label>รายการ C<select id="editions-c"></select></label><label>กราฟ<select id="editions-metric"><option value="n">Match-วัน</option><option value="participants">ผู้เล่น / คู่ไม่ซ้ำ</option><option value="rankAverage">อันดับเฉลี่ย (เดี่ยว)</option><option value="rankBest">อันดับดีที่สุด (เดี่ยว)</option><option value="prize">เงินรางวัล</option><option value="coverage">Coverage ราคา A/B</option></select></label><label>สกุลเงิน<select id="editions-currency"></select></label></div><div id="master-controls" class="controls" hidden><label>แหล่งข้อมูล<select id="master-source"><option value="observed">Daily ที่โหลดสะสมในหน้านี้</option><option value="calendar">ปฏิทินประกาศทุกปีที่มี</option><option value="archive">ทะเบียนถาวรจาก Server (เมื่อสร้างแล้ว)</option></select></label><label>ปี<select id="master-year"><option value="">ทุกปี</option></select></label><label>ค้นหารายการ / ประเทศ / Tour<input id="master-query" type="search"></label><button type="button" id="archive-load" hidden>โหลดทะเบียนถาวร</button><span id="archive-status" role="status"></span><button type="button" id="master-reset">ล้างทะเบียนสะสม</button></div><div id="regions-controls" class="controls" hidden><label>จัดกลุ่ม<select id="regions-kind"><option value="country">ประเทศ</option><option value="continent">ทวีป</option><option value="tour">Tour</option><option value="level">ระดับ</option></select></label></div><div id="timeline-controls" class="controls" hidden><label>วันที่ใน Timeline<select id="timeline-day"><option value="">ทุกวันในช่วง</option></select></label></div><div id="analysis-controls" class="controls" hidden><label>มิติการวิเคราะห์<select id="analysis-kind"><option value="surface">พื้นสนาม</option><option value="rank">ความต่างอันดับ A/B</option><option value="odds">ราคา A</option><option value="season">ฤดูกาล</option><option value="round">รอบการแข่งขัน</option></select></label></div><div id="compare-controls" class="controls" hidden><label>ช่วง A เริ่ม<input type="date" id="cmp-a1"></label><label>ถึง<input type="date" id="cmp-a2"></label><label>ช่วง B เริ่ม<input type="date" id="cmp-b1"></label><label>ถึง<input type="date" id="cmp-b2"></label><button type="button" id="cmp-load">โหลดเปรียบเทียบ (≤31 วัน/ช่วง)</button><span id="cmp-status" role="status"></span></div><div id="h2h-controls" class="controls" hidden><label>นักกีฬา A<select id="h2h-a"></select></label><label>นักกีฬา B<select id="h2h-b"></select></label></div><div id="history-controls" class="controls" hidden><label>แสดง<select id="history-mode"><option value="year">รายปี</option><option value="month">รายเดือน</option></select></label><label>ปี<select id="history-year"><option value="">ทุกปี</option></select></label></div><div id="rankgraph-controls" class="controls" hidden><label>นักกีฬาเดี่ยว<select id="graph-player"></select></label><label>จำนวน Match ล่าสุด<select id="graph-limit"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label></div><div id="career-controls" class="controls" hidden><button type="button" id="career-load">โหลดอันดับสูงสุดจากฐานข้อมูล</button><span id="career-status" role="status"></span></div><div class="scroll" id="view"></div><div class="controls" id="paging" hidden><button id="prev">ก่อนหน้า</button><span id="page"></span><button id="next">ถัดไป</button></div></section></div></main><footer>Rallybook · ไม่สร้างผล คะแนน หรืออันดับที่ไม่มีหลักฐาน</footer>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -360,11 +360,39 @@ function freshness(index,now=Date.now()){
 function showFreshness(){const f=freshness(dailyIndex);$('freshness').textContent=f.label;$('freshness').className=f.stale?'warn':'note'}
 // The archive registry stores compact per-day summaries, not raw match/player data.
 let masterDays=new Map(),fullCalendar=null,calendarAsOf='',masterLimit=93,archiveData=null,archiveBusy=false,archiveError='';
+// Canonical source identity: do not merge athletes by display name.
+function recordIdentity(r,side){
+ const p=side===1?r.playerA:r.playerB,k=side===1?r.aKey:r.bKey;
+ if(typeof k!=='string'||typeof p?.url!=='string')return null;
+ const single=['MS','WS'].includes(r.type),pattern=single?/^player\/[a-z0-9-]+$/:/^doubles-team\/[a-z0-9-]+\/[a-z0-9-]+$/;
+ if(!['MS','WS','MD','WD','XD'].includes(r.type)||!pattern.test(k)||!new RegExp('^https://(?:www\\.)?tennisexplorer\\.com/'+k+'/?$','i').test(p.url))return null;
+ if(r.type==='MS'||r.type==='MD'){if(p.gender&&p.gender!=='men')return null}
+ if(r.type==='WS'||r.type==='WD'){if(p.gender&&p.gender!=='women')return null}
+ if(single)return k;
+ const members=k.split('/').slice(1).sort();return members[0]===members[1]?null:'doubles-team/'+members.join('/');
+}
+const recordKinds=['surface','rank','odds'];
+// Compact counters: all, completed with winner, ranked eligible, rank upset,
+// priced unequal completed, odds upset, both prices, known start, known score.
+function recordBreakdown(input){
+ const maps=Object.fromEntries(recordKinds.map(k=>[k,new Map()]));
+ for(const r of input){
+ const done=r.status==='completed'&&[1,2].includes(r.winner),ranked=done&&['MS','WS'].includes(r.type)&&Number.isInteger(r.rankA)&&Number.isInteger(r.rankB)&&r.rankA>0&&r.rankB>0&&r.rankA!==r.rankB,odds=priced(r),fav=odds&&r.prices[0]!==r.prices[1],pricedDone=done&&fav;
+ const v=[1,+done,+ranked,+(ranked&&r.winner!==(r.rankA<r.rankB?1:2)),+pricedDone,+(pricedDone&&r.winner!==(r.prices[0]<r.prices[1]?1:2)),+odds,+(minuteOf(r.time)!==null),+(done&&typeof r.score==='string'&&r.score.trim()!==''&&r.score!=='—')];
+ const surface=String(r.surface||'').toUpperCase(),keys={surface:['HARD','CLAY','GRASS','CARPET','INDOOR'].includes(surface)?surface:'ไม่ระบุ / อื่น ๆ',rank:rankBin(r),odds:fav?oddsBin(Math.min(...r.prices)):odds?'ราคาเท่ากัน':'ไม่ระบุ'};
+ for(const kind of recordKinds){const map=maps[kind],a=map.get(keys[kind])||Array(9).fill(0);v.forEach((n,i)=>a[i]+=n);map.set(keys[kind],a)}
+ }
+ return Object.fromEntries(recordKinds.map(k=>[k,[...maps[k]].map(([label,v])=>[label,...v])]));
+}
+function mergeBreakdown(target,stats){
+ for(const kind of recordKinds)for(const [label,...v] of stats?.[kind]||[]){const map=target[kind],a=map.get(label)||Array(9).fill(0);v.forEach((n,i)=>a[i]+=n);map.set(label,a)}
+}
+function packBreakdown(maps){return Object.fromEntries(recordKinds.map(k=>[k,[...maps[k]].map(([label,v])=>[label,...v])]))}
 function observedDay(input){
  return group(input.filter(r=>r.identity!=='unlinked_source_group'&&!r.key.startsWith('unknown:')),r=>JSON.stringify([r.key,r.type])).map(([,rs])=>{
- const r=rs[0],f=finalRows(rs).map(m=>({id:m.id,date:m.date,winner:m.winner===1?m.a:m.b,runner:m.winner===1?m.b:m.a,status:m.status}));
+ const r=rs[0],f=finalRows(rs).map(m=>({id:m.id,date:m.date,winner:m.winner===1?m.a:m.b,runner:m.winner===1?m.b:m.a,status:m.status,winnerKey:recordIdentity(m,m.winner),runnerKey:recordIdentity(m,3-m.winner)}));
  const players=[...new Set(rs.flatMap(m=>[m.aKey,m.bKey]).filter(Boolean))],ranks=rs.filter(m=>['MS','WS'].includes(m.type)).flatMap(m=>[m.rankA,m.rankB]).filter(n=>Number.isSafeInteger(n)&&n>0),prizes=[...new Map(rs.filter(m=>m.prize>0&&m.currency&&m.prizeSource).map(m=>[JSON.stringify([m.currency,m.prize]),{amount:m.prize,currency:m.currency,source:m.prizeSource}])).values()];
- return {key:r.key,type:r.type,title:r.title,season:r.season,country:r.country,continent:r.continent,tour:r.tour,level:r.level,source:r.source,date:r.date,n:rs.length,priced:rs.filter(priced).length,finished:rs.filter(final).length,finals:f,players,rankN:ranks.length,rankSum:ranks.reduce((a,b)=>a+b,0),rankBest:ranks.length?Math.min(...ranks):null,prizes};
+ return {key:r.key,type:r.type,title:r.title,season:r.season,country:r.country,continent:r.continent,tour:r.tour,level:r.level,source:r.source,date:r.date,n:rs.length,priced:rs.filter(priced).length,finished:rs.filter(final).length,finals:f,players,rankN:ranks.length,rankSum:ranks.reduce((a,b)=>a+b,0),rankBest:ranks.length?Math.min(...ranks):null,prizes,breakdown:recordBreakdown(rs)};
  });
 }
 function recordMaster(days,input,successful,limit=93){
@@ -374,21 +402,43 @@ function recordMaster(days,input,successful,limit=93){
 function masterObserved(days){
  const map=new Map();
  for(const items of days.values())for(const r of items){
- const k=JSON.stringify([r.key,r.type]),g=map.get(k)||{...r,n:0,priced:0,finished:0,days:0,first:r.date,last:r.date,finals:[],metadata:new Set(),playerSet:new Set(),rankN:0,rankSum:0,rankBest:null,prizeMap:new Map()};
+ const k=JSON.stringify([r.key,r.type]),g=map.get(k)||{...r,n:0,priced:0,finished:0,days:0,first:r.date,last:r.date,finals:[],metadata:new Set(),playerSet:new Set(),rankN:0,rankSum:0,rankBest:null,prizeMap:new Map(),breakdownMaps:Object.fromEntries(recordKinds.map(k=>[k,new Map()]))};
  g.n+=r.n;g.priced+=r.priced;g.finished+=r.finished;g.days++;if(r.date<g.first)g.first=r.date;if(r.date>g.last)g.last=r.date;
- g.finals.push(...r.finals);for(const p of r.players||[])g.playerSet.add(p);g.rankN+=r.rankN||0;g.rankSum+=r.rankSum||0;if(r.rankBest!==null&&r.rankBest!==undefined)g.rankBest=g.rankBest===null?r.rankBest:Math.min(g.rankBest,r.rankBest);for(const p of r.prizes||[])g.prizeMap.set(JSON.stringify([p.currency,p.amount]),p);g.metadata.add(JSON.stringify([r.title,r.country,r.tour,r.level]));map.set(k,g);
+ g.finals.push(...r.finals);mergeBreakdown(g.breakdownMaps,r.breakdown);for(const p of r.players||[])g.playerSet.add(p);g.rankN+=r.rankN||0;g.rankSum+=r.rankSum||0;if(r.rankBest!==null&&r.rankBest!==undefined)g.rankBest=g.rankBest===null?r.rankBest:Math.min(g.rankBest,r.rankBest);for(const p of r.prizes||[])g.prizeMap.set(JSON.stringify([p.currency,p.amount]),p);g.metadata.add(JSON.stringify([r.title,r.country,r.tour,r.level]));map.set(k,g);
  }
- return [...map.values()].map(({metadata,playerSet,prizeMap,players,prizes,rankSum,...g})=>({...g,metadataConflict:metadata.size>1,participants:playerSet.size,rankAverage:g.rankN?Math.round(rankSum/g.rankN*100)/100:null,prize:prizeMap.size===1?[...prizeMap.values()][0]:null,prizeConflict:prizeMap.size>1,finals:[...new Map(g.finals.map(f=>[JSON.stringify([f.id,f.date,f.winner,f.runner,f.status]),f])).values()]})).sort((a,b)=>b.season.localeCompare(a.season)||a.title.localeCompare(b.title)||a.type.localeCompare(b.type));
+ return [...map.values()].map(({metadata,playerSet,prizeMap,players,prizes,rankSum,breakdownMaps,breakdown,...g})=>({...g,breakdown:packBreakdown(breakdownMaps),metadataConflict:metadata.size>1,participants:playerSet.size,rankAverage:g.rankN?Math.round(rankSum/g.rankN*100)/100:null,prize:prizeMap.size===1?[...prizeMap.values()][0]:null,prizeConflict:prizeMap.size>1,finals:[...new Map(g.finals.map(f=>[JSON.stringify([f.id,f.date,f.winner,f.runner,f.status]),f])).values()]})).sort((a,b)=>b.season.localeCompare(a.season)||a.title.localeCompare(b.title)||a.type.localeCompare(b.type));
+}
+function validBreakdown(r){
+ if(r.breakdown===undefined)return true; // compatible with V1.8/V1.9 archives
+ if(!r.breakdown||typeof r.breakdown!=='object')return false;
+ for(const k of recordKinds){
+ const a=r.breakdown[k];if(!Array.isArray(a)||a.length>100)return false;
+ const seen=new Set();let n=0,pricedN=0;
+ for(const row of a){if(!Array.isArray(row)||row.length!==10||typeof row[0]!=='string'||row[0].length>100||seen.has(row[0])||!row.slice(1).every(v=>Number.isSafeInteger(v)&&v>=0))return false;seen.add(row[0]);const [,all,done,rn,ru,on,ou,p,t,s]=row;if(!all||done>all||rn>done||ru>rn||on>done||ou>on||p>all||on>p||t>all||s>done)return false;n+=all;pricedN+=p}
+ if(n!==r.n||pricedN!==r.priced)return false;
+ }
+ return true;
 }
 function validArchive(a){
- const int=n=>Number.isSafeInteger(n)&&n>=0,date=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s);
- return a?.schema===1&&typeof a.generatedAt==='string'&&Array.isArray(a.rows)&&a.rows.length<=100000&&int(a.indexDays)&&int(a.loadedDays)&&a.loadedDays<=a.indexDays&&Array.isArray(a.failedDays)&&a.failedDays.every(date)&&a.loadedDays+a.failedDays.length===a.indexDays&&a.rows.every(r=>r&&typeof r.key==='string'&&typeof r.title==='string'&&typeof r.type==='string'&&typeof r.season==='string'&&date(r.first)&&date(r.last)&&r.first<=r.last&&int(r.n)&&int(r.priced)&&r.priced<=r.n&&int(r.finished)&&r.finished<=r.n&&int(r.days)&&int(r.participants)&&int(r.rankN)&&Array.isArray(r.finals)&&r.finals.every(f=>f&&date(f.date)&&typeof f.winner==='string'&&typeof f.runner==='string')&&(!r.prize||(Number.isFinite(r.prize.amount)&&r.prize.amount>0&&typeof r.prize.currency==='string')));
+ const int=n=>Number.isSafeInteger(n)&&n>=0,date=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(Date.parse(s)).toISOString().slice(0,10)===s;
+ const str=s=>typeof s==='string'&&s.length<=4000,rank=n=>Number.isFinite(n)&&n>0;
+ if(a?.schema!==1||!str(a.generatedAt)||!Number.isFinite(Date.parse(a.generatedAt))||!Array.isArray(a.rows)||a.rows.length>100000||!int(a.indexDays)||!int(a.loadedDays)||a.loadedDays>a.indexDays||!Array.isArray(a.failedDays)||!a.failedDays.every(date)||new Set(a.failedDays).size!==a.failedDays.length||a.loadedDays+a.failedDays.length!==a.indexDays)return false;
+ const seen=new Set();
+ for(const r of a.rows){
+ if(!r||![r.key,r.title,r.type,r.season,r.country,r.continent,r.tour,r.level].every(str)||!/^20\d{2}$/.test(r.season)||!date(r.first)||!date(r.last)||r.first>r.last||!int(r.n)||r.n===0||!int(r.priced)||r.priced>r.n||!int(r.finished)||r.finished>r.n||!int(r.days)||r.days===0||r.days>r.n||r.days>a.loadedDays||!int(r.participants)||r.participants>r.n*2||!int(r.rankN)||r.rankN>r.n*2)return false;
+ if(r.rankN?( !['MS','WS'].includes(r.type)||!Number.isSafeInteger(r.rankBest)||!rank(r.rankBest)||!rank(r.rankAverage)||r.rankAverage<r.rankBest ):(r.rankBest!==null||r.rankAverage!==null))return false;
+ if(!Array.isArray(r.finals)||r.finals.length>r.finished||!r.finals.every(f=>f&&date(f.date)&&f.date>=r.first&&f.date<=r.last&&str(f.winner)&&str(f.runner)&&['completed','retired','walkover'].includes(f.status)))return false;
+ if(r.prize&&(!Number.isFinite(r.prize.amount)||r.prize.amount<=0||!str(r.prize.currency)||! /^[A-Z]{3}$/.test(r.prize.currency)||!str(r.prize.source)||!r.prize.source||r.prizeConflict))return false;
+ if(!validBreakdown(r)||r.finals.some(f=>[f.winnerKey,f.runnerKey].some(k=>k!==undefined&&k!==null&&(typeof k!=='string'||! /^(?:player\/[a-z0-9-]+|doubles-team\/[a-z0-9-]+\/[a-z0-9-]+)$/.test(k)))))return false;
+ const k=JSON.stringify([r.key,r.type]);if(seen.has(k))return false;seen.add(k);
+ }
+ return true;
 }
 async function loadArchive(){
- if(archiveBusy)return;archiveBusy=true;archiveError='';$('archive-load').disabled=true;$('archive-status').textContent='กำลังโหลดทะเบียนถาวร…';
+ if(archiveBusy)return;archiveBusy=true;archiveError='';$('archive-load').disabled=true;$('editions-load').disabled=true;$('archive-status').textContent=$('editions-status').textContent='กำลังโหลดทะเบียนถาวร…';
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
  try{const a=await get('daily/tournament-master.json',ctl.signal);if(!validArchive(a))throw Error('invalid archive schema');archiveData=a}
- catch(e){archiveError='ยังโหลดทะเบียนถาวรไม่ได้: '+(e.message||'unknown error')}finally{clearTimeout(timer);archiveBusy=false;$('archive-load').disabled=false;draw()}
+ catch(e){archiveError='ยังโหลดทะเบียนถาวรไม่ได้: '+(e.message||'unknown error')}finally{clearTimeout(timer);archiveBusy=false;$('archive-load').disabled=false;$('editions-load').disabled=false;draw()}
 }
 function calendarMaster(input){
  // Calendar records without a tournament URL are not merged with Daily by title.
@@ -433,6 +483,138 @@ function observedRoundRobin(input){
  return {key:rs[0].key,title:rs[0].title,type:rs[0].type,group:roundRobinGroup(rs[0].round),n:rs.length,players:[...players.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))};
  });
 }
+// Historical series only combine exact source families, never fuzzy tournament names.
+function editionFamilies(input){
+ const map=new Map();
+ for(const r of input){const id=eventFamily(r);if(!id)continue;const g=map.get(id)||{id,title:r.title,type:r.type,country:r.country,tour:r.tour,level:r.level,latest:r.season,rows:[]};g.rows.push(r);if(r.season>g.latest){g.title=r.title;g.country=r.country;g.tour=r.tour;g.level=r.level;g.latest=r.season}map.set(id,g)}
+ return [...map.values()].map(g=>({...g,rows:g.rows.sort((a,b)=>a.season.localeCompare(b.season)||a.key.localeCompare(b.key))})).sort((a,b)=>a.title.localeCompare(b.title)||a.type.localeCompare(b.type)||a.id.localeCompare(b.id));
+}
+function editionValue(r,metric,currency){
+ if(!r)return null;
+ if(metric==='prize')return !r.prizeConflict&&r.prize?.currency===currency&&Number.isFinite(r.prize.amount)&&r.prize.amount>0?r.prize.amount:null;
+ if(metric==='coverage')return r.n>0?Math.round(10000*r.priced/r.n)/100:null;
+ if(['rankAverage','rankBest'].includes(metric)&&(!['MS','WS'].includes(r.type)||!r.rankN))return null;
+ const v=r[metric];return Number.isFinite(v)&&v>=0?v:null;
+}
+function editionSeries(families,metric,currency){
+ const observedYears=families.flatMap(g=>g.rows.map(r=>Number(r.season))).filter(y=>Number.isInteger(y)&&y>=2000&&y<=2099);
+ if(!observedYears.length)return {years:[],series:[]};
+ const min=Math.min(...observedYears),max=Math.max(...observedYears),years=Array.from({length:max-min+1},(_,i)=>String(min+i));
+ return {years,series:families.map(g=>({id:g.id,title:g.title+' · '+g.type,values:years.map(y=>{const rs=g.rows.filter(r=>r.season===y);return rs.length===1?editionValue(rs[0],metric,currency):null})}))};
+}
+function editionChart(data,metric,currency){
+ const values=data.series.flatMap(g=>g.values).filter(v=>v!==null);
+ if(!values.length)return '<p>ไม่มีข้อมูลที่ใช้สร้างกราฟในมิตินี้</p>';
+ const rank=['rankAverage','rankBest'].includes(metric),max=metric==='coverage'?100:Math.max(rank?2:1,...values),min=rank?1:0,width=Math.max(780,100+data.years.length*100),height=320,left=78,right=width-30,top=36,bottom=254,step=(right-left)/data.years.length;
+ const x=i=>left+(i+.5)*step,y=v=>rank?top+(v-min)/(max-min)*(bottom-top):bottom-(v-min)/(max-min)*(bottom-top);
+ const colors=['#1555b6','#17704b','#a34d12'],fmt=v=>Number(v.toFixed(2)).toLocaleString('en-US')+(metric==='coverage'?'%':'');
+ const line=(x1,y1,x2,y2,color)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+'"/>';
+ const label=(x,y,v,color,anchor='middle')=>'<text x="'+x+'" y="'+y+'" fill="'+color+'" text-anchor="'+anchor+'" font-size="11">'+esc(v)+'</text>';
+ let svg=line(left,top,left,bottom,'#a4b6ac')+line(left,bottom,right,bottom,'#a4b6ac');
+ for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,py=y(v);svg+=line(left,py,right,py,'#e0e8e3')+label(left-8,py+4,fmt(v),'#52675e','end')}
+ data.years.forEach((yr,i)=>{svg+=label(x(i),bottom+22,yr,'#17362e')});
+ data.series.forEach((g,j)=>{const color=colors[j%colors.length],offset=(j-(data.series.length-1)/2)*Math.min(18,step/(data.series.length+1));g.values.forEach((v,i)=>{
+ if(v===null)return;const px=x(i)+offset,py=y(v);
+ if(rank){if(i>0&&g.values[i-1]!==null)svg+=line(x(i-1)+offset,y(g.values[i-1]),px,py,color);svg+='<circle cx="'+px+'" cy="'+py+'" r="4" fill="'+color+'"><title>'+esc(g.title+' '+data.years[i]+' '+fmt(v))+'</title></circle>'}
+ else{const bw=Math.min(18,step/(data.series.length+1));svg+='<rect x="'+(px-bw/2)+'" y="'+py+'" width="'+bw+'" height="'+Math.max(1,bottom-py)+'" fill="'+color+'"><title>'+esc(g.title+' '+data.years[i]+' '+fmt(v))+'</title></rect>'}
+ svg+=label(px,Math.max(13,py-7-(j%2)*12),fmt(v),color);
+ })});
+ const legend=data.series.map((g,i)=>'<span style="color:'+colors[i%colors.length]+'">● '+esc(g.title)+'</span>').join('');
+ return '<div class="chart-legend">'+legend+'</div><div class="rank-chart"><svg role="img" aria-label="'+esc('สถิติรายปี '+metric+(metric==='prize'?' '+currency:''))+'" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'">'+svg+'</svg></div>';
+}
+function editionFinal(r){
+ if(!r.finals.length)return {winner:'—',runner:'—',date:'—',status:'ไม่พบผลรอบชิง'};
+ if(r.finals.length!==1)return {winner:'—',runner:'—',date:'—',status:'หลายผลรอบชิง · ตรวจสอบ'};
+ const f=r.finals[0];return {winner:f.winner,runner:f.runner,date:f.date,status:labels[f.status]||f.status||'ไม่ระบุ'};
+}
+function editionSelect(select,choices,old,empty){
+ select.replaceChildren(new Option(empty,''),...choices.map(g=>new Option(g.title+' · '+g.type+' · '+g.latest+' · '+JSON.parse(g.id)[0],g.id)));
+ select.value=choices.some(g=>g.id===old)?old:'';
+}
+function titleRecords(families){
+ const map=new Map();let eligible=0,skipped=0,missingIdentity=0;
+ for(const g of families)for(const [,editions] of group(g.rows,r=>r.season)){
+ if(editions.length!==1||editions[0].finals.length!==1){skipped++;continue}
+ const r=editions[0],f=r.finals[0];if(!f.winnerKey||!f.runnerKey||f.winnerKey===f.runnerKey){missingIdentity++;continue}
+ eligible++;
+ for(const [key,name,win] of [[f.winnerKey,f.winner,true],[f.runnerKey,f.runner,false]]){
+ const id=JSON.stringify([r.type,key]),p=map.get(id)||{key,name,type:r.type,titles:0,runners:0,finals:0,ret:0,wo:0,years:new Set(),events:new Set(),last:''};
+ if(f.date>=p.last){p.name=name;p.last=f.date}
+ p.finals++;if(win)p.titles++;else p.runners++;if(f.status==='retired')p.ret++;if(f.status==='walkover')p.wo++;p.years.add(r.season);p.events.add(g.id);map.set(id,p);
+ }
+ }
+ return {eligible,skipped,missingIdentity,rows:[...map.values()].map(({years,events,...p})=>({...p,years:[...years].sort().join(', '),events:events.size})).sort((a,b)=>b.titles-a.titles||b.finals-a.finals||a.name.localeCompare(b.name)||a.key.localeCompare(b.key))};
+}
+function recordStats(input,kind){
+ const maps=Object.fromEntries(recordKinds.map(k=>[k,new Map()]));let n=0,missing=0;
+ for(const r of input){if(!r.breakdown){missing+=r.n;continue}n+=r.n;mergeBreakdown(maps,r.breakdown)}
+ return {n,missing,rows:[...(maps[kind]||new Map())].sort((a,b)=>b[1][0]-a[1][0]||a[0].localeCompare(b[0]))};
+}
+// On-demand historical performance: fetch only the chosen tournament editions.
+let perfResult=null,perfBusy=false,perfError='',perfSeq=0,perfCtl=null,perfCSV=null;
+function perfFamilies(){return editionFamilies($('perf-source').value==='archive'?archiveData?.rows||[]:masterObserved(masterDays))}
+function perfPlan(family,year){
+ const editions=(family?.rows||[]).filter(r=>!year||r.season===year),dates=new Map();
+ if(!editions.length)throw Error('เลือกรายการและปี');
+ for(const r of editions){
+ if(!/^20\d{2}-\d{2}-\d{2}$/.test(r.first)||!/^20\d{2}-\d{2}-\d{2}$/.test(r.last)||!Number.isFinite(Date.parse(r.first))||!Number.isFinite(Date.parse(r.last))||r.first>r.last||r.last>shift(r.first,92))throw Error('ช่วงรายการเกิน 93 วันหรือวันที่ไม่ถูกต้อง');
+ for(let d=r.first;d<=r.last;d=shift(d,1)){if(!dates.has(d))dates.set(d,new Set());dates.get(d).add(JSON.stringify([r.key,r.type]));if(dates.size>93)throw Error('เลือกปีเดียวหรือช่วงรวมไม่เกิน 93 วัน')}
+ }
+ return {dates,editions,signature:JSON.stringify(editions.map(r=>[r.key,r.type,r.first,r.last]).sort())};
+}
+function cancelPerformance(){perfSeq++;perfCtl?.abort();perfBusy=false;perfResult=null;perfError='';perfCSV=null;$('perf-cancel').disabled=true;$('perf-load').disabled=false}
+async function scanPerformance(index,plan,signal,progress,read=get){
+ const dates=[...plan.dates.keys()].sort(),available=dates.filter(d=>Object.hasOwn(index.dates,d)),missing=dates.filter(d=>!Object.hasOwn(index.dates,d)),failed=[],mismatched=[],raw=[];let ok=0;
+ for(let i=0;i<available.length;i+=4){
+ await Promise.all(available.slice(i,i+4).map(async d=>{try{
+ let shard;try{shard=await read('daily/dates/'+d+'.json',signal)}catch(e){if(signal.aborted)throw e;shard=await read('daily/dates/'+d+'.json.gz',signal)}
+ const unpacked=unpack(shard,d),u=unique(unpacked);
+ if(Number.isSafeInteger(index.dates[d]?.matches)&&u.rows.length!==index.dates[d].matches)mismatched.push(d);
+ // Preserve raw rows here so conflicting IDs cannot disappear before the cross-day check.
+ raw.push(...unpacked.filter(r=>plan.dates.get(d).has(JSON.stringify([r.key,r.type]))&&r.identity!=='unlinked_source_group'));ok++;
+ }catch{failed.push(d)}}));
+ if(signal.aborted)throw Error('cancelled');progress(ok,available.length);
+ }
+ const u=unique(raw);return {rows:u.rows,ok,total:dates.length,missing,failed:failed.sort(),mismatched:mismatched.sort(),conflicts:u.conflicts,asOf:index.asOf||''};
+}
+async function loadPerformance(){
+ const family=perfFamilies().find(g=>g.id===$('perf-family').value),year=$('perf-year').value;let plan;
+ try{plan=perfPlan(family,year)}catch(e){perfError=e.message;draw();return}
+ cancelPerformance();const seq=perfSeq,ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),120000);perfCtl=ctl;perfBusy=true;$('perf-load').disabled=true;$('perf-cancel').disabled=false;$('perf-status').textContent='กำลังอ่านดัชนี…';
+ try{
+ const idx=await get('daily/index.json',ctl.signal);if(!idx?.dates||typeof idx.dates!=='object')throw Error('invalid index');
+ const result=await scanPerformance(idx,plan,ctl.signal,(n,total)=>{if(seq===perfSeq)$('perf-status').textContent='โหลด '+n+'/'+total+' วันในดัชนี'});
+ if(seq===perfSeq)perfResult={...result,family:family.id,year,signature:plan.signature};
+ }catch(e){if(seq===perfSeq)perfError=ctl.signal.aborted?'หมดเวลาโหลด 120 วินาที':e.message||'โหลดไม่สำเร็จ'}finally{clearTimeout(timer);if(seq===perfSeq){perfBusy=false;$('perf-load').disabled=false;$('perf-cancel').disabled=true;draw()}}
+}
+function performanceAppearances(input){
+ const out=[];let excluded=0;
+ for(const r of input){
+ const a=recordIdentity(r,1),b=recordIdentity(r,2);
+ if(!a||!b||a===b){excluded++;continue}
+ for(const side of [1,2]){
+ const own=side===1?r.rankA:r.rankB,opp=side===1?r.rankB:r.rankA,done=r.status==='completed'&&[1,2].includes(r.winner),win=done&&r.winner===side,ranked=done&&own>0&&opp>0&&own!==opp,odds=priced(r)&&r.prices[0]!==r.prices[1],ownOdds=priced(r)?r.prices[side-1]:null,oppOdds=priced(r)?r.prices[2-side]:null;
+ out.push({key:side===1?a:b,name:side===1?r.a:r.b,opponent:side===1?r.b:r.a,season:r.season,date:r.date,time:r.time,id:r.id,round:roundInfo(r.round).key,surface:r.surface,own,opp,ownOdds,oppOdds,done,win,ranked,rankUpset:ranked&&win&&own>opp,oddsEligible:done&&odds,oddsUpset:done&&odds&&win&&ownOdds>oppOdds,status:r.status,winner:r.winner,side,score:r.score});
+ }
+ }
+ return {rows:out,excluded};
+}
+function perfRankBin(n){return n===0?'ไม่มีอันดับ':!Number.isSafeInteger(n)||n<1?'ไม่ระบุ':n<=10?'1–10':n<=25?'11–25':n<=50?'26–50':n<=100?'51–100':n<=250?'101–250':n<=500?'251–500':n<=1000?'501–1000':'1001+'}
+function perfAggregate(input,kind){
+ const by=kind==='annual'?r=>r.season:kind==='round'?r=>r.round:kind==='ownrank'?r=>perfRankBin(r.own):kind==='opprank'?r=>perfRankBin(r.opp):kind==='surface'?r=>r.surface||'ไม่ระบุ':r=>r.key;
+ return group(input,by).map(([label,rs])=>{
+ const w=rs.filter(r=>r.win).length,d=rs.filter(r=>r.done).length,ret=rs.filter(r=>r.status==='retired').length,wo=rs.filter(r=>r.status==='walkover').length,rn=rs.filter(r=>r.ranked).length,ru=rs.filter(r=>r.rankUpset).length,on=rs.filter(r=>r.oddsEligible).length,ou=rs.filter(r=>r.oddsUpset).length,rankUnderdog=rs.filter(r=>r.ranked&&r.own>r.opp).length,oddsUnderdog=rs.filter(r=>r.oddsEligible&&r.ownOdds>r.oppOdds).length;
+ const last=rs.reduce((a,b)=>a.date>=b.date?a:b);return {label,name:last.name,n:rs.length,w,l:d-w,d,ret,wo,other:rs.length-d-ret-wo,rn,ru,on,ou,rankUnderdog,oddsUnderdog};
+ }).sort((a,b)=>kind==='annual'?a.label.localeCompare(b.label):kind==='players'?b.w-a.w||b.n-a.n||a.name.localeCompare(b.name):b.n-a.n||a.label.localeCompare(b.label));
+}
+function perfRate(n,d){return d?Math.round(10000*n/d)/100:null}
+function performanceChart(input,name){
+ const rows=perfAggregate(input,'annual'),map=new Map(rows.map(r=>[r.label,r])),years=rows.length?Array.from({length:Number(rows.at(-1).label)-Number(rows[0].label)+1},(_,i)=>String(Number(rows[0].label)+i)):[];
+ const series=[['Win rate','w','d'],['Upset อันดับ (เมื่อเป็นรอง)','ru','rankUnderdog'],['Upset ราคา (เมื่อเป็นรอง)','ou','oddsUnderdog']].map(([title,n,d])=>({title:name+' · '+title,values:years.map(y=>map.has(y)?perfRate(map.get(y)[n],map.get(y)[d]):null)}));
+ return editionChart({years,series},'coverage','');
+}
+function perfCSVText(headers,rows){return '\uFEFF'+[headers,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n')}
+function downloadPerformance(){if(!perfCSV?.rows.length)return;const blob=new Blob([perfCSVText(perfCSV.headers,perfCSV.rows)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rallybook-tennis-performance.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function currentRows(){return matching().filter(r=>(!selected||r.key===selected)&&pathMatches(r,scope))}
 function downloadCSV(){const rs=currentRows();if(!rs.length)return;const blob=new Blob([matchCSV(rs)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rallybook-tennis-'+(loadedRange?.[0]||'from')+'_'+(loadedRange?.[1]||'to')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fixture(r){return [esc(r.date),esc(r.time||'—'),esc(r.title),esc(r.type),esc(r.round),esc(r.surface),final(r)&&r.winner===1?'<span class="winner">'+esc(r.a)+'</span>':final(r)&&r.winner===2?'<span class="loser">'+esc(r.a)+'</span>':esc(r.a),rankCell(r.rankA),oddsCell(r,0),esc(r.score||'—'),oddsCell(r,1),rankCell(r.rankB),final(r)&&r.winner===2?'<span class="winner">'+esc(r.b)+'</span>':final(r)&&r.winner===1?'<span class="loser">'+esc(r.b)+'</span>':esc(r.b),esc(labels[r.status]||r.status||'ไม่ระบุ'),esc(r.origin==='upcoming'?'Upcoming registry':'Daily snapshot'),link(r.source,'ต้นทาง')]}
@@ -441,8 +623,62 @@ function draw(){
  $('title').textContent=scope.length?(scope.length===6?first?.title||scope[5]:scope.at(-1)):selected?first?.title||selected:'ทุกทัวร์นาเมนต์';$('crumb').textContent=scope.length?scope.map((v,i)=>i===5?first?.title||v:v).join(' / '):selected&&first?pathOf(first).slice(0,5).concat(first.title).join(' / '):'ทวีป / ประเทศ / Tour / ระดับ / ปี / รายการ / ประเภท';
  const count=rs.length,pr=rs.filter(priced).length;$('export').disabled=!count;$('export-note').textContent=count?'ส่งออก '+count+' Match ทุกสถานะในตัวกรอง (ไม่จำกัดหน้า)':'';
  $('metrics').innerHTML=[['รายการ',new Set(rs.map(r=>r.key)).size],['Match',count],['ผล / W/O / RET',rs.filter(final).length],['ล่วงหน้า',rs.filter(upcoming).length],['กำลังแข่ง ณ Snapshot',rs.filter(r=>r.status==='live').length],['A/B ครบ',count?(100*pr/count).toFixed(1)+'%':'—']].map(([l,v])=>'<div>'+esc(l)+'<b>'+(!loaded?'—':esc(v))+'</b></div>').join('');
- $('paging').hidden=true;$('timeline-controls').hidden=tab!=='timeline';$('analysis-controls').hidden=tab!=='analysis';$('career-controls').hidden=tab!=='career';$('history-controls').hidden=tab!=='history';$('rankgraph-controls').hidden=tab!=='rankgraph';$('compare-controls').hidden=tab!=='compare';$('h2h-controls').hidden=tab!=='h2h';$('master-controls').hidden=tab!=='master';$('regions-controls').hidden=tab!=='regions';showFreshness();const view=$('view');$('note').textContent='เฉพาะข้อมูลที่โหลดได้ในช่วงที่เลือก · ระดับย่อยใช้ชื่อที่ระบุ ไม่เดาจากเงินรางวัล · ไม่ใช่จำนวนการแข่งขันทั่วโลก';
+ $('paging').hidden=true;$('timeline-controls').hidden=tab!=='timeline';$('analysis-controls').hidden=tab!=='analysis';$('career-controls').hidden=tab!=='career';$('history-controls').hidden=tab!=='history';$('rankgraph-controls').hidden=tab!=='rankgraph';$('compare-controls').hidden=tab!=='compare';$('h2h-controls').hidden=tab!=='h2h';$('master-controls').hidden=tab!=='master';$('editions-controls').hidden=tab!=='editions';$('records-controls').hidden=tab!=='records';$('performance-controls').hidden=tab!=='performance';$('regions-controls').hidden=tab!=='regions';showFreshness();const view=$('view');$('note').textContent='เฉพาะข้อมูลที่โหลดได้ในช่วงที่เลือก · ระดับย่อยใช้ชื่อที่ระบุ ไม่เดาจากเงินรางวัล · ไม่ใช่จำนวนการแข่งขันทั่วโลก';
  for(const b of $('tabs').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
+ if(tab==='performance'){
+ const all=perfFamilies(),q=$('perf-query').value.trim().toLowerCase(),sel=$('perf-family'),old=sel.value,filtered=all.filter(g=>!q||[g.title,g.type,g.id,g.country,g.level].join(' ').toLowerCase().includes(q)),choices=[...new Map([...all.filter(g=>g.id===old),...filtered.slice(0,150)].map(g=>[g.id,g])).values()];
+ editionSelect(sel,choices,old,'เลือกรายการ');if(!sel.value&&filtered.length===1)sel.value=filtered[0].id;
+ const family=all.find(g=>g.id===sel.value),year=$('perf-year'),oldYear=year.value,years=[...new Set((family?.rows||[]).map(r=>r.season))].sort().reverse();year.replaceChildren(new Option('ทุกปีที่พบ',''),...years.map(y=>new Option(y,y)));year.value=years.includes(oldYear)?oldYear:'';
+ let plan=null;try{plan=perfPlan(family,year.value)}catch{}
+ $('perf-archive').hidden=$('perf-source').value!=='archive';$('perf-archive').disabled=archiveBusy;$('perf-load').disabled=perfBusy||!plan;$('perf-cancel').disabled=!perfBusy;$('perf-export').disabled=true;perfCSV=null;
+ const r=perfResult?.family===sel.value&&perfResult?.year===year.value&&perfResult?.signature===plan?.signature?perfResult:null;
+ $('perf-status').textContent=perfBusy?'กำลังโหลด Match…':perfError||(!family&&$('perf-source').value==='archive'&&!archiveData?(archiveError||'โหลดทะเบียนถาวรก่อน'):plan?'ช่วงที่พบ '+plan.dates.size+' วัน / '+plan.editions.length+' ระเบียนปี':'เลือกรายการและปี (สูงสุด 93 วัน)');
+ $('note').textContent='โหลด Match จาก Daily ตามรหัสรายการและประเภทที่ตรงกัน · สูงสุด 93 วันต่อครั้ง · W/L เฉพาะจบปกติ · RET/W/O แยก · Upset % ของนักกีฬาคำนวณเมื่อเป็นรองเท่านั้น · อันดับ 0 = ไม่มีอันดับ · ไม่รวมชื่อเหมือนกัน · คู่แข่งขันนับเป็นคู่ ไม่ใช่สถิติรายบุคคล';
+ if(!r){view.textContent='เลือกรายการ / ปี แล้วกดโหลด Match ย้อนหลังเพื่อดูผลงานจริง';return}
+ const a=performanceAppearances(r.rows),pquery=$('perf-player-query').value.trim().toLowerCase(),ps=$('perf-player'),prev=ps.value,players=perfAggregate(a.rows,'players'),filteredPlayers=players.filter(p=>!pquery||[p.name,p.label].join(' ').toLowerCase().includes(pquery)),pchoices=[...new Map([...players.filter(p=>p.label===prev),...filteredPlayers.slice(0,200)].map(p=>[p.label,p])).values()];
+ ps.replaceChildren(new Option('ทุกนักกีฬา / คู่',''),...pchoices.map(p=>new Option(p.name+' · '+p.label,p.label)));ps.value=players.some(p=>p.label===prev)?prev:'';
+ const selectedPlayer=players.find(p=>p.label===ps.value),kind=$('perf-kind').value||'annual',data=selectedPlayer?a.rows.filter(p=>p.key===selectedPlayer.label):a.rows;
+ const head='<div class="metrics"><div>Match ที่พบ<b>'+r.rows.length+'</b></div><div>นักกีฬา / คู่ที่ยืนยันได้<b>'+players.length+'</b></div><div>วันอ่านสำเร็จ<b>'+r.ok+'/'+r.total+'</b></div></div><p>ดัชนี ณ '+esc(r.asOf||'—')+' · ไม่มีในดัชนี '+r.missing.length+' · โหลดล้มเหลว '+r.failed.length+' · จำนวน Match ต่างจากดัชนี '+r.mismatched.length+' · ID ขัดแย้ง '+r.conflicts+' · ตัด Match ที่ยืนยันคู่แข่งไม่ได้ '+a.excluded+' · นักกีฬาตรงคำค้น '+filteredPlayers.length+' (ตัวเลือกสูงสุด 200)</p>';
+ if(selectedPlayer&&kind==='matches'){
+ const matches=data.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.time||'').localeCompare(a.time||'')),headers=['Date','Time_TH','Season','Round','Surface','Opponent','Own rank','Opponent rank','Own odds','Opponent odds','Score (source A/B)','Result','Status','Match ID'],body=matches.map(p=>[p.date,p.time,p.season,p.round,p.surface,p.opponent,p.own,p.opp,p.ownOdds,p.oppOdds,p.score,p.done?(p.win?'W':'L'):'',p.status,p.id]);
+ perfCSV={headers,rows:body};$('perf-export').disabled=!body.length;view.innerHTML=head+'<p>'+link('https://www.tennisexplorer.com/'+selectedPlayer.label+'/',selectedPlayer.name+' · โปรไฟล์ต้นทาง')+'</p>'+table(headers,body.map(row=>row.map(v=>esc(v??'—'))));return
+ }
+ const groups=selectedPlayer?perfAggregate(data,kind==='matches'?'annual':kind):filteredPlayers,headers=['Group / Player','Source key','Appearances','W','L','Win %','RET','W/O','Other','Rank underdog','Rank upset W','Rank upset %','Odds underdog','Odds upset W','Odds upset %'];
+ const body=groups.map(p=>[selectedPlayer?p.label:p.name,selectedPlayer?selectedPlayer.label:p.label,p.n,p.w,p.l,perfRate(p.w,p.d),p.ret,p.wo,p.other,p.rankUnderdog,p.ru,perfRate(p.ru,p.rankUnderdog),p.oddsUnderdog,p.ou,perfRate(p.ou,p.oddsUnderdog)]);
+ perfCSV={headers,rows:body};$('perf-export').disabled=!body.length;
+ view.innerHTML=head+(selectedPlayer?'<p>'+link('https://www.tennisexplorer.com/'+selectedPlayer.label+'/',selectedPlayer.name+' · โปรไฟล์ต้นทาง')+'</p>'+performanceChart(data,selectedPlayer.name):'<p>เลือกนักกีฬาเพื่อดูกราฟรายปีและแยกตามรอบ / อันดับ / พื้นสนาม</p>')+(body.length?table(headers,body.map((row,i)=>row.map((v,j)=>j===0&&!selectedPlayer?link('https://www.tennisexplorer.com/'+groups[i].label+'/',String(v)):([5,11,14].includes(j)&&v!==null?esc(v)+'%':esc(v??'—'))))):'<p>ไม่พบผลงานที่ยืนยันตัวตนได้</p>');return
+ }
+ if(tab==='records'){
+ const archive=$('records-source').value==='archive',input=archive?archiveData?.rows||[]:masterObserved(masterDays),kind=$('records-kind').value||'titles',q=$('records-query').value.trim().toLowerCase(),type=$('records-type').value,all=editionFamilies(input),filtered=all.filter(g=>(!type||g.type===type)&&(!q||[g.title,g.id,g.country,g.tour,g.level].join(' ').toLowerCase().includes(q))),select=$('records-family'),old=select.value,choices=[...new Map([...filtered.filter(g=>g.id===old),...filtered.slice(0,150)].map(g=>[g.id,g])).values()];
+ editionSelect(select,choices,old,'ทุกรายการตามตัวกรอง');const chosen=select.value?filtered.filter(g=>g.id===select.value):filtered,editions=chosen.flatMap(g=>g.rows);
+ $('records-load').hidden=!archive;$('records-load').disabled=archiveBusy;$('records-status').textContent=archive?(archiveBusy?'กำลังโหลด…':archiveError||(archiveData?archiveData.loadedDays+'/'+archiveData.indexDays+' วัน · ขาด '+archiveData.failedDays.length+' วัน':'ยังไม่ได้โหลดทะเบียนถาวร')):'Daily สะสม '+masterDays.size+' วัน';
+ $('note').textContent='สถิติสะสมจากทะเบียนที่เลือก · เฉพาะรหัสรายการที่จับคู่ข้ามปีได้ · ไม่ใช่สถิติตลอดอาชีพหรือข้อมูลครบทั่วโลก · Match-วันอาจนับ Match เดิมข้ามวัน · ตัวเลือกแสดงสูงสุด 150 กลุ่ม ค้นหาเพื่อจำกัดรายการ';
+ const head='<div class="metrics"><div>กลุ่มรายการ<b>'+chosen.length+'</b></div><div>ระเบียนปี<b>'+editions.length+'</b></div><div>Match-วัน<b>'+editions.reduce((n,r)=>n+r.n,0).toLocaleString('en-US')+'</b></div></div>';
+ if(kind==='titles'){
+ const a=titleRecords(chosen);view.innerHTML=head+'<p>ผลรอบชิงที่ใช้ได้ '+a.eligible+' · ปี/รายการที่ไม่มีผลเดียวชัดเจน '+a.skipped+' · ขาดรหัสผู้เล่น/คู่ที่ยืนยันได้ '+a.missingIdentity+' · RET/W/O แสดงแยกและนับตามผู้ชนะที่ต้นทางระบุ · ไม่รวมผู้เล่นจากชื่อเหมือนกัน</p>'+(a.rows.length?table(['ผู้เล่น / คู่','ประเภท','แชมป์ที่พบ','รองแชมป์ที่พบ','เข้าชิงที่พบ','RET รอบชิง','W/O รอบชิง','ปีที่พบ','จำนวนกลุ่มรายการ','รหัสต้นทาง'],a.rows.map(p=>[esc(p.name),esc(p.type),p.titles,p.runners,p.finals,p.ret,p.wo,esc(p.years),p.events,esc(p.key)])):'<p>ยังไม่มีผลรอบชิงพร้อมรหัสทั้งสองฝั่งในทะเบียนนี้</p>');return
+ }
+ if(kind==='health'){
+ const n=editions.reduce((s,r)=>s+r.n,0),pricedN=editions.reduce((s,r)=>s+r.priced,0),stats=recordStats(editions,'surface'),v=archiveData;
+ const health=[['Match-วัน ราคา A/B ครบ',n,pricedN],['Match-วัน มีชุดสถิติสะสม',n,stats.n],['ระเบียนมีผลรอบชิงเดียว',editions.length,editions.filter(r=>r.finals.length===1).length],['ระเบียนไม่มี metadata ขัดแย้ง',editions.length,editions.filter(r=>!r.metadataConflict).length]];
+ if(archive&&v)health.unshift(['วัน Daily ที่อ่านได้ (ทั้งคลัง)',v.indexDays,v.loadedDays]);
+ view.innerHTML=head+table(['ตัวชี้วัด','ทั้งหมด','มี / ผ่าน','ขาด / ไม่ผ่าน','Coverage'],health.map(([label,total,have])=>[esc(label),total,have,total-have,rateCell(have,total)]))+(archive&&v?'<p>ดัชนี ณ '+esc(v.indexAsOf||'—')+' · วันโหลดล้มเหลว '+v.failedDays.length+' · วันจำนวน Match ต่างจากดัชนี '+(v.mismatchedDays?.length??'ไม่ทราบ')+' · วันพบ ID ขัดแย้ง '+(v.conflictsByDay?.length??'ไม่ทราบ')+'</p><p>'+esc(v.failedDays.slice(0,50).join(', ')||'ไม่พบวันโหลดล้มเหลว')+(v.failedDays.length>50?' …':'')+'</p>':'');return
+ }
+ const a=recordStats(editions,kind);view.innerHTML=head+'<p>Match-วัน มีชุดสถิติ '+a.n.toLocaleString('en-US')+' · ขาดชุดสถิติ '+a.missing.toLocaleString('en-US')+' · Upset นับเฉพาะ Match จบปกติ มีอันดับบวกต่างกัน หรือราคาครบและต่างกัน · ราคาเป็น Snapshot ไม่ใช่ประวัติการเปลี่ยนราคา</p>'+(a.rows.length?table(['กลุ่ม','Match-วัน','จบปกติมีผู้ชนะ','อันดับต่างกัน (เดี่ยว)','ชนะโดยอันดับด้อยกว่า','Upset อันดับ %','ราคาต่างกัน','ชนะโดยราคาสูงกว่า','Upset ราคา %','ราคา A/B ครบ','เวลาเริ่มครบ'],a.rows.map(([label,[n,d,rn,ru,on,ou,p,t]])=>[esc(label),n,d,rn,ru,rateCell(ru,rn),on,ou,rateCell(ou,on),rateCell(p,n),rateCell(t,n)])):'<p>ไม่พบชุดสถิติสะสมในทะเบียนที่เลือก</p>');return
+ }
+ if(tab==='editions'){
+ const archive=$('editions-source').value==='archive',input=archive?archiveData?.rows||[]:masterObserved(masterDays),all=editionFamilies(input),q=$('editions-query').value.trim().toLowerCase(),selectors=['editions-a','editions-b','editions-c'].map(id=>$(id)),old=selectors.map(s=>s.value);
+ const filtered=all.filter(g=>!q||[g.title,g.type,g.country,g.tour,g.level,g.id].join(' ').toLowerCase().includes(q)),choices=[...new Map([...all.filter(g=>old.includes(g.id)),...filtered.slice(0,150)].map(g=>[g.id,g])).values()];
+ selectors.forEach((s,i)=>editionSelect(s,choices,old[i],i===0?'เลือกรายการ A':'ไม่เปรียบเทียบเพิ่ม'));
+ if(!selectors[0].value&&filtered.length===1)selectors[0].value=filtered[0].id;
+ const ids=[...new Set(selectors.map(s=>s.value).filter(Boolean))],chosen=ids.map(id=>all.find(g=>g.id===id)).filter(Boolean),metric=$('editions-metric').value||'n',currency=$('editions-currency'),oldCurrency=currency.value,currencies=[...new Set(chosen.flatMap(g=>g.rows.map(r=>r.prize?.currency).filter(Boolean)))].sort();
+ currency.replaceChildren(new Option('เลือกสกุลเงิน',''),...currencies.map(c=>new Option(c,c)));currency.value=currencies.includes(oldCurrency)?oldCurrency:currencies.length===1?currencies[0]:'';
+ currency.disabled=metric!=='prize';$('editions-load').hidden=!archive;$('editions-load').disabled=archiveBusy;$('editions-status').textContent=archive?(archiveBusy?'กำลังโหลด…':archiveError||(archiveData?archiveData.loadedDays+'/'+archiveData.indexDays+' วันในดัชนี · ขาด '+archiveData.failedDays.length+' วัน':'ยังไม่ได้โหลดทะเบียนถาวร')):'สะสม '+masterDays.size+' วัน';
+ $('note').textContent='ประวัติจากข้อมูลที่พบ ไม่ใช่ทะเบียนแชมป์ทางการ · เปรียบเทียบสูงสุด 3 รายการโดยรหัสต้นทางที่ต่างเฉพาะปี · ไม่รวมปีที่ไม่ทราบเป็นศูนย์ · Match-วันและจำนวนผู้เล่นอาจไม่ครบทั้งรายการ · อันดับเฉลี่ยนับตามการปรากฏใน Match เดี่ยว · เงินรางวัลแยกสกุล ไม่แปลงค่าเงิน · ค้นหา '+filtered.length+' กลุ่ม (แสดงตัวเลือกแรกสูงสุด 150 กลุ่ม)';
+ const summary='<div class="metrics"><div>กลุ่มรายการที่จับคู่ได้<b>'+all.length+'</b></div><div>รายการที่เลือก<b>'+chosen.length+'</b></div><div>ระเบียนปีที่พบ<b>'+chosen.reduce((n,g)=>n+g.rows.length,0)+'</b></div></div>';
+ const rowsForTable=(chosen.length?chosen:filtered).flatMap(g=>g.rows).sort((a,b)=>b.season.localeCompare(a.season)||a.title.localeCompare(b.title)||a.type.localeCompare(b.type));
+ const chart=chosen.length?(metric==='prize'&&!currency.value?'<p>เลือกสกุลเงินก่อนสร้างกราฟ</p>':editionChart(editionSeries(chosen,metric,currency.value),metric,currency.value)):'<p>เลือกรายการ A และ B/C หากต้องการเปรียบเทียบกราฟ</p>';
+ view.innerHTML=summary+chart+(rowsForTable.length?table(['ปี','รายการ','ประเภท','ประเทศ','วันแรก–สุดท้ายที่พบ','Match-วัน','ผู้เล่น/คู่','อันดับดีที่สุด','อันดับเฉลี่ย','เงินรางวัล','ผู้ชนะรอบชิงที่พบ','คู่แข่งรอบชิง','วันที่รอบชิง','สถานะผลรอบชิง','A/B ครบ'],rowsForTable.map(r=>{const f=editionFinal(r);return [esc(r.season),esc(r.title)+'<small class="prize-source">'+esc(r.key)+'</small>',esc(r.type),esc(r.country),esc(r.first+' – '+r.last),r.n,r.participants,rankCell(r.rankBest),esc(r.rankAverage??'—'),r.prize&&!r.prizeConflict?esc(r.prize.currency+' '+r.prize.amount.toLocaleString('en-US'))+' · '+link(r.prize.source,'หลักฐาน'):r.prizeConflict?'ข้อมูลขัดแย้ง':'—',esc(f.winner),esc(f.runner),esc(f.date),esc(f.status),rateCell(r.priced,r.n)]})): '<p>ไม่พบระเบียนที่จับคู่ข้ามปีได้</p>');return
+ }
  if(tab==='master'){
  const source=$('master-source').value,calendar=source==='calendar',archive=source==='archive',all=archive?archiveData?.rows||[]:calendar?calendarMaster(fullCalendar||[]):masterObserved(masterDays),year=$('master-year'),old=year.value,years=[...new Set(all.map(g=>g.season))].sort().reverse();
  year.replaceChildren(new Option('ทุกปี',''),...years.map(y=>new Option(y,y)));year.value=years.includes(old)?old:'';
@@ -571,7 +807,7 @@ async function load(){
  $('gaps').hidden=!missing.length&&!failed.length;$('gaptext').textContent='ไม่มี Daily ในดัชนี: '+(missing.join(', ')||'—')+' | Daily โหลดล้มเหลว: '+(failed.join(', ')||'—')+' | วันที่มี Upcoming สำรอง: '+([...new Set(fallbackRows.map(r=>r.date))].sort().join(', ')||'—');draw();
  }catch(e){if(seq===run){$('status').textContent='โหลดดัชนีไม่สำเร็จ: '+e.message;draw()}}finally{if(seq===run)$('load').disabled=false}
 }
-$('archive-load').onclick=loadArchive;$('master-source').onchange=$('master-year').onchange=$('master-query').oninput=$('regions-kind').onchange=()=>{page=0;draw()};$('master-reset').onclick=()=>{masterDays.clear();page=0;draw()};$('cmp-load').onclick=loadCompare;for(const id of cmpIds)$(id).onchange=()=>{cancelCompare();draw()};$('h2h-a').onchange=$('h2h-b').onchange=()=>{page=0;draw()};setInterval(showFreshness,60000);$('history-mode').onchange=$('history-year').onchange=$('graph-player').onchange=$('graph-limit').onchange=()=>{page=0;draw()};$('career-load').onclick=loadCareer;$('analysis-kind').onchange=()=>{page=0;draw()};$('export').onclick=downloadCSV;$('timeline-day').onchange=()=>{page=0;draw()};$('monthload').onclick=()=>{const m=$('month').value;if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(m)){$('status').textContent='เลือกเดือนและปีให้ถูกต้อง';return}const [y,mo]=m.split('-').map(Number);$('from').value=m+'-01';$('to').value=new Date(Date.UTC(y,mo,0)).toISOString().slice(0,10);load()};$('range').onsubmit=e=>{e.preventDefault();load()};$('today').onclick=()=>{$('from').value=$('to').value=today();load()};$('week').onclick=()=>{$('from').value=today();$('to').value=shift(today(),6);load()};$('past').onclick=()=>{$('from').value=shift(today(),-6);$('to').value=today();load()};$('search').oninput=$('type').onchange=()=>{page=0;draw()};$('all').onclick=()=>choose('');$('tabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;page=0;draw()}};$('prev').onclick=()=>{page=Math.max(0,page-1);draw()};$('next').onclick=()=>{page++;draw()};
+$('archive-load').onclick=loadArchive;$('perf-archive').onclick=loadArchive;$('perf-load').onclick=loadPerformance;$('perf-cancel').onclick=()=>{cancelPerformance();draw()};$('perf-export').onclick=downloadPerformance;$('perf-source').onchange=$('perf-family').onchange=$('perf-year').onchange=()=>{cancelPerformance();$('perf-player').value='';page=0;draw()};$('perf-query').oninput=$('perf-player-query').oninput=$('perf-player').onchange=$('perf-kind').onchange=()=>{page=0;draw()};$('records-load').onclick=loadArchive;$('records-source').onchange=$('records-query').oninput=$('records-type').onchange=$('records-family').onchange=$('records-kind').onchange=()=>{page=0;draw()};$('editions-load').onclick=loadArchive;$('editions-source').onchange=$('editions-query').oninput=$('editions-a').onchange=$('editions-b').onchange=$('editions-c').onchange=$('editions-metric').onchange=$('editions-currency').onchange=()=>{page=0;draw()};$('master-source').onchange=$('master-year').onchange=$('master-query').oninput=$('regions-kind').onchange=()=>{page=0;draw()};$('master-reset').onclick=()=>{masterDays.clear();page=0;draw()};$('cmp-load').onclick=loadCompare;for(const id of cmpIds)$(id).onchange=()=>{cancelCompare();draw()};$('h2h-a').onchange=$('h2h-b').onchange=()=>{page=0;draw()};setInterval(showFreshness,60000);$('history-mode').onchange=$('history-year').onchange=$('graph-player').onchange=$('graph-limit').onchange=()=>{page=0;draw()};$('career-load').onclick=loadCareer;$('analysis-kind').onchange=()=>{page=0;draw()};$('export').onclick=downloadCSV;$('timeline-day').onchange=()=>{page=0;draw()};$('monthload').onclick=()=>{const m=$('month').value;if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(m)){$('status').textContent='เลือกเดือนและปีให้ถูกต้อง';return}const [y,mo]=m.split('-').map(Number);$('from').value=m+'-01';$('to').value=new Date(Date.UTC(y,mo,0)).toISOString().slice(0,10);load()};$('range').onsubmit=e=>{e.preventDefault();load()};$('today').onclick=()=>{$('from').value=$('to').value=today();load()};$('week').onclick=()=>{$('from').value=today();$('to').value=shift(today(),6);load()};$('past').onclick=()=>{$('from').value=shift(today(),-6);$('to').value=today();load()};$('search').oninput=$('type').onchange=()=>{page=0;draw()};$('all').onclick=()=>choose('');$('tabs').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;page=0;draw()}};$('prev').onclick=()=>{page=Math.max(0,page-1);draw()};$('next').onclick=()=>{page++;draw()};
 $('from').value=today();$('to').value=shift(today(),6);load();
 })();
 </script></body></html>

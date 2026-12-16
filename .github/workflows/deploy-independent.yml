@@ -10,6 +10,7 @@ on:
       - 'worker/independent.mjs'
       - 'wrangler.independent.json'
       - 'scripts/prepare-independent.py'
+      - 'scripts/build-tennis-tournament-master.mjs'
       - 'scripts/verify-independent.py'
       - 'scripts/independent-deploy-needed.py'
       - 'scripts/check-*.cjs'
@@ -51,6 +52,7 @@ jobs:
       - name: Verify source without provider requests
         if: steps.release.outputs.needed == 'true'
         run: |
+          node scripts/build-tennis-tournament-master.mjs --self-test
           node scripts/check-daily-ui.cjs
           node scripts/check-rank-history-charts.cjs
           node scripts/check-ranking-health.cjs

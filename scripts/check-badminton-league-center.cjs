@@ -258,3 +258,35 @@ assert.equal(c.archiveEventRows([f],e).length,1);
 assert.equal(c.archiveEventRows([f,f],e).length,0);
 assert.equal(c.archiveEventRows([{...f,sourceConflicts:true}],e).length,0);
 console.log('PASS past-only deduplicated backfill date queue and event history view');
+
+{
+const monthly=c.monthlyCoverage([{year:'2026',event:cross},{year:'2026',event:{...cross,id:'overlap',from:'2026-05-01',to:'2026-05-05'}},{year:'2026',event:future}],{'2026-04-29':{connectionStatus:'ok'},'2026-05-01':{connectionStatus:'partial'},'2026-05-02':{connectionStatus:'unavailable'}},'2026-05-03');
+assert.equal(monthly.length,2);
+assert.equal(monthly[0].expected,2);
+assert.equal(monthly[0].indexed,1);
+assert.equal(monthly[1].expected,4);
+assert.equal(monthly[1].uniqueDays,2);
+assert.equal(monthly[1].uniqueIndexed,2);
+assert.equal(monthly[1].partial,2);
+assert.equal(monthly[1].other,2);
+assert.equal(monthly[1].pct,100);
+assert.equal(monthly.reduce((s,r)=>s+r.expected,0),gaps.expected);
+assert.equal(c.monthlyCoverage([],null,'2026-05-03'),null);
+assert.deepEqual(c.monthlyCoverage([{year:'2026',event:future}],{},'2026-05-03'),[]);
+const native={...f,competition:'Thailand Open, MS',country:'Thailand',provider:'Scores24'};
+const inventory=c.competitionInventory([native,{...native,id:'native-2',tournamentCalendar:null},{...native,id:'native-3',provider:'Other'},{...native,id:'native-4',sourceConflicts:['x']},{...native,id:'dup'},{...native,id:'dup'},{...native,id:'native-5',date:'2025-05-02',tournamentCalendar:null}],compCalendar);
+assert.equal(inventory.used,4);
+assert.equal(inventory.excluded,3);
+assert.equal(inventory.groups.length,3);
+assert.equal(inventory.linked,2);
+assert.equal(inventory.unlinked,2);
+assert.equal(c.inventoryFilter(inventory.groups,{year:'2026',provider:'Scores24'}).length,1);
+assert.equal(c.inventoryFilter(inventory.groups,{unlinked:true}).length,2);
+assert.equal(c.inventoryFilter(inventory.groups,{q:'THAILAND'}).length,3);
+assert.equal(c.inventoryFilter(inventory.groups,{country:'THA'}).length,0);
+assert(c.inventoryCsv(inventory.groups).includes('"Thailand Open, MS"'));
+assert(c.nativeMatchCsv(inventory.groups.find(g=>g.provider==='Scores24'),[native]).includes('"Scores24"'));
+assert(c.researchCsv(['a'],[['=cmd']]).includes("\"'=cmd\""));
+assert.equal(c.competitionInventory([{...native,historyIdentityReview:true}],compCalendar).used,0);
+console.log('PASS monthly event-day coverage and native competition inventory, strict grouping and safe exports');
+}

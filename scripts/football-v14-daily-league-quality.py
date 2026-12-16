@@ -69,7 +69,7 @@ def build(root,now):
             forms=A["read"](path).get("matches",{}) if path.exists() else {}
             result=measure_day(board,forms,day,now)
             result["formFilePresent"]=path.exists()
-        except (OSError,ValueError,TypeError,AttributeError,KeyError) as e:
+        except (OSError,EOFError,ValueError,TypeError,AttributeError,KeyError) as e:
             result={"date":day,"status":"unavailable","reason":type(e).__name__}
         days.append(result)
     return {"schema":1,"sport":"football","checkedAt":now.isoformat(),"target":TARGET,"days":days,
