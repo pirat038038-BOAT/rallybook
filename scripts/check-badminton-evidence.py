@@ -1581,11 +1581,11 @@ assert sorted(map(str,ordered))==sorted(map(str,work))
 assert ordered[:7]==work[:7] and ordered[7:10]==[today_job,tomorrow_job,independent[-1]]
 assert [j for j in ordered if j[1]!='badminton']==[j for j in work if j[1]!='badminton']
 key='Scores24|'+next_day.isoformat()+'|board'
-fresh={key:{'lastUsableAt':(clock-dt.timedelta(minutes=30)).isoformat(),'lastUsableStatus':'ok'}}
+fresh={key:{'provider':'Scores24','date':next_day.isoformat(),'scope':'board','attemptedAt':clock.isoformat(),'lastUsableAt':(clock-dt.timedelta(minutes=30)).isoformat(),'lastUsableStatus':'ok','lastUsableRows':0}}
 ordered,audit=fallback(work,day,clock,blocked,fresh)
 assert audit['prioritizedDates']==[day.isoformat()] and ordered[7]==today_job
 for stamp,status in (((clock-dt.timedelta(hours=2)).isoformat(),'ok'),('bad','ok'),((clock+dt.timedelta(hours=1)).isoformat(),'ok'),(clock.isoformat(),'partial')):
- assert fallback(work,day,clock,blocked,{key:{'lastUsableAt':stamp,'lastUsableStatus':status}})[1]['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
+ assert fallback(work,day,clock,blocked,{key:dict(fresh[key],lastUsableAt=stamp,lastUsableStatus=status)})[1]['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
 assert fallback(work,day,clock,None,{})[0]==work
 assert not fallback([j for j in work if j!=today_job],day,clock,blocked,{})[1]['active']
 print('PASS: existing badminton board priority, tomorrow freshness and unchanged request inventory')
@@ -1593,13 +1593,13 @@ print('PASS: existing badminton board priority, tomorrow freshness and unchanged
 beta_key='Betapilive|'+day.isoformat()+'|board'
 beta=dict(provider='Betapilive',date=day.isoformat(),scope='board',status='deferred',
           attemptedAt=(clock-dt.timedelta(minutes=30)).isoformat(),
-          lastUsableAt=(clock-dt.timedelta(hours=3)).isoformat(),lastUsableStatus='ok')
+          lastUsableAt=(clock-dt.timedelta(hours=3)).isoformat(),lastUsableStatus='ok',lastUsableRows=4)
 ordered,audit=fallback(work,day,clock,None,{beta_key:beta})
 assert audit['active'] and audit['reason']=='recent_beta_failure_or_deferral_with_stale_board'
 assert ordered[7:10]==[independent[-1],today_job,tomorrow_job]
 assert sorted(map(str,ordered))==sorted(map(str,work))
 assert [j for j in ordered if j[1]!='badminton']==[j for j in work if j[1]!='badminton']
-for patch in (dict(lastUsableAt=clock.isoformat()),dict(attemptedAt='bad'),
+for patch in (dict(lastUsableAt=(clock-dt.timedelta(minutes=45)).isoformat()),dict(attemptedAt='bad'),
               dict(attemptedAt=(clock-dt.timedelta(hours=4)).isoformat()),
               dict(attemptedAt=(clock+dt.timedelta(hours=1)).isoformat()),
               dict(date=next_day.isoformat()),dict(scope='exact_fixture_detail'),dict(status='ok')):
@@ -1607,4 +1607,24 @@ for patch in (dict(lastUsableAt=clock.isoformat()),dict(attemptedAt='bad'),
 assert fallback(work,day,clock,None,{beta_key:dict(beta,status='failed')})[1]['active']
 assert fallback(work,day,clock,blocked,{beta_key:beta})[1]['reason']=='aiscore_access_denied'
 print('PASS: stale Beta fallback preserves all original jobs, AiScore priority and other sports')
+# A valid empty observation does not prove a worldwide empty schedule.
+score_key='Scores24|'+day.isoformat()+'|board'
+empty=dict(fresh[key],date=day.isoformat())
+ordered,audit=fallback(work,day,clock,None,{score_key:empty})
+assert audit['reason']=='empty_current_board_without_positive_beta_evidence'
+assert ordered[7:10]==[independent[-1],today_job,tomorrow_job]
+assert sorted(map(str,ordered))==sorted(map(str,work))
+positive=dict(beta,status='ok',lastUsableAt=(clock-dt.timedelta(minutes=45)).isoformat())
+assert not fallback(work,day,clock,None,{score_key:empty,beta_key:positive})[1]['active']
+assert not fallback(work,day,clock,None,{score_key:dict(empty,date=next_day.isoformat())})[1]['active']
+assert not fallback(work,day,clock,None,{score_key:dict(empty,lastUsableRows=True)})[1]['active']
+assert fallback(work,day,clock,None,{beta_key:dict(beta,lastUsableAt=clock.isoformat())})[1]['active']
+assert fallback(work,day,clock,blocked,{key:dict(fresh[key],lastUsableAt=(clock-dt.timedelta(minutes=61)).isoformat())})[1]['prioritizedDates']==[day.isoformat(),next_day.isoformat()]
+retained=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':7,'retainedObservation':True}],today,stamp2)
+assert retained['2026-12-04']['lastUsableAt']==stamp1 and retained['2026-12-04']['lastUsableRows']==0
+dated=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':2,'checkedAt':'2026-12-01T08:30:00Z'}],today,stamp2)
+assert dated['2026-12-04']['lastUsableAt']=='2026-12-01T08:30:00Z'
+future=observations(first,[{'provider':'Scores24','date':'2026-12-04','status':'ok','matches':9,'checkedAt':'2026-12-01T10:00:00Z'}],today,stamp2)
+assert future['2026-12-04']['lastUsableAt']==stamp1
+print('PASS: empty-board recovery, exact-day evidence, one-hour freshness and retained timestamps')
 
