@@ -131,6 +131,54 @@ def source_freshness(stamp, now):
     except (AttributeError,TypeError,ValueError,OverflowError):
         return {'state':'unavailable','ageMinutes':None}
 
+def dated_listing_health(reconciliation, day, now):
+    """Measure each requested source date independently of the retained Bangkok board."""
+    result={'state':'unavailable','checkedAt':None,'ageMinutes':None,'verifiedSourceMatches':None}
+    if not isinstance(reconciliation,dict):return result
+    pages=reconciliation.get('sourcePages',[])
+    failures=reconciliation.get('sourceFailures',[])
+    if not isinstance(pages,list) or not isinstance(failures,list):return result
+    rows=[p for p in pages if isinstance(p,dict) and p.get('sourceDate')==day]
+    failed=[p for p in failures if isinstance(p,dict) and p.get('sourceDate')==day]
+    if failed:
+        result['state']='source_failed' if not rows else 'conflicting_evidence'
+        return result
+    if len(rows)!=1:
+        if rows:result['state']='conflicting_evidence'
+        return result
+    p=rows[0]
+    try:
+        date=dt.date.fromisoformat(day)
+        expected=f'https://www.tennisexplorer.com/matches/?type=all&year={date.year}&month={date.month}&day={date.day}'
+        n=p['matches'];raw=p.get('rawMatches',n)
+        if p.get('url')!=expected or p.get('error') or type(n) is not int or type(raw) is not int or not 0<=n<=raw:return result
+        if not isinstance(p.get('sha256'),str) or len(p['sha256'])!=64 or any(c not in '0123456789abcdef' for c in p['sha256']):return result
+        freshness=source_freshness(p.get('checkedAt'),now)
+        result.update(checkedAt=p.get('checkedAt'),ageMinutes=freshness['ageMinutes'],verifiedSourceMatches=n)
+        if freshness['state']!='fresh':
+            result['state']=freshness['state'];return result
+        if n:
+            result['state']='fresh_listing' if n==raw else 'fresh_partial_listing'
+        else:
+            shape=p.get('listingShape')
+            if (date>now.astimezone(ZoneInfo('Asia/Bangkok')).date() and raw==0 and isinstance(shape,dict)
+                and type(shape.get('requestedDateTables')) is int and shape['requestedDateTables']>0
+                and shape.get('matchRows')==0 and shape.get('requestedDateRows')==0):
+                result['state']='fresh_explicit_empty_source_date'
+            else:result['state']='empty_unverified'
+        return result
+    except (KeyError,TypeError,ValueError,OverflowError):return result
+
+def near_term_target(day):
+    """An empty or stale source day must not pass the 90% board gate."""
+    source=day.get('listingSource',{}).get('state')
+    if source=='fresh_explicit_empty_source_date':
+        return 'no_listed_matches' if day.get('state')=='missing' or day.get('matches')==0 else 'retained_board_needs_verification'
+    if source!='fresh_listing':return 'source_not_verified'
+    if day.get('state')!='checked' or not day.get('matches'):return 'board_unavailable'
+    if day.get('dataQualityVerification',{}).get('state')!='valid':return 'audit_invalid'
+    return 'met' if day.get('allApplicableMet') else 'below_target'
+
 def compare_missing(current, previous, same_high_definition=True):
     """Compare exact eligible match IDs only, not changing denominators."""
     if current.get('state')!='checked' or previous.get('state')!='checked':return {}
@@ -394,6 +442,27 @@ def self_test():
     assert source_freshness('2026-12-13T07:00:00+07:00',now)['state']=='fresh'
     assert source_freshness('2026-12-13T06:59:00+07:00',now)['state']=='stale'
     assert source_freshness('2026-12-13T09:00:00+07:00',now)['state']=='unavailable'
+    day='2026-12-14'
+    page={'sourceDate':day,'url':'https://www.tennisexplorer.com/matches/?type=all&year=2026&month=12&day=14',
+          'checkedAt':'2026-12-13T07:30:00+07:00','sha256':'a'*64,'matches':6,'rawMatches':6}
+    def health(p=page,failures=None):
+        return dated_listing_health({'sourcePages':[p],'sourceFailures':failures or []},day,now)
+    assert health()['state']=='fresh_listing'
+    assert health(dict(page,matches=5))['state']=='fresh_partial_listing'
+    assert health(dict(page,checkedAt='2026-12-13T06:59:00+07:00'))['state']=='stale'
+    assert health(dict(page,sourceDate='2026-12-15'))['state']=='unavailable'
+    assert health(dict(page,url='https://example.invalid'))['state']=='unavailable'
+    assert health(page,[{'sourceDate':day}])['state']=='conflicting_evidence'
+    assert dated_listing_health({'sourceFailures':[{'sourceDate':day}]},day,now)['state']=='source_failed'
+    assert health(dict(page,matches=0,rawMatches=0))['state']=='empty_unverified'
+    empty=dict(page,matches=0,rawMatches=0,listingShape={'requestedDateTables':1,'matchRows':0,'requestedDateRows':0})
+    assert health(empty)['state']=='fresh_explicit_empty_source_date'
+    board={'state':'checked','matches':6,'listingSource':health(),'allApplicableMet':True,'dataQualityVerification':{'state':'valid'}}
+    assert near_term_target(board)=='met'
+    assert near_term_target(dict(board,allApplicableMet=False))=='below_target'
+    assert near_term_target(dict(board,listingSource=health(empty)))=='retained_board_needs_verification'
+    assert near_term_target({'state':'missing','listingSource':health(empty)})=='no_listed_matches'
+    assert near_term_target(dict(board,listingSource=health(dict(page,matches=5))))=='source_not_verified'
     def day(eligible,missing):
         return {'state':'checked','columns':{'priceAB':{'eligibleMatchIds':eligible,'missingMatchIds':missing}}}
     delta=compare_missing(day(['a','b','c','new'],['b','c','new']),day(['a','b','c','old'],['a','b','old']))['priceAB']
@@ -626,6 +695,11 @@ def main():
     report={'date':now.date().isoformat(),'generatedAt':now.isoformat(),'targetPct':90,'fixtureSourceUpdatedAt':index.get('lastSuccessAt') or index.get('updatedAt'),
             'days':days,'basis':'Final retained canonical snapshots; age requires date of birth, career high requires confirmed player-profile evidence without unresolved rank conflicts; both distinct members required for doubles. Numeric ranking excludes explicit unranked zero; rankA/B include verified unranked records. Venue and specific surface use agreeing retained event, exact match and revalidated catalogue evidence; specific surface excludes mixed-only courts; exact match court can refine a mixed edition. Round requires explicit normalized agreeing labels; qualifying is distinct from main draw. Winner/score only completed. AI analysis derived, not a source field. No guarantee of worldwide or provider coverage.'}
     report['sourceFreshness']=source_freshness(report['fixtureSourceUpdatedAt'],now)
+    try:reconciliation=json.loads((DAILY/'reconciliation-report.json').read_bytes())
+    except (OSError,ValueError):reconciliation={}
+    for d in days:
+        d['listingSource']=dated_listing_health(reconciliation,d['date'],now)
+    report['nearTermSourceBasis']='Independent requested TennisExplorer source dates D0-D+3; counts are not Bangkok-local board counts or worldwide coverage. Explicit empty future source dates are not 90% passes. No extra provider calls.'
     report['auditState']='checked'
     report['careerHighCoverageDefinition']='confirmed_conflict_free_distinct_complete_side_v1'
     report['courtCoverageDefinition']=COURT_COVERAGE_DEFINITION
@@ -664,7 +738,12 @@ def main():
     report['persistentColumnGapPolicy']='Elapsed hours since first continuously observed missing cell; same date and match ID; resets on recovery, unavailable evidence, gap over two hours, or career-high definition change. Not provider attempts.'
     report['columnRecoveryQueue']=column_recovery_queue(days)
     report['todayTargetMet']=report['sourceFreshness']['state']=='fresh' and bool(days and days[0].get('allApplicableMet') and days[0]['dataQualityVerification']['state']=='valid')
+    for d in days:
+        d['nearTermTargetState']=near_term_target(d)
+    report['todayTargetMet']=report['todayTargetMet'] and days[0]['nearTermTargetState']=='met'
     report['todayAllGroupsTargetMet']=report['todayTargetMet'] and days[0].get('groupColumnTarget',{}).get('state')=='met'
+    report['upcomingTargetMet']=len(days)==4 and all(d['nearTermTargetState']=='met' for d in days[1:])
+    report['nearTermTargetMet']=report['todayTargetMet'] and report['upcomingTargetMet']
     report['groupCoverageBasis']='Retained board only; each applicable field measured per discipline, level and canonical event ID. Unknown group identities prevent group target success. Recovery plan is diagnostic, not provider execution.'
     tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8');os.replace(tmp,dest)
     print(json.dumps({'date':report['date'],'days':[{k:v for k,v in d.items() if k not in ('columns','rankGroups','rankGroupChanges','rankGroupBeforeAfter','rankRecoveryPriorities','beforeAfter','rankGapStreaks','persistentColumnGaps','groupColumnCoverage','groupColumnTarget','matchRecoveryPlan')} for d in days]},ensure_ascii=False),flush=True)
