@@ -96,3 +96,28 @@ assert len(R['hourly_order'](jobs,today,5,untimed,round_ids))==5
 duplicate=tuple([*jobs[30][:-1],999])
 assert 'te-1030' not in {x[0] for x in R['hourly_order'](jobs+[duplicate],today,20,untimed,round_ids)}
 print('PASS: bounded round-gap reservation, unchanged request cap, cooldown, duplicate isolation and future/untimed reservations.')
+
+
+# V8: missing specific surface uses existing requests; MIXED alone is
+# not a specific court, and a verified court does not need another request.
+surface_eligible=R['surface_gap_recovery_eligible']
+assert surface_eligible({},roundrow,{'surface':'MIXED'},today,today,now)
+assert surface_eligible({},roundrow,{'surface':'HARD','venue':'I'},today,today,now)
+assert not surface_eligible({},roundrow,{'surface':'HARD','venue':'I','surfaceSource':'https://example.invalid'},today,today,now)
+assert not surface_eligible({},roundrow,{'surface':'CLAY'},today,today,now)
+assert not surface_eligible({'lastError':'failed'},roundrow,{},today,today,now)
+assert not surface_eligible({'checkedAt':now.isoformat()},roundrow,{},today,today,now)
+assert not surface_eligible({},roundrow,{},today+dt.timedelta(days=1),today,now)
+bound=copy.deepcopy(roundrow)
+bound[16]['matchFields']={'matchId':bound[0],'participants':bound[3:5],'sourceDate':bound[12],
+    'discipline':bound[10],'source':'https://www.tennisexplorer.com/match-detail/?id=900','surface':'GRASS'}
+assert not surface_eligible({},bound,{'surface':'MIXED'},today,today,now)
+bound[16]['matchFields']['participants']=['a','c']
+assert not surface_eligible({},bound,{},today,today,now)
+surface_ids={'te-1030','te-1032','te-1033'}
+selected=R['hourly_order'](jobs,today,20,untimed,round_ids,surface_ids)
+assert len(selected)==20 and len({x[0] for x in selected})==20
+assert selected[0][0]=='te-1034' and selected[4][0]=='te-1030' and selected[14][0]=='te-1031'
+assert selected[6][0]=='te-1032' and selected[16][0]=='te-1033'
+assert selected[9][1]==selected[19][1]==(today+dt.timedelta(days=1)).isoformat()
+print('PASS: specific-court reservation, no duplicated round requests, unchanged budget and future allocation.')
