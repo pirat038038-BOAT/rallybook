@@ -360,6 +360,28 @@ def verify_column_integrity(day):
     return {'state':'invalid' if issues else 'valid','issues':issues}
 
 def self_test():
+    # Venue and specific court are independent; verified catalogue facts
+    # are counted only when retained proof still agrees with the review.
+    row=['te-900','08:00','event','a','b','scheduled',None,None,[None,None],None,'singles','Thailand','2026-12-16',[None,None],[],'men',{}]
+    def valid_surface(e):return e.get('surface') in ('HARD','CLAY','GRASS','CARPET','MIXED')
+    meta={'surface':'CLAY','venue':'O','source':'https://example.invalid/reviewed'}
+    row[16]['catalogueMetadata']=meta
+    assert court_audit_values(row,{},meta,valid_surface)=={'venue':'O','specificSurface':'CLAY','venueConflict':False,'surfaceConflict':False}
+    assert court_audit_values(row,{},None,valid_surface)['venue'] is None
+    assert court_audit_values(row,{},dict(meta,venue='I'),valid_surface)['venue'] is None
+    assert court_audit_values(row,{'venue':'I','surface':'HARD'},meta,valid_surface)=={'venue':None,'specificSurface':None,'venueConflict':True,'surfaceConflict':True}
+    row[16]['catalogueTournamentConflict']=True
+    assert court_audit_values(row,{},meta,valid_surface)['venue'] is None
+    row[16].pop('catalogueTournamentConflict')
+    row[16]['matchFields']={'matchId':row[0],'participants':row[3:5],'sourceDate':row[12],'discipline':row[10],
+                            'source':'https://www.tennisexplorer.com/match-detail/?id=900','venue':'I'}
+    assert court_audit_values(row,{},meta,valid_surface)['venueConflict']
+    row[16]['matchFields']['participants']=['a','c']
+    assert court_audit_values(row,{},meta,valid_surface)['venue']=='O'
+    assert court_audit_values(row,{'surface':'MIXED'},None,valid_surface)['specificSurface'] is None
+    prior={'columns':{'venue':{},'specificSurface':{},'round':{}},'persistentColumnGaps':{'venue':{},'round':{}}}
+    assert court_comparable_prior(prior,True)==prior
+    assert court_comparable_prior(prior,False)=={'columns':{'round':{}},'persistentColumnGaps':{'round':{}}}
     assert metric(0,0)['state']=='not_applicable'
     assert metric(11,9)['shortfall90']==1
     assert metric(10,9)['state']=='met'
@@ -544,7 +566,9 @@ def main():
             unique=all(x==row for x in rows)
             e=doc['events'].get(row[2],{})
             proof=row[16] if len(row)>16 and isinstance(row[16],dict) else {}
-            reviewed=f['reviewed_catalogue_metadata'](doc,row,e,reviewed_records) if proof.get('catalogueMetadata') else {}
+            try:
+                reviewed=f['reviewed_catalogue_metadata'](doc,row,e,reviewed_records) if proof.get('catalogueMetadata') else {}
+            except (KeyError,TypeError,ValueError,AttributeError):reviewed={}
             court=court_audit_values(row,e,reviewed,f['EDITIONS']['verified_surface'])
             if unique and court['venue']:extras['venue'].append(mid)
             if unique and court['specificSurface']:extras['specificSurface'].append(mid)
