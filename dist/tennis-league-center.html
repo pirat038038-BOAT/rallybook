@@ -401,6 +401,27 @@ function auditRows(input){
  ];
  return specs.map(([label,eligible,check])=>{const rs=input.filter(eligible),n=rs.length,have=rs.filter(check).length;return {label,n,have,missing:n-have,gap:Math.max(0,Math.ceil(n*.9)-have)}});
 }
+function roundRobinGroup(round){
+ const s=String(round||'').trim().toUpperCase().replace(/\s+/g,' ');
+ if(/^(RR|ROUND ROBIN|GROUP)$/.test(s))return 'ไม่ระบุกลุ่ม';
+ const m=/^(?:GROUP|RR GROUP|ROUND ROBIN GROUP|กลุ่ม)\s+([A-Z]|[1-9]\d?)$/.exec(s);
+ return m?'Group '+m[1]:null;
+}
+function observedRoundRobin(input){
+ const groups=group(input.filter(r=>roundRobinGroup(r.round)!==null&&r.identity!=='unlinked_source_group'&&['MS','WS','MD','WD','XD'].includes(r.type)),r=>JSON.stringify([r.key,r.type,roundRobinGroup(r.round)]));
+ return groups.map(([,rs])=>{
+ const players=new Map();
+ for(const r of rs){
+ if(!r.aKey||!r.bKey||r.aKey===r.bKey)continue;
+ for(const [side,key,name] of [[1,r.aKey,r.a],[2,r.bKey,r.b]]){
+ const p=players.get(key)||{name,key,w:0,l:0,ret:0,wo:0,other:0,total:0};
+ p.total++;if(r.status==='completed'&&[1,2].includes(r.winner)){if(r.winner===side)p.w++;else p.l++}else if(r.status==='retired')p.ret++;else if(r.status==='walkover')p.wo++;else p.other++;
+ players.set(key,p);
+ }
+ }
+ return {key:rs[0].key,title:rs[0].title,type:rs[0].type,group:roundRobinGroup(rs[0].round),n:rs.length,players:[...players.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key))};
+ });
+}
 function currentRows(){return matching().filter(r=>(!selected||r.key===selected)&&pathMatches(r,scope))}
 function downloadCSV(){const rs=currentRows();if(!rs.length)return;const blob=new Blob([matchCSV(rs)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rallybook-tennis-'+(loadedRange?.[0]||'from')+'_'+(loadedRange?.[1]||'to')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fixture(r){return [esc(r.date),esc(r.time||'—'),esc(r.title),esc(r.type),esc(r.round),esc(r.surface),final(r)&&r.winner===1?'<span class="winner">'+esc(r.a)+'</span>':final(r)&&r.winner===2?'<span class="loser">'+esc(r.a)+'</span>':esc(r.a),rankCell(r.rankA),oddsCell(r,0),esc(r.score||'—'),oddsCell(r,1),rankCell(r.rankB),final(r)&&r.winner===2?'<span class="winner">'+esc(r.b)+'</span>':final(r)&&r.winner===1?'<span class="loser">'+esc(r.b)+'</span>':esc(r.b),esc(labels[r.status]||r.status||'ไม่ระบุ'),esc(r.origin==='upcoming'?'Upcoming registry':'Daily snapshot'),link(r.source,'ต้นทาง')]}
@@ -447,7 +468,11 @@ function draw(){
  view.innerHTML=data.length?table(['ช่วงเวลา','วันในดัชนี / วันปฏิทิน','วันแรก–สุดท้ายในดัชนี','Match','กราฟจำนวน Match','A/B ครบ','Coverage','ขาดถึง 90%','รายการ-วัน','เปิดดู'],data.map(g=>[esc(g.key),g.days+'/'+g.expected,esc(g.first+' – '+g.last),g.matches,'<div class="statbar"><span style="width:'+(100*g.matches/max).toFixed(2)+'%"></span></div>',g.priced,rateCell(g.priced,g.matches),g.gap,g.tournamentDaysKnown===g.days?g.tournamentDays:'—','<button type="button" data-period="'+esc(g.key)+'">'+(mode==='year'?'แยกเดือน':'เปิดเดือน')+'</button>'])):'<p>ยังไม่พบดัชนีที่โหลดสำเร็จ</p>';
  view.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{const key=b.dataset.period;if(key.length===4){$('history-mode').value='month';$('history-year').value=key;page=0;draw()}else{$('month').value=key;tab='overview';$('monthload').click()}});return
  }
- if(tab==='standings'){view.innerHTML='<p class="warn">เทนนิสแบบแพ้คัดออกไม่มีตารางคะแนนลีกแบบฟุตบอล ส่วนรอบแบ่งกลุ่มต้องใช้ตารางคะแนนที่ยืนยันจากผู้จัด ยังไม่ได้เชื่อมแหล่งข้อมูลนี้</p><p><a href="players.html?tour=men">อันดับ ATP</a> · <a href="players.html?tour=women">อันดับ WTA</a> · <a href="doubles.html">อันดับประเภทคู่</a></p>';return}
+ if(tab==='standings'){
+ const data=observedRoundRobin(rs);
+ $('note').textContent='เทนนิสแบบแพ้คัดออกไม่มีตารางคะแนนลีก · ตารางด้านล่างเป็นสถิติ Match ที่ระบุ RR/Group ชัดเจนในช่วงที่โหลด ไม่ใช่อันดับหรือคะแนนทางการ · ไม่คำนวณคะแนน เกณฑ์เสมอ หรือผู้ผ่านรอบ · เรียงชื่อ ไม่เรียงอันดับ · หากไม่ทราบกลุ่มจะไม่สมมติ Group A/B';
+ view.innerHTML='<p class="warn">ยังไม่ได้เชื่อมตารางคะแนนที่ยืนยันจากผู้จัด</p><p><a href="players.html?tour=men">อันดับ ATP</a> · <a href="players.html?tour=women">อันดับ WTA</a> · <a href="doubles.html">อันดับประเภทคู่</a></p>'+(data.length?table(['รายการ','ประเภท','กลุ่มที่ระบุ','ผู้เล่น / คู่','Match ที่พบ','ชนะ','แพ้','RET','W/O','อื่น ๆ / ยังไม่จบ','Win% (จบปกติ)'],data.flatMap(g=>g.players.map(p=>[esc(g.title),esc(g.type),esc(g.group),esc(p.name),p.total,p.w,p.l,p.ret,p.wo,p.other,rateCell(p.w,p.w+p.l)]))):'<p>ไม่พบ Match ที่ระบุรอบแบ่งกลุ่มชัดเจนในช่วงนี้</p>');return
+ }
  if(tab==='calendar'){const q=$('search').value.toLowerCase().trim();const es=events.filter(e=>!q||[country(e.hostName||e.country),e.level,e.title].join(' ').toLowerCase().includes(q));$('note').textContent='ปฏิทินประกาศแยกจาก Match · ไม่จับคู่รายการด้วยชื่อเพียงอย่างเดียว · ตัวกรอง Sidebar และประเภทไม่ใช้กับปฏิทิน (ใช้ช่วงวันและช่องค้นหาเท่านั้น)';view.innerHTML=calendarError?'<p class="warn">โหลดปฏิทินไม่สำเร็จ</p>':es.length?table(['วันที่อ้างอิง','รายการ','ประเทศ','ระดับ','พื้นสนาม','สถานะ','ต้นทาง'],es.map(e=>[esc(e.date),esc(e.title),esc(country(e.hostName||e.country)),esc(e.level),esc(e.surface||'—'),esc(e.status||'—')+' · '+esc(e.dateBasis||'—'),link(e.url,'ต้นทาง')])):'<p>ไม่พบรายการในปฏิทินช่วงนี้</p>';return}
  if(!rs.length){$('timeline-day').replaceChildren(new Option('ทุกวันในช่วง',''));view.textContent=loaded?'ไม่พบข้อมูลตามตัวกรองในวันที่โหลดได้':'ยังไม่ได้โหลดข้อมูลสำเร็จ';return}
  if(tab==='h2h'){
