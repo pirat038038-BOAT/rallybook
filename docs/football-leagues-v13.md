@@ -1,0 +1,19 @@
+# Football League Center V13
+
+New read-only entry: dist/football-leagues.html. Uses existing footballLeagueDirectory and retained history/tables via RallybookHubCore. Country/category/league navigation, search, season and snapshot filters, overview, standings, results, upcoming fixtures, calendar grouped by Thai date, teams and coverage. Existing Football V11/V12 pages remain available.
+
+Season filters use explicit single ESPN league-season keys; records without evidence remain visible in all-period view. Future fixtures require scheduled status, a timezone-qualified future kickoff and no explicit conflict or unconfirmed kickoff. Standings are provider snapshots, not reconstructed. No new API calls to external providers. No claim of full worldwide coverage.
+
+Run: node scripts/check-football-leagues-v13.cjs. Follow-up: timeline chart, favorite leagues, team/player deep links, official bracket data, independent browser smoke test and coverage audit.
+
+## V13.2
+Adds browser-local favorites, Thai-date presets, kickoff timeline (not inferred match duration), week/month summaries and sport-center entry. Synced latest main to preserve concurrent standings/form and badminton navigation changes. Legacy page guard checks actual body ID. Timeline displays up to 31 dates; table pagination remains independent.
+
+## V13.3
+Observed standings history: previous calendar week, prior numeric season, or explicit older snapshot of the same ESPN competition. Exact provider league key and verified team ID required; scope must match for rank deltas. Cross-season points deltas are not calculated. Weekly chart uses the latest actual observation in each Thai week; duplicate latest observations are ambiguous, no synthetic data or interpolation across missing weeks. Best/worst refers only to observed weekly samples. Existing standalone standings form and season comparison remain available. Main synchronized again to preserve concurrent work.
+
+## V13.4
+League form table 5/10/15/20/25, overall/verified home/away, cutoff at selected source snapshot observation. Rejects duplicate IDs, aliases, pair/time, inconsistent scores, uncertain identity, ambiguous season and mismatched Thai date. Only full windows ranked within group; query does not change ranks. Points are form-only 3/1/0. Weekly points chart and CSV exports with formula escaping. Restores static anchor for dynamically rendered Five-Sport Coverage panel to resolve navigation regression without removing the existing panel.
+
+## V13.5
+Team A/B comparison with verified source team identities, common league-season, form 5–25, overall/verified home/away, goal and W/D/L charts, two-team weekly rank/points chart for matching scopes, same-season all-venue H2H, CSV and source-bound links to existing club profiles. The form index checks duplicates against the full loaded match archive. Historical form uses kickoff cutoff, not a claim that the current archived result was already known at the snapshot time. Main now includes the Five-Sport Coverage anchor fix independently; preserve its newer dashboard files.

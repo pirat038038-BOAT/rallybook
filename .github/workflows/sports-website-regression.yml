@@ -10,6 +10,9 @@ on:
       - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
+      - 'dist/football-leagues.*'
+      - 'dist/football.js'
+      - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
       - 'dist/sport-center-dashboard.js'
@@ -52,6 +55,9 @@ on:
       - 'dist/daily-overview.html'
       - 'dist/sport-center.html'
       - 'dist/sports-navigation.*'
+      - 'dist/football-leagues.*'
+      - 'dist/football.js'
+      - 'scripts/check-football-leagues-v13.cjs'
       - 'dist/badminton-league-center.*'
       - 'scripts/check-badminton-league-center.cjs'
       - 'dist/sport-center-dashboard.js'
@@ -96,6 +102,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check dist/football-leagues.js
+      - run: node scripts/check-football-leagues-v13.cjs
       - run: node --check dist/tournament-timeline.js
       - run: node tests/tournament-timeline.cjs
       - run: node scripts/check-daily-tournaments.cjs
