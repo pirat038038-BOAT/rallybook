@@ -1,8 +1,10 @@
 name: Live Tennis API free collector
+run-name: Live Tennis API free collector · ${{ github.event_name }}
 on:
   pull_request:
     paths:
       - scripts/live-tennis-free-collect.py
+      - scripts/tennis-fallback-trigger.py
       - scripts/tennis-workers-sidecar.py
       - scripts/prepare-independent.py
       - dist/daily.js
@@ -15,11 +17,20 @@ on:
       # A deliberate sample request, not every code deployment.
       - docs/live-tennis-free-fixture-sweep.md
       - scripts/live-tennis-free-collect.py
+      - scripts/tennis-fallback-trigger.py
       - scripts/tennis-workers-sidecar.py
       - .github/workflows/live-tennis-free.yml
   schedule:
     # Three opportunities for one collection per hour; the persisted clock gates retries.
-    - cron: '7,27,47 * * * *'
+    - cron: '11,31,51 * * * *'
+  # A scheduled watchdog can still arrive when this workflow's own cron does not.
+  workflow_run:
+    workflows:
+      - Rallybook hourly five-sport data refresh
+      - Tennis Daily public hourly freshness monitor
+      - Tennis Daily coverage watchdog
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_free_request:
@@ -35,10 +46,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: live-tennis-free-collector
+  group: live-tennis-free-collector-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_run' && (github.event.workflow_run.event != 'schedule' || github.event.workflow_run.run_attempt != 1 || github.event.workflow_run.head_repository.full_name != github.repository)) && format('ignored-{0}', github.run_id) || 'production' }}
   cancel-in-progress: false
 jobs:
   offline:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.head_repository.full_name == github.repository)
+    outputs:
+      scheduled_fallback: ${{ steps.fallback.outputs.accepted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -48,6 +62,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python scripts/tennis-fallback-trigger.py --self-test
+      - name: Verify the scheduled upstream event before any credential is available
+        id: fallback
+        if: github.event_name == 'workflow_run'
+        run: python scripts/tennis-fallback-trigger.py
       - run: python scripts/live-tennis-free-collect.py --self-test
       - run: python scripts/tennis-workers-sidecar.py --self-test
       - run: python -m py_compile scripts/prepare-independent.py
@@ -147,7 +166,7 @@ jobs:
 
   publish_workers:
     needs: offline
-    if: github.repository == 'pirat038038-BOAT/rallybook' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request && !inputs.sample_history))
+    if: github.repository == 'pirat038038-BOAT/rallybook' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_run' && needs.offline.outputs.scheduled_fallback == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request && !inputs.sample_history))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:

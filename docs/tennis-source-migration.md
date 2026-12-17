@@ -38,3 +38,17 @@ The Daily supplement displays the provider's explicit qualifying label or a
 known main-draw code when it explicitly states non-qualifying. Unknown draw
 types remain unknown. This metadata comes from the fixture response, at no
 additional quota cost, and does not identify a canonical player or tournament.
+
+## Hourly delivery fallback
+
+The collector's native schedule is minute 11, 31 and 51 UTC. A first-attempt
+completion of the same repository's scheduled five-sport refresh, public
+freshness monitor or Tennis Daily coverage watchdog can also wake it if its
+own cron did not arrive. Failures can act as a wake; no files, artifacts or
+other output from the upstream run are consumed. Pushes, PRs, manual runs,
+reruns, forks and other chains cannot activate this fallback. Both scheduled
+paths share production concurrency, the 38-minute observation reuse gate and
+the existing free usage check before each of at most two data requests.
+Readback and browser verification still run on the actual Workers output.
+If GitHub delays all qualifying schedules, this is not a separate scheduler and
+cannot guarantee a 60-minute interval.
