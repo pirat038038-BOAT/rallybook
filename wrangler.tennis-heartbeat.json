@@ -4,6 +4,7 @@
   "compatibility_date": "2026-11-21",
   "workers_dev": false,
   "preview_urls": false,
+  "services": [{"binding": "RALLYBOOK_SITE", "service": "rallybook-sports"}],
   "triggers": {"crons": ["*/10 * * * *"]},
   "observability": {"enabled": true, "head_sampling_rate": 1}
 }

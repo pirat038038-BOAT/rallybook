@@ -2,6 +2,8 @@
 
 `rallybook-tennis-heartbeat` is a separate Cloudflare Worker with no public
 route. Its ten-minute cron checks the public Bangkok daily fixture timestamp.
+It reads only the website's public data route through a same-account Cloudflare
+Service Binding, instead of an HTTP subrequest to the sibling workers.dev URL.
 It does not hold the tennis provider key, read raw provider data, or publish
 files. The existing GitHub Actions collector still carries all quota checks,
 the 38-minute reuse gate and production readback.
