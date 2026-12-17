@@ -879,7 +879,8 @@ def refresh():
  print('Priority listing coverage:',json.dumps(report['priorityListingCoverage'],sort_keys=True),flush=True)
  if not fresh:
   error=RuntimeError('No verified fresh listing matches; existing archive retained')
-  error.listingOutage=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
+  error.listingOutage=report['listingOutageAssessment']
+  error.listingOutage['priorityListingCoverage']=report['priorityListingCoverage']
   print('Tennis listing outage:',json.dumps(error.listingOutage,sort_keys=True),flush=True)
   raise error
  report['listingUnconfirmedTerminal']=0
