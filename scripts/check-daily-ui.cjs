@@ -1217,3 +1217,5 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(label({...idx,dates:{},currentSourceState:'retained_unverified'},now).includes('รอบล่าสุดยังไม่ยืนยันต้นทาง'));
  console.log('PASS V2.14 source health: exact snapshot, stale source, zero delta and date isolation');
 }
+
+require('../tests/tennis-daily-refresh.cjs')().catch(error=>{console.error(error);process.exitCode=1});
