@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/check-tennis-hourly-public.cjs'
       - 'scripts/refresh-daily.py'
+      - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-production-probe.yml'
   workflow_dispatch:
 permissions:
@@ -16,13 +17,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: scripts/check-tennis-hourly-public.cjs
+          sparse-checkout: |
+            scripts/check-tennis-hourly-public.cjs
+            scripts/recover-tennis-hourly-public.cjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node scripts/check-tennis-hourly-public.cjs --self-test
       - run: node scripts/check-tennis-hourly-public.cjs --production --self-test
+      - run: node scripts/recover-tennis-hourly-public.cjs --self-test
+      - run: node scripts/recover-tennis-hourly-public.cjs --production --self-test
   collector-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
