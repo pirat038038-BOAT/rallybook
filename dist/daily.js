@@ -732,7 +732,7 @@ function tennisTypeText(g){return Object.entries(tennisTypeLabels).filter(([k])=
 function tournamentGroups(rows){
  const groups=new Map(),seen=new Set();
  for(const r of rows){if(r.id&&seen.has(r.id))continue;if(r.id)seen.add(r.id);const e=r.event,key=e.groupKey||e.url;let g=groups.get(key);
-  if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',level:e.level||'ไม่ระบุระดับ',watchLevel:e.watchLevel??e.level??'',country:e.country||e.hostName||'',gender:e.gender||'',matches:0,scheduled:0,live:0,completed:0,other:0,priced:0,partial:0,missing:0,priceUnknown:0,fixtures:[]};groups.set(key,g)}
+  if(!g){g={key,title:e.title||'ยังไม่ระบุรายการ',level:e.level||'ไม่ระบุระดับ',watchLevel:e.watchLevel??e.level??'',country:e.country||e.hostName||'',gender:e.gender||'',matches:0,scheduled:0,live:0,completed:0,other:0,priced:0,partial:0,missing:0,priceUnknown:0,timeEligible:0,timedMatches:0,fixtures:[]};groups.set(key,g)}
   g.matches++;const type=tennisMatchType(r);g.types??={};g.types[type]=(g.types[type]||0)+1;tournamentAddKickoff(g,r);g.fixtures.push({id:r.id,a:r.a?.name||'',b:r.b?.name||'',status:r.status});g[tournamentPriceState(r,true,!!r.supplemental)]++;if(r.status==='completed')g.completed++;else if(r.status==='scheduled'||r.status==='live')g[r.status]++;else g.other++;
  }
  return [...groups.values()].sort((a,b)=>levelPosition(b.level)-levelPosition(a.level)||dailyNumericCollator.compare(a.title,b.title)||String(a.key).localeCompare(String(b.key)));
