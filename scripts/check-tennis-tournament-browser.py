@@ -159,6 +159,14 @@ def verify(page, url, width):
     expect(page.get_by_role('heading', name='ความครบถ้วนตามคอลัมน์')).to_be_visible()
     assert not errors, errors
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    page.locator('[data-future-days="14"]').click()
+    expect(page.locator('#to')).to_have_value('2026-12-29')
+    page.locator('[data-future-days="30"]').click()
+    expect(page.locator('#to')).to_have_value('2027-01-14')
+    page.reload()
+    expect(page.locator('#to')).to_have_value('2027-01-14')
+    expect(page.locator('#match-xlsx')).to_be_enabled(timeout=30_000)
+    assert not errors, errors
     print(f'PASS Chromium {width}px: history, profiles, stages, comparison, CSV, Excel and coverage', flush=True)
 
 
