@@ -834,6 +834,13 @@ def refresh():
   try:
    body=fetch(url);digest=hashlib.sha256(body).hexdigest()
    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
+   # A successful HTTP response can still be a generic or undated page.
+   # Retry only priority dates once, with the same verified parser and URL.
+   if day in (TODAY,TODAY+dt.timedelta(days=1)) and not rows and not listing_empty_allowed(day,TODAY,shape):
+    time.sleep(2)
+    shape={};digest=None
+    body=fetch(url);digest=hashlib.sha256(body).hexdigest()
+    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    if not rows and not listing_empty_allowed(day,TODAY,shape):raise ValueError('No verified dated match rows')
    return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape}
   except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
