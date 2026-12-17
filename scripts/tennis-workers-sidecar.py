@@ -1,4 +1,4 @@
-"""Validate, pace and persist the first-page LiveTennisAPI supplement."""
+"""Validate, pace and persist the quota-bounded LiveTennisAPI supplement."""
 import datetime as dt
 import gzip
 import hashlib
@@ -40,7 +40,12 @@ def validate(raw, day):
         raise ValueError('Invalid source day or API scope')
     rows = doc['matches']
     returned = scope.get('rowsReturned')
-    if not isinstance(rows, list) or type(returned) is not int or not 0 < len(rows) <= returned <= 200:
+    pages=scope.get('pagesRead',1)  # Legacy observations did not record this field.
+    overlap=scope.get('overlapRowsSkipped',0)
+    if (type(pages) is not int or pages not in (1,2) or type(overlap) is not int or
+            not 0<=overlap<=(200 if pages==2 else 0) or
+            (pages==2 and (type(returned) is not int or returned<=200 or scope.get('continuation')!='observed')) or
+            not isinstance(rows,list) or type(returned) is not int or not 0<len(rows)<=returned-overlap<=pages*200 or returned>pages*200):
         raise ValueError('Invalid or empty source rows')
     seen = set()
     for row in rows:
@@ -160,6 +165,12 @@ def self_test():
     assert decision(pack(doc),day,t+dt.timedelta(minutes=37,seconds=59))=='reuse'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=38))=='collect'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=47))=='collect'
+    extended={**doc,'scope':{**doc['scope'],'pagesRead':2,'rowsReturned':201,'overlapRowsSkipped':1,'continuation':'observed'}}
+    assert validate(pack(extended),day)['scope']['pagesRead']==2
+    for bad_scope in ({'pagesRead':3},{'rowsReturned':401},{'continuation':'invalid_page'},{'overlapRowsSkipped':201}):
+        try:validate(pack({**extended,'scope':{**extended['scope'],**bad_scope}}),day)
+        except ValueError:pass
+        else:raise AssertionError('Invalid continuation evidence accepted')
     tomorrow='2026-12-18'
     late='2026-12-17T23:55:00+07:00'
     future_row={**row,'date':tomorrow,'start':tomorrow+'T13:05:00+07:00','checkedAt':late}

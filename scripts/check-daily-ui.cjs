@@ -133,6 +133,8 @@ for(const status of ['live','completed','cancelled','postponed','walkover','reti
  assert(summary.includes('หน้าแรก')&&summary.includes('เวลาไทย')&&summary.includes('เกิน 1 ชม.'));
 }
 
+const twoPages=api.supplementalTennisRow(ltaRow,'2026-12-17','LiveTennisAPI',{pagesRead:2,overlapRowsSkipped:3});
+assert(api.liveTennisDailySummary([twoPages],Date.parse(ltaStamp)).includes('2 หน้า ของ /fixtures · ตัดแถวซ้ำระหว่างหน้า 3 แถว'));
 console.log('PASS: supplemental tennis rows retain schema and avoid invented profiles or results');
 assert.equal(api.dailyLevel({title:'UTR Pro Tennis Series 5',url:'https://www.tennisexplorer.com/utr-pro-tennis-series-5/2026/wta-women/',level:'WTA'}),'UTR Series');
 assert.equal(api.dailyLevel({title:'Wimbledon Juniors',level:'ATP'}),'Junior');
