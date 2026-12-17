@@ -161,12 +161,13 @@ function dailyPrimaryRequest(date){
 function dailyInputRequests(date,hasPrimary){
  // Reuse the in-flight prefetched shard rather than transferring the same file twice.
  const primary=hasPrimary?dailyPrimaryRequest(date):Promise.resolve({matches:[]});
- const overlay=Promise.resolve().then(()=>window.RallybookHubCore?.get('moviodds-daily/tennis/'+date+'.json.gz')).catch(()=>null);
+ const overlay=Promise.all(['moviodds-daily/tennis/'+date+'.json.gz','live-tennis-daily/tennis/'+date+'.json.gz'].map(path=>Promise.resolve().then(()=>window.RallybookHubCore?.get(path)).catch(()=>null)));
  return {primary,overlay};
 }
 function fetchDailyInputs(date,hasPrimary){const {primary,overlay}=dailyInputRequests(date,hasPrimary);return Promise.all([primary,overlay])}
-function dailySupplementRows(overlay,date){
- return overlay?.sport==='tennis'&&overlay.date===date&&Array.isArray(overlay.matches)?overlay.matches.filter(m=>m.supplemental===true&&m.provider==='MoviOdds'&&m.date===date&&typeof m.id==='string'&&m.id.startsWith('mo-tennis-')).map(m=>supplementalTennisRow(m,date)):[];
+function dailySupplementRows(overlays,date){
+ const sources=Array.isArray(overlays)?overlays:[overlays];
+ return sources.flatMap(overlay=>overlay?.sport==='tennis'&&overlay.date===date&&Array.isArray(overlay.matches)?overlay.matches.filter(m=>m.date===date&&((overlay.provider!=='LiveTennisAPI'&&m.supplemental===true&&m.provider==='MoviOdds'&&typeof m.id==='string'&&m.id.startsWith('mo-tennis-'))||(overlay.provider==='LiveTennisAPI'&&m.provider==='LiveTennisAPI'&&typeof m.id==='string'&&m.id.startsWith('lta-tennis-')))).map(m=>supplementalTennisRow(m,date,overlay.provider)):[]);
 }
 async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
  const data=await requests.primary;
@@ -369,12 +370,12 @@ const hostCode=official?.hostCountry,hostMatch=official?.source?.match(/^https:\
 const event={...archived,...catalogueEvent,...(official?{metadataSource:official.source}:{}),...(official&&typeof official.prize==='number'&&Number.isFinite(official.prize)&&official.prize>0&&official.prize<1e9&&['USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY'].includes(official.currency)?{prize:official.prize,currency:official.currency,prizeSource:official.source}:{}),...(!archived.country&&!archived.hostName&&host?{country:host,countrySource:official.source}:{}),surface:surface||official?.surface,venue:detail.venue||archived.venue||official?.venue,surfaceSource:(detail.surface && detail.source)||archived.surfaceSource||(official?.surface?official.surfaceSource||official.source:null) || (surface===linked?.surface ? linked?.source : archived.metadataSource || archived.url)};const status=verifiedStatus(rawStatus,date,time,verification?.checkedAt);return {id,date,time,event:{...event,watchLevel:event.level||'',level:dailyLevel(event),estimatedTier:itfTier(event).estimated,gender:named?candidate.gender:recoveredGender||matchGender||event.gender},a:{...(sourceRegistry.players[a]||{}),url:sourceRegistry.players[a]?.url||'https://www.tennisexplorer.com/'+a+'/'},b:{...(sourceRegistry.players[b]||{}),url:sourceRegistry.players[b]?.url||'https://www.tennisexplorer.com/'+b+'/'},status,winner:status==='unconfirmed'||status==='cancelled'||status==='postponed'?null:winner,score:score||'',prices:prices||[null,null],round:round==='QUAL'?'รอบคัดเลือก':round==='JUNIOR'?'เยาวชน':round||detail.round,discipline,basis,sourceDate,ranks:ranks||[],ages:ages||[],verification}}
 function partialOdds(prices,winner,url){return prices.map((n,i)=>typeof n==='number'&&n>1?'<td class="odds'+(winner?(winner===i+1?' odds-won':' odds-lost'):'')+'"><strong>'+dailyPriceFormat.format(n)+'</strong><a href="'+url+'" target="_blank" rel="noopener">ราคาตามต้นทาง ↗</a></td>':'<td class="odds missing">ยังไม่มีราคายืนยัน</td>').join('')}
 
-function supplementalTennisRow(m,date){
- const source='https://moviodds.com/odds?sport=tennis';
+function supplementalTennisRow(m,date,provider='MoviOdds'){
+ const source=provider==='LiveTennisAPI'?'https://livetennisapi.com/':'https://moviodds.com/odds?sport=tennis';
  const rawStart=Date.parse(m.start),status=m.status==='scheduled'&&rawStart>Date.now()?'scheduled':'unconfirmed';
- return {id:m.id,date,time:m.time,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:'ยังไม่ยืนยันระดับ'}),gender:'',country:''},
+ return {id:m.id,date,time:m.time,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:'ยังไม่ยืนยันระดับ'}),gender:m.gender||'',surface:m.surface||'',country:''},
   a:{name:m.a},b:{name:m.b},prices:m.prices||[null,null],ranks:[],ages:[],discipline:'',round:'',score:'',winner:null,status,supplemental:true,source,
-  verification:{checkedAt:m.checkedAt},priceInfo:m.priceInfo};
+  provider,verification:{checkedAt:m.checkedAt},priceInfo:m.priceInfo};
 }
 function compactTennisEvidence(r,source,now=Date.now()){
  const stamp=r.verification?.checkedAt,t=Date.parse(stamp),valid=Number.isFinite(t)&&t<=now;
@@ -382,7 +383,7 @@ function compactTennisEvidence(r,source,now=Date.now()){
  const old=valid&&!terminal&&now-t>3600000;
  const time=valid?dailyEvidenceTime.format(new Date(t)):'ไม่ทราบเวลา';
  const dateText=v=>{const d=Date.parse(v);return Number.isFinite(d)&&d<=now?esc(dailyEvidenceDate.format(new Date(d)))+' เวลาไทย':'ยังไม่ยืนยันเวลา'};
- const provider=r.supplemental?'MoviOdds':'TennisExplorer';
+ const provider=r.supplemental?(r.provider||'MoviOdds'):'TennisExplorer';
  return '<details class="source-evidence-compact"><summary style="cursor:pointer;line-height:1.45"><b>ยืนยันข้อมูล (1)</b><br><small style="margin:0;white-space:nowrap">ล่าสุด '+esc(time)+'</small>'+(old?'<small style="margin:0;color:#9b531d">เก่า &gt;1 ชม.</small>':'')+'</summary><div style="margin-top:6px"><small>'+( /^https?:\/\//i.test(source||'')?'<a href="'+esc(source)+'" target="_blank" rel="noopener">'+provider+' · ต้นทาง</a>':provider)+'</small><small>ยืนยันข้อมูลแมตช์: '+dateText(stamp)+'</small>'+(old?'<small style="color:#9b531d">ข้อมูลเดิม · เกิน 1 ชม. · ยังไม่ยืนยันรอบใหม่</small>':'')+(!valid&&r.updatedAt?'<small>เวลาชุดข้อมูล (ไม่ใช่เวลายืนยันแมตช์): '+dateText(r.updatedAt)+'</small>':'')+(r.priceInfo?.checkedAt?'<small>ยืนยันราคา: '+dateText(r.priceInfo.checkedAt)+'</small>':'')+'</div></details>';
 }
 // Coverage counts matches with recorded metadata, not unique events or independently verified records.
@@ -1651,9 +1652,9 @@ function dailySupplementSignature(rows){
 async function refreshDailySupplement(){
  const date=value('daily-date'),seq=renderSeq;
  if(lastLoadedDailyDate!==date)return;
- const overlay=await Promise.resolve().then(()=>window.RallybookHubCore?.get('moviodds-daily/tennis/'+date+'.json.gz')).catch(()=>null);
- if(seq!==renderSeq||date!==value('daily-date')||overlay?.sport!=='tennis'||overlay.date!==date||!Array.isArray(overlay.matches))return;
- const extras=dailySupplementRows(overlay,date);
+ const overlays=await Promise.all(['moviodds-daily/tennis/'+date+'.json.gz','live-tennis-daily/tennis/'+date+'.json.gz'].map(path=>Promise.resolve().then(()=>window.RallybookHubCore?.get(path)).catch(()=>null)));
+ if(seq!==renderSeq||date!==value('daily-date'))return;
+ const extras=dailySupplementRows(overlays,date);
  if(dailySupplementSignature(lastRows)===dailySupplementSignature(extras))return;
  lastRows=[...lastRows.filter(r=>!r.supplemental),...extras];
  eventOptions();drawDaily();
