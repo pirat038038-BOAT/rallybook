@@ -21,6 +21,19 @@ COLLECT_AFTER = dt.timedelta(minutes=38)
 STATUSES = {'scheduled', 'live', 'completed', 'cancelled', 'postponed', 'retired', 'walkover', 'unconfirmed'}
 
 
+ROUND_MAIN={'F','SF','QF','R16','R32','R64','R128','RR','BR','ER'}
+
+
+def valid_round(row):
+    q=row.get('isQualifying')
+    label=row.get('roundLabel')
+    code=row.get('roundCode')
+    return (('isQualifying' not in row or type(q) is bool) and
+            ('roundLabel' not in row or (q is True and isinstance(label,str) and
+             0<len(label.strip())<=80 and not re.search(r'[\x00-\x1f\x7f]',label))) and
+            ('roundCode' not in row or (q is False and isinstance(code,str) and code in ROUND_MAIN)))
+
+
 def clock(value):
     parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
     if parsed.tzinfo is None:
@@ -53,7 +66,7 @@ def validate(raw, day):
         start = clock(row['start']).astimezone(TZ)
         if (not re.fullmatch(r'lta-tennis-[1-9][0-9]*', mid) or mid in seen or row.get('date') != day
                 or row.get('provider') != doc['provider'] or row.get('checkedAt') != doc['checkedAt']
-                or row.get('status') not in STATUSES or start.date().isoformat() != day
+                or row.get('status') not in STATUSES or not valid_round(row) or start.date().isoformat() != day
                 or row.get('time') != start.strftime('%H:%M')
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
                 or (row['status'] == 'scheduled' and start <= stamp)
@@ -180,6 +193,11 @@ def self_test():
     try:validate(pack({**future,'checkedAt':'2026-12-16T23:55:00+07:00'}),tomorrow)
     except ValueError:pass
     else:raise AssertionError('Distant fixture day accepted')
+    assert valid_round({'isQualifying':True,'roundLabel':'Qualifying: final round'})
+    assert valid_round({'isQualifying':False,'roundCode':'SF'})
+    assert not valid_round({'isQualifying':True,'roundCode':'F'})
+    assert not valid_round({'isQualifying':False,'roundCode':'Q1'})
+    assert not valid_round({'roundLabel':'Unknown round'})
     for rows in [[], [row,row], [{**row,'status':'mystery'}], [{**row,'prices':[1,2]}], [{**row,'time':'06:05'}]]:
         try: validate(pack({**doc,'matches':rows}),day)
         except ValueError: pass

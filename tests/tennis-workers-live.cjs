@@ -48,7 +48,7 @@ async function verify(day){
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
-   results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
+   round:el.cells[2].dataset.exportRound,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
   const observed=new Map(rows.map(row=>[row.id,row]));
   assert.equal(rows.length,doc.matches.length);
   for(const match of doc.matches){
@@ -56,6 +56,9 @@ async function verify(day){
    assert(row,'Missing rendered fixture '+match.id);
    if(['completed','cancelled','live','postponed','retired','walkover'].includes(match.status))assert.equal(row.status,match.status);
    if(match.status==='unconfirmed')assert.equal(row.status,'unconfirmed');
+   if(match.isQualifying===true)assert.equal(row.round,match.roundLabel||'รอบคัดเลือก');
+   if(match.roundCode)assert(row.round);
+   if(match.isQualifying===undefined)assert.equal(row.round,'');
    assert(row.results.includes('ไม่มีผลยืนยัน')&&row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน')));
   }
   console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
