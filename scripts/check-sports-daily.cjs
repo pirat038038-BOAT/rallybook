@@ -882,3 +882,42 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(S.badmintonCalendarLine({...m,alsoReportedBy:[{mappingConflict:true}]},now),'');
  console.log('PASS badminton title level uses exact fixture binding and its own source link');
 }
+
+// A stored quote, a stage-verified fresh quote, and category components are independent.
+{
+ const now=Date.parse('2026-12-17T14:00:00Z');
+ const row={id:'f',date:'2026-12-17',start:'2026-12-17T14:30:00Z',time:'21:30',
+  a:'A',b:'B',provider:'ESPN',source:'https://www.espn.com/football/',status:'scheduled',
+  discipline:'teams',gender:'',prices:[1.8,2.4],priceInfo:{market:'match_winner',
+   checkedAt:'2026-12-17T13:35:00Z',source:'https://www.espn.com/football/',draw:3.5,stage:'prematch'}};
+ const field=(r,name)=>S.dailyMissingColumns([r],'football',now).find(x=>x.name===name);
+ assert.equal(field(row,'ประเภทการแข่งขัน').missing,0);
+ assert.equal(field(row,'เพศการแข่งขัน').missing,1);
+ assert.equal(field(row,'รายละเอียด / ที่มา').missing,0);
+ for(const side of ['A','X','B']){
+  assert.equal(field(row,'ราคา '+side+' ตรวจภายใน 1 ชม.').missing,0);
+  const wrong={...row,priceInfo:{...row.priceInfo,stage:'inplay'}};
+  assert.equal(field(wrong,'ราคา '+side).missing,0);
+  assert.equal(field(wrong,'ราคา '+side+' ตรวจภายใน 1 ชม.').missing,1);
+ }
+ const done={...row,status:'completed',winner:1,sourceConflicts:[{}]};
+ assert.equal(field(done,'ผลการแข่งขัน').missing,1);
+ assert.equal(field({...done,sourceConflicts:[]},'ผลการแข่งขัน').missing,0);
+ assert.equal(field(row,'ผลการแข่งขัน'),undefined);
+ console.log('PASS football audit splits type, stage-bound freshness, final result and source without inflating stored coverage');
+}
+
+{
+ const f={ids:['a','b'],start:'2026-12-17T20:00:00+07:00',footballBoundRecentForm:[{basis:'same_provider_team_id_exact_name_verified_archive',counts:[1,1,0],firstDay:'2026-12-05',lastDay:'2026-12-10',matchIds:['old-one','old-two']},null]};
+ const row={id:'fixture',date:'2026-12-17',start:f.start,aId:'a',bId:'b',a:'A',b:'B',form:f,status:'scheduled',
+   prices:[1.8,2.4],priceInfo:{draw:3.75,drawBookmaker:'Book',sameBookmaker:true,source:'https://scores24.live/',checkedAt:'2026-12-16T00:00:00Z'}};
+ const cell=(r,h)=>S.rowCells(r,'football')[S.columns('football').indexOf(h)];
+ assert(cell(row,'เสมอ ทีมA').includes('1 (50%)')&&cell(row,'เสมอ ทีมA').includes('ไม่ใช่สถิติฤดูกาล'));
+ assert(cell(row,'แพ้ ทีมA').includes('0 (0%)'));
+ assert(!cell({...row,bId:'wrong'},'เสมอ ทีมA').includes('1 (50%)'));
+ assert(cell({...row,standings:[{season:'verified',played:5,wins:2,draws:2,losses:1},null]},'เสมอ ทีมA').includes('2 (40%)'));
+ const quote=cell(row,'ราคา X');assert(quote.includes('3.75')&&quote.includes('Book')&&quote.includes('ตรวจราคา X')&&quote.includes('เกิน'));
+ assert(!cell({...row,priceInfo:{...row.priceInfo,sameBookmaker:false}},'ราคา X').includes('ชุดราคา A/X/B เดียวกัน'));
+ assert(!cell({...row,priceInfo:{...row.priceInfo,source:'javascript:unsafe'}},'ราคา X').includes('javascript:'));
+ console.log('PASS exact-bound prior-match W/D/L and auditable draw odds, no season overwrite');
+}

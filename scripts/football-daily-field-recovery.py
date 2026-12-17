@@ -238,6 +238,23 @@ ESPN_GENDER_TITLES={
     'sco.1':{'Scottish Premiership'},'sco.2':{'Scottish Championship'},
     'bra.1':{'Brazilian Serie A'},'jpn.1':{'Japanese J.League'},
 }
+# Reviewed alternate display names in ESPN's own all-feed snapshots.
+# These do not change the standings crosswalk or authorize a table import.
+ESPN_GENDER_DISPLAY_ALIASES={
+    'eng.2':{'EFL Championship'},'eng.3':{'EFL League One'},
+    'eng.4':{'EFL League Two'},'eng.5':{'National League'},
+    'ger.1':{'Bundesliga'},'ger.2':{'2. Bundesliga'},
+    'ned.1':{'Eredivisie'},'ned.2':{'Keuken Kampioen Divisie'},
+    'ita.1':{'Serie A'},'ita.2':{'Serie B'},'jpn.1':{'Japanese J1 League'},
+    'aus.1':{'A-League Men'},'ksa.1':{'Saudi Pro League'},
+    'sco.1':{'SPFL Premiership'},'sco.2':{'SPFL Championship'},
+    'uefa.europa.conf':{'UEFA Conference League, League Phase'},
+    'esp.copa_del_rey':{'Copa del Rey, Round of 32'},
+    'eng.league_cup':{'Carabao Cup, Quarterfinals'},
+    'ned.cup':{'KNVB Beker, Second Round'},
+    'fra.coupe_de_france':{'Coupe de France, Round of 64'},
+    'por.taca.portugal':{'Taca de Portugal, 5th Round'},
+}
 # Additional exact senior men's competition identities. This registry is
 # classification-only: it never authorizes a standings or odds join.
 GENDER_BETA_ADDITIONAL={
@@ -248,6 +265,8 @@ GENDER_SCORES24_ADDITIONAL={
     ('Netherlands','Keuken Kampioen Divisie'):'ned.2',
     ('Europe','UEFA Europa League - League stage'):'uefa.europa',
     ('Europe','UEFA Conference League - League stage'):'uefa.europa.conf',
+    ('Europe','UEFA Conference League'):'uefa.europa.conf',
+    ('Spain','Copa del Rey'):'esp.copa_del_rey',
 }
 def additional_gender_scope(row,ids):
     provider=row.get('provider');source=row.get('source','');mid=row.get('id','')
@@ -272,6 +291,8 @@ def additional_gender_scope(row,ids):
         if not isinstance(slug,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,160}',slug) or c.get('tableKey')!='Scores24|football|'+slug:return None
         if c.get('providerMatchId')!=sid or c.get('source')!=source or c.get('leagueName')!=row.get('competition') or c.get('teamIds')!=[str(v) for v in ids] or c.get('sourceTeamIds')!=[str(v) for v in ids]:return None
         slugs.add(slug)
+    expected={'UEFA Conference League':'uefa-europa-conference-league','Copa del Rey':'spain-copa-del-rey'}
+    if scope[1] in expected and slugs!={expected[scope[1]]}:return None
     return code if len(slugs)==1 else None
 
 def gender_scope(row,ids):
@@ -286,13 +307,26 @@ def gender_scope(row,ids):
     for c in contexts:
         if not isinstance(c,dict) or c.get('provider')!='ESPN' or c.get('tableEligible') is False:return None
         code=c.get('leagueSlug');year=c.get('seasonYear')
-        if not isinstance(code,str) or code not in ESPN_GENDER_TITLES or type(year) is not int or not 1900<=year<=2100:return None
+        if not isinstance(code,str) or type(year) is not int or not 1900<=year<=2100:return None
         if c.get('feed')!='soccer/'+code or c.get('tableKey')!=f'ESPN|soccer/{code}|{year}' or c.get('teamIds')!=[str(v) for v in ids] or c.get('source')!=row.get('source'):return None
         # leagueName may be the generic all-board title. The canonical
         # competition must itself explicitly name this domestic competition.
-        if row.get('competition') not in ESPN_GENDER_TITLES[code]:return None
+        title=row.get('competition')
+        if title not in ESPN_GENDER_TITLES.get(code,()):
+            event_id=row['id'].removeprefix('espn-football-')
+            match_url=r'https://www\.espn\.com/soccer/match/_/gameId/'+re.escape(event_id)+r'(?:/[^/?#\s]+)?/?'
+            if (title not in ESPN_GENDER_DISPLAY_ALIASES.get(code,()) or
+                    not re.fullmatch(match_url,row['source']) or row.get('roundConflict')):return None
         codes.add(code)
     return next(iter(codes)) if len(codes)==1 else None
+
+# The exact round suffix is an observation from this fixture's provider title.
+# A generic/cross-provider label or a contradictory round does not qualify.
+ESPN_NATIVE_TITLED_ROUNDS={
+    'uefa.europa.conf':'League Phase','esp.copa_del_rey':'Round of 32',
+    'eng.league_cup':'Quarterfinals','ned.cup':'Second Round',
+    'fra.coupe_de_france':'Round of 64','por.taca.portugal':'5th Round',
+}
 
 # Apply only reviewed exact provider competition identities, not name guesses.
 def recover_verified_competition_type(row,now=None):
@@ -311,8 +345,17 @@ def recover_verified_competition_type(row,now=None):
             row['discipline']='teams'
             row.setdefault('fieldEvidence',{})['discipline']={**p,'basis':'verified football fixture with distinct team IDs'}
             n+=1
-    if row.get('genderConflict') or row.get('gender') or row.get('discipline')!='teams':return n
     code=gender_scope(row,ids)
+    round_name=ESPN_NATIVE_TITLED_ROUNDS.get(code)
+    if (row['provider']=='ESPN' and round_name and not row.get('round') and
+            not row.get('roundConflict') and not row.get('genderConflict') and row.get('gender') in (None,'','men') and
+            row['competition'].endswith(', '+round_name)):
+        p=proof(row,'round')
+        if p:
+            row['round']=round_name
+            row.setdefault('fieldEvidence',{})['round']={**p,'basis':'exact ESPN fixture and reviewed competition title suffix','leagueCode':code}
+            n+=1
+    if row.get('genderConflict') or row.get('gender') or row.get('discipline')!='teams':return n
     labels=' '.join(str(row.get(k) or '') for k in ('competition','a','b'))
     if not code or re.search(r"\b(?:women(?:s)?|female|ladies|mixed|girls|u[ -]?\d{2}|youth|reserve(?:s)?|esoccer|efootball|simulated|subsoccer|short football)\b|\(w\)|\b(?:3x3|4x4|5x5|6x6|7x7)\b",labels,re.I):return n
     p=proof(row,'gender')

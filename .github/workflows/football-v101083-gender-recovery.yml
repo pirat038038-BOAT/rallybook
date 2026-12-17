@@ -7,6 +7,9 @@ on:
       - 'scripts/refresh-sports-daily.py'
       - 'scripts/football-v913-column-audit.py'
       - 'scripts/check-football-v101083-gender-recovery.py'
+      - 'scripts/check-football-daily-stored-recovery.py'
+      - 'scripts/recover-football-daily-columns.py'
+      - 'scripts/team-match-form.py'
       - '.github/workflows/football-v101083-gender-recovery.yml'
 permissions:
   contents: read
@@ -21,6 +24,7 @@ jobs:
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python -m py_compile scripts/football-daily-field-recovery.py scripts/scores24-sports.py scripts/refresh-sports-daily.py
       - run: python scripts/check-football-v101083-gender-recovery.py
+      - run: python scripts/check-football-daily-stored-recovery.py
       - run: python scripts/check-football-v915-type-recovery.py
       - run: python scripts/check-football-v102-recovery-preview.py
       - run: python scripts/check-football-v109-hourly-metadata.py

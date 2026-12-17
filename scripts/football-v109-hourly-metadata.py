@@ -1,4 +1,4 @@
-"""Apply only verified missing football type fields; no requests or independent writes."""
+"""Apply only verified missing football metadata; no requests or independent writes."""
 import collections
 import copy
 import pathlib
@@ -19,7 +19,7 @@ def apply(rows, day, now):
     for change in preview['changes']:
         row = by_id.get(change['matchId'])
         field = change['field']
-        if not row or field not in ('gender','discipline') or row.get(field) or row.get('sourceConflicts') or row.get('supplemental'):
+        if not row or field not in ('gender','discipline','round') or row.get(field) or row.get('sourceConflicts') or row.get('supplemental'):
             continue
         evidence = row.get('fieldEvidence')
         if evidence is not None and not isinstance(evidence,dict):

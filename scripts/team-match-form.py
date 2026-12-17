@@ -625,6 +625,29 @@ def basketball_history_windows(history,pair,season=None):
                        'orientationKnownMatches':len(home)+len(away),'orientationUnknownMatches':len(rows)-len(home)-len(away)})
     return {'basis':'retained_completed_matches_before_fixture_bangkok_date','teams':result}
 
+def retain_football_daily_form(record, prior, day, fixture_id):
+    """A retained recovery may only follow the exact same dated fixture."""
+    if not isinstance(prior,dict) or record['ids']!=prior.get('ids') or record['start']!=prior.get('start'):
+        return
+    src=prior.get('footballBoundRecentForm')
+    if not isinstance(src,list) or len(src)!=2:return
+    kept=[]
+    for item in src:
+        v=item.get('counts') if isinstance(item,dict) else None
+        ids=item.get('matchIds') if isinstance(item,dict) else None
+        if (not isinstance(v,list) or len(v)!=3 or not all(type(n) is int and n>=0 for n in v)
+                or not isinstance(ids,list) or not all(isinstance(x,str) and x and x!=fixture_id for x in ids)
+                or not 1<=len(set(ids))==len(ids)==sum(v)<=10
+                or item.get('basis')!='same_provider_team_id_exact_name_verified_archive'):
+            kept.append(None);continue
+        try:
+            first,last,target=dt.date.fromisoformat(item.get('firstDay')),dt.date.fromisoformat(item.get('lastDay')),dt.date.fromisoformat(day)
+        except (ValueError,TypeError):
+            kept.append(None);continue
+        kept.append(item if target-dt.timedelta(days=120)<=first<=last<target else None)
+    if any(kept):record['footballBoundRecentForm']=kept
+
+
 def build(sport, matches, daily_rows, keys, save, football_tables=None, basketball_tables=None):
     cache = ROOT / 'data/previous-league-tables.json.gz'
     previous = json.loads(gzip.decompress(cache.read_bytes())) if cache.exists() else {}
@@ -675,9 +698,17 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
         if date in fixtures_by_date:
             out=ROOT/'dist/sports-detail'/sport/'form'/(date+'.json.gz')
             doc={'matches':records}
+            saved={}
+            if sport=='football' and out.exists():
+                try:
+                    old=json.loads(gzip.decompress(out.read_bytes()))
+                    if isinstance(old,dict):saved=old
+                except (OSError,ValueError):pass
+                old_matches=saved.get('matches')
+                if isinstance(old_matches,dict):
+                    for mid,rec in records.items():retain_football_daily_form(rec,old_matches.get(mid),date,mid)
             if sport=='football' and lookup:
                 path=ROOT/'dist/moviodds-daily/football'/(date+'.json.gz')
-                saved=json.loads(gzip.decompress(out.read_bytes())) if out.exists() else {}
                 overlays=[]
                 if path.exists():
                     overlays=json.loads(gzip.decompress(path.read_bytes())).get('matches',[])
