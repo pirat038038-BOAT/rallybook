@@ -185,6 +185,8 @@
       } catch (error) {
         if (!active() || expired) return;
         stage.disabled = true;
+        stage.onchange = null;
+        clearExports();
         chart.replaceChildren();
         status.textContent = 'เปิดคลังราคาไม่ได้ · ' + error.message;
       } finally {
