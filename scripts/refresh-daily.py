@@ -78,6 +78,13 @@ def listing_outage_summary(proofs,failures):
          'failedPages':len(failures),
          'failedDates':[{'date':p['sourceDate'],'kind':p['failureKind'],'shape':p['listingShapeKind']} for p in failures],
          'identicalFailedResponseDateGroups':[sorted(v) for v in groups.values() if len(v)>1],
+         'priorityRetryEvidence':[{'date':p['sourceDate'],
+                                   'initialShape':p['firstInvalidResponse'].get('listingShapeKind'),
+                                   'initialSha256':p['firstInvalidResponse'].get('sha256'),
+                                   'finalSha256':p.get('sha256'),
+                                   'sameResponse':bool(p.get('sha256') and p.get('sha256')==p['firstInvalidResponse'].get('sha256')),
+                                   'recovered':not bool(p.get('error'))}
+                                  for p in [*proofs,*failures] if isinstance(p.get('firstInvalidResponse'),dict)],
          'archiveRetained':True,'alternativeSourcePublicationAuthorized':False}
 
 def overdue(date,time,now=NOW):
