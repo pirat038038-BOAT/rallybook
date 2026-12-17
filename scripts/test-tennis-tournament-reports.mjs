@@ -18,7 +18,7 @@ const api = new Function(js.slice(start,end) + `
   return {unpack, unique, recordMaster, masterObserved, editionFamilies, perfPlan, scanPerformance,
    performanceAppearances, perfAggregate, perfRate, historyExport, perfCSVText, recordsReport,
    historyHref, profileLinks, performanceChart, recordStats, titleRecords, validArchive,
-   fieldCoverage, dailyCoverageGroups, missingCoverageRows, recentAppearances, comparePerformance, performanceRankingRows, performanceRankSheet};
+   fieldCoverage, dailyCoverageGroups, missingCoverageRows, recoveryPriorityRows, recentAppearances, comparePerformance, performanceRankingRows, performanceRankSheet};
 `)();
 const day = '2026-04-06', key = 'example/2026/atp-men', index = {dates:{[day]:{matches:1}}};
 const player = slug => 'https://www.tennisexplorer.com/player/' + slug + '/';
@@ -391,4 +391,17 @@ test('missing field report excludes future results and unmeasured rankings',()=>
  assert.ok(!missing.includes('Winner'));
  assert.ok(!missing.includes('Previous year ranking A'));
  assert.equal(rows[0][7],missing.length);
+});
+
+test('recovery priorities include only measured daily deficits and sort today first',()=>{
+ const now=new Date('2026-12-17T02:00:00Z');
+ const today={...match,date:'2026-12-17',status:'scheduled',score:null,winner:null,prices:null};
+ const tomorrow={...today,date:'2026-12-18'};
+ const rows=api.recoveryPriorityRows([tomorrow,today],now);
+ assert.ok(rows.length>0);
+ assert.ok(rows.every(r=>r[6]>0&&r[5]<90));
+ assert.deepEqual([...new Set(rows.map(r=>r[0]))],['2026-12-17','2026-12-18']);
+ assert.ok(!rows.some(r=>['Score','Winner','Previous year ranking A'].includes(r[1])));
+ assert.deepEqual(rows.find(r=>r[0]===today.date&&r[1]==='Odds A'),[today.date,'Odds A',1,0,1,0,1]);
+ assert.deepEqual(api.recoveryPriorityRows([],now),[]);
 });
