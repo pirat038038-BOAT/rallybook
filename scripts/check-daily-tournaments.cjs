@@ -91,6 +91,10 @@ for(const [sport,api] of [['tennis',tennis],['football',sports],['basketball',sp
  const gs=api.tournamentGroups([row('a','Cup','23:30'),row('b','Cup','00:00','completed'),row('c','Cup','08:00','live'),row('d','Cup','24:00'),row('e','Cup','05:00','postponed'),row('f','Cup','10:00','scheduled',{timeValid:false}),row('g','Cup','13:00','scheduled',{sourceConflicts:[{}]}),row('a','Cup','23:59'),row('h','Single','12:30'),row('i','Unknown',null),row('j','Cancelled','01:00','cancelled'),row('k','Cup','23:58','walkover'),row('l','Cup','23:59','abandoned')],sport);
  const g=gs.find(x=>x.title==='Cup');
  assert.equal(g.firstTime,'00:00');assert.equal(g.lastTime,'23:30');assert.equal(g.timedMatches,3);assert.equal(g.timeEligible,6);assert.equal(g.matches,9);
+ // The timeline receives these daily groups directly, without snapshotGroup.
+ const unknown=gs.find(x=>x.title==='Unknown'),cancelled=gs.find(x=>x.title==='Cancelled');
+ assert.deepEqual([unknown.timedMatches,unknown.timeEligible],[0,1],sport+' missing kickoff');
+ assert.deepEqual([cancelled.timedMatches,cancelled.timeEligible],[0,0],sport+' cancelled');
  const total=api.tournamentTotals(gs);assert.equal(total.timedMatches,4);assert.equal(total.timeEligible,8);assert.equal(total.firstTime,'00:00');assert.equal(total.lastTime,'23:30');
  const html=api.tournamentListHTML(gs,new Set([g.key]));assert(html.includes('00:00 – 23:30')&&html.includes('ทราบเวลา 3/6'));
  const header=html.match(/<thead[^>]*>([\s\S]*?)<\/thead>/)[1];const foot=html.match(/<tfoot[^>]*>([\s\S]*?)<\/tfoot>/)[1];const n=(header.match(/<th\b/g)||[]).length;

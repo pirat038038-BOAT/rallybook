@@ -60,7 +60,14 @@ function customWindow(start,end){
 }
 function coverageRows(entries,sport){
  const groups=sport==='all'?Object.keys(SPORTS):[sport];
- const sum=es=>{const eligible=es.reduce((n,e)=>n+(Number(e.g.timeEligible)||0),0),known=es.reduce((n,e)=>n+(Number(e.g.timedMatches)||0),0);return {eligible,known,missing:Math.max(0,eligible-known),percent:eligible?100*known/eligible:null};};
+ const sum=es=>{
+  let eligible=0,known=0,unknown=0;
+  for(const {g} of es){
+   if(timeGap(g)===null){unknown++;continue;}
+   eligible+=g.timeEligible;known+=g.timedMatches;
+  }
+  return {eligible,known,unknown,missing:eligible-known,percent:eligible?100*known/eligible:null};
+ };
  return [{sport:'total',...sum(entries)},...groups.map(k=>({sport:k,...sum(entries.filter(e=>entrySport(e,sport)===k))}))];
 }
 function axisTicks(lo,hi,step){const ticks=[lo];for(let t=lo+step;t<hi;t+=step)ticks.push(t);if(hi>lo)ticks.push(hi);return ticks;}
@@ -83,7 +90,14 @@ function timeGap(g){
  return eligible-known;
 }
 function timeGapRows(entries){return entries.filter(e=>timeGap(e.g)>0);}
-function ganttRows(entries,lo,hi){return entries.map(e=>({...e,r:range(e.g)})).filter(e=>!e.r||visibleRange(e.r,lo,hi));}
+// A gap is a whole-day count. Keep it for exports even when the known
+// starts are outside the selected window, without drawing a bar there.
+function ganttRows(entries,lo,hi){
+ return entries.map(e=>{
+  const r=range(e.g);
+  return {...e,r,visible:visibleRange(r,lo,hi),gap:timeGap(e.g)};
+ }).filter(e=>!e.r||e.visible||e.gap>0);
+}
 // Geographic grouping of country/territory labels, not sports federation membership.
 const CONTINENTS={asia:'เอเชีย',europe:'ยุโรป',africa:'แอฟริกา',northAmerica:'อเมริกาเหนือ',southAmerica:'อเมริกาใต้',oceania:'โอเชียเนีย',antarctica:'แอนตาร์กติกา',unknown:'ไม่ระบุ / นานาชาติ'};
 const GEO={
@@ -135,7 +149,10 @@ function historicalAnalysis(days,sports,filters={}){
  }
  return {daily,week,ranking:[...rank.values()].sort((a,b)=>b.matches-a.matches||a.title.localeCompare(b.title))};
 }
-function scopeEntries(entries,selectedOnly,lowOnly){return entries.filter(e=>(!selectedOnly||e.checked)&&(!lowOnly||(Number(e.g.timeEligible)>0&&100*(Number(e.g.timedMatches)||0)/Number(e.g.timeEligible)<90)));}
+function scopeEntries(entries,selectedOnly,lowOnly){
+ return entries.filter(e=>(!selectedOnly||e.checked)&&(!lowOnly||
+  (timeGap(e.g)!==null&&e.g.timeEligible>0&&100*e.g.timedMatches/e.g.timeEligible<90)));
+}
 function cleanFavoriteWindows(input){
  const raw=Array.isArray(input)?input:input?[{name:'ค่าเดิม',...input}]:[],out=[];
  for(const item of raw){if(!item||typeof item.name!=='string'||typeof item.range!=='string'||!['15','30','60'].includes(String(item.step)))continue;
@@ -227,14 +244,20 @@ function distributionRows(ranking){
 function csvCell(value){let s=String(value??'');if(/^\s*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function timelineRows(entries,sport,date,lo,hi){
  const heads=['วันที่ (ไทย)','กีฬา','ประเทศ','ลีก / ทัวร์นาเมนต์','ประเภท / ระดับ','Match ทั้งหมด','Live ณ เวลาตรวจ','เริ่มคู่แรก','เริ่มคู่สุดท้าย','ทราบเวลา','จำนวนที่ควรมีเวลา','เริ่มแข่งในช่วงที่เลือก','เวลาที่ทราบในช่วง (จำนวน)','คู่ที่ยังไม่ทราบเวลา (ทั้งวัน)'];
- const data=entries.filter(e=>!range(e.g)||visibleRange(range(e.g),lo,hi)||timeGap(e.g)>0).map(e=>{const g=e.g,d=e.desc||{},points=kickoffPoints(g,lo,hi);return [date,SPORTS[entrySport(e,sport)]||entrySport(e,sport),d.countryLabel||g.country,g.title,d.typeLabel||d.category||g.level,g.matches,g.live||0,g.firstTime,g.lastTime,g.timedMatches||0,g.timeEligible||0,points.reduce((n,p)=>n+p.count,0),points.map(p=>p.time+' ('+p.count+')').join(' | '),timeGap(g)??''];});
+ const data=ganttRows(entries,lo,hi).map(e=>{
+  const g=e.g,d=e.desc||{},points=kickoffPoints(g,lo,hi);
+  return [date,SPORTS[entrySport(e,sport)]||entrySport(e,sport),d.countryLabel||g.country,g.title,
+   d.typeLabel||d.category||g.level,g.matches,g.live||0,g.firstTime,g.lastTime,
+   e.gap===null?'':g.timedMatches,e.gap===null?'':g.timeEligible,
+   points.reduce((n,p)=>n+p.count,0),points.map(p=>p.time+' ('+p.count+')').join(' | '),e.gap??''];
+ });
  return [heads,...data];
 }
 function timelineCSV(entries,sport,date,lo,hi){return '\uFEFF'+timelineRows(entries,sport,date,lo,hi).map(r=>r.map(csvCell).join(',')).join('\r\n');}
 function timelineSheets(entries,sport,date,lo,hi,step){
  const sports=sport==='all'?Object.keys(SPORTS):[sport];
  const bins=comparisonBuckets(entries,sport,lo,hi,step);
- return [{name:'Tournament Timeline',rows:timelineRows(entries,sport,date,lo,hi)},{name:'Start Density',rows:[['วันที่ (ไทย)','เริ่มช่วง','สิ้นสุดช่วง',...sports.map(k=>SPORTS[k]),'รวม','สะสมในช่วงที่เลือก','จำนวนกีฬาที่มีคู่เริ่ม'],...bins.map(b=>[date,hhmm(b.start),hhmm(b.end),...sports.map(k=>b.bySport[k]||0),b.count,b.cumulative,b.activeSports])]},{name:'Time Coverage',rows:[['ขอบเขต','ทราบเวลา','ควรมีเวลา','ขาดเวลา','Coverage %'],...coverageRows(entries,sport).map(r=>[r.sport==='total'?'รวม':SPORTS[r.sport],r.known,r.eligible,r.missing,r.percent===null?'':Number(r.percent.toFixed(2))])]},{name:'Scope',rows:[['ความหมาย','รายละเอียด'],['ช่วงเวลา','เวลาเริ่มตามตารางใน snapshot ไม่ใช่เวลาจบหรือจำนวนคู่กำลังแข่ง'],['ข้อมูลสะสม','นับจากต้นช่วงที่เลือก ไม่ใช่ยอดทั้งวันเสมอ'],['TBD','คู่ที่ไม่ทราบเวลาแสดงทั้งวัน ไม่สามารถจัดลงช่วงเวลาที่เลือกได้'],['ขอบเขต','เฉพาะรายการที่แสดงและเลือกตามตัวกรอง']]}];
+ return [{name:'Tournament Timeline',rows:timelineRows(entries,sport,date,lo,hi)},{name:'Start Density',rows:[['วันที่ (ไทย)','เริ่มช่วง','สิ้นสุดช่วง',...sports.map(k=>SPORTS[k]),'รวม','สะสมในช่วงที่เลือก','จำนวนกีฬาที่มีคู่เริ่ม'],...bins.map(b=>[date,hhmm(b.start),hhmm(b.end),...sports.map(k=>b.bySport[k]||0),b.count,b.cumulative,b.activeSports])]},{name:'Time Coverage',rows:[['ขอบเขต','ทราบเวลา','ควรมีเวลา','ขาดเวลา','Coverage %','รายการที่ไม่ทราบฐานคำนวณ'],...coverageRows(entries,sport).map(r=>[r.sport==='total'?'รวม':SPORTS[r.sport],r.known,r.eligible,r.missing,r.percent===null?'':Number(r.percent.toFixed(2)),r.unknown])]},{name:'Scope',rows:[['ความหมาย','รายละเอียด'],['ช่วงเวลา','เวลาเริ่มตามตารางใน snapshot ไม่ใช่เวลาจบหรือจำนวนคู่กำลังแข่ง'],['ข้อมูลสะสม','นับจากต้นช่วงที่เลือก ไม่ใช่ยอดทั้งวันเสมอ'],['TBD','คู่ที่ไม่ทราบเวลาแสดงทั้งวัน ไม่สามารถจัดลงช่วงเวลาที่เลือกได้'],['ขอบเขต','เฉพาะรายการที่แสดงและเลือกตามตัวกรอง']]}];
 }
 const states=new WeakMap();
 function mount(panel,options){
@@ -298,9 +321,13 @@ function mount(panel,options){
     const canvas=doc.createElement('canvas'),ticks=axisTicks(lo,hi,step),x=330,w=Math.max(1400,x+ticks.length*60),h=100+rows.length*52;canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas ไม่พร้อม');
     const pos=t=>x+(w-x-20)*(t-lo)/(hi-lo);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.fillStyle='#123f31';ctx.font='bold 20px sans-serif';ctx.fillText('Rallybook · '+o.date+' · '+hhmm(lo)+'–'+hhmm(hi)+' ICT',16,26);ctx.font='14px sans-serif';ctx.fillText('เวลาเริ่มคู่แรก–คู่สุดท้ายตามตาราง / ไม่ใช่เวลาจบ',16,49);
     for(const t of ticks){const xx=pos(t);ctx.strokeStyle='#dbe3dd';ctx.beginPath();ctx.moveTo(xx,80);ctx.lineTo(xx,h);ctx.stroke();ctx.fillStyle='#123f31';ctx.font='12px sans-serif';ctx.textAlign=t===hi?'right':t===lo?'left':'center';ctx.fillText(hhmm(t),xx,75);}
-    ctx.textAlign='left';rows.forEach((e,i)=>{const y=90+i*52,g=e.g,kind=o.sport==='all'?entrySport(e,o.sport):category(g,o.sport);ctx.fillStyle='#123f31';ctx.font='bold 14px sans-serif';ctx.fillText((o.sport==='all'?SPORTS[g.sport]+' · ':'')+g.title,12,y+15,x-20);ctx.font='12px sans-serif';ctx.fillText([e.desc?.countryLabel||g.country,e.desc?.typeLabel||g.level,g.matches+' Match'].filter(Boolean).join(' · '),12,y+33,x-20);
-     if(e.r){const rr=visibleRange(e.r,lo,hi);ctx.fillStyle=COLORS[kind]||COLORS.unknown;ctx.fillRect(Math.min(pos(rr.first),w-26),y+20,Math.max(5,pos(rr.last)-pos(rr.first)),12);ctx.fillStyle='#123f31';ctx.fillText(hhmm(e.r.first)+'–'+hhmm(e.r.last)+' · '+g.matches+' Match',Math.max(x,Math.min(pos(rr.first),w-180)),y+15);if(pointsOn.checked){ctx.fillStyle=COLORS[kind]||COLORS.unknown;for(const p of kickoffPoints(g,lo,hi)){ctx.beginPath();ctx.arc(pos(p.minute),y+39,3,0,Math.PI*2);ctx.fill();}}}
-     else{ctx.fillStyle='#64748b';ctx.fillText('TBD / ไม่ทราบเวลา',x+8,y+25);}
+    ctx.textAlign='left';rows.forEach((e,i)=>{const y=90+i*52,g=e.g,kind=o.sport==='all'?entrySport(e,o.sport):category(g,o.sport);ctx.fillStyle='#123f31';ctx.font='bold 14px sans-serif';ctx.fillText((o.sport==='all'?SPORTS[g.sport]+' · ':'')+g.title,12,y+15,x-20);ctx.font='12px sans-serif';ctx.fillText([e.desc?.countryLabel||g.country,e.desc?.typeLabel||g.level,g.matches+' Match',e.gap>0?'ขาดเวลา '+e.gap+' คู่ (ทั้งวัน)':''].filter(Boolean).join(' · '),12,y+33,x-20);
+     if(e.visible){const rr=e.visible;ctx.fillStyle=COLORS[kind]||COLORS.unknown;ctx.fillRect(Math.min(pos(rr.first),w-26),y+20,Math.max(5,pos(rr.last)-pos(rr.first)),12);ctx.fillStyle='#123f31';ctx.fillText(hhmm(e.r.first)+'–'+hhmm(e.r.last)+' · '+g.matches+' Match',Math.max(x,Math.min(pos(rr.first),w-180)),y+15);if(pointsOn.checked){ctx.fillStyle=COLORS[kind]||COLORS.unknown;for(const p of kickoffPoints(g,lo,hi)){ctx.beginPath();ctx.arc(pos(p.minute),y+39,3,0,Math.PI*2);ctx.fill();}}}
+     else{
+      const label=e.gap>0?'TBD / ยังไม่ทราบเวลา (ทั้งวัน)':e.gap===null?'ไม่ทราบฐานคำนวณ':
+       g.timeEligible===0?'ไม่มีคู่ที่เข้าเกณฑ์เวลา':'ไม่มีช่วงเวลาให้แสดง';
+      ctx.fillStyle='#64748b';ctx.fillText(label,x+8,y+25);
+     }
      ctx.strokeStyle='#dbe3dd';ctx.beginPath();ctx.moveTo(0,y+49);ctx.lineTo(w,y+49);ctx.stroke();});
     const now=bangkok();if(now.date===o.date&&now.minute>=lo&&now.minute<hi){ctx.strokeStyle='#dc2626';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(pos(now.minute),80);ctx.lineTo(pos(now.minute),h);ctx.stroke();ctx.setLineDash([]);}
     canvas.toBlob(blob=>{if(!blob){customMsg.textContent='สร้าง Gantt PNG ไม่สำเร็จ';return;}const url=root.URL.createObjectURL(blob),a=el('a');a.href=url;a.download='Rallybook-gantt-'+o.sport+'-'+o.date+'.png';a.click();root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);},'image/png');
@@ -347,7 +374,7 @@ function mount(panel,options){
   s.status.textContent='วันที่ '+o.date+' · '+timed.length+' รายการในช่วงที่เลือก · คู่ที่ยังไม่ทราบเวลา (ทั้งวัน) '+missing.reduce((n,e)=>n+timeGap(e.g),0)+' คู่ จาก '+missing.length+' รายการ · ช่วงเวลาที่ทราบอยู่นอกช่วง '+outside.length+' รายการ';
   s.clock=el('span');s.status.append(doc.createTextNode(' · '),s.clock);
   s.coverage.replaceChildren(el('strong','ความครบถ้วนเวลาเริ่มตามรายการที่เลือก (ทั้งวัน)'));
-  for(const c of coverageRows(all,o.sport)){if(o.sport!=='all'&&c.sport!=='total')continue;const p=el('p',(c.sport==='total'?'รวม':SPORTS[c.sport])+': '+c.known+'/'+c.eligible+' · '+(c.percent===null?'ไม่มีฐานคำนวณ':c.percent.toFixed(2)+'%')+' · ขาด '+c.missing);s.coverage.append(p);}
+  for(const c of coverageRows(all,o.sport)){if(o.sport!=='all'&&c.sport!=='total')continue;const p=el('p',(c.sport==='total'?'รวม':SPORTS[c.sport])+': '+c.known+'/'+c.eligible+' · '+(c.percent===null?'ไม่มีฐานคำนวณ':c.percent.toFixed(2)+'%')+' · ขาด '+c.missing+(c.unknown?' · ไม่ทราบฐานคำนวณ '+c.unknown+' รายการ':''));s.coverage.append(p);}
   if(o.scopeNote)s.coverage.append(el('p',o.scopeNote));
   if(o.freshnessRows?.length){const detail=el('details');detail.append(el('summary','สถานะตรวจดัชนีรายชั่วโมง · '+o.freshnessRows.length+' กีฬา'));
    for(const row of o.freshnessRows){const f=freshness(row.stamp);detail.append(el('p',(SPORTS[row.id]||row.id)+' · '+(f.state==='unknown'?'ไม่ทราบเวลาตรวจ':f.minutes+' นาที · '+(f.state==='older'?'เกิน 1 ชม.':'ภายใน 1 ชม.'))+(row.cached?' · ดัชนีเดิม':'')+(row.error?' · โหลดรายละเอียดไม่สำเร็จ':'')+(row.loadedAt?' · โหลดรายละเอียดล่าสุด '+new Date(row.loadedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'') ));}detail.append(el('small','เวลาตรวจดัชนีไม่ใช่หลักฐานว่าเวลาเริ่มของทุกคู่ได้รับการยืนยันใหม่'));s.coverage.append(detail);}

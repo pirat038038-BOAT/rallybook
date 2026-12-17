@@ -108,4 +108,16 @@ assert.equal(gapExport[1][11],0);
 assert.equal(gapExport[1].at(-1),1);
 assert.equal(gapExport[2].at(-1),0);
 assert.equal(t.timelineSheets(gapEntries,'football','2026-12-17',0,360,60)[0].rows[1].at(-1),1);
+const outside=t.snapshotGroup({title:'Outside',fixtures:[{id:'one',time:'06:00'}]});
+const gantt=t.ganttRows([...gapEntries,{g:outside}],0,360);
+assert.deepEqual(gantt.map(e=>e.g.title),['Partial','Cancelled']);
+assert.equal(gantt[0].visible,null);
+assert.equal(gantt[1].visible,null);
+assert.deepEqual(t.ganttRows(gapEntries,1080,1440)[0].visible,{first:1080,last:1080});
+// Invalid counters must neither offset a real gap nor create impossible coverage.
+const broken={g:{title:'Bad counters',matches:2,timeEligible:1,timedMatches:2}};
+const measured=t.coverageRows([...gapEntries,broken],'football')[0];
+assert.deepEqual([measured.known,measured.eligible,measured.missing,measured.percent,measured.unknown],[1,2,1,50,1]);
+assert.deepEqual(t.timelineRows([broken],'football','2026-12-17',0,360)[1].slice(9,11),['','']);
+assert.deepEqual(t.scopeEntries([broken,{g:{timeEligible:4}}],false,true),[]);
 console.log('Tournament timeline unit tests passed');
