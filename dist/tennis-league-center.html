@@ -1262,8 +1262,13 @@ function draw(){
  if(tab==='quality'){
  const data=qualityRows(rs),n=rs.length,p=rs.filter(priced).length,gap=Math.max(0,Math.ceil(n*.9)-p);
  $('note').textContent='ราคา A/B ครบ '+p+'/'+n+' · Coverage '+(100*p/n).toFixed(2)+'% · ขาดอีก '+gap+' Match เพื่อถึง 90% รวม · ไม่ใช่ความครอบคลุมทั่วโลก';
- const fieldTable=table(COVERAGE_HEADERS,fieldCoverage(rs).map(row=>row.map((value,i)=>esc(value===null?'—':i===4?value.toFixed(2)+'%':value))));
- view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+
+ const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))));
+ const fieldTable=renderCoverage(rs);
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part=k=>today.find(p=>p.type===k).value;
+ const dateTH=part('year')+'-'+part('month')+'-'+part('day');
+ const dailyCoverage=[dateTH,shift(dateTH,1)].map(d=>{const rows=rs.filter(r=>r.date===d);return '<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')}).join('');
+ view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+
   '<h3>ราคาตามทัวร์นาเมนต์</h3>'+table(['ทัวร์นาเมนต์','Match','A/B ครบ','ขาด 1 ฝั่ง','ไม่มีทั้ง 2','Coverage','ขาดถึง 90% รายการ','ทราบเวลา'],data.map(g=>[esc(g.title),g.n,g.complete,g.partial,g.missing,'<span class="'+(g.gap?'quality-gap':'quality-good')+'">'+g.coverage.toFixed(2)+'%</span>',g.gap,g.timed+'/'+g.n]));return
  }
  if(tab==='overview'){view.innerHTML=table(['ประเทศ','Tour / ระดับ','ทัวร์นาเมนต์','ประเภท','Match','ผล','ล่วงหน้า','เวลาแรก–สุดท้าย (แยกวัน)','A/B ครบ'],group(rs,r=>r.key).map(([k,g])=>{const f=g[0],times=group(g,r=>r.date).map(([d,v])=>{const ts=v.map(r=>r.time).filter(t=>minuteOf(t)!==null).sort();return esc(d+' '+(ts.length?ts[0]+'–'+ts.at(-1):'—'))}).join('<br>');return [esc(f.country),esc(f.tour+' / '+f.level),'<button type="button" data-key="'+esc(k)+'">'+esc(f.title)+'</button>',esc([...new Set(g.map(r=>r.type))].join('/')),g.length,g.filter(final).length,g.filter(upcoming).length,times,(100*g.filter(priced).length/g.length).toFixed(1)+'%']}));view.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>choose(b.dataset.key));return}
