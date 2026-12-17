@@ -1084,7 +1084,7 @@ function tournamentWindowSummary(matches){
   best:ranks[0]??null,lowest:ranks.at(-1)??null,average:ranks.length?ranks.reduce((n,v)=>n+v,0)/ranks.length:null,
   favoriteSample,favoriteWinRate:perfRate(favoriteWins,favoriteSample),upsetRate:perfRate(favoriteSample-favoriteWins,favoriteSample)};
 }
-function fieldCoverage(matches,resolver=globalThis.RallybookCareerHigh){
+function coverageFields(resolver=globalThis.RallybookCareerHigh){
  const supplied=v=>typeof v==='string'&&!!v.trim()&&!['—','ไม่ระบุ','ไม่ระบุรอบ'].includes(v);
  const always=()=>true,isResult=r=>final(r);
  const counts=[
@@ -1106,13 +1106,24 @@ function fieldCoverage(matches,resolver=globalThis.RallybookCareerHigh){
    const group=slots(r);return group.length>0&&group.every(p=>p.high?.confirmed&&!p.high.needsReview)
   }:null],['Previous year ranking '+name,r=>['MS','WS','MD','WD','XD'].includes(r.type),null]);
  }
- return counts.map(([label,applies,verified])=>{
+ return counts;
+}
+function fieldCoverage(matches,resolver=globalThis.RallybookCareerHigh){
+ return coverageFields(resolver).map(([label,applies,verified])=>{
   const eligible=matches.filter(applies),n=eligible.length,available=verified?eligible.filter(verified).length:null;
   return [label,n,available,available===null?null:n-available,available===null?null:perfRate(available,n),
    available===null||!n?null:Math.max(0,Math.ceil(n*9/10)-available),matches.length-n,
    available===null?'ยังไม่ได้วัด':n?'วัดจากแถวที่เข้าเกณฑ์':'ไม่มีแถวที่เข้าเกณฑ์'];
  });
 }
+function missingCoverageRows(matches,resolver=globalThis.RallybookCareerHigh){
+ const fields=coverageFields(resolver);
+ return matches.flatMap(r=>{
+  const missing=fields.filter(([,applies,verified])=>verified&&applies(r)&&!verified(r)).map(([label])=>label);
+  return missing.length?[[r.date,r.time,r.id,r.title,r.type,r.a,r.b,missing.length,missing.join(', ')]]:[];
+ }).sort((a,b)=>b[7]-a[7]||String(a[0]).localeCompare(String(b[0])));
+}
+const MISSING_COVERAGE_HEADERS=['Date','Time_TH','Match ID','Tournament','Type','Player A','Player B','Missing count','Missing columns'];
 const COVERAGE_HEADERS=['Column','Eligible','Available','Missing','Coverage %','Gap to 90%','Not applicable','Status'];
 function downloadCSV(){const rs=currentRows();if(!rs.length)return;const blob=new Blob([matchCSV(rs)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rallybook-tennis-'+(loadedRange?.[0]||'from')+'_'+(loadedRange?.[1]||'to')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function fixture(r){return [esc(r.date),esc(r.time||'—'),esc(r.title),esc(r.type),esc(r.round),esc(r.surface),final(r)&&r.winner===1?'<span class="winner">'+esc(r.a)+'</span>':final(r)&&r.winner===2?'<span class="loser">'+esc(r.a)+'</span>':esc(r.a),rankCell(r.rankA),oddsCell(r,0),esc(r.score||'—'),oddsCell(r,1),rankCell(r.rankB),final(r)&&r.winner===2?'<span class="winner">'+esc(r.b)+'</span>':final(r)&&r.winner===1?'<span class="loser">'+esc(r.b)+'</span>':esc(r.b),esc(labels[r.status]||r.status||'ไม่ระบุ'),esc(r.origin==='upcoming'?'Upcoming registry':'Daily snapshot'),link(r.source,'ต้นทาง')]}
@@ -1264,11 +1275,13 @@ function draw(){
  $('note').textContent='ราคา A/B ครบ '+p+'/'+n+' · Coverage '+(100*p/n).toFixed(2)+'% · ขาดอีก '+gap+' Match เพื่อถึง 90% รวม · ไม่ใช่ความครอบคลุมทั่วโลก';
  const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))));
  const fieldTable=renderCoverage(rs);
+ const missing=missingCoverageRows(rs);
+ const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))));
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
  const part=k=>today.find(p=>p.type===k).value;
  const dateTH=part('year')+'-'+part('month')+'-'+part('day');
  const dailyCoverage=[dateTH,shift(dateTH,1)].map(d=>{const rows=rs.filter(r=>r.date===d);return '<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')}).join('');
- view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+
+ view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+missingTable+
   '<h3>ราคาตามทัวร์นาเมนต์</h3>'+table(['ทัวร์นาเมนต์','Match','A/B ครบ','ขาด 1 ฝั่ง','ไม่มีทั้ง 2','Coverage','ขาดถึง 90% รายการ','ทราบเวลา'],data.map(g=>[esc(g.title),g.n,g.complete,g.partial,g.missing,'<span class="'+(g.gap?'quality-gap':'quality-good')+'">'+g.coverage.toFixed(2)+'%</span>',g.gap,g.timed+'/'+g.n]));return
  }
  if(tab==='overview'){view.innerHTML=table(['ประเทศ','Tour / ระดับ','ทัวร์นาเมนต์','ประเภท','Match','ผล','ล่วงหน้า','เวลาแรก–สุดท้าย (แยกวัน)','A/B ครบ'],group(rs,r=>r.key).map(([k,g])=>{const f=g[0],times=group(g,r=>r.date).map(([d,v])=>{const ts=v.map(r=>r.time).filter(t=>minuteOf(t)!==null).sort();return esc(d+' '+(ts.length?ts[0]+'–'+ts.at(-1):'—'))}).join('<br>');return [esc(f.country),esc(f.tour+' / '+f.level),'<button type="button" data-key="'+esc(k)+'">'+esc(f.title)+'</button>',esc([...new Set(g.map(r=>r.type))].join('/')),g.length,g.filter(final).length,g.filter(upcoming).length,times,(100*g.filter(priced).length/g.length).toFixed(1)+'%']}));view.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>choose(b.dataset.key));return}
@@ -1308,7 +1321,7 @@ $('perf-xlsx').onclick=()=>saveWorkbook(perfCSV,'performance',perfExtraSheets,$(
 $('records-xlsx').onclick=()=>saveWorkbook(recordsCSV,'records',[],$('records-export-status'));
 $('match-xlsx').onclick=()=>{
  const matches=currentRows();
- saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]}],$('export-note'));
+ saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]},{name:'ข้อมูลขาดราย Match',rows:[MISSING_COVERAGE_HEADERS,...missingCoverageRows(matches)]}],$('export-note'));
 };
 $('records-export').onclick=()=>saveReport(recordsCSV,'records');
 function newPerformanceScope(e){
