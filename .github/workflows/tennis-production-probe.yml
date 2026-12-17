@@ -38,8 +38,11 @@ jobs:
       - name: Verify production freshness
         run: node scripts/check-tennis-hourly-public.cjs --production
       - name: Verify production snapshot
+        if: ${{ !cancelled() }}
         run: node scripts/check-tennis-hourly-public.cjs --production --verify-snapshot
       - name: Verify production odds
+        if: ${{ !cancelled() }}
         run: node scripts/check-tennis-hourly-public.cjs --production --verify-odds
       - name: Verify production columns
+        if: ${{ !cancelled() }}
         run: node scripts/check-tennis-hourly-public.cjs --production --verify-columns
