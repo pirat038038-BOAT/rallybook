@@ -133,6 +133,14 @@ for(const status of ['live','completed','cancelled','postponed','walkover','reti
  assert(summary.includes('หน้าแรก')&&summary.includes('เวลาไทย')&&summary.includes('เกิน 1 ชม.'));
 }
 
+const verifiedLive={...ltaRow,status:'live',liveSnapshot:{at:'2026-12-17T07:59:10Z',observedAt:'2026-12-17T08:00:10Z',sets:[1,0],games:[[6,3],[4,4]]}};
+const verifiedLiveRow=api.supplementalTennisRow(verifiedLive,'2026-12-17','LiveTennisAPI');
+assert(api.supplementalTennisCells(verifiedLiveRow).includes('6–4 3–4'));
+assert(api.supplementalTennisCells(verifiedLiveRow).includes('ไม่ใช่ผลสุดท้าย'));
+assert.equal(verifiedLiveRow.winner,null);
+assert(!api.supplementalTennisRow({...verifiedLive,status:'cancelled'},'2026-12-17','LiveTennisAPI').liveSnapshot);
+assert(!api.supplementalTennisRow({...verifiedLive,liveSnapshot:{...verifiedLive.liveSnapshot,at:'2026-12-17T07:50:00Z'}},'2026-12-17','LiveTennisAPI').liveSnapshot);
+assert.notEqual(api.dailySupplementSignature([verifiedLiveRow]),api.dailySupplementSignature([{...verifiedLiveRow,liveSnapshot:null}]));
 const qdraw=api.supplementalTennisRow({...ltaRow,isQualifying:true,roundLabel:'Qualifying: final round',roundCode:'F'},'2026-12-17','LiveTennisAPI');
 assert.equal(qdraw.round,'Qualifying: final round');
 assert(api.supplementalTennisCells(qdraw).includes('data-export-round="Qualifying: final round"'));
