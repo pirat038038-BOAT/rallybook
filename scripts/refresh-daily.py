@@ -19,6 +19,10 @@ def fetch(url):
   except (OSError,ValueError) as e:error=e
  raise RuntimeError(str(error)) from error
 
+def listing_priority(dates,today):
+ # Today, tomorrow, remaining future dates, then newest historical dates.
+ return sorted(dates,key=lambda day:(day<today,abs((day-today).days)))
+
 def listing_failure_kind(error):
  # Classify only safe exception metadata, not URLs, bodies or credentials.
  cause=error.__cause__ or error
@@ -822,7 +826,8 @@ def refresh():
   except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for day,rows,evidence in pool.map(get_day,sorted(dates)):
+  # Submit current and upcoming dates before historical catch-up. Keep all dates.
+  for day,rows,evidence in pool.map(get_day,listing_priority(dates,TODAY)):
    if evidence.get('error'):report['sourceFailures'].append(evidence)
    else:report['sourcePages'].append(evidence)
    batches.append(rows)
