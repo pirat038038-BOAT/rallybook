@@ -875,7 +875,7 @@ def refresh():
   print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
   print('Tennis listing structural evidence:',json.dumps([{'date':f['sourceDate'],'kind':f['listingShapeKind'],'counts':f['listingShape']} for f in report['sourceFailures']],sort_keys=True),flush=True)
  report['listingOutageAssessment']=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
- report['priorityListingCoverage']=[{'date':day.isoformat(),'verifiedMatches':verified_counts.get(day.isoformat(),0),'sourcePageVerified':any(p['sourceDate']==day.isoformat() for p in report['sourcePages'])} for day in (TODAY,TODAY+dt.timedelta(days=1))]
+ report['priorityListingCoverage']=[{'date':day.isoformat(),'verifiedMatches':verified_counts.get(day.isoformat(),0),'sourcePageVerified':any(p['sourceDate']==day.isoformat() and (p['matches']>0 or p.get('rawMatches')==0) for p in report['sourcePages']),'conflictingOrRejectedMatches':sum(max(0,p.get('rawMatches',0)-p['matches']) for p in report['sourcePages'] if p['sourceDate']==day.isoformat())} for day in (TODAY,TODAY+dt.timedelta(days=1))]
  print('Priority listing coverage:',json.dumps(report['priorityListingCoverage'],sort_keys=True),flush=True)
  if not fresh:
   error=RuntimeError('No verified fresh listing matches; existing archive retained')
