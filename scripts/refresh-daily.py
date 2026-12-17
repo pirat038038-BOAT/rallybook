@@ -1,6 +1,7 @@
 """Reconcile fresh TennisExplorer results, audit all years, then publish together.
 Historical/cache states are never proof of a fresh result. lxml is required.
 """
+import time,urllib.error
 import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request
 from zoneinfo import ZoneInfo
 from functools import lru_cache
@@ -12,11 +13,23 @@ def atomic(path,body):
  temp=path.with_name(path.name+'.tmp');temp.write_bytes(body);os.replace(temp,path)
 def fetch(url):
  error=None
- for attempt in range(2):
+ for attempt in range(3):
   try:
    req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Pragma':'no-cache'})
    with urllib.request.urlopen(req,timeout=22) as response:return response.read()
-  except (OSError,ValueError) as e:error=e
+  except (OSError,ValueError) as e:
+   error=e
+   # Do not retry permanent HTTP errors or rate limits in parallel.
+   if isinstance(e,urllib.error.HTTPError) and e.code not in (408,500,502,503,504):break
+   if isinstance(e,ValueError):break
+   if attempt<2:
+    delay=2**attempt
+    if isinstance(e,urllib.error.HTTPError):
+     retry=e.headers.get('Retry-After','') if e.headers else ''
+     if retry:
+      if not retry.isdecimal() or int(retry)>30:break
+      delay=max(delay,int(retry))
+    time.sleep(delay)
  raise RuntimeError(str(error)) from error
 
 def listing_priority(dates,today):
