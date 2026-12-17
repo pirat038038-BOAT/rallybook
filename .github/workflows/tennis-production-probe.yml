@@ -83,6 +83,13 @@ jobs:
           assert outage['priorityRetryEvidence'][0]['recovered'] is False
           assert outage['alternativeSourcePublicationAuthorized'] is False
           assert outage['fallbackAssessment']['TennisMyLife']['freshFixtureListingVerified'] is False
+          recovered = dict(failure, error=None, matches=5, sha256='b'*64)
+          report = ns['listing_outage_summary']([recovered], [])
+          assert report['priorityRetryEvidence'][0]['sameResponse'] is False
+          assert report['priorityRetryEvidence'][0]['recovered'] is True
+          assert report['verifiedPages'] == 1
+          assert report['failedPages'] == 0
+          assert ns['listing_outage_summary']([], [])['priorityRetryEvidence'] == []
           print('Collector priority, retry and outage evidence tests passed')
           PY
   production-readback:
