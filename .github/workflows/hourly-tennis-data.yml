@@ -41,9 +41,6 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
-      - "scripts/live-tennis-free-collect.py"
-      - "scripts/publish-live-tennis-daily-recovery.py"
-      - "dist/live-tennis-daily/**"
       - "scripts/hourly-sport-recovery.py"
       - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
@@ -177,7 +174,7 @@ jobs:
           python-version: '3.11'
       - name: Verify shared refresh Python syntax
         run: |
-          python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py scripts/publish-github-data.py scripts/prepare-odds-archive-parts.py scripts/live-tennis-free-collect.py scripts/publish-live-tennis-daily-recovery.py
+          python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py scripts/publish-github-data.py scripts/prepare-odds-archive-parts.py
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
       - name: Validate tennis recovery and coverage before provider requests
@@ -190,8 +187,6 @@ jobs:
           python scripts/tennis-auto-column-target.py --self-test
           python scripts/tennis11-recovery-report.py --self-test
           python scripts/check-tennis-match-fields.py
-          python scripts/live-tennis-free-collect.py --self-test
-          python scripts/publish-live-tennis-daily-recovery.py --self-test
       - name: Validate lossless publication transport before provider requests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -278,13 +273,6 @@ jobs:
           RALLYBOOK_BWF_RANKING_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED }}
           RALLYBOOK_BWF_RANKING_FEED_URL: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_URL }}
         run: python scripts/fetch-badminton-ranking-feed.py
-      - name: Collect additive LiveTennisAPI fixtures for Tennis Daily
-        if: ${{ needs.schedule_gate.outputs.scope != 'publish_only' }}
-        continue-on-error: true
-        env:
-          LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
-          TZ: Asia/Bangkok
-        run: python scripts/live-tennis-free-collect.py
       # API quota is now reserved immediately before each optional collector
       # inside run-github-refresh.py, with the same authorized main-only checks.
       - name: Refresh all five sports (full historical enrichment once per Bangkok day)
@@ -434,14 +422,6 @@ jobs:
         run: |
           python scripts/publish-tennis-reader-recovery.py --self-test
           python scripts/publish-tennis-reader-recovery.py
-      - name: Publish current LiveTennisAPI Daily supplement with retained source proof
-        if: ${{ always() && !cancelled() && (steps.provider_refresh.outcome == 'failure' || steps.tennis_today_proof.outcome == 'failure') }}
-        continue-on-error: true
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          python scripts/publish-live-tennis-daily-recovery.py --self-test
-          python scripts/publish-live-tennis-daily-recovery.py
       - name: Audit five sports separately even when provider refresh fails
         if: ${{ always() && !cancelled() }}
         continue-on-error: true
