@@ -3,7 +3,9 @@
 'use strict';
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site';
+const LEGACY_ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site';
+const PRODUCTION_ORIGIN='https://rallybook-sports.pirat038038.workers.dev';
+const ORIGIN=process.argv.includes('--production')?PRODUCTION_ORIGIN:LEGACY_ORIGIN;
 const WORKFLOW='hourly-tennis-data.yml';
 const COOLDOWN=60*60000;
 // Match the schedule gate's saved-snapshot window; do not republish aging data.
@@ -72,6 +74,7 @@ function decision(publicIndex,index,attempt,report,runs,now){
  return {action:'dispatch',scope:'hourly',reason:'stale_public_source'};
 }
 function selfTest(){
+ assert.equal(ORIGIN,process.argv.includes('--production')?PRODUCTION_ORIGIN:LEGACY_ORIGIN);
  for(const event of ['schedule','push','workflow_dispatch'])assert.equal(eligibleTrigger(event,'refs/heads/main'),true);
  for(const event of ['workflow_run','pull_request','pull_request_target',''])assert.equal(eligibleTrigger(event,'refs/heads/main'),false);
  assert.equal(eligibleTrigger('push','refs/heads/other'),false);
@@ -147,6 +150,7 @@ function selfTest(){
 }
 function read(p){try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}}
 function summary(result){
+ result={site:ORIGIN,...result};
  console.log(JSON.stringify(result));
  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Tennis recovery decision\n\n'+JSON.stringify(result)+'\n');
 }
