@@ -83,7 +83,7 @@ def listing_outage_summary(proofs,failures):
                                    'initialSha256':p['firstInvalidResponse'].get('sha256'),
                                    'finalSha256':p.get('sha256'),
                                    'sameResponse':bool(p.get('sha256') and p.get('sha256')==p['firstInvalidResponse'].get('sha256')),
-                                   'recovered':not bool(p.get('error'))}
+                                   'recovered':p in proofs and not bool(p.get('error'))}
                                   for p in [*proofs,*failures] if isinstance(p.get('firstInvalidResponse'),dict)],
          'archiveRetained':True,'alternativeSourcePublicationAuthorized':False,
          'fallbackAssessment':{'TennisMyLife':{'scope':'recorded_result_reconciliation','freshFixtureListingVerified':False},
