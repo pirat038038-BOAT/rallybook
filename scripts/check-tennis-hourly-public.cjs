@@ -5,7 +5,9 @@ const fs=require('node:fs');
 const zlib=require('node:zlib');
 const assert=require('node:assert/strict');
 const LIMIT=60;
-const ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site';
+const LEGACY_ORIGIN='https://rallybook-wta-th.primebead25.chatgpt.site';
+const PRODUCTION_ORIGIN='https://rallybook-sports.pirat038038.workers.dev';
+const ORIGIN=process.argv.includes('--production')?PRODUCTION_ORIGIN:LEGACY_ORIGIN;
 const bangkokDay=now=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
 function stamp(value){
   return typeof value==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
@@ -171,12 +173,14 @@ async function checkColumns(){
  else if(report.warnings.length)console.warn('::warning::'+report.warnings.join(', '));
 }
 function selfTest(){
+  assert.equal(ORIGIN,process.argv.includes('--production')?PRODUCTION_ORIGIN:LEGACY_ORIGIN);
   const now=Date.parse('2026-12-15T08:45:00+07:00');
   const idx={verifiedThrough:'2026-12-15',lastSuccessAt:'2026-12-15T07:45:00+07:00',dates:{'2026-12-15':{matches:10,priced:9}}};
   const receipt={site:ORIGIN,verifiedThrough:idx.verifiedThrough,sourceUpdatedAt:idx.lastSuccessAt,currentDayPublicationVerified:true};
   assert.equal(audit(idx,idx,receipt,now).status,'fresh');
   assert.equal(audit(idx,idx,receipt,now).coveragePct,90);
   assert.equal(audit(idx,idx,receipt,now).matchingPublicationReceipt,true);
+  assert.equal(audit(idx,idx,{...receipt,site:ORIGIN===PRODUCTION_ORIGIN?LEGACY_ORIGIN:PRODUCTION_ORIGIN},now).matchingPublicationReceipt,false);
   assert.equal(audit(idx,idx,receipt,now+1).status,'attention');
   assert.equal(audit({...idx,lastSuccessAt:'2026-12-15T09:00:00+07:00'},idx,receipt,now).status,'attention');
   assert.equal(audit({...idx,lastSuccessAt:undefined,updatedAt:idx.lastSuccessAt},idx,receipt,now).status,'attention');
