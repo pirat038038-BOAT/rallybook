@@ -22,6 +22,7 @@ SPORTS = ('football', 'basketball', 'volleyball', 'badminton')
 INDEX = 'sports-daily/index.json'
 HEALTH = 'sports-daily/hourly-recovery.json'
 BACKOFF = 'data/sports-source-backoff.json'
+BADMINTON_QUOTAS = ('data/badminton-sportsapi-quota.json', 'data/badmintonapi-free-quota.json')
 TERMINAL = {'completed', 'cancelled', 'postponed', 'abandoned', 'walkover', 'retired'}
 HOSTS = {
     'ESPN': 'site.api.espn.com',
@@ -304,6 +305,49 @@ def retain_backoff(prior, candidate, now):
     return merged
 
 
+def retain_badminton_quota(prior, candidate, now):
+    """Keep local UTC reservations and provider pauses even if tennis cannot publish."""
+    today = now.astimezone(dt.timezone.utc).date()
+    current_hour = now.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H')
+
+    def counters(ledger):
+        day = dt.date.fromisoformat(ledger['date'])
+        count = ledger['attempts']
+        hour, hourly = ledger.get('hour'), ledger.get('hourAttempts', 0)
+        if day > today or type(count) is not int or count < 0:
+            raise ValueError('invalid_badminton_quota')
+        if hour is not None:
+            hour_day = dt.datetime.strptime(hour, '%Y-%m-%dT%H')
+            if (hour_day.strftime('%Y-%m-%dT%H') != hour or hour_day.date() != day or hour > current_hour or
+                    type(hourly) is not int or not 0 <= hourly <= count):
+                raise ValueError('invalid_badminton_hourly_quota')
+        return day, count, hour, hourly
+
+    day, count, hour, hourly = counters(candidate)
+    if prior:
+        old_day, old_count, old_hour, old_hourly = counters(prior)
+        if old_day > day:
+            day, count, hour, hourly = old_day, old_count, old_hour, old_hourly
+        elif old_day == day:
+            count = max(count, old_count)
+            if old_hour and (not hour or old_hour > hour):
+                hour, hourly = old_hour, old_hourly
+            elif hour and hour == old_hour:
+                hourly = max(hourly, old_hourly)
+    result = {'date': day.isoformat(), 'attempts': count}
+    if hour is not None:
+        result.update(hour=hour, hourAttempts=hourly)
+    pauses = [(instant(ledger.get('cooldownUntil')), ledger.get('cooldownReason'))
+              for ledger in (prior, candidate)]
+    active = [(until, reason == 'payment_required') for until, reason in pauses if until and until > now]
+    if active:
+        until, payment_required = max(active)
+        result['cooldownUntil'] = until.isoformat()
+        if payment_required:
+            result['cooldownReason'] = 'payment_required'
+    return result
+
+
 def git(*args, env=None, data=None):
     return subprocess.check_output(['git', *args], cwd=ROOT, env=env, input=data, timeout=180)
 
@@ -373,6 +417,14 @@ def main():
         policy = retain_backoff(old_policy, load(policy_file.read_bytes()), now)
         if policy != old_policy:
             scoped[BACKOFF] = encoded(policy)
+    for ledger_path in BADMINTON_QUOTAS:
+        prior_ledger = optional(read_committed, ledger_path) or {}
+        candidate_ledger = optional(lambda path: (ROOT / path).read_bytes(), ledger_path)
+        if candidate_ledger is None or candidate_ledger == prior_ledger:
+            continue
+        ledger = retain_badminton_quota(prior_ledger, candidate_ledger, now)
+        if ledger != prior_ledger:
+            scoped[ledger_path] = encoded(ledger)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
         if assets:

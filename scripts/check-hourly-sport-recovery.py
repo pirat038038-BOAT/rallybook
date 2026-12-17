@@ -4,6 +4,7 @@ import gzip
 import json
 from pathlib import Path
 import runpy
+import tempfile
 
 MODULE = runpy.run_path(str(Path(__file__).with_name('hourly-sport-recovery.py')))
 now = dt.datetime.fromisoformat('2026-12-17T12:22:00+07:00')
@@ -114,4 +115,32 @@ candidate = {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock
 policy = MODULE['retain_backoff'](original, candidate, now)
 assert policy == {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock+300}}
 assert MODULE['retain_backoff'](original, {beta: {'windowStart': clock, 'requests': 1}}, now) == original
-print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, and verified empty days')
+
+merge_quota = MODULE['retain_badminton_quota']
+utc_now = dt.datetime.fromisoformat('2026-12-17T06:30:00+00:00')
+prior_quota = {'date': '2026-12-16', 'attempts': 7, 'hour': '2026-12-16T23', 'hourAttempts': 2,
+               'cooldownUntil': '2026-12-18T01:00:00+00:00', 'cooldownReason': 'payment_required'}
+new_quota = {'date': '2026-12-17', 'attempts': 1, 'hour': '2026-12-17T06', 'hourAttempts': 1,
+             'cooldownUntil': '2026-12-17T08:00:00+00:00', 'unknown': 'never persisted'}
+merged_quota = merge_quota(prior_quota, new_quota, utc_now)
+assert merged_quota == {'date': '2026-12-17', 'attempts': 1, 'hour': '2026-12-17T06', 'hourAttempts': 1,
+                       'cooldownUntil': prior_quota['cooldownUntil'], 'cooldownReason': 'payment_required'}
+assert merge_quota(merged_quota, {**new_quota, 'hour': '2026-12-17T05', 'attempts': 0, 'hourAttempts': 0}, utc_now) == merged_quota
+assert merge_quota({}, prior_quota, utc_now) == prior_quota
+try:
+    merge_quota(prior_quota, {**new_quota, 'hour': '2026-12-17T07'}, utc_now)
+except ValueError:
+    pass
+else:
+    raise AssertionError('Future quota window was accepted')
+with tempfile.TemporaryDirectory() as temp:
+    quota_path = Path(temp) / 'badminton-sportsapi-quota.json'
+    sportsapi = runpy.run_path(str(Path(__file__).with_name('badminton-sportsapi.py')))
+    sportsapi['save_quota'](quota_path, merged_quota)
+    try:
+        sportsapi['reserve_request'](quota_path, utc_now, paced=True)
+    except sportsapi['QuotaDeferred'] as error:
+        assert 'payment required' in str(error)
+    else:
+        raise AssertionError('SportsAPI reserved a request during the persisted payment cooldown')
+print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, verified empty days, and provider quota cooldowns')
