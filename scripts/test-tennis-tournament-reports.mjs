@@ -345,3 +345,30 @@ test('a slow result from a closed price dialog cannot overwrite the next match',
   close();
   assert.equal(node('perf-stage').onchange,null);
 });
+
+
+test('failed odds chart rendering invalidates both export buttons',async()=>{
+  const fields=new Map();
+  const node=id=>{
+    if(!fields.has(id))fields.set(id,{querySelector:node,showModal(){this.open=true},replaceChildren(){this.textContent=''}});
+    return fields.get(id);
+  };
+  const hub={get:async()=>archive(quote)};
+  const odds={historyStageCounts:()=>({unknown:1}),historyStageRows:rows=>rows,
+    mountMatchMarket:()=>{throw Error('chart failure')}};
+  const sandbox={RallybookHubCore:hub,RallybookOddsHistory:odds};
+  new Function('document','globalThis',fs.readFileSync(file('tennis-tournament-odds.js'),'utf8'))({getElementById:node},sandbox);
+  sandbox.RallybookTournamentOdds.open(b,api.historyHref(b),()=>assert.fail('unexpected export'));
+  await new Promise(resolve=>setImmediate(resolve));
+  try {
+    assert.match(node('perf-odds-status').textContent,/chart failure/);
+    assert.equal(node('perf-stage').disabled,true);
+    assert.equal(node('perf-stage').onchange,null);
+    for(const id of ['perf-odds-csv','perf-odds-xlsx']){
+      assert.equal(node(id).disabled,true);
+      assert.equal(node(id).onclick,null);
+    }
+  } finally {
+    const dlg=node('perf-odds');dlg.open=false;dlg.onclose();
+  }
+});
