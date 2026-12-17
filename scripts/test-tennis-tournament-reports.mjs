@@ -405,3 +405,22 @@ test('recovery priorities include only measured daily deficits and sort today fi
  assert.deepEqual(rows.find(r=>r[0]===today.date&&r[1]==='Odds A'),[today.date,'Odds A',1,0,1,0,1]);
  assert.deepEqual(api.recoveryPriorityRows([],now),[]);
 });
+
+test('quality summary tables do not reset tournament pagination',()=>{
+ const nodes=new Map();
+ const document={getElementById(id){if(!nodes.has(id))nodes.set(id,{});return nodes.get(id)}};
+ const ui=new Function('document',js.slice(start,end)+
+   'return {table,setPage:n=>{page=n},getPage:()=>page};')(document);
+ const rows=Array.from({length:250},(_,i)=>['row-'+i]);
+ ui.setPage(2);
+ const before=ui.table(['Tournament'],rows);
+ assert.match(before,/<td>row-200<\/td>/);
+ assert.equal(document.getElementById('page').textContent,'3 / 3');
+ const summary=ui.table(['Field'],[['Odds A'],['Odds B']],false);
+ assert.match(summary,/<td>Odds A<\/td>/);
+ assert.match(summary,/<td>Odds B<\/td>/);
+ assert.equal(ui.getPage(),2);
+ assert.equal(document.getElementById('page').textContent,'3 / 3');
+ assert.equal(document.getElementById('paging').hidden,false);
+ assert.equal(ui.table(['Tournament'],rows),before);
+});
