@@ -23,6 +23,8 @@ INDEX = 'sports-daily/index.json'
 HEALTH = 'sports-daily/hourly-recovery.json'
 BACKOFF = 'data/sports-source-backoff.json'
 BADMINTON_QUOTAS = ('data/badminton-sportsapi-quota.json', 'data/badmintonapi-free-quota.json')
+FOOTBALL_ARCHIVE = 'sports-detail/football'
+FOOTBALL_MASTER = f'{FOOTBALL_ARCHIVE}/league-master.json.gz'
 TERMINAL = {'completed', 'cancelled', 'postponed', 'abandoned', 'walkover', 'retired'}
 HOSTS = {
     'ESPN': 'site.api.espn.com',
@@ -352,6 +354,21 @@ def git(*args, env=None, data=None):
     return subprocess.check_output(['git', *args], cwd=ROOT, env=env, input=data, timeout=180)
 
 
+def refresh_football_master(assets, read_old):
+    """Build the league projection from the exact archives in the recovery release."""
+    history_path = f'{FOOTBALL_ARCHIVE}/history.json.gz'
+    if history_path not in assets:
+        return
+    with tempfile.TemporaryDirectory() as temp:
+        archive = Path(temp)
+        (archive / 'history.json.gz').write_bytes(assets[history_path])
+        (archive / 'tables.json.gz').write_bytes(read_old(f'{FOOTBALL_ARCHIVE}/tables.json.gz'))
+        output = archive / 'league-master.json.gz'
+        subprocess.run(['node', 'scripts/football-v12-league-master.cjs', str(output), temp],
+                       cwd=ROOT, check=True, timeout=60)
+        assets[FOOTBALL_MASTER] = output.read_bytes()
+
+
 def push_assets(base, assets):
     with tempfile.TemporaryDirectory() as temp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / 'index'))
@@ -361,7 +378,10 @@ def push_assets(base, assets):
         tip = git('rev-parse', 'FETCH_HEAD').decode().strip()
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
-        if git('diff', '--name-only', base, tip, '--', *paths, 'dist/daily/index.json').strip():
+        dependencies = ['dist/daily/index.json']
+        if 'dist/' + FOOTBALL_MASTER in assets:
+            dependencies.append(f'dist/{FOOTBALL_ARCHIVE}/tables.json.gz')
+        if git('diff', '--name-only', base, tip, '--', *paths, *dependencies).strip():
             raise RuntimeError('Verified data moved concurrently; keep the newer main snapshot')
         git('read-tree', tip, env=env)
         for name, raw in assets.items():
@@ -410,6 +430,7 @@ def main():
         'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
                                 if isinstance(r, dict) and isinstance(r.get('kind'), str)})})
     print(json.dumps(status, ensure_ascii=False))
+    refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
     policy_file = ROOT / BACKOFF
     if policy_file.exists():
