@@ -3,14 +3,23 @@ on:
   pull_request:
     paths:
       - scripts/live-tennis-free-collect.py
+      - scripts/tennis-workers-sidecar.py
+      - scripts/prepare-independent.py
+      - dist/daily.js
+      - tests/tennis-workers-live.cjs
+      - .github/workflows/hourly-tennis-data.yml
       - .github/workflows/live-tennis-free.yml
   push:
     branches: [main]
     paths:
       # A deliberate sample request, not every code deployment.
       - docs/live-tennis-free-fixture-sweep.md
+      - scripts/live-tennis-free-collect.py
+      - scripts/tennis-workers-sidecar.py
+      - .github/workflows/live-tennis-free.yml
   schedule:
-    - cron: '47 * * * *'
+    # Three opportunities for one collection per hour; the persisted clock gates retries.
+    - cron: '7,27,47 * * * *'
   workflow_dispatch:
     inputs:
       confirm_free_request:
@@ -40,9 +49,12 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/live-tennis-free-collect.py --self-test
+      - run: python scripts/tennis-workers-sidecar.py --self-test
+      - run: python -m py_compile scripts/prepare-independent.py
+      - run: node scripts/check-daily-ui.cjs && node --check tests/tennis-workers-live.cjs
   collect:
     needs: offline
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push') || (github.event_name == 'schedule' && vars.LIVE_TENNIS_FREE_AUTOMATION_APPROVED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[tennis-fixture-sweep]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request && inputs.sample_history))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -131,3 +143,87 @@ jobs:
           path: live-tennis-private-output/summary.json
           if-no-files-found: ignore
           retention-days: 1
+
+
+  publish_workers:
+    needs: offline
+    if: github.repository == 'pirat038038-BOAT/rallybook' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request && !inputs.sample_history))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.persist.outputs.commit || steps.plan.outputs.commit }}
+      day: ${{ steps.plan.outputs.day }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 100
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/live-tennis-free-collect.py
+            /scripts/tennis-workers-sidecar.py
+            /scripts/push-verified-main.py
+            /dist/live-tennis-daily/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reuse recent data or allow one quota-checked fixture page
+        id: plan
+        run: python scripts/tennis-workers-sidecar.py --plan
+      - name: Check free balance and collect the first fixtures page
+        if: steps.plan.outputs.collect == 'true'
+        env:
+          LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
+          LIVE_TENNIS_WORKERS_DAILY: 'true'
+        run: python scripts/live-tennis-free-collect.py
+      - name: Commit only the verified supplement to main
+        id: persist
+        if: steps.plan.outputs.collect == 'true'
+        env:
+          SIDECAR_DAY: ${{ steps.plan.outputs.day }}
+        run: |
+          git config user.name "rallybook-hourly-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/tennis-workers-sidecar.py --persist
+
+  deploy_workers:
+    needs: publish_workers
+    if: needs.publish_workers.outputs.commit != ''
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 100
+          persist-credentials: false
+      - name: Require the verified sidecar commit in the deployment
+        env:
+          VERIFIED_COMMIT: ${{ needs.publish_workers.outputs.commit }}
+          SIDECAR_DAY: ${{ needs.publish_workers.outputs.day }}
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SIDECAR_DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          git merge-base --is-ancestor "$VERIFIED_COMMIT" HEAD
+          test -s "dist/live-tennis-daily/tennis/$SIDECAR_DAY.json.gz"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: ./.github/actions/deploy-independent
+        with:
+          site-url: https://rallybook-sports.pirat038038.workers.dev
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: npm install --no-save --no-package-lock playwright@1.52.0 && npx playwright install --with-deps chromium
+      - name: Verify source labels, timestamps and actual rows on Workers
+        env:
+          SIDECAR_DAY: ${{ needs.publish_workers.outputs.day }}
+        run: node tests/tennis-workers-live.cjs

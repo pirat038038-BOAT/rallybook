@@ -1,0 +1,148 @@
+"""Validate, pace and persist the first-page LiveTennisAPI supplement."""
+import datetime as dt
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import urllib.request
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+TZ = ZoneInfo('Asia/Bangkok')
+ORIGIN = 'https://rallybook-sports.pirat038038.workers.dev'
+PREFIX = 'live-tennis-daily/tennis/'
+STATUSES = {'scheduled', 'live', 'completed', 'cancelled', 'postponed', 'retired', 'walkover', 'unconfirmed'}
+
+
+def clock(value):
+    parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if parsed.tzinfo is None:
+        raise ValueError('Explicit source timezone required')
+    return parsed
+
+
+def validate(raw, day):
+    doc = json.loads(gzip.decompress(raw))
+    if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
+        raise ValueError('Invalid LiveTennisAPI source identity')
+    stamp = clock(doc['checkedAt'])
+    scope = doc['scope']
+    if (stamp.astimezone(TZ).date().isoformat() != day or scope.get('endpoint') != '/fixtures'
+            or scope.get('offset') != 0 or scope.get('limit') != 200):
+        raise ValueError('Invalid source day or API scope')
+    rows = doc['matches']
+    returned = scope.get('rowsReturned')
+    if not isinstance(rows, list) or type(returned) is not int or not 0 < len(rows) <= returned <= 200:
+        raise ValueError('Invalid or empty source rows')
+    seen = set()
+    for row in rows:
+        mid = row.get('id', '')
+        start = clock(row['start']).astimezone(TZ)
+        if (not re.fullmatch(r'lta-tennis-[1-9][0-9]*', mid) or mid in seen or row.get('date') != day
+                or row.get('provider') != doc['provider'] or row.get('checkedAt') != doc['checkedAt']
+                or row.get('status') not in STATUSES or start.date().isoformat() != day
+                or row.get('time') != start.strftime('%H:%M')
+                or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
+                or (row['status'] == 'scheduled' and start <= stamp)
+                or {'prices', 'score', 'winner'} & row.keys()):
+            raise ValueError('Invalid fixture evidence')
+        seen.add(mid)
+    return doc
+
+
+def decision(raw, day, now):
+    if raw is None:
+        return 'collect'
+    doc = validate(raw, day)
+    age = now - clock(doc['checkedAt'])
+    if age < dt.timedelta():
+        raise ValueError('Saved observation is in the future')
+    return 'reuse' if age < dt.timedelta(minutes=50) else 'collect'
+
+
+def git(*args, check=True):
+    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, check=check)
+
+
+def outputs(**fields):
+    with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
+        for k, v in fields.items():
+            print(f'{k}={v}', file=handle)
+
+
+def public_matches(path, raw):
+    try:
+        req = urllib.request.Request(f'{ORIGIN}/api/data/{path}?verify={int(dt.datetime.now().timestamp())}',
+                                     headers={'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'})
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return resp.url.startswith(ORIGIN + '/api/data/') and hashlib.sha256(resp.read(1000000)).digest() == hashlib.sha256(raw).digest()
+    except (OSError, TimeoutError):
+        return False
+
+
+def run(mode):
+    if os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF') != 'refs/heads/main':
+        raise SystemExit('Authorized main runner only')
+    now = dt.datetime.now(TZ)
+    day = os.environ.get('SIDECAR_DAY') if mode == '--persist' else now.date().isoformat()
+    if not isinstance(day, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
+        raise ValueError('Invalid Bangkok day')
+    if day != now.date().isoformat():
+        raise SystemExit('Bangkok day changed during collection; retain previous snapshot')
+    public = PREFIX + day + '.json.gz'
+    relative = 'dist/' + public
+    pathname = ROOT / relative
+    previous = git('show', 'HEAD:' + relative, check=False)
+    old = previous.stdout if previous.returncode == 0 else None
+    if mode == '--plan':
+        action = decision(old, day, now)
+        outputs(day=day, collect=str(action == 'collect').lower())
+        if action == 'reuse' and not public_matches(public, old):
+            outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
+        print('LiveTennisAPI Workers cadence:', action, day)
+        return
+    if not pathname.is_file() or pathname.read_bytes() == old:
+        raise SystemExit('No new verified non-empty supplement; keep last published data')
+    doc = validate(pathname.read_bytes(), day)
+    stamp = clock(doc['checkedAt'])
+    if not dt.timedelta() <= now - stamp < dt.timedelta(minutes=50):
+        raise ValueError('New observation outside allowed publication window')
+    if old and stamp <= clock(validate(old, day)['checkedAt']):
+        raise ValueError('Refusing to roll back source timestamp')
+    git('add', '--', relative)
+    staged = git('diff', '--cached', '--name-only').stdout.decode().splitlines()
+    if staged != [relative]:
+        raise RuntimeError('Commit must affect only the LiveTennisAPI sidecar')
+    git('commit', '-m', f'Publish LiveTennisAPI Tennis Daily supplement for {day}')
+    subprocess.run([sys.executable, str(ROOT / 'scripts/push-verified-main.py')], cwd=ROOT, check=True)
+    outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
+    print(json.dumps({'date':day, 'checkedAt':doc['checkedAt'], 'matches':len(doc['matches']), 'scope':doc['scope']}))
+
+
+def self_test():
+    day = '2026-12-17'
+    row = {'id':'lta-tennis-1','date':day,'provider':'LiveTennisAPI','checkedAt':day+'T06:00:00Z',
+           'status':'cancelled','start':day+'T06:05:00Z','time':'13:05','a':'A','b':'B','competition':'Example'}
+    doc = {'schema':1,'date':day,'provider':'LiveTennisAPI','sport':'tennis','checkedAt':row['checkedAt'],
+           'scope':{'endpoint':'/fixtures','rowsReturned':200,'offset':0,'limit':200},'matches':[row]}
+    pack = lambda d: gzip.compress(json.dumps(d).encode())
+    t = clock(doc['checkedAt'])
+    assert decision(None,day,t)=='collect'
+    assert decision(pack(doc),day,t+dt.timedelta(minutes=49))=='reuse'
+    assert decision(pack(doc),day,t+dt.timedelta(minutes=50))=='collect'
+    for rows in [[], [row,row], [{**row,'status':'mystery'}], [{**row,'prices':[1,2]}], [{**row,'time':'06:05'}]]:
+        try: validate(pack({**doc,'matches':rows}),day)
+        except ValueError: pass
+        else: raise AssertionError('accepted invalid observation')
+    print('PASS Workers sidecar validator, chronology, retry cadence and evidence boundaries')
+
+
+if __name__ == '__main__':
+    mode, = sys.argv[1:]
+    if mode == '--self-test': self_test()
+    elif mode in ('--plan','--persist'): run(mode)
+    else: raise SystemExit('Unknown mode')

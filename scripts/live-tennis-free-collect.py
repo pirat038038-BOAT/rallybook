@@ -149,19 +149,26 @@ def daily_projection(payload,at):
     rows,_=unique_rows(payload)
     today=at.astimezone(TZ).date().isoformat()
     checked=at.astimezone(dt.timezone.utc).isoformat()
+    counts=Counter(r.get("match_id") for r in rows if ident(r.get("match_id")))
     out=[]
     for r in rows:
         start=instant(r.get('start_time'))
         mid=r.get('match_id')
         a=r.get('player1_name');b=r.get('player2_name')
-        if not start or start.astimezone(TZ).date().isoformat()!=today or not ident(mid) or not named(a) or not named(b):
+        if not start or start.astimezone(TZ).date().isoformat()!=today or not ident(mid) or counts[mid]!=1 or not named(a) or not named(b):
             continue
         gender=str(r.get('gender') or '').strip().lower()
         gender='men' if gender in ('men','male','atp') else 'women' if gender in ('women','female','wta') else ''
+        status={'scheduled':'scheduled','live':'live','completed':'completed','finished':'completed',
+                'cancelled':'cancelled','canceled':'cancelled','postponed':'postponed',
+                'retired':'retired','walkover':'walkover'}.get(str(r.get('status')).lower(),'unconfirmed')
+        reason=str(r.get('reason') or '').strip().lower()
+        if status in ('completed','cancelled') and reason in ('retired','walkover'):status=reason
+        if status=='scheduled' and start<=at:status='unconfirmed'
         out.append({'id':'lta-tennis-'+str(mid),'date':today,'start':start.isoformat(),
                     'time':start.astimezone(TZ).strftime('%H:%M'),'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
                     'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
-                    'status':'scheduled','provider':'LiveTennisAPI','checkedAt':checked})
+                    'status':status,'provider':'LiveTennisAPI','checkedAt':checked})
     return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
 
 def matches(data,at=None):
@@ -753,16 +760,20 @@ def main():
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
     else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
-                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true',daily_only=True)
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true',daily_only=os.environ.get('LIVE_TENNIS_WORKERS_DAILY')=='true')
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
-    if report.get('dailyDate') and isinstance(report.get('dailyMatches'),list) and report.get('status') in ('observed','partial'):
+    if report.get('mode')=='hourly_daily_projection' and report.get('dailyMatches'):
         target=ROOT/'dist'/'live-tennis-daily'/'tennis'/(report['dailyDate']+'.json.gz')
         target.parent.mkdir(parents=True,exist_ok=True)
-        body={'sport':'tennis','provider':'LiveTennisAPI','date':report['dailyDate'],'checkedAt':report['dailyCheckedAt'],'matches':report['dailyMatches']}
+        page=report['endpoints'][0]
+        body={'schema':1,'sport':'tennis','provider':'LiveTennisAPI','date':report['dailyDate'],
+              'checkedAt':report['dailyCheckedAt'],'scope':{'endpoint':'/fixtures','offset':0,'limit':LIMIT,
+              'rowsReturned':page['rowsReturned'],'providerTotal':page['providerTotal'],'hasMore':page['hasMore']},
+              'matches':report['dailyMatches']}
         target.write_bytes(gzip.compress(json.dumps(body,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=9,mtime=0))
         report['publishedProjection']={'path':str(target.relative_to(ROOT)),'matches':len(report['dailyMatches'])}
-    print(json.dumps(report))
+    print(json.dumps({k:v for k,v in report.items() if k!='dailyMatches'}))
     if report['status']=='failed':raise SystemExit(1)
 
 def self_test():
@@ -779,6 +790,13 @@ def self_test():
     assert fixtures({'data':[row,row]})['validRows']==0
     projection=daily_projection({'data':[{'id':1,'match_id':901,'start_time':'2026-12-01T18:00:00Z','tournament':'Example Open','player1_name':'A One','player2_name':'B Two','gender':'women','surface':'hard'},{'id':2,'match_id':902,'start_time':'2026-12-01T16:59:00Z','tournament':'Previous day','player1_name':'C','player2_name':'D'}]},dt.datetime(2026,12,1,18,tzinfo=dt.timezone.utc))
     assert len(projection)==1 and projection[0]['id']=='lta-tennis-901' and projection[0]['date']=='2026-12-02' and projection[0]['gender']=='women'
+    ts=dt.datetime(2026,12,1,18,tzinfo=dt.timezone.utc)
+    base={'id':1,'match_id':901,'start_time':'2026-12-01T19:00:00Z','tournament':'Example Open','player1_name':'A','player2_name':'B'}
+    for raw,expected in [('finished','completed'),('cancelled','cancelled'),('live','live'),('scheduled','scheduled'),(None,'unconfirmed')]:
+        row=daily_projection({'data':[{**base,'status':raw}]},ts)[0]
+        assert row['status']==expected and 'score' not in row and 'prices' not in row
+    assert daily_projection({'data':[base,{**base,'id':2}]},ts)==[]
+    assert daily_projection({'data':[{**base,'status':'scheduled','start_time':ts.isoformat()}]},ts)[0]['status']=='unconfirmed'
     assert matches({'data':[]})['coveragePct']['tier'] is None
     assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
     assert profile({'id':1,'name':'Example'},1)['playerIdentityConfirmed']
