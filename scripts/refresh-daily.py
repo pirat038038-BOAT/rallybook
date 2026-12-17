@@ -874,6 +874,9 @@ def refresh():
    kind=failure['failureKind'];failure_counts[kind]=failure_counts.get(kind,0)+1
   print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
   print('Tennis listing structural evidence:',json.dumps([{'date':f['sourceDate'],'kind':f['listingShapeKind'],'counts':f['listingShape']} for f in report['sourceFailures']],sort_keys=True),flush=True)
+ report['listingOutageAssessment']=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
+ report['priorityListingCoverage']=[{'date':day.isoformat(),'verifiedMatches':verified_counts.get(day.isoformat(),0),'sourcePageVerified':any(p['sourceDate']==day.isoformat() for p in report['sourcePages'])} for day in (TODAY,TODAY+dt.timedelta(days=1))]
+ print('Priority listing coverage:',json.dumps(report['priorityListingCoverage'],sort_keys=True),flush=True)
  if not fresh:
   error=RuntimeError('No verified fresh listing matches; existing archive retained')
   error.listingOutage=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
