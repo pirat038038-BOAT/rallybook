@@ -135,6 +135,22 @@ def main():
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
  status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
+ # Each sport keeps its own evidence clock. A partial release must not
+ # assign the deployment timestamp to a retained source.
+ audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))['audit']
+ attempt=json.loads((public/'daily/last-attempt.json').read_text()) if 'daily/last-attempt.json' in files else {}
+ core_index=json.loads((public/'sports-daily/index.json').read_text())
+ status['sportFreshness']=audit(index,attempt,core_index,dt.datetime.now(dt.timezone.utc))['sports']
+ recovery_path='sports-daily/hourly-recovery.json'
+ recovery=json.loads((public/recovery_path).read_text()) if recovery_path in files else {}
+ recovery_tennis=recovery.get('tennis',{})
+ if isinstance(recovery_tennis.get('attemptedAt'),str):
+  failed=dt.datetime.fromisoformat(recovery_tennis['attemptedAt'])
+  last_attempt=attempt.get('finishedAt')
+  if not last_attempt or failed>dt.datetime.fromisoformat(last_attempt):
+   status['sportFreshness']['tennis']['latestAttemptStatus']='failed'
+   status['sportFreshness']['tennis']['lastFailedAttemptAt']=failed.isoformat()
+ status['sportFreshnessDate']=today
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  if master_ready:names.add('daily/tournament-master.json')
@@ -144,6 +160,14 @@ def main():
   names.update({'sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+weekly['latestWeek']+'.json.gz'})
  if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ if recovery_path in files:
+  names.add(recovery_path)
+  for sport,days in recovery.get('sports',{}).items():
+   if sport not in ('football','basketball','volleyball','badminton'):continue
+   for day,report in days.items():
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) and report.get('state') in ('recovered','verified_empty'):
+     names.add(f'sports-daily/{sport}/{day}.json.gz')
+     names.add(f'sports-detail/{sport}/history.json.gz')
  names.update(basketball_readback_names(files,today))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
  (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')

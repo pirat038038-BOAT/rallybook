@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import worker,{assetPath} from '../worker/independent.mjs';
+import worker,{assetPath,freshnessStatus} from '../worker/independent.mjs';
 const origin='https://rallybook-sports.test.workers.dev',commit='a'.repeat(40);
 const env={ASSETS:{fetch:async req=>{const p=new URL(req.url).pathname;if(p==='/release-status.json')return Response.json({engine:'github-actions',commit,sourceUpdatedAt:'2026-11-27T00:00:00Z'});return new Response(req.method==='HEAD'?null:p,{status:p==='/missing.html'?404:200})}}};
 const call=(p,method='GET')=>worker.fetch(new Request(origin+p,{method}),env);
@@ -11,3 +11,20 @@ assert.equal(await (await call('/sports?sport=football')).text(),'/sports.html')
 assert.equal((await call('/missing')).status,404);assert.equal((await call('/api/updates/start','POST')).status,405);assert.equal((await call('/api/updates/manifest')).status,404);
 const status=await (await call('/api/updates/status')).json();assert.equal(status.commit,commit);assert.equal(status.workRequired,false);assert.equal(status.status,'served');assert.equal(await (await call('/api/updates/status','HEAD')).text(),'');
 console.log('PASS independent read-only routes, gzip, release identity, missing files and path protection.');
+
+const now=Date.parse('2026-12-17T05:00:00Z');
+const fresh={checkedAt:'2026-12-17T04:00:00Z',state:'recent_check_with_ok_source',matches:8,sourceVerified:true};
+const report={sportFreshnessDate:'2026-12-17',sportFreshness:{
+ football:fresh,basketball:{...fresh,checkedAt:'2026-12-17T03:59:59Z'},
+ volleyball:{...fresh,checkedAt:'2026-12-17T05:00:01Z'},
+ tennis:{...fresh,state:'recent_success_timestamp'}
+}};
+const health=freshnessStatus(report,now);
+assert.equal(health.sportFreshness.football.stale,false);
+assert.equal(health.sportFreshness.basketball.state,'stale');
+assert.equal(health.sportFreshness.volleyball.state,'unverified');
+assert.equal(health.sportFreshness.badminton.state,'missing');
+assert.equal(health.sportFreshness.tennis.stale,false);
+assert.equal(health.stale,true);
+assert.equal(freshnessStatus(report,Date.parse('2026-12-17T17:00:00Z')).sportFreshness.football.state,'missing');
+console.log('PASS independent per-sport freshness, 60-minute cutoff and Bangkok rollover.');

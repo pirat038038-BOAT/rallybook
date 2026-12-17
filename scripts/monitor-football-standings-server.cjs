@@ -25,6 +25,16 @@ function assess(input,now){
   if(!r?.ok||r.value==null)add(id+'_route','fail',r?.error||'missing response payload');
   else add(id+'_route','pass','public route readable',{http:r.http??200});
  }
+ if(Object.hasOwn(input,'release')){
+  const release=read('release');
+  const current=release?.site===ORIGIN&&release.engine==='github-actions'&&release.status==='served'&&release.sportFreshnessDate===today;
+  for(const sport of ['tennis','football','basketball','volleyball','badminton']){
+   const source=release?.sportFreshness?.[sport],clock=freshness(source?.checkedAt,now);
+   const valid=current&&source?.stale===false&&clock.state==='fresh';
+   add('hourly_'+sport,valid?'pass':'fail','current public daily board · '+(source?.state||'unverified'),
+    {date:today,matches:source?.matches??null,ageMinutes:clock.minutes});
+  }
+ }
  const page=read('page');
  if(page!==null)add('page_contract',typeof page==='string'&&page.includes('id="weekly-section"')&&page.includes('id="venue-section"')&&page.includes('id="refresh-status"')?'pass':'fail','expected standings UI markers');
  const idx=read('index'),meta=idx?.sports?.football,day=meta?.dates?.[today],daily=read('daily');
@@ -109,6 +119,12 @@ function selfTest(){
   noWeek:check({...base,weekly:wrap({...base.weekly.value,weeks:[]})},'weekly_index_contract','fail'),
   noReceipt:check({...base,index:wrap({sports:{football:{...base.index.value.sports.football,sources:[]}}})},'source_receipts','fail')
  };
+ const release=wrap({site:ORIGIN,engine:'github-actions',status:'served',sportFreshnessDate:date,
+  sportFreshness:Object.fromEntries(['tennis','football','basketball','volleyball','badminton'].map(sport=>
+   [sport,{state:'recent_check_with_ok_source',stale:sport==='tennis',checkedAt:at,matches:12}]))});
+ tests.retainedTennis=check({...base,release},'hourly_tennis','fail');
+ tests.freshBasketball=check({...base,release},'hourly_basketball','pass');
+ tests.missingRelease=check({...base,release:null},'hourly_badminton','fail');
  if(Object.values(tests).some(x=>!x))throw Error(JSON.stringify(tests));return Object.keys(tests);
 }
 async function fetchPublic(path,asText=false){
@@ -128,7 +144,7 @@ async function fetchPublic(path,asText=false){
 }
 async function main(){
  const fs=require('node:fs'),now=Date.now(),date=thaiDay(now),prefix='/api/data/',root=prefix+'sports-detail/football/';
- const paths={page:'/football-standings.html',index:prefix+'sports-daily/index.json',daily:prefix+'sports-daily/football/'+date+'.json.gz',tables:root+'tables.json.gz',history:root+'history.json.gz',weekly:root+'weekly-standings/index.json.gz'};
+ const paths={release:'/api/updates/status',page:'/football-standings.html',index:prefix+'sports-daily/index.json',daily:prefix+'sports-daily/football/'+date+'.json.gz',tables:root+'tables.json.gz',history:root+'history.json.gz',weekly:root+'weekly-standings/index.json.gz'};
  const input=Object.fromEntries(await Promise.all(Object.entries(paths).map(async([k,p])=>[k,await fetchPublic(p,k==='page')])));
  const weeks=input.weekly.value?.weeks;
  if(Array.isArray(weeks)){

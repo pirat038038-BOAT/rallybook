@@ -28,6 +28,8 @@ def audit(tennis, attempt, board, now):
     state = 'missing' if tday is None else 'unknown' if age is None else 'stale' if age > 60 else 'recent_success_timestamp'
     result['tennis'] = dict(matches=(tday or {}).get('matches'), checkedAt=last, ageMinutes=age,
                             state=state, latestAttemptStatus=attempt.get('status'),
+                            sourceVerified=(tennis.get('verifiedThrough') == day and age is not None and
+                                            dt.datetime.fromisoformat(last).astimezone(TZ).date().isoformat() == day),
                             basis='retained_tennis_success_timestamp_not_public_readback')
     for sport in SPORTS:
         meta = board.get('sports', {}).get(sport, {})
@@ -50,6 +52,9 @@ def audit(tennis, attempt, board, now):
             state = 'recent_check_with_ok_source'
         result[sport] = dict(matches=item.get('matches'), checkedAt=checked, ageMinutes=age,
                              state=state, connectionStatus=status, datedSources=counts,
+                             sourceVerified=(status in ('ok','partial') and any(s.get('status')=='ok' or
+                                 s.get('status')=='partial' and any(type(s.get(k)) is int and s[k]>0 for k in ('matches','accepted'))
+                                 for s in sources)),
                              basis='retained_daily_check_not_proof_of_fresh_matches')
     return dict(day=day, auditedAt=now.isoformat(), targetMinutes=60,
                 scope='retained_indexes_only_not_live_provider_or_publication', sports=result)

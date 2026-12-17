@@ -41,6 +41,8 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/hourly-sport-recovery.py"
+      - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
       - "scripts/volleyball-api-standing-recovery.py"
       - "scripts/recover-volleyball-daily-v411.py"
@@ -351,6 +353,7 @@ jobs:
           node scripts/check-runtime-data.cjs
           python scripts/check-public-readback.py
       - name: Require today's actual source evidence
+        id: tennis_today_proof
         run: |
           python - <<'PY'
           import datetime as dt,json,pathlib
@@ -402,18 +405,18 @@ jobs:
         run: |
           python3 scripts/plan-independent-sports-recovery.py --self-test
           python3 scripts/plan-independent-sports-recovery.py
-      - name: Commit strictly verified four-sport recovery when explicitly approved
+      - name: Publish verified four-sport boards independently of tennis
         id: recovery_main
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' && vars.RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED == 'yes' }}
+        if: ${{ failure() && (steps.provider_refresh.outcome == 'failure' || steps.tennis_today_proof.outcome == 'failure') }}
         env:
-          RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED: ${{ vars.RALLYBOOK_INDEPENDENT_RECOVERY_APPROVED }}
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python scripts/commit-independent-sports-recovery.py --self-test
-          python scripts/commit-independent-sports-recovery.py
+          python scripts/check-hourly-sport-recovery.py
+          python scripts/hourly-sport-recovery.py --apply
       - name: Recover tennis Daily reader and saved profile transport only
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' && steps.recovery_main.outputs.commit == '' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
