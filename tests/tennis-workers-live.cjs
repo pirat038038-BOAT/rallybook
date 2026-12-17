@@ -5,11 +5,12 @@ const {gunzipSync}=require('node:zlib');
 const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
 const origin='https://rallybook-sports.pirat038038.workers.dev';
-const day=process.env.SIDECAR_DAY;
-assert(/^\d{4}-\d{2}-\d{2}$/.test(day||''));
-const path='live-tennis-daily/tennis/'+day+'.json.gz';
+const today=process.env.SIDECAR_DAY;
+assert(/^\d{4}-\d{2}-\d{2}$/.test(today||''));
+const pathFor=day=>'live-tennis-daily/tennis/'+day+'.json.gz';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-async function verify(){
+async function verify(day){
+ const path=pathFor(day);
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage({timezoneId:'Asia/Bangkok'});
@@ -58,6 +59,15 @@ async function verify(){
    assert(row.results.includes('ไม่มีผลยืนยัน')&&row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน')));
   }
   console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
+  return doc;
  }finally{await browser.close()}
 }
-verify().catch(error=>{console.error(error);process.exitCode=1});
+async function run(){
+ const current=await verify(today);
+ const next=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+ const file='dist/'+pathFor(next);
+ if(!fs.existsSync(file))return;
+ const future=JSON.parse(gunzipSync(fs.readFileSync(file)));
+ if(future.checkedAt===current.checkedAt)await verify(next);
+}
+run().catch(error=>{console.error(error);process.exitCode=1});

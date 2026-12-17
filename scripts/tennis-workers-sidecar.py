@@ -34,7 +34,8 @@ def validate(raw, day):
         raise ValueError('Invalid LiveTennisAPI source identity')
     stamp = clock(doc['checkedAt'])
     scope = doc['scope']
-    if (stamp.astimezone(TZ).date().isoformat() != day or scope.get('endpoint') != '/fixtures'
+    target = dt.date.fromisoformat(day)
+    if ((target-stamp.astimezone(TZ).date()).days not in (0,1) or scope.get('endpoint') != '/fixtures'
             or scope.get('offset') != 0 or scope.get('limit') != 200):
         raise ValueError('Invalid source day or API scope')
     rows = doc['matches']
@@ -61,10 +62,11 @@ def decision(raw, day, now):
     if raw is None:
         return 'collect'
     doc = validate(raw, day)
-    age = now - clock(doc['checkedAt'])
+    stamp = clock(doc['checkedAt'])
+    age = now - stamp
     if age < dt.timedelta():
         raise ValueError('Saved observation is in the future')
-    return 'reuse' if age < COLLECT_AFTER else 'collect'
+    return 'reuse' if stamp.astimezone(TZ).date().isoformat()==day and age < COLLECT_AFTER else 'collect'
 
 
 def git(*args, check=True):
@@ -100,12 +102,19 @@ def run(mode):
     public = PREFIX + day + '.json.gz'
     relative = 'dist/' + public
     pathname = ROOT / relative
-    previous = git('show', 'HEAD:' + relative, check=False)
-    old = previous.stdout if previous.returncode == 0 else None
+    def committed(path):
+        current = git('show', 'HEAD:' + path, check=False)
+        return current.stdout if current.returncode == 0 else None
+    old = committed(relative)
+    tomorrow = (now.date()+dt.timedelta(days=1)).isoformat()
+    next_public = PREFIX + tomorrow + '.json.gz'
+    next_relative = 'dist/' + next_public
+    next_old = committed(next_relative)
     if mode == '--plan':
         action = decision(old, day, now)
         outputs(day=day, collect=str(action == 'collect').lower())
-        if action == 'reuse' and not public_matches(public, old):
+        if action == 'reuse' and (not public_matches(public, old) or
+                                  (next_old is not None and not public_matches(next_public, next_old))):
             outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
         print('LiveTennisAPI Workers cadence:', action, day)
         return
@@ -113,18 +122,30 @@ def run(mode):
         raise SystemExit('No new verified non-empty supplement; keep last published data')
     doc = validate(pathname.read_bytes(), day)
     stamp = clock(doc['checkedAt'])
-    if not dt.timedelta() <= now - stamp < dt.timedelta(minutes=50):
+    if stamp.astimezone(TZ).date().isoformat() != day or not dt.timedelta() <= now - stamp < dt.timedelta(minutes=50):
         raise ValueError('New observation outside allowed publication window')
     if old and stamp <= clock(validate(old, day)['checkedAt']):
         raise ValueError('Refusing to roll back source timestamp')
-    git('add', '--', relative)
+    to_stage = [relative]
+    staged_next = None
+    future = ROOT / next_relative
+    if future.is_file() and future.read_bytes() != next_old:
+        staged_next = validate(future.read_bytes(), tomorrow)
+        if staged_next['checkedAt'] != doc['checkedAt'] or staged_next['scope'] != doc['scope']:
+            raise ValueError('Today and tomorrow must come from one API observation')
+        if next_old and stamp <= clock(validate(next_old, tomorrow)['checkedAt']):
+            raise ValueError('Refusing to roll back next-day observation')
+        if {r['id'] for r in staged_next['matches']} & {r['id'] for r in doc['matches']}:
+            raise ValueError('Conflicting fixture IDs across Bangkok dates')
+        to_stage.append(next_relative)
+    git('add', '--', *to_stage)
     staged = git('diff', '--cached', '--name-only').stdout.decode().splitlines()
-    if staged != [relative]:
+    if sorted(staged) != sorted(to_stage):
         raise RuntimeError('Commit must affect only the LiveTennisAPI sidecar')
     git('commit', '-m', f'Publish LiveTennisAPI Tennis Daily supplement for {day}')
     subprocess.run([sys.executable, str(ROOT / 'scripts/push-verified-main.py')], cwd=ROOT, check=True)
     outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
-    print(json.dumps({'date':day, 'checkedAt':doc['checkedAt'], 'matches':len(doc['matches']), 'scope':doc['scope']}))
+    print(json.dumps({'date':day, 'checkedAt':doc['checkedAt'], 'matches':len(doc['matches']), 'tomorrowMatchesWritten':len(staged_next['matches']) if staged_next else None, 'scope':doc['scope']}))
 
 
 def self_test():
@@ -139,6 +160,15 @@ def self_test():
     assert decision(pack(doc),day,t+dt.timedelta(minutes=37,seconds=59))=='reuse'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=38))=='collect'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=47))=='collect'
+    tomorrow='2026-12-18'
+    late='2026-12-17T23:55:00+07:00'
+    future_row={**row,'date':tomorrow,'start':tomorrow+'T13:05:00+07:00','checkedAt':late}
+    future={**doc,'date':tomorrow,'checkedAt':late,'matches':[future_row]}
+    assert validate(pack(future),tomorrow)['date']==tomorrow
+    assert decision(pack(future),tomorrow,clock(late)+dt.timedelta(minutes=10))=='collect'
+    try:validate(pack({**future,'checkedAt':'2026-12-16T23:55:00+07:00'}),tomorrow)
+    except ValueError:pass
+    else:raise AssertionError('Distant fixture day accepted')
     for rows in [[], [row,row], [{**row,'status':'mystery'}], [{**row,'prices':[1,2]}], [{**row,'time':'06:05'}]]:
         try: validate(pack({**doc,'matches':rows}),day)
         except ValueError: pass

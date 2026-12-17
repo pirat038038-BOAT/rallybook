@@ -144,10 +144,11 @@ def score_fields(score,at):
             'sequence':ident(s.get('sequence')),'usableScoreShape':usable,
             'sourceAssertedWithinHour':bool(usable and ts and 0<=(at-ts).total_seconds()<=3600)}
 
-def daily_projection(payload,at):
-    """Additive current-day fixture rows; never mapped to the legacy tennis IDs."""
+def daily_projection(payload,at,day_offset=0):
+    """Additive Bangkok-date fixture rows; never mapped to legacy tennis IDs."""
+    if day_offset not in (0,1):raise ValueError('Only today and tomorrow may be projected')
     rows,_=unique_rows(payload)
-    today=at.astimezone(TZ).date().isoformat()
+    today=(at.astimezone(TZ).date()+dt.timedelta(days=day_offset)).isoformat()
     checked=at.astimezone(dt.timezone.utc).isoformat()
     counts=Counter(r.get("match_id") for r in rows if ident(r.get("match_id")))
     out=[]
@@ -679,6 +680,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
         report['dailyCheckedAt']=at.astimezone(dt.timezone.utc).isoformat()
         report['dailyMatches']=daily_projection(f,at)
         if daily_only:
+            report['dailyNextDate']=(at.astimezone(TZ).date()+dt.timedelta(days=1)).isoformat()
+            report['dailyNextMatches']=daily_projection(f,at,day_offset=1)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -764,16 +767,19 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     if report.get('mode')=='hourly_daily_projection' and report.get('dailyMatches'):
-        target=ROOT/'dist'/'live-tennis-daily'/'tennis'/(report['dailyDate']+'.json.gz')
-        target.parent.mkdir(parents=True,exist_ok=True)
         page=report['endpoints'][0]
-        body={'schema':1,'sport':'tennis','provider':'LiveTennisAPI','date':report['dailyDate'],
-              'checkedAt':report['dailyCheckedAt'],'scope':{'endpoint':'/fixtures','offset':0,'limit':LIMIT,
-              'rowsReturned':page['rowsReturned'],'providerTotal':page['providerTotal'],'hasMore':page['hasMore']},
-              'matches':report['dailyMatches']}
-        target.write_bytes(gzip.compress(json.dumps(body,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=9,mtime=0))
-        report['publishedProjection']={'path':str(target.relative_to(ROOT)),'matches':len(report['dailyMatches'])}
-    print(json.dumps({k:v for k,v in report.items() if k!='dailyMatches'}))
+        scope={'endpoint':'/fixtures','offset':0,'limit':LIMIT,'rowsReturned':page['rowsReturned'],
+               'providerTotal':page['providerTotal'],'hasMore':page['hasMore']}
+        report['publishedProjections']={}
+        for day, rows in [(report['dailyDate'],report['dailyMatches']), (report['dailyNextDate'],report['dailyNextMatches'])]:
+            if not rows:continue # An incomplete first page is not evidence of an empty day.
+            target=ROOT/'dist'/'live-tennis-daily'/'tennis'/(day+'.json.gz')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            body={'schema':1,'sport':'tennis','provider':'LiveTennisAPI','date':day,
+                  'checkedAt':report['dailyCheckedAt'],'scope':scope,'matches':rows}
+            target.write_bytes(gzip.compress(json.dumps(body,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=9,mtime=0))
+            report['publishedProjections'][day]={'path':str(target.relative_to(ROOT)),'matches':len(rows)}
+    print(json.dumps({k:v for k,v in report.items() if k not in ('dailyMatches','dailyNextMatches')}))
     if report['status']=='failed':raise SystemExit(1)
 
 def self_test():
@@ -796,6 +802,10 @@ def self_test():
         row=daily_projection({'data':[{**base,'status':raw}]},ts)[0]
         assert row['status']==expected and 'score' not in row and 'prices' not in row
     assert daily_projection({'data':[base,{**base,'id':2}]},ts)==[]
+    tomorrow_row={**base,'start_time':'2026-12-02T17:01:00Z','status':'scheduled'}
+    assert daily_projection({'data':[tomorrow_row]},ts)==[]
+    assert daily_projection({'data':[tomorrow_row]},ts,1)[0]['date']=='2026-12-03'
+    assert daily_projection({'data':[{**tomorrow_row,'match_id':None}]},ts,1)==[]
     assert daily_projection({'data':[{**base,'status':'scheduled','start_time':ts.isoformat()}]},ts)[0]['status']=='unconfirmed'
     assert matches({'data':[]})['coveragePct']['tier'] is None
     assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
@@ -849,6 +859,7 @@ def self_test():
         calls.clear()
         check=collect('fake',daily_only=True)
         assert check['status']=='observed' and check['mode']=='hourly_daily_projection' and check['requests']==1 and calls==['/usage','/fixtures']
+        assert 'dailyNextDate' in check and isinstance(check['dailyNextMatches'],list)
     calls.clear()
     with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
         check=collect('fake',manual=True)
