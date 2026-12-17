@@ -1109,7 +1109,7 @@ function fieldCoverage(matches,resolver=globalThis.RallybookCareerHigh){
  return counts.map(([label,applies,verified])=>{
   const eligible=matches.filter(applies),n=eligible.length,available=verified?eligible.filter(verified).length:null;
   return [label,n,available,available===null?null:n-available,available===null?null:perfRate(available,n),
-   available===null||!n?null:Math.max(0,Math.ceil(n*.9)-available),matches.length-n,
+   available===null||!n?null:Math.max(0,Math.ceil(n*9/10)-available),matches.length-n,
    available===null?'ยังไม่ได้วัด':n?'วัดจากแถวที่เข้าเกณฑ์':'ไม่มีแถวที่เข้าเกณฑ์'];
  });
 }
