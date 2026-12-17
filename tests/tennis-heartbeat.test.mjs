@@ -63,7 +63,7 @@ test('invalid, future, and fully missing public data fail closed',async()=>{
   for (const side of [()=>null, ()=>({...sidecar('2026-12-17','2026-12-17T12:00:00Z'),provider:'other'}),
       ()=>sidecar('2026-12-17','2026-12-17T15:00:00Z')]) {
     const {calls,fetcher}=setup({side});
-    assert.equal(await heartbeat(token,{now,fetcher}),'public_data_unverified');
+    assert.match(await heartbeat(token,{now,fetcher}),/^public_data_unverified:/);
     assert(calls.every(c=>c.url.includes('.json.gz')));
   }
 });
@@ -74,4 +74,24 @@ test('recheck avoids a duplicate; Bangkok rollover tolerates missing today with 
   const roll=setup({side:u=>u.includes('12-18')?null:sidecar('2026-12-17','2026-12-17T16:30:00Z')});
   assert.equal(await heartbeat(token,{now:Date.parse('2026-12-17T17:03:00Z'),fetcher:roll.fetcher}),'dispatch_accepted');
   assert.equal(await worker.fetch().status,404);
+});
+
+test('the internal binding reads both stale checks; GitHub remains an external request', async()=>{
+ const {fetcher,calls}=setup();
+ const inside=[];
+ const mock={fetch(req){inside.push(req.url);return fetcher(req.url,{headers:{},redirect:'error'});}};
+ const outside=[];
+ const external=(url,init)=>{outside.push(url);return fetcher(url,init);};
+ assert.equal(await heartbeat({...token,RALLYBOOK_SITE:mock},{now,fetcher:external}),'dispatch_accepted');
+ assert.equal(inside.length,2);
+ assert(inside.every(u=>u.includes('workers.dev/api/data/live-tennis-daily/tennis/')));
+ assert.equal(outside.length,2);
+ assert(outside.every(u=>u.includes('api.github.com/')));
+ assert.equal(calls.length,4);
+});
+test('a failed binding stays closed and emits a safe reason instead of fallback requests',async()=>{
+ let outside=0;
+ let f={fetch:async()=>new Response('body unavailable',{status:502})};
+ assert.equal(await heartbeat({...token,RALLYBOOK_SITE:f},{now,fetcher:async()=>{outside++;return new Response();}}),'public_data_unverified:public_http');
+ assert.equal(outside,0);
 });

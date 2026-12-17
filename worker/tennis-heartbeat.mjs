@@ -91,9 +91,16 @@ function shouldWait(body, now) {
 }
 
 export async function heartbeat(env, {fetcher = fetch, now = Date.now()} = {}) {
+  // Same-account workers.dev requests need an explicit routing mode. Use the
+  // service binding in production; keep the injectable fetch for local tests.
+  const siteFetcher = env.RALLYBOOK_SITE
+    ? (url, init) => env.RALLYBOOK_SITE.fetch(new Request(url, init)) : fetcher;
   let state;
-  try { state = await freshness(fetcher, now); }
-  catch { return 'public_data_unverified'; }
+  try { state = await freshness(siteFetcher, now); }
+  catch (error) {
+    const reasons = new Set(['public_http','public_schema','future_timestamp','missing_verified_baseline','body_too_large','no_body']);
+    return 'public_data_unverified:' + (reasons.has(error?.message) ? error.message : 'site_fetch_or_decode_failed');
+  }
   if (state === 'fresh') return state;
   const token = env.GITHUB_TENNIS_ACTIONS_TOKEN;
   if (typeof token !== 'string' || !token.trim()) return 'stale_observe_only';
@@ -109,7 +116,7 @@ export async function heartbeat(env, {fetcher = fetch, now = Date.now()} = {}) {
     const wait = shouldWait(json(await bounded(runs.body)), now);
     if (wait) return wait;
     // A deployment may have caught up after the first freshness read.
-    if (await freshness(fetcher, now) === 'fresh') return 'fresh_after_recheck';
+    if (await freshness(siteFetcher, now) === 'fresh') return 'fresh_after_recheck';
     const res = await fetcher(API + '/dispatches', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(9000),
       headers: {...headers, 'Content-Type': 'application/json'},
@@ -128,6 +135,10 @@ export default {
     if (event.cron !== '*/10 * * * *' || !Number.isFinite(event.scheduledTime) ||
         now - event.scheduledTime > 8 * MINUTE || event.scheduledTime - now > MINUTE) {
       console.log('tennis-heartbeat skipped_late_or_unexpected_tick');
+      return;
+    }
+    if (!env.RALLYBOOK_SITE || typeof env.RALLYBOOK_SITE.fetch !== 'function') {
+      console.log('tennis-heartbeat public_data_unverified:site_binding_missing');
       return;
     }
     console.log('tennis-heartbeat ' + await heartbeat(env, {now}));
