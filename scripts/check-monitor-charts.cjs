@@ -289,7 +289,12 @@ assert.equal(M.dailyModel(targetRows,{...targetOpts,priceSupported:false}).price
 assert(M.dailyHtml(M.dailyModel(targetRows,targetOpts),'2026-11-30').includes('เป้าหมายความครอบคลุมราคา'));
 assert.equal(M.freshnessGroups(targetRows.slice(0,3),targetOpts).overall.gap,0);
 assert.equal(M.freshnessGroups([{...targetRows[0],priceInfo:null}],targetOpts).overall.gap,1);
-assert(fs.readFileSync('dist/daily.js','utf8').includes("providerLabel:r=>r.supplemental?'MoviOdds':'TennisExplorer'"));
+const dailyProviderSource=fs.readFileSync('dist/daily.js','utf8').match(/providerLabel:(r=>r\.supplemental[^,]+)/)?.[1];
+assert(dailyProviderSource,'Daily provider callback is missing');
+const dailyProviderLabel=new Function('return ('+dailyProviderSource+')')();
+assert.equal(dailyProviderLabel({supplemental:true,provider:'LiveTennisAPI'}),'LiveTennisAPI');
+assert.equal(dailyProviderLabel({supplemental:true}),'MoviOdds');
+assert.equal(dailyProviderLabel({supplemental:false}),'TennisExplorer');
 assert(fs.readFileSync('dist/sports-daily.js','utf8').includes('providerLabel:r=>r.provider'));
 console.log('PASS: scoped 80% active A/B freshness target, integer gap, partitioned providers and tournaments, no stale/unknown/incomplete credit, unsupported and empty scope');
 
