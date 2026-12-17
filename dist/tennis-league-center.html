@@ -168,7 +168,7 @@ function timelineTrack(g){
 }
 function qualityRows(input){
  return group(input,r=>r.key).map(([key,rs])=>{const n=rs.length,complete=rs.filter(priced).length,partial=rs.filter(r=>!priced(r)&&Array.isArray(r.prices)&&r.prices.some(v=>price(v)!=='—')).length;
- return {key,title:rs[0].title,n,complete,partial,missing:n-complete-partial,gap:Math.max(0,Math.ceil(n*.9)-complete),coverage:100*complete/n,timed:rs.filter(r=>minuteOf(r.time)!==null).length};
+ return {key,title:rs[0].title,n,complete,partial,missing:n-complete-partial,gap:Math.max(0,Math.ceil(n*9/10)-complete),coverage:100*complete/n,timed:rs.filter(r=>minuteOf(r.time)!==null).length};
  }).sort((a,b)=>b.gap-a.gap||b.n-a.n||a.title.localeCompare(b.title));
 }
 function table(headers,body){const size=100,max=Math.max(0,Math.ceil(body.length/size)-1);page=Math.min(page,max);$('paging').hidden=body.length<=size;$('page').textContent=(page+1)+' / '+(max+1);$('prev').disabled=page===0;$('next').disabled=page===max;return '<table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.slice(page*size,(page+1)*size).map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
@@ -540,7 +540,7 @@ function auditRows(input){
  const specs=[
  ['รหัส Match',()=>true,r=>known(r.id)],['เวลาเริ่ม',()=>true,r=>minuteOf(r.time)!==null],['รหัสรายการ',()=>true,r=>known(r.key)&&!r.key.startsWith('unknown:')&&r.identity!=='unlinked_source_group'],['ประเทศ (รหัส)',()=>true,r=>!!r.countryCode],['ระดับย่อย',()=>true,r=>known(r.level)&&!r.level.includes('ไม่ระบุ')&&!['ATP','WTA','ITF','ATP Challenger'].includes(r.level)],['ประเภท MS/WS/MD/WD/XD',()=>true,r=>['MS','WS','MD','WD','XD'].includes(r.type)],['พื้นสนาม',()=>true,r=>known(r.surface)],['รอบแข่งขัน',()=>true,r=>known(r.round)],['ตัวตน A ในทะเบียน',()=>true,r=>validPlayer(r.playerA,r.aKey)],['ตัวตน B ในทะเบียน',()=>true,r=>validPlayer(r.playerB,r.bKey)],['อันดับ A ณ Match (เดี่ยว)',singles,r=>rank(r.rankA)],['อันดับ B ณ Match (เดี่ยว)',singles,r=>rank(r.rankB)],['ราคา A',()=>true,r=>price(r.prices?.[0])!=='—'],['ราคา B',()=>true,r=>price(r.prices?.[1])!=='—'],['ราคา A/B ครบ',()=>true,priced],['สกอร์ (จบตามปกติ)',completed,r=>known(r.score)],['ผู้ชนะ (จบตามปกติ)',completed,r=>[1,2].includes(r.winner)],['เงินรางวัลพร้อมสกุลและแหล่ง',()=>true,r=>r.prize>0&&!!r.currency&&!!r.prizeSource]
  ];
- return specs.map(([label,eligible,check])=>{const rs=input.filter(eligible),n=rs.length,have=rs.filter(check).length;return {label,n,have,missing:n-have,gap:Math.max(0,Math.ceil(n*.9)-have)}});
+ return specs.map(([label,eligible,check])=>{const rs=input.filter(eligible),n=rs.length,have=rs.filter(check).length;return {label,n,have,missing:n-have,gap:Math.max(0,Math.ceil(n*9/10)-have)}});
 }
 function roundRobinGroup(round){
  const s=String(round||'').trim().toUpperCase().replace(/\s+/g,' ');
@@ -1122,8 +1122,8 @@ function dailyCoverageGroups(matches,now=new Date()){
  const today=part('year')+'-'+part('month')+'-'+part('day');
  return [today,shift(today,1)].map(date=>({date,matches:matches.filter(r=>r.date===date)}));
 }
-function recoveryPriorityRows(matches){
- return dailyCoverageGroups(matches).flatMap(({date,matches:rows})=>
+function recoveryPriorityRows(matches,now=new Date()){
+ return dailyCoverageGroups(matches,now).flatMap(({date,matches:rows})=>
   fieldCoverage(rows).filter(r=>r[5]>0).map(r=>[date,r[0],r[1],r[2],r[3],r[4],r[5]])
  ).sort((a,b)=>a[0].localeCompare(b[0])||b[6]-a[6]||a[1].localeCompare(b[1]));
 }
@@ -1283,12 +1283,12 @@ function draw(){
  const tbl=view.querySelector('table');tbl.classList.add('timeline-table');tbl.querySelector('thead th:last-child').innerHTML='<div>เวลาเริ่ม (ไทย)</div><div class="time-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';return
  }
  if(tab==='quality'){
- const data=qualityRows(rs),n=rs.length,p=rs.filter(priced).length,gap=Math.max(0,Math.ceil(n*.9)-p);
+ const data=qualityRows(rs),n=rs.length,p=rs.filter(priced).length,gap=Math.max(0,Math.ceil(n*9/10)-p);
  $('note').textContent='ราคา A/B ครบ '+p+'/'+n+' · Coverage '+(100*p/n).toFixed(2)+'% · ขาดอีก '+gap+' Match เพื่อถึง 90% รวม · ไม่ใช่ความครอบคลุมทั่วโลก';
  const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))));
  const fieldTable=renderCoverage(rs);
  const recovery=recoveryPriorityRows(rs);
- const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))));
+ const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้ · '+recovery.length+' คอลัมน์-วัน</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))));
  const missing=missingCoverageRows(rs);
  const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))));
  const dailyCoverage=dailyCoverageGroups(rs).map(({date:d,matches:rows})=>'<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')).join('');
