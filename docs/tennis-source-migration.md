@@ -33,3 +33,8 @@ The result is an observation of the API, not proof that all matches are covered.
 request. See [the API limits](https://docs.livetennisapi.com/errors-and-rate-limits.html)
 and [license](https://livetennisapi.com/terms) before adding more endpoints,
 fields, storage or publishing modes.
+
+The Daily supplement displays the provider's explicit qualifying label or a
+known main-draw code when it explicitly states non-qualifying. Unknown draw
+types remain unknown. This metadata comes from the fixture response, at no
+additional quota cost, and does not identify a canonical player or tournament.

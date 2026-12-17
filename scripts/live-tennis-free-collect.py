@@ -166,10 +166,22 @@ def daily_projection(payload,at,day_offset=0):
         reason=str(r.get('reason') or '').strip().lower()
         if status in ('completed','cancelled') and reason in ('retired','walkover'):status=reason
         if status=='scheduled' and start<=at:status='unconfirmed'
+        qualifying=r.get('is_qualifying')
+        draw_info={}
+        if qualifying is True:
+            label=r.get('round_label')
+            draw_info={'isQualifying':True}
+            if named(label) and len(label.strip())<=80 and not re.search(r'[\x00-\x1f\x7f]',label.strip()):
+                draw_info['roundLabel']=label.strip()
+        elif qualifying is False:
+            draw_info={'isQualifying':False}
+            code=r.get('round_code')
+            if isinstance(code,str) and code in ROUND_CODES-{'Q','Q1','Q2','Q3','Q4'}:
+                draw_info['roundCode']=code
         out.append({'id':'lta-tennis-'+str(mid),'date':today,'start':start.isoformat(),
                     'time':start.astimezone(TZ).strftime('%H:%M'),'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
                     'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
-                    'status':status,'provider':'LiveTennisAPI','checkedAt':checked})
+                    'status':status,'provider':'LiveTennisAPI','checkedAt':checked,**draw_info})
     return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
 
 def workers_fixture_batch(first, read_second):
@@ -926,7 +938,8 @@ def self_test():
     calls.clear()
     test_day=dt.datetime(2026,12,17,10,tzinfo=dt.timezone.utc)
     real_second={**page2,'data':[{'id':201,'match_id':901,'player1_name':'A','player2_name':'B',
-                 'start_time':'2026-12-17T17:00:00Z','status':'scheduled'}]}
+                 'start_time':'2026-12-17T17:00:00Z','status':'scheduled','is_qualifying':True,
+                 'round_label':'Qualifying: final round','round_code':'F'}]}
     def collect_pages(path,params,key,history_approved=False):
         calls.append((path,params.get('offset')))
         if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
@@ -935,6 +948,13 @@ def self_test():
         check=collect('fake',at=test_day,daily_only=True)
         assert check['dailyMatches']==[] and check['dailyNextMatches'][0]['id']=='lta-tennis-901'
         assert check['dailyNextMatches'][0]['date']=='2026-12-18'
+        qrow=check['dailyNextMatches'][0]
+        assert qrow['isQualifying'] is True and qrow['roundLabel']=='Qualifying: final round' and 'roundCode' not in qrow
+        for flag, code, expected in [(False,'Q1',None),(False,'SF','SF'),(None,'Q1',None)]:
+            payload={'data':[{**real_second['data'][0],'is_qualifying':flag,'round_code':code}]}
+            row=daily_projection(payload,test_day,1)[0]
+            assert row.get('roundCode')==expected and 'roundLabel' not in row
+            assert row.get('isQualifying') is flag
         assert check['dailyScope']['pagesRead']==2 and check['requests']==2 and check['usageChecks']==2
         assert calls==[('/usage',None),('/fixtures',0),('/usage',None),('/fixtures',200)]
     sw=sweep_summary([page1,page2])

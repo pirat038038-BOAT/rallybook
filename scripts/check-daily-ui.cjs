@@ -133,6 +133,11 @@ for(const status of ['live','completed','cancelled','postponed','walkover','reti
  assert(summary.includes('หน้าแรก')&&summary.includes('เวลาไทย')&&summary.includes('เกิน 1 ชม.'));
 }
 
+const qdraw=api.supplementalTennisRow({...ltaRow,isQualifying:true,roundLabel:'Qualifying: final round',roundCode:'F'},'2026-12-17','LiveTennisAPI');
+assert.equal(qdraw.round,'Qualifying: final round');
+assert(api.supplementalTennisCells(qdraw).includes('data-export-round="Qualifying: final round"'));
+assert.equal(api.supplementalTennisRow({...ltaRow,roundCode:'F'},'2026-12-17','LiveTennisAPI').round,'');
+assert.equal(api.supplementalTennisRow({...ltaRow,isQualifying:false,roundCode:'SF'},'2026-12-17','LiveTennisAPI').round,'รอบรองชนะเลิศ');
 const twoPages=api.supplementalTennisRow(ltaRow,'2026-12-17','LiveTennisAPI',{pagesRead:2,overlapRowsSkipped:3});
 assert(api.liveTennisDailySummary([twoPages],Date.parse(ltaStamp)).includes('2 หน้า ของ /fixtures · ตัดแถวซ้ำระหว่างหน้า 3 แถว'));
 console.log('PASS: supplemental tennis rows retain schema and avoid invented profiles or results');
