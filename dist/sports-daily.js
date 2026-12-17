@@ -293,26 +293,43 @@ function footballDailyHalves(m,now=Date.now()){
  const t=Date.parse(h.checkedAt);if(!Number.isFinite(t)||t>now||typeof h.source!=='string'||!/^https:\/\/(?:www\.espn\.com|site\.api\.espn\.com)\//.test(h.source))return null;
  return h;
 }
+function footballDailyQuoteFresh(m,now){
+ const q=m.priceInfo,t=Date.parse(q?.checkedAt),kick=Date.parse(m.start);
+ if(q?.market!=='match_winner'||!/^https:\/\//i.test(q?.source||'')||!Number.isFinite(kick)||!Number.isFinite(t)||t>now||now-t>3600000)return false;
+ return m.status==='scheduled'?q.stage==='prematch'&&t<kick&&now<kick:
+  m.status==='live'&&q.stage==='inplay'&&kick<=t&&now-kick<=14400000;
+}
 function dailyMissingColumns(rows,sport,now=Date.now()){
  if(sport==='badminton')return badmintonColumnGaps(rows,now).map(({field,eligible,missing,sources})=>({name:field,eligible,missing,sources})).sort((a,b)=>b.missing-a.missing||a.name.localeCompare(b.name));
  const fields=new Map(),hasText=v=>typeof v==='string'&&!!v.trim(),num=v=>typeof v==='number'&&Number.isFinite(v),count=v=>Number.isSafeInteger(v)&&v>=0,price=v=>num(v)&&v>1;
  const add=(name,ok)=>{const f=fields.get(name)||{name,eligible:0,missing:0};f.eligible++;if(!ok)f.missing++;fields.set(name,f)};
  for(const m of rows){
-  add('วันแข่งขัน',hasText(m.date));add('เวลาแข่งขัน',hasText(m.time));add('ประเทศ',hasText(m.country));add('ลีก / ทัวร์นาเมนต์',hasText(m.competition));add('ประเภทการแข่งขัน',hasText(m.gender)||hasText(m.discipline));add('ทีม A',hasText(m.a));add('ทีม B',hasText(m.b));add('สถานะ',hasText(m.status)&&m.status!=='unconfirmed');
+  add('วันแข่งขัน',hasText(m.date));add('เวลาแข่งขัน',hasText(m.time));add('ประเทศ',hasText(m.country));add('ลีก / ทัวร์นาเมนต์',hasText(m.competition));if(sport==='football'){add('เพศการแข่งขัน',['men','women','mixed'].includes(m.gender)&&!m.genderConflict);add('ประเภทการแข่งขัน',m.discipline==='teams');}else add('ประเภทการแข่งขัน',hasText(m.gender)||hasText(m.discipline));add('ทีม A',hasText(m.a));add('ทีม B',hasText(m.b));add('สถานะ',hasText(m.status)&&m.status!=='unconfirmed');
   if(['live','completed'].includes(m.status))add('สกอร์',Array.isArray(m.score)&&m.score.length===2&&m.score.every(v=>count(v)||typeof v==='string'&&/^\d+$/.test(v)));
-  if(sport==='football'&&m.status==='completed'){const h=footballDailyHalves(m,now);add('สกอร์ครึ่งแรก',!!h);add('สกอร์ครึ่งหลัง',!!h);}
+  if(sport==='football'){
+   add('รอบแข่งขัน',hasText(m.round)&&!m.roundConflict);
+   add('รายละเอียด / ที่มา',/^https:\/\//i.test(m.source||'')&&hasText(m.provider));
+   if(m.status==='completed'){
+    const h=footballDailyHalves(m,now);add('สกอร์ครึ่งแรก',!!h);add('สกอร์ครึ่งหลัง',!!h);
+    add('ผลการแข่งขัน',[1,2,'draw'].includes(m.winner)&&!(m.sourceConflicts===true||m.sourceConflicts?.length));
+   }
+  }
   if(extraSports.has(sport))continue;
   if(sport==='badminton')for(const side of [0,1]){const q=m.bwfRanks?.[side],suffix=side?' B':' A';add('อันดับโลก'+suffix,count(q?.rank)&&q.rank>0);add('คะแนนสะสม'+suffix,count(q?.points));}
   if(sport!=='badminton')for(const side of [0,1]){
    const suffix=side?' B':' A',st=m.standings?.[side],alt=m.footballDataStandings?.[side],overall=st?.views?.overall||{},record=['wins','draws','losses'].map(k=>overall[k]??st?.[k]),archive=m.form?.records?.[side],fallback=record.every(v=>v==null)&&Array.isArray(archive)&&archive.length===3&&archive.every(count)&&archive.some(v=>v>0);
    add('อันดับลีก'+suffix,(num(st?.rank)&&st.rank>0)||(num(alt?.rank)&&alt.rank>0));add('อันดับฤดูกาลก่อน'+suffix,num(m.form?.previous?.[side]?.rank)&&m.form.previous[side].rank>0);
-   for(const [i,label] of ['ชนะ','เสมอ','แพ้'].entries()){if(sport==='basketball'&&i===1)add('Win %'+suffix,!!basketballWinRate(m,side));else add(label+suffix,count(record[i])||count([alt?.wins,alt?.draws,alt?.losses][i])||fallback);}
+   for(const [i,label] of ['ชนะ','เสมอ','แพ้'].entries()){if(sport==='basketball'&&i===1)add('Win %'+suffix,!!basketballWinRate(m,side));else add(label+suffix,count(record[i])||count([alt?.wins,alt?.draws,alt?.losses][i])||fallback||(sport==='football'&&!!footballBoundRecentForm(m,side)));}
    if(sport==='football'||sport==='volleyball')add('คะแนนลีก'+suffix,num(st?.points)||num(alt?.points));
   }
   if(!['cancelled','postponed','abandoned','walkover'].includes(m.status)){
    add('ราคา A',!!m.priceInfo&&price(m.prices?.[0]));add('ราคา B',!!m.priceInfo&&price(m.prices?.[1]));
    if(sport==='football'){
     add('ราคา X',price(m.priceInfo?.draw));
+    if(['scheduled','live'].includes(m.status)){
+     const fresh=footballDailyQuoteFresh(m,now);
+     for(const [side,value] of [['A',m.prices?.[0]],['X',m.priceInfo?.draw],['B',m.prices?.[1]]])add('ราคา '+side+' ตรวจภายใน 1 ชม.',fresh&&price(value));
+    }
     for(const [key,label,field] of [['doubleChance','Double Chance','doubleChanceQuote'],['handicap','Asian Handicap','asianHandicapQuote'],['totals','Over/Under (ประตู)','goalsTotalQuote']]){
      const stored=footballMarketCell(m,key,now)!=='—',q=m[field];
      add(label,stored);
@@ -879,6 +896,14 @@ function dailyPriceAgeNote(info,now=Date.now()){
  return age==='recent'?'<small>ตรวจราคาไม่เกิน 1 ชม.</small>':age==='old'?'<small class="sports-price-note">ราคาบันทึกเดิม · เกิน 1 ชม.</small>':age==='historical'?'<small>ราคาในอดีต / เวลาเปลี่ยนราคา</small>':'<small class="sports-price-note">ยังไม่ยืนยันเวลาราคา</small>';
 }
 function priceCell(m,side,sport){const p=m.prices?.[side],info=m.priceInfo;if(!(typeof p==='number'&&Number.isFinite(p)&&p>1)||!info)return '<span class="sports-unknown">ยังไม่มีราคายืนยัน</span>'+checkEvidence(m.priceCheck,'price');return '<b class="sports-price">'+p.toFixed(2)+'</b>'+dailyPriceAgeNote(info)+(info.retainedPrematch===true?'<small class="sports-price-note">ราคาก่อนแข่งที่เก็บไว้ · ไม่ใช่ราคาล่าสุด</small>':info.dailyArchiveBridge===true?'<small>จากคลังราคาที่ตรวจสอบแล้ว</small>':'')+volleyballPriceNotice(m,sport)+(['failed','deferred','missing_response','no_price','ambiguous_identity','conflicting_response','invalid_identity_or_market'].includes(m.priceCheck?.status)?'<small class="sports-price-note">รอบล่าสุดยังไม่ได้ราคาที่ยืนยัน · คงราคาบันทึกเดิม</small>':'')+'<small>'+esc(info.sides?.[side]?.bookmaker||info.provider+' · ต้นทางไม่ระบุ Bookmaker')+'</small><small>'+esc(info.phase==='open'?'ราคาเปิดตามต้นทาง':info.phase==='close'?'ราคาปิดตามต้นทาง':'ราคาบันทึกต้นทาง')+'</small>'+(info.sameBookmaker===false?'<small class="sports-price-note">A/B จากคนละ Bookmaker</small>':'')+(info.associationProof?.kickoffDifferenceSeconds?'<small class="sports-price-note">เวลาเริ่มต้นทางต่างกัน '+Math.round(info.associationProof.kickoffDifferenceSeconds/60)+' นาที · ยืนยันคู่และผลแล้ว</small>':'')+(info.quotedAt?'<small>เวลาราคา '+esc(new Date(info.quotedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย</small>':'')+'<small><a target="_blank" rel="noopener" href="'+esc(info.source)+'">ตรวจราคา ↗</a></small><small>'+esc(new Date(info.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย</small>'}
+function footballDrawPrice(m){
+ const info=m.priceInfo,v=info?.draw;
+ if(!(Number.isFinite(v)&&v>1))return '<span class="sports-unknown">ยังไม่มีราคาเสมอยืนยัน</span>'+checkEvidence(m.priceCheck,'price');
+ return '<b class="sports-price">'+v.toFixed(2)+'</b>'+dailyPriceAgeNote(info)+
+   '<small>'+esc(info.drawBookmaker||'ต้นทางไม่ระบุ Bookmaker')+'</small>'+
+   (info.sameBookmaker===true?'<small>จากชุดราคา A/X/B เดียวกัน</small>':'')+
+   sourceLink(info.source,'ตรวจราคา X ↗');
+}
 function teamPrice(m,side,sport){const p=m.prices?.[side],info=m.priceInfo,label=side?'B':'A';return '<div class="sports-team-price"><small>ราคา '+label+' · อัตราต่อรอง</small>'+(typeof p==='number'&&Number.isFinite(p)&&p>1&&info?'<b>'+p.toFixed(2)+'</b>'+volleyballPriceNotice(m,sport)+'<small>'+esc(info.sides?.[side]?.bookmaker||'ต้นทางไม่ระบุ Bookmaker')+'</small><small>'+esc(info.phase==='close'?'ราคาปิดตามต้นทาง':'ราคาบันทึกต้นทาง')+'</small>':'<span class="sports-unknown">ยังไม่พบราคายืนยัน</span>')+'</div>'}
 function priceComparison(m,sport){const latest=new Map();for(const q of [...(m.priceQuotes||[]),...(m.priceInfo?[m.priceInfo]:[])]){if(q.market!=='match_winner'||q.sides?.length!==2||!q.sides.every(s=>typeof s.price==='number'&&Number.isFinite(s.price)&&s.price>1))continue;const name=q.sides.map(s=>s.bookmaker||'ไม่ระบุ Bookmaker').join(' / '),key=[q.provider,q.phase,name].join('|'),old=latest.get(key);if(!old||Date.parse(q.checkedAt)>=Date.parse(old.checkedAt))latest.set(key,q)}if(!latest.size)return '<p class="match-empty">ยังไม่มีราคา A/B ที่ยืนยันในชุดข้อมูล</p>';return '<p class="match-note">ราคาที่บันทึกตามแต่ละแหล่ง ไม่ใช่ราคาสด · แมตช์จบแล้วแสดงราคาปิดเมื่อแหล่งยืนยัน</p><div class="match-scroll"><table class="detail-table"><thead><tr>'+['Bookmaker','A',...(sport==='football'?['X']:[]),'B','ประเภท / เวลาราคา','แหล่งข้อมูล / เวลาตรวจ'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+[...latest.values()].sort((a,b)=>collator.compare(a.sides[0].bookmaker||a.provider,b.sides[0].bookmaker||b.provider)).map(q=>'<tr><td>'+esc(q.sides[0].bookmaker===q.sides[1].bookmaker?q.sides[0].bookmaker||'ต้นทางไม่ระบุ Bookmaker':q.sides.map(s=>s.bookmaker||'ไม่ระบุ').join(' / '))+'</td><td>'+q.sides[0].price.toFixed(2)+'</td>'+(sport==='football'?'<td>'+(Number.isFinite(q.draw)&&q.draw>1?Number(q.draw).toFixed(2):'—')+'</td>':'')+'<td>'+q.sides[1].price.toFixed(2)+'</td><td>'+esc(q.phase==='close'?'ราคาปิดตามต้นทาง':q.phase==='open'?'ราคาเปิดตามต้นทาง':'ราคาบันทึก')+'<small>'+esc(q.quotedAt?new Date(q.quotedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ต้นทางไม่ระบุเวลาราคา')+'</small></td><td><a target="_blank" rel="noopener" href="'+esc(q.source)+'">'+esc(q.provider)+' ↗</a><small>'+esc(new Date(q.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+' เวลาไทย</small></td></tr>').join('')+'</tbody></table></div>'}
 function result(m){if(m.sourceConflicts?.length)return 'ผลจากต้นทางต่างกัน · รอตรวจ';return m.status!=='completed'?'ยังไม่ยืนยันผล':m.winner===1?'A ชนะ':m.winner===2?'B ชนะ':m.winner==='draw'?'เสมอ':'จบแล้ว · ยังไม่ยืนยันผู้ชนะ'}
@@ -1035,6 +1060,16 @@ function mountVolleyballRecoveryCoverage(host, rows) {
   });
   host.append(details);
 }
+function footballBoundRecentForm(m,side){
+ const f=m.form,r=f?.footballBoundRecentForm?.[side],day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
+ if(!r||f.start!==m.start||f.ids?.[0]!==m.aId||f.ids?.[1]!==m.bId||
+   r.basis!=='same_provider_team_id_exact_name_verified_archive'||!day(m.date)||!day(r.firstDay)||!day(r.lastDay)||
+   r.firstDay>r.lastDay||r.lastDay>=m.date||!Array.isArray(r.counts)||r.counts.length!==3||
+   !r.counts.every(x=>Number.isSafeInteger(x)&&x>=0)||!Array.isArray(r.matchIds)||
+   !r.matchIds.every(id=>typeof id==='string'&&id&&id!==m.id)||new Set(r.matchIds).size!==r.matchIds.length)return null;
+ const total=r.counts.reduce((a,b)=>a+b,0);
+ return total>0&&total<=10&&total===r.matchIds.length?{...r,total}:null;
+}
 function seasonRecord(m, sport, side, which) {
   if(sport==='volleyball'&&which===1)return '<small>ไม่เกี่ยวข้อง (วอลเลย์บอลไม่มีผลเสมอเมื่อแข่งจบ)</small>';
   const standing = m.standings?.[side];
@@ -1050,6 +1085,11 @@ function seasonRecord(m, sport, side, which) {
   }
   const alt=m.footballDataStandings?.[side];
   if(sport==='football'&&alt){const v=[alt.wins,alt.draws,alt.losses][which];return '<b>'+esc(v)+(alt.played?' ('+percentage(v,alt.played)+')':'')+'</b>'+footballDataCredit(alt);}
+  const archiveRecovery=sport==='football'?footballBoundRecentForm(m,side):null;
+  if(archiveRecovery){
+    const v=archiveRecovery.counts[which];
+    return '<b>'+v+' ('+percentage(v,archiveRecovery.total)+')</b><small>ฟอร์มก่อนแข่ง '+archiveRecovery.total+' นัด · ไม่ใช่สถิติฤดูกาล</small><small>'+esc(archiveRecovery.firstDay+' ถึง '+archiveRecovery.lastDay)+'</small>'+formHistoryLink(m,sport,side,'all','ดูประวัติทีม');
+  }
   // Preserve the scope of a partial official season record.
   if (!counts.every(v => v == null)) return 'ตารางฤดูกาลไม่ระบุ' + outcomeLabels[which] + '<small>' + sourceLink(standing?.source,'ดูตารางลีก') + '</small>';
   const verified=sport==='volleyball'?m.volleyballForm?.[side]?.overall?.[25]:null;
@@ -1284,7 +1324,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const halfDetail=halves?'<small>ครึ่งแรก '+esc(halves.scores[0][0]+' : '+halves.scores[1][0])+' · ครึ่งหลัง '+esc(halves.scores[0][1]+' : '+halves.scores[1][1])+'</small>'+sourceLink(halves.source,'ESPN คะแนนรายครึ่ง'):'';
   const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side)+(sport==='football'?footballGoalCell(m,side):''),previousRank(m,side),...[0,1,2].map(k=>sport==='basketball'&&k===1?basketballWinRateCell(m,side):seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a)+(sport==='volleyball'?volleyballFormLine(m,0):''),team(m.b)+(sport==='volleyball'?volleyballFormLine(m,1):''),state,total+halfDetail,
-    ...sides, priceCell(m,0,sport), ...(showDraw?[Number.isFinite(m.priceInfo?.draw)&&m.priceInfo.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport), ...(sport==='football'?['doubleChance','handicap','totals'].map(market=>footballMarketCell(m,market)):[]),
+    ...sides, priceCell(m,0,sport), ...(showDraw?[sport==='football'?footballDrawPrice(m):Number.isFinite(m.priceInfo?.draw)&&m.priceInfo.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport), ...(sport==='football'?['doubleChance','handicap','totals'].map(market=>footballMarketCell(m,market)):[]),
     window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
 }
 function table(rows,sport) {

@@ -27,7 +27,10 @@ def preview(rows, day, now):
         candidate = copy.deepcopy(row)
         R['recover_verified_competition_type'](candidate, now)
         for field, allowed in (('gender', ('men','women','mixed')),
-                               ('discipline', ('teams',))):
+                               ('discipline', ('teams',)),
+                               ('round', tuple(R['ESPN_NATIVE_TITLED_ROUNDS'].values()))):
+            if field=='round' and not candidate.get('round'):
+                continue  # Round eligibility is separate; no inference on general fixtures.
             if row.get(field) in allowed:
                 continue
             evidence = (candidate.get('fieldEvidence') or {})

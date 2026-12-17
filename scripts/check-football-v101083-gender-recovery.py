@@ -12,7 +12,8 @@ class Recovery(unittest.TestCase):
         self.now=dt.datetime.fromisoformat(self.day+'T12:00:00+07:00')
     def row(self,country='Germany',title='Bundesliga'):
         m=dict(id=123,slug='alpha-beta',matchDate=self.day+'T13:00:00+07:00',status={'name':'not started'},teams=[{'id':11,'name':'Alpha FC'},{'id':22,'name':'Beta FC'}])
-        return S['normalize'](m,dict(name=title,slug='example-league',country={'name':country}),'football',self.now.isoformat())
+        slug={'UEFA Conference League':'uefa-europa-conference-league','Copa del Rey':'spain-copa-del-rey'}.get(title,'example-league')
+        return S['normalize'](m,dict(name=title,slug=slug,country={'name':country}),'football',self.now.isoformat())
     def apply(self,row):
         return M['apply']([row],self.day,self.now)
     def test_exact_scopes(self):
