@@ -144,7 +144,7 @@ function build(history, tables, now) {
 }
 
 function main() {
-  const root = path.join(__dirname,'../dist/sports-detail/football');
+  const root = process.argv[3] || path.join(__dirname,'../dist/sports-detail/football');
   const read = name => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root,name+'.json.gz'))));
   const history = read('history'), tables = read('tables');
   if (history.sport !== 'football' || tables.sport !== 'football') throw Error('Football archives required');
