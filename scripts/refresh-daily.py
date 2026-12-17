@@ -1,7 +1,7 @@
 """Reconcile fresh TennisExplorer results, audit all years, then publish together.
 Historical/cache states are never proof of a fresh result. lxml is required.
 """
-import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request
+import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request,urllib.parse
 from zoneinfo import ZoneInfo
 from functools import lru_cache
 from lxml import html,etree
@@ -10,18 +10,36 @@ S=runpy.run_path(str(ROOT/'scripts/explorer-data.py'));BASE=S['BASE'];NOW=dt.dat
 def encode(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
 def atomic(path,body):
  temp=path.with_name(path.name+'.tmp');temp.write_bytes(body);os.replace(temp,path)
-def fetch(url):
+class CrossOriginListingRedirect(RuntimeError):
+ pass
+
+class ListingRedirectHandler(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,request,fp,code,message,headers,new_url):
+  original=urllib.parse.urlsplit(request.full_url)
+  target=urllib.parse.urlsplit(new_url)
+  if (original.scheme,original.netloc)!=(target.scheme,target.netloc):
+   raise CrossOriginListingRedirect('Tennis listing redirected to a different origin')
+  return super().redirect_request(request,fp,code,message,headers,new_url)
+
+def fetch(url,*,listing=False):
  error=None
+ open_url=urllib.request.build_opener(ListingRedirectHandler()).open if listing else urllib.request.urlopen
  for attempt in range(2):
   try:
    req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Pragma':'no-cache'})
-   with urllib.request.urlopen(req,timeout=22) as response:return response.read()
+   with open_url(req,timeout=22) as response:return response.read()
+  except urllib.error.HTTPError as e:
+   # Stop immediately on denial or rate limiting. The caller treats a
+   # current-day listing denial as a reason to skip the other source dates.
+   if listing and e.code in (401,403,429):raise
+   error=e
   except (OSError,ValueError) as e:error=e
  raise RuntimeError(str(error)) from error
 
 def listing_failure_kind(error):
  # Classify only safe exception metadata, not URLs, bodies or credentials.
  cause=error.__cause__ or error
+ if isinstance(cause,CrossOriginListingRedirect):return 'cross_origin_listing_redirect'
  if isinstance(cause,urllib.error.HTTPError):
   return 'http_'+str(cause.code)
  if isinstance(cause,urllib.error.URLError):
@@ -815,17 +833,25 @@ def refresh():
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
   shape={};digest=None
   try:
-   body=fetch(url);digest=hashlib.sha256(body).hexdigest()
+   body=fetch(url,listing=True);digest=hashlib.sha256(body).hexdigest()
    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    if not rows and not listing_empty_allowed(day,TODAY,shape):raise ValueError('No verified dated match rows')
    return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape}
   except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
  batches=[]
- with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for day,rows,evidence in pool.map(get_day,sorted(dates)):
-   if evidence.get('error'):report['sourceFailures'].append(evidence)
-   else:report['sourcePages'].append(evidence)
-   batches.append(rows)
+ def record_listing(batch):
+  _,rows,evidence=batch
+  if evidence.get('error'):report['sourceFailures'].append(evidence)
+  else:report['sourcePages'].append(evidence)
+  batches.append(rows)
+ today_batch=get_day(TODAY)
+ record_listing(today_batch)
+ pending_dates=dates-{TODAY}
+ if today_batch[2].get('failureKind') in ('cross_origin_listing_redirect','http_401','http_403','http_429'):
+  print('Tennis listing unavailable; deferred '+str(len(pending_dates))+' other dates this run',flush=True)
+ else:
+  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+   for batch in pool.map(get_day,sorted(pending_dates)):record_listing(batch)
  fresh,report['listingIdentityAudit']=reconcile_listing_batches(batches)
  verified_counts={}
  for r in fresh.values():verified_counts[r['sourceDate']]=verified_counts.get(r['sourceDate'],0)+1

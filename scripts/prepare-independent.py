@@ -150,6 +150,7 @@ def main():
   if not last_attempt or failed>dt.datetime.fromisoformat(last_attempt):
    status['sportFreshness']['tennis']['latestAttemptStatus']='failed'
    status['sportFreshness']['tennis']['lastFailedAttemptAt']=failed.isoformat()
+   status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
  status['sportFreshnessDate']=today
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}

@@ -332,7 +332,9 @@ def main():
     def read_new(path):
         return (ROOT / 'dist' / path).read_bytes()
     assets, status = bundle(read_old, read_new, now, {
-        'state': 'retained', 'attemptedAt': attempt['finishedAt'], 'failedPages': outage.get('failedPages')})
+        'state': 'retained', 'attemptedAt': attempt['finishedAt'], 'failedPages': outage.get('failedPages'),
+        'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
+                                if isinstance(r, dict) and isinstance(r.get('kind'), str)})})
     print(json.dumps(status, ensure_ascii=False))
     if assets and args.apply:
         commit = push_assets(base, assets)
