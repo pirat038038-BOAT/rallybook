@@ -1135,6 +1135,10 @@ function missingCoverageRows(matches,resolver=globalThis.RallybookCareerHigh){
   return missing.length?[[r.date,r.time,r.id,r.title,r.type,r.a,r.b,missing.length,missing.join(', ')]]:[];
  }).sort((a,b)=>b[7]-a[7]||String(a[0]).localeCompare(String(b[0])));
 }
+function dailyMissingCoverageRows(matches,now=new Date()){
+ const dates=new Set(dailyCoverageGroups(matches,now).map(g=>g.date));
+ return missingCoverageRows(matches.filter(r=>dates.has(r.date))).sort((a,b)=>a[0].localeCompare(b[0])||b[7]-a[7]||String(a[2]).localeCompare(String(b[2])));
+}
 const MISSING_COVERAGE_HEADERS=['Date','Time_TH','Match ID','Tournament','Type','Player A','Player B','Missing count','Missing columns'];
 const COVERAGE_HEADERS=['Column','Eligible','Available','Missing','Coverage %','Gap to 90%','Not applicable','Status'];
 function downloadCSV(){const rs=currentRows();if(!rs.length)return;const blob=new Blob([matchCSV(rs)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rallybook-tennis-'+(loadedRange?.[0]||'from')+'_'+(loadedRange?.[1]||'to')+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -1290,8 +1294,7 @@ function draw(){
  const recovery=recoveryPriorityRows(rs);
  const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้ · '+recovery.length+' คอลัมน์-วัน</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))),false);
  const missing=missingCoverageRows(rs);
- const priorityDates=dailyCoverageGroups(rs).map(g=>g.date);
- const priorityMissing=missing.filter(row=>priorityDates.includes(row[0])).sort((a,b)=>a[0].localeCompare(b[0])||b[7]-a[7]);
+ const priorityMissing=dailyMissingCoverageRows(rs);
  const priorityMissingTable='<h3>Match ที่ต้องเติมวันนี้ / พรุ่งนี้ · '+priorityMissing.length+' รายการ</h3><p>วันนี้ก่อนพรุ่งนี้ แสดงสูงสุด 100 รายการ ไม่รวมข้อมูลที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,priorityMissing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))),false);
  const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))),false);
  const dailyCoverage=dailyCoverageGroups(rs).map(({date:d,matches:rows})=>'<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')).join('');
@@ -1335,7 +1338,7 @@ $('perf-xlsx').onclick=()=>saveWorkbook(perfCSV,'performance',perfExtraSheets,$(
 $('records-xlsx').onclick=()=>saveWorkbook(recordsCSV,'records',[],$('records-export-status'));
 $('match-xlsx').onclick=()=>{
  const matches=currentRows();
- saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]},{name:'ข้อมูลขาดราย Match',rows:[MISSING_COVERAGE_HEADERS,...missingCoverageRows(matches)]},{name:'Recovery priority',rows:[RECOVERY_HEADERS,...recoveryPriorityRows(matches)]},...dailyCoverageGroups(matches).map(({date,matches:rows})=>({name:'Coverage '+date,rows:[['Date',date],['Loaded matches',rows.length],COVERAGE_HEADERS,...fieldCoverage(rows)]}))],$('export-note'));
+ saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]},{name:'ข้อมูลขาดราย Match',rows:[MISSING_COVERAGE_HEADERS,...missingCoverageRows(matches)]},{name:'Recovery priority',rows:[RECOVERY_HEADERS,...recoveryPriorityRows(matches)]},{name:'Daily missing matches',rows:[MISSING_COVERAGE_HEADERS,...dailyMissingCoverageRows(matches)]},...dailyCoverageGroups(matches).map(({date,matches:rows})=>({name:'Coverage '+date,rows:[['Date',date],['Loaded matches',rows.length],COVERAGE_HEADERS,...fieldCoverage(rows)]}))],$('export-note'));
 };
 $('records-export').onclick=()=>saveReport(recordsCSV,'records');
 function newPerformanceScope(e){
