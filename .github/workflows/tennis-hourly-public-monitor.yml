@@ -65,9 +65,9 @@ jobs:
       - name: Test schedule gate independently of provider collection
         run: python3 scripts/tennis-hourly-schedule-gate.py --self-test
       - name: Test freshness boundary and evidence checks
-        run: node scripts/check-tennis-hourly-public.cjs --self-test
+        run: node scripts/check-tennis-hourly-public.cjs --production --self-test
       - name: Test recovery safety and cooldown without dispatching
-        run: node scripts/recover-tennis-hourly-public.cjs --self-test
+        run: node scripts/recover-tennis-hourly-public.cjs --production --self-test
       - name: Test portable external watchdog without network requests
         run: python3 scripts/tennis-external-watchdog.py --self-test
       - name: Test independent recovery launcher without network or dispatch
@@ -83,16 +83,16 @@ jobs:
         run: node scripts/check-tennis-scheduler-health.cjs
       - name: Verify actual published Daily data and report stale or unavailable source
         id: public_check
-        run: node scripts/check-tennis-hourly-public.cjs
+        run: node scripts/check-tennis-hourly-public.cjs --production
       - name: Verify compressed public Daily snapshot independently
-        if: ${{ steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-snapshot
+        if: ${{ !cancelled() && steps.public_check.outcome != 'skipped' }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-snapshot
       - name: Verify public tennis odds report independently of fixture freshness
-        if: ${{ steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-odds
+        if: ${{ !cancelled() && steps.public_check.outcome != 'skipped' }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-odds
       - name: Verify public tennis coverage report for every Daily column
-        if: ${{ !cancelled() && steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-columns
+        if: ${{ !cancelled() && steps.public_check.outcome != 'skipped' }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-columns
   recover:
     needs: verify
     if: ${{ always() && contains(fromJSON('["schedule","push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
@@ -119,4 +119,4 @@ jobs:
       - name: Reconfirm stale public data and request bounded recovery if eligible
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/recover-tennis-hourly-public.cjs
+        run: node scripts/recover-tennis-hourly-public.cjs --production
