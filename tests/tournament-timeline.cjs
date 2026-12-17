@@ -89,4 +89,23 @@ assert.equal(bt.testDays,1);assert.equal(bt.tested,2);assert.equal(bt.hit1,1);as
 assert.equal(t.walkForward(t.historicalAnalysis([...train,nextDay],['football']).ranking,{cutoff:'2026-12-14'})[0].top3,null);
 const later={...nextDay,date:'2027-02-14'};assert.equal(t.walkForward(t.historicalAnalysis([...train,later],['football']).ranking,{windowDays:30})[0].tested,0);
 const distribution=t.distributionRows(t.historicalAnalysis(train,['football']).ranking)[0];assert.equal(distribution.points[14].share,100);assert.equal(distribution.points[23].cumulative,100);
+// A partially timed league must remain in the unplaced-time report, even
+// if its known kickoffs are outside the selected time window.
+const partial=t.snapshotGroup({title:'Partial',sport:'football',fixtures:[
+ {id:'known',time:'18:00',status:'scheduled'},{id:'unknown',time:'',status:'scheduled'},
+ {id:'cancelled',status:'cancelled'}
+]});
+const excluded=t.snapshotGroup({title:'Cancelled',sport:'football',fixtures:[{id:'c',status:'cancelled'}]});
+assert.equal(t.timeGap(partial),1);
+assert.equal(t.timeGap(excluded),0);
+assert.equal(t.timeGap({}),null);
+assert.equal(t.timeGap({timeEligible:1,timedMatches:2}),null);
+const gapEntries=[{g:partial,desc:{}},{g:excluded,desc:{}}];
+assert.deepEqual(t.timeGapRows(gapEntries).map(e=>e.g.title),['Partial']);
+const gapExport=t.timelineRows(gapEntries,'football','2026-12-17',0,360);
+assert.equal(gapExport[1][3],'Partial');
+assert.equal(gapExport[1][11],0);
+assert.equal(gapExport[1].at(-1),1);
+assert.equal(gapExport[2].at(-1),0);
+assert.equal(t.timelineSheets(gapEntries,'football','2026-12-17',0,360,60)[0].rows[1].at(-1),1);
 console.log('Tournament timeline unit tests passed');
