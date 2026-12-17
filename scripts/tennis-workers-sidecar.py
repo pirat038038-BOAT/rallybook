@@ -79,8 +79,9 @@ def outputs(**fields):
 
 def public_matches(path, raw):
     try:
-        req = urllib.request.Request(f'{ORIGIN}/api/data/{path}?verify={int(dt.datetime.now().timestamp())}',
-                                     headers={'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'})
+        req = urllib.request.Request(f'{ORIGIN}/api/data/{path}',
+                                     headers={'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity',
+                                              'User-Agent': 'Rallybook-Release-Check/1'})
         with urllib.request.urlopen(req, timeout=12) as resp:
             return resp.url.startswith(ORIGIN + '/api/data/') and hashlib.sha256(resp.read(1000000)).digest() == hashlib.sha256(raw).digest()
     except (OSError, TimeoutError):

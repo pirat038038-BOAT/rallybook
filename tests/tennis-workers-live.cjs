@@ -13,11 +13,22 @@ async function verify(){
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage({timezoneId:'Asia/Bangkok'});
-  const response=await page.request.get(origin+'/api/data/'+path+'?verify='+Date.now());
-  assert.equal(response.status(),200);
-  assert.equal(new URL(response.url()).origin,origin);
-  const raw=await response.body();
-  assert.equal(hash(raw),hash(fs.readFileSync('dist/'+path)),'Production sidecar differs from committed bytes');
+  const expected=hash(fs.readFileSync('dist/'+path));
+  let raw;
+  // A queued deployment can be replaced by a newer job that deploys the same
+  // committed sidecar. Wait for the actual public release, never for job names.
+  for(let i=0;i<12;i++){
+   const opt={headers:{'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-Release-Check/1'},timeout:20000};
+   try{
+    const [data,html]=await Promise.all([page.request.get(origin+'/api/data/'+path,opt),page.request.get(origin+'/index.html',opt)]);
+    if(data.ok()&&html.ok()&&new URL(data.url()).origin===origin&&new URL(html.url()).origin===origin&&(await html.text()).includes('id="daily-live-source-summary"')){
+     const bytes=await data.body();
+     if(hash(bytes)===expected){raw=bytes;break;}
+    }
+   }catch(error){console.warn('Workers readback retry:',error.message);}
+   if(i<11)await new Promise(r=>setTimeout(r,10000));
+  }
+  assert(raw,'Production reader and matching committed sidecar are not both live');
   const doc=JSON.parse(gunzipSync(raw));
   assert.equal(doc.provider,'LiveTennisAPI');
   assert.equal(doc.date,day);
