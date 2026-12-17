@@ -167,7 +167,7 @@ function dailyInputRequests(date,hasPrimary){
 function fetchDailyInputs(date,hasPrimary){const {primary,overlay}=dailyInputRequests(date,hasPrimary);return Promise.all([primary,overlay])}
 function dailySupplementRows(overlays,date){
  const sources=Array.isArray(overlays)?overlays:[overlays];
- return sources.flatMap(overlay=>overlay?.sport==='tennis'&&overlay.date===date&&Array.isArray(overlay.matches)?overlay.matches.filter(m=>m.date===date&&((overlay.provider!=='LiveTennisAPI'&&m.supplemental===true&&m.provider==='MoviOdds'&&typeof m.id==='string'&&m.id.startsWith('mo-tennis-'))||(overlay.provider==='LiveTennisAPI'&&m.provider==='LiveTennisAPI'&&typeof m.id==='string'&&m.id.startsWith('lta-tennis-')))).map(m=>supplementalTennisRow(m,date,overlay.provider)):[]);
+ return sources.flatMap(overlay=>overlay?.sport==='tennis'&&overlay.date===date&&Array.isArray(overlay.matches)?overlay.matches.filter(m=>m.date===date&&((overlay.provider!=='LiveTennisAPI'&&m.supplemental===true&&m.provider==='MoviOdds'&&typeof m.id==='string'&&m.id.startsWith('mo-tennis-'))||(overlay.provider==='LiveTennisAPI'&&m.provider==='LiveTennisAPI'&&typeof m.id==='string'&&m.id.startsWith('lta-tennis-')))).map(m=>supplementalTennisRow(m,date,overlay.provider,overlay.scope)):[]);
 }
 async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
  const data=await requests.primary;
@@ -370,13 +370,13 @@ const hostCode=official?.hostCountry,hostMatch=official?.source?.match(/^https:\
 const event={...archived,...catalogueEvent,...(official?{metadataSource:official.source}:{}),...(official&&typeof official.prize==='number'&&Number.isFinite(official.prize)&&official.prize>0&&official.prize<1e9&&['USD','EUR','GBP','AUD','CAD','CHF','JPY','CNY'].includes(official.currency)?{prize:official.prize,currency:official.currency,prizeSource:official.source}:{}),...(!archived.country&&!archived.hostName&&host?{country:host,countrySource:official.source}:{}),surface:surface||official?.surface,venue:detail.venue||archived.venue||official?.venue,surfaceSource:(detail.surface && detail.source)||archived.surfaceSource||(official?.surface?official.surfaceSource||official.source:null) || (surface===linked?.surface ? linked?.source : archived.metadataSource || archived.url)};const status=verifiedStatus(rawStatus,date,time,verification?.checkedAt);return {id,date,time,event:{...event,watchLevel:event.level||'',level:dailyLevel(event),estimatedTier:itfTier(event).estimated,gender:named?candidate.gender:recoveredGender||matchGender||event.gender},a:{...(sourceRegistry.players[a]||{}),url:sourceRegistry.players[a]?.url||'https://www.tennisexplorer.com/'+a+'/'},b:{...(sourceRegistry.players[b]||{}),url:sourceRegistry.players[b]?.url||'https://www.tennisexplorer.com/'+b+'/'},status,winner:status==='unconfirmed'||status==='cancelled'||status==='postponed'?null:winner,score:score||'',prices:prices||[null,null],round:round==='QUAL'?'รอบคัดเลือก':round==='JUNIOR'?'เยาวชน':round||detail.round,discipline,basis,sourceDate,ranks:ranks||[],ages:ages||[],verification}}
 function partialOdds(prices,winner,url){return prices.map((n,i)=>typeof n==='number'&&n>1?'<td class="odds'+(winner?(winner===i+1?' odds-won':' odds-lost'):'')+'"><strong>'+dailyPriceFormat.format(n)+'</strong><a href="'+url+'" target="_blank" rel="noopener">ราคาตามต้นทาง ↗</a></td>':'<td class="odds missing">ยังไม่มีราคายืนยัน</td>').join('')}
 
-function supplementalTennisRow(m,date,provider='MoviOdds'){
+function supplementalTennisRow(m,date,provider='MoviOdds',scope){
  const source=provider==='LiveTennisAPI'?'https://livetennisapi.com/':'https://moviodds.com/odds?sport=tennis';
  const live=provider==='LiveTennisAPI',rawStart=Date.parse(m.start),status=m.status==='scheduled'&&rawStart>Date.now()?'scheduled':
   live&&['live','completed','retired','walkover','cancelled','postponed'].includes(m.status)?m.status:'unconfirmed';
  return {id:m.id,date,time:m.time,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:'ยังไม่ยืนยันระดับ'}),gender:m.gender||'',surface:m.surface||'',country:''},
   a:{name:m.a},b:{name:m.b},prices:live?[null,null]:m.prices||[null,null],ranks:[],ages:[],discipline:'',round:'',score:'',winner:null,status,supplemental:true,source,
-  provider,verification:{checkedAt:m.checkedAt},priceInfo:live?null:m.priceInfo};
+  provider,verification:{checkedAt:m.checkedAt,pagesRead:live&&scope?.pagesRead===2?2:1,overlapRowsSkipped:live&&Number.isSafeInteger(scope?.overlapRowsSkipped)&&scope.overlapRowsSkipped>0?scope.overlapRowsSkipped:0},priceInfo:live?null:m.priceInfo};
 }
 function compactTennisEvidence(r,source,now=Date.now()){
  const stamp=r.verification?.checkedAt,t=Date.parse(stamp),valid=Number.isFinite(t)&&t<=now;
@@ -431,7 +431,9 @@ function liveTennisDailySummary(rows,now=Date.now()){
  const valid=typeof stamp==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp)&&Number.isFinite(t)&&t<=now;
  const time=valid?dailyEvidenceDate.format(new Date(t))+' เวลาไทย':'ยังไม่ยืนยันเวลา';
  const age=valid&&now-t>3600000?' · ข้อมูลเกิน 1 ชม.':'';
- return '<small id="daily-live-tennis-source" style="display:block" data-checked-at="'+esc(valid?stamp:'')+'">LiveTennisAPI · '+live.length+' แมตช์จากหน้าแรกของ /fixtures · ตรวจล่าสุด '+esc(time)+age+' · อาจซ้ำกับแหล่งอื่น · ไม่ใช่ยอดครอบคลุมทั้งหมด</small>';
+ const sample=live[0].verification?.pagesRead===2?'2 หน้า':'หน้าแรก';
+ const overlap=live[0].verification?.overlapRowsSkipped||0;
+ return '<small id="daily-live-tennis-source" style="display:block" data-checked-at="'+esc(valid?stamp:'')+'">LiveTennisAPI · '+live.length+' แมตช์จาก '+sample+' ของ /fixtures'+(overlap?' · ตัดแถวซ้ำระหว่างหน้า '+overlap+' แถว':'')+' · ตรวจล่าสุด '+esc(time)+age+' · อาจซ้ำกับแหล่งอื่น · ไม่ใช่ยอดครอบคลุมทั้งหมด</small>';
 }
 function table(rows,preferred,liveRanks=false){if(!rows.length)return '<p class="empty-state">ยังไม่พบแมตช์ตามตัวเลือกในชุดข้อมูลที่ดึงได้</p>';
 return '<div class="scroll daily-scroll" tabindex="0"><table class="daily-table daily-compact-table" style="width:100%;min-width:1600px"><thead><tr>'+["วัน / เวลาไทย", "รายการ / ประเทศ / ระดับ", "ประเภท / รอบ", "เงินรางวัลรวม / พื้นสนามแข่งขัน", "ผู้เล่น / ทีม A", "อันดับ A", "ผู้เล่น / ทีม B", "อันดับ B", "ราคา A", "ราคา B", "สถานะ / ผล", "สกอร์รายเซต (A–B)", "AI วิเคราะห์", "รายละเอียด / ที่มา"].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,rowIndex)=>{

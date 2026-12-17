@@ -15,7 +15,7 @@ Flashscore collector or undocumented endpoint is introduced.
 
 | Data | Use now | Limits and next check |
 | --- | --- | --- |
-| Today/tomorrow fixtures and reported statuses | LiveTennisAPI documented Free `/fixtures` sidecars, by Bangkok start date | Shared first page (offset 0, limit 200); stable provider match ID and both names required. Counts are not worldwide coverage. A missing date or row is not proof of no match. |
+| Today/tomorrow fixtures and reported statuses | LiveTennisAPI documented Free `/fixtures` sidecars, by Bangkok start date | Shared first page and one optional quota-checked continuation (limit 200 per page); stable provider match ID and both names required. Counts are not worldwide coverage. A missing date or row is not proof of no match. |
 | Live scores and match details | Keep verified archive values; evaluate documented Free live routes separately | Do not infer scores or winners from a terminal status. Match IDs must agree before combining endpoint replies. |
 | Player profiles | Preserve current records and provenance; evaluate Free provider profiles and official tour profile pages | Link by stable IDs or reviewed identity, not names alone. Field availability and permission to automate have to be verified per source. |
 | Tournament metadata/draws | Preserve current tournament IDs; evaluate Free catalogue and official tour event pages | Provider-specific IDs do not automatically replace existing IDs. Surface and rounds may be missing. |
@@ -25,8 +25,11 @@ Flashscore collector or undocumented endpoint is introduced.
 On the first verified Workers run, the API returned 200 rows with more pages
 available. The raw Bangkok-date breakdown was 168 rows for 17 December and 32
 for 18 December; the next-day published count is subject to validation and
-does not imply complete next-day coverage. Date projection does not request
-a second page. Free `/usage` is quota-exempt and runs before the one page
+does not imply complete next-day coverage. New observations may request one continuation after checking quota again.
+The first page survives a refused or malformed continuation, and repeated fixture
+and match IDs across pages are not counted twice. At 24 collections/day this uses
+at most 48 data calls, or up to 72 at 36 collections, below the local ceiling of 96.
+The result is an observation of the API, not proof that all matches are covered. Free `/usage` is quota-exempt and runs before the one page
 request. See [the API limits](https://docs.livetennisapi.com/errors-and-rate-limits.html)
 and [license](https://livetennisapi.com/terms) before adding more endpoints,
 fields, storage or publishing modes.

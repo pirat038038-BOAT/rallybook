@@ -46,7 +46,7 @@ async function verify(day){
   assert.equal(await summary.getAttribute('data-checked-at'),doc.checkedAt);
   assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (ฐานหลัก)'));
   const heading=await summary.innerText();
-  assert(heading.includes('LiveTennisAPI')&&heading.includes('หน้าแรก')&&heading.includes('เวลาไทย'));
+  assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
    results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
   const observed=new Map(rows.map(row=>[row.id,row]));

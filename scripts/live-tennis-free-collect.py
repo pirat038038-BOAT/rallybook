@@ -172,6 +172,50 @@ def daily_projection(payload,at,day_offset=0):
                     'status':status,'provider':'LiveTennisAPI','checkedAt':checked})
     return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
 
+def workers_fixture_batch(first, read_second):
+    """Prefer first-page evidence; a drifting or missing second page is not an empty day."""
+    initial, first_meta = unique_rows(first)
+    scope = {'endpoint':'/fixtures','offset':0,'limit':LIMIT,
+             'pagesRead':1,'rowsReturned':first_meta['rowsReturned'],
+             'providerTotal':first_meta['providerTotal'],'hasMore':first_meta['hasMore'],
+             'overlapRowsSkipped':0,'continuation':'unconfirmed'}
+    if first_meta['hasMore'] is False:
+        scope['continuation']='not_needed'
+    offset=next_page(first)
+    if offset is None or first_meta['rowsReturned']!=LIMIT or first_meta['pageCount']!=LIMIT:
+        return first,scope
+    try:
+        second=read_second(offset)
+        if second is None:
+            scope['continuation']='quota_reserved'
+            return first,scope
+        more, meta = unique_rows(second)
+    except (OSError, ValueError):
+        scope['continuation']='fetch_failed'
+        return first,scope
+    if (meta['offset']!=offset or meta['limit']!=LIMIT or
+            not 0<meta['rowsReturned']<=LIMIT or meta['pageCount']!=meta['rowsReturned']):
+        scope['continuation']='invalid_page'
+        return first,scope
+    # Keep the first page unchanged. The offset boundary can move between
+    # requests. Reject repeated fixture/match IDs instead of double counting.
+    ids={r.get('id') for r in first['data'] if isinstance(r,dict) and ident(r.get('id'))}
+    match_ids={r.get('match_id') for r in first['data'] if isinstance(r,dict) and ident(r.get('match_id'))}
+    added=[]; overlap=0
+    for r in more:
+        mid=r.get('match_id')
+        if r['id'] in ids or (ident(mid) and mid in match_ids):
+            overlap+=1
+            continue
+        ids.add(r['id'])
+        if ident(mid):match_ids.add(mid)
+        added.append(r)
+    scope.update(pagesRead=2,rowsReturned=first_meta['rowsReturned']+meta['rowsReturned'],
+                 providerTotal=meta['providerTotal'] if meta['providerTotal']==first_meta['providerTotal'] else None,
+                 hasMore=meta['hasMore'], overlapRowsSkipped=overlap,continuation='observed')
+    return {'data':initial+added},scope
+
+
 def matches(data,at=None):
     rows,report=unique_rows(data)
     at=at or dt.datetime.now(dt.timezone.utc)
@@ -680,8 +724,11 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
         report['dailyCheckedAt']=at.astimezone(dt.timezone.utc).isoformat()
         report['dailyMatches']=daily_projection(f,at)
         if daily_only:
+            batch, scope=workers_fixture_batch(f,lambda offset:call('/fixtures',{'limit':LIMIT,'offset':offset},'fixtures'))
+            report['dailyScope']=scope
+            report['dailyMatches']=daily_projection(batch,at)
             report['dailyNextDate']=(at.astimezone(TZ).date()+dt.timedelta(days=1)).isoformat()
-            report['dailyNextMatches']=daily_projection(f,at,day_offset=1)
+            report['dailyNextMatches']=daily_projection(batch,at,day_offset=1)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -767,9 +814,7 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     if report.get('mode')=='hourly_daily_projection' and report.get('dailyMatches'):
-        page=report['endpoints'][0]
-        scope={'endpoint':'/fixtures','offset':0,'limit':LIMIT,'rowsReturned':page['rowsReturned'],
-               'providerTotal':page['providerTotal'],'hasMore':page['hasMore']}
+        scope=report['dailyScope']
         report['publishedProjections']={}
         for day, rows in [(report['dailyDate'],report['dailyMatches']), (report['dailyNextDate'],report['dailyNextMatches'])]:
             if not rows:continue # An incomplete first page is not evidence of an empty day.
@@ -869,6 +914,29 @@ def self_test():
     assert dates['qualifyingStates']=={'unknown':1,'main':1} and dates['terminalReasons']=={'walkover':1}
     page1={'data':[{'id':i,'is_qualifying':False} for i in range(1,201)],'meta':{'count':200,'total':201,'limit':200,'offset':0,'has_more':True}}
     page2={'data':[{'id':201,'is_qualifying':True,'round_label':'Qualifying: final round'}],'meta':{'count':1,'total':201,'limit':200,'offset':200,'has_more':False}}
+    batch,scope=workers_fixture_batch(page1,lambda offset: page2 if offset==200 else None)
+    assert len(batch['data'])==201 and scope['pagesRead']==2 and scope['hasMore'] is False
+    _,scope=workers_fixture_batch(page1,lambda _:None)
+    assert scope['pagesRead']==1 and scope['continuation']=='quota_reserved'
+    _,scope=workers_fixture_batch(page1,lambda _:page1)
+    assert scope['pagesRead']==1 and scope['continuation']=='invalid_page'
+    overlap={**page2,'data':[{'id':200}]}
+    batch,scope=workers_fixture_batch(page1,lambda _:overlap)
+    assert len(batch['data'])==200 and scope['overlapRowsSkipped']==1
+    calls.clear()
+    test_day=dt.datetime(2026,12,17,10,tzinfo=dt.timezone.utc)
+    real_second={**page2,'data':[{'id':201,'match_id':901,'player1_name':'A','player2_name':'B',
+                 'start_time':'2026-12-17T17:00:00Z','status':'scheduled'}]}
+    def collect_pages(path,params,key,history_approved=False):
+        calls.append((path,params.get('offset')))
+        if path=='/usage':return {'tier':'free','base_tier':'free','limits':{'per_day':100},'today':{'calls':0,'errors':0,'remaining_day':100}}
+        return real_second if params.get('offset')==200 else page1
+    with patch(__name__+'.get',side_effect=collect_pages):
+        check=collect('fake',at=test_day,daily_only=True)
+        assert check['dailyMatches']==[] and check['dailyNextMatches'][0]['id']=='lta-tennis-901'
+        assert check['dailyNextMatches'][0]['date']=='2026-12-18'
+        assert check['dailyScope']['pagesRead']==2 and check['requests']==2 and check['usageChecks']==2
+        assert calls==[('/usage',None),('/fixtures',0),('/usage',None),('/fixtures',200)]
     sw=sweep_summary([page1,page2])
     assert sw['allReportedRowsObserved'] and sw['validRows']==201 and sw['qualifyingRoundLabel']['coveragePct']==100
     assert not sweep_summary([page1])['allReportedRowsObserved']

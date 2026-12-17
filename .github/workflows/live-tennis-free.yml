@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_free_request:
-        description: 'Confirm one free data request; no subscription change'
+        description: 'Confirm up to two free fixture calls or one history sample; no subscription change'
         type: boolean
         default: false
         required: true
@@ -169,10 +169,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Reuse recent data or allow one quota-checked fixture page
+      - name: Reuse recent data or allow up to two quota-checked fixture pages
         id: plan
         run: python scripts/tennis-workers-sidecar.py --plan
-      - name: Check free balance and collect the first fixtures page
+      - name: Check free balance before every fixtures page
         if: steps.plan.outputs.collect == 'true'
         env:
           LIVE_TENNIS_API_FREE_KEY: ${{ secrets.LIVE_TENNIS_API_FREE_KEY }}
