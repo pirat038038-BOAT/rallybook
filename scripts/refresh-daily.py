@@ -830,20 +830,21 @@ def refresh():
  dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
-  shape={};digest=None
+  shape={};digest=None;first_response=None
   try:
    body=fetch(url);digest=hashlib.sha256(body).hexdigest()
    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    # A successful HTTP response can still be a generic or undated page.
    # Retry only priority dates once, with the same verified parser and URL.
    if day in (TODAY,TODAY+dt.timedelta(days=1)) and not rows and not listing_empty_allowed(day,TODAY,shape):
+    first_response={'sha256':digest,'listingShapeKind':listing_shape_kind(shape),'listingShape':shape}
     time.sleep(2)
     shape={};digest=None
     body=fetch(url);digest=hashlib.sha256(body).hexdigest()
     rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    if not rows and not listing_empty_allowed(day,TODAY,shape):raise ValueError('No verified dated match rows')
-   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape}
-  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
+   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape,'firstInvalidResponse':first_response}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest,'firstInvalidResponse':first_response}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
   # Submit current and upcoming dates before historical catch-up. Keep all dates.
