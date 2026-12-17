@@ -171,7 +171,7 @@ function qualityRows(input){
  return {key,title:rs[0].title,n,complete,partial,missing:n-complete-partial,gap:Math.max(0,Math.ceil(n*9/10)-complete),coverage:100*complete/n,timed:rs.filter(r=>minuteOf(r.time)!==null).length};
  }).sort((a,b)=>b.gap-a.gap||b.n-a.n||a.title.localeCompare(b.title));
 }
-function table(headers,body){const size=100,max=Math.max(0,Math.ceil(body.length/size)-1);page=Math.min(page,max);$('paging').hidden=body.length<=size;$('page').textContent=(page+1)+' / '+(max+1);$('prev').disabled=page===0;$('next').disabled=page===max;return '<table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.slice(page*size,(page+1)*size).map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function table(headers,body,paginate=true){const size=100,max=Math.max(0,Math.ceil(body.length/size)-1);if(paginate){page=Math.min(page,max);$('paging').hidden=body.length<=size;$('page').textContent=(page+1)+' / '+(max+1);$('prev').disabled=page===0;$('next').disabled=page===max;}return '<table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(paginate?body.slice(page*size,(page+1)*size):body).map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
 function link(url,label){try{const u=new URL(url);if(u.protocol==='https:'&&['www.tennisexplorer.com','tennisexplorer.com','entries.ticktocktennis.com','www.world.tennis','www.itftennis.com','www.wtatennis.com','www.atptour.com'].includes(u.hostname))return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>'}catch{}return esc(label)}
 const rankLabel=n=>n===0?'ไม่มีอันดับ':Number.isInteger(n)&&n>0?String(n):'—';
 function rankCell(n){return '<span class="rank-value">'+esc(rankLabel(n))+'</span>'}
@@ -1285,12 +1285,12 @@ function draw(){
  if(tab==='quality'){
  const data=qualityRows(rs),n=rs.length,p=rs.filter(priced).length,gap=Math.max(0,Math.ceil(n*9/10)-p);
  $('note').textContent='ราคา A/B ครบ '+p+'/'+n+' · Coverage '+(100*p/n).toFixed(2)+'% · ขาดอีก '+gap+' Match เพื่อถึง 90% รวม · ไม่ใช่ความครอบคลุมทั่วโลก';
- const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))));
+ const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))),false);
  const fieldTable=renderCoverage(rs);
  const recovery=recoveryPriorityRows(rs);
- const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้ · '+recovery.length+' คอลัมน์-วัน</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))));
+ const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้ · '+recovery.length+' คอลัมน์-วัน</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))),false);
  const missing=missingCoverageRows(rs);
- const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))));
+ const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))),false);
  const dailyCoverage=dailyCoverageGroups(rs).map(({date:d,matches:rows})=>'<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')).join('');
  view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+recoveryTable+missingTable+
   '<h3>ราคาตามทัวร์นาเมนต์</h3>'+table(['ทัวร์นาเมนต์','Match','A/B ครบ','ขาด 1 ฝั่ง','ไม่มีทั้ง 2','Coverage','ขาดถึง 90% รายการ','ทราบเวลา'],data.map(g=>[esc(g.title),g.n,g.complete,g.partial,g.missing,'<span class="'+(g.gap?'quality-gap':'quality-good')+'">'+g.coverage.toFixed(2)+'%</span>',g.gap,g.timed+'/'+g.n]));return
