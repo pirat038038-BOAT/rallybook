@@ -1,0 +1,384 @@
+"""Publish verified sports boards independently of a failed tennis listing.
+
+Reuse the already executed four-sport collection. A separate Git index keeps
+failed tennis writes, old archives and all unrelated assets outside this commit.
+"""
+import argparse
+import datetime as dt
+import gzip
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+TZ = ZoneInfo('Asia/Bangkok')
+SPORTS = ('football', 'basketball', 'volleyball', 'badminton')
+INDEX = 'sports-daily/index.json'
+HEALTH = 'sports-daily/hourly-recovery.json'
+BACKOFF = 'data/sports-source-backoff.json'
+TERMINAL = {'completed', 'cancelled', 'postponed', 'abandoned', 'walkover', 'retired'}
+HOSTS = {
+    'ESPN': 'site.api.espn.com',
+    'Scores24': 'scores24.live',
+    'Betapilive': 'stats.betapilive.com',
+}
+FIXTURE_HOSTS = {
+    'ESPN': {'www.espn.com', 'espn.com', HOSTS['ESPN']},
+    'Scores24': {HOSTS['Scores24']},
+    'Betapilive': {HOSTS['Betapilive']},
+}
+PLAN = runpy.run_path(str(ROOT / 'scripts/preflight-independent-sports.py'))
+
+
+def instant(value):
+    try:
+        stamp = dt.datetime.fromisoformat(value)
+        return stamp if stamp.tzinfo is not None else None
+    except (ValueError, TypeError):
+        return None
+
+
+def encoded(doc):
+    return json.dumps(doc, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+
+
+def load(raw, zipped=False):
+    return json.loads(gzip.decompress(raw) if zipped else raw)
+
+
+def board_rows(board, sport, day):
+    if board.get('sport') != sport or board.get('date') != day:
+        raise ValueError('incorrect_board_identity')
+    return PLAN['rows_by_id'](board.get('matches'), day)
+
+
+def receipt(report, day):
+    if not isinstance(report, dict) or report.get('date') != day or report.get('status') not in ('ok', 'partial'):
+        return None
+    hostname = HOSTS.get(report.get('provider'))
+    source = report.get('source')
+    if not hostname or not isinstance(source, str):
+        return None
+    url = urlsplit(source)
+    if url.scheme != 'https' or url.netloc != hostname:
+        return None
+    count = report.get('accepted', report.get('matches'))
+    if type(count) is not int or count < 0:
+        return None
+    return report['provider'], count
+
+
+def native_key(sport, row, side):
+    identity = row.get(side + 'Id')
+    parts = [row.get('provider'), sport, row.get('gender') or '',
+             (row.get('discipline') or '') if sport == 'badminton' else '', str(identity)]
+    if type(identity) not in (str, int) or str(identity).strip().casefold() in {'', '0', '-1', '-2', 'none', 'null', 'unknown'}:
+        return None
+    if not all(isinstance(piece, str) and '|' not in piece for piece in parts):
+        return None
+    return '|'.join(parts)
+
+
+def score_pair(value):
+    if not isinstance(value, list) or len(value) != 2:
+        return None
+    if not all((type(item) is int and 0 <= item <= 1000) or
+               (isinstance(item, str) and re.fullmatch(r'[0-9]{1,3}', item)) for item in value):
+        return None
+    return [int(item) for item in value]
+
+
+def verified_row(row, sport, day, providers, now):
+    start, checked = instant(row.get('start')), instant(row.get('checkedAt'))
+    provider = row.get('provider')
+    url = urlsplit(row['source']) if isinstance(row.get('source'), str) else None
+    a, b = native_key(sport, row, 'a'), native_key(sport, row, 'b')
+    if (provider not in providers or not url or url.scheme != 'https' or
+            url.netloc not in FIXTURE_HOSTS[provider] or
+            not re.fullmatch('[A-Za-z0-9_-]+', row['id']) or
+            not a or not b or a == b or row.get('sourceConflicts') or
+            row.get('kickoffConfirmed') is False or not start or start.astimezone(TZ).date().isoformat() != day or
+            not checked or not PLAN['recent'](checked.isoformat(), now)):
+        return False
+    status = row.get('status')
+    if status == 'completed':
+        score, winner = score_pair(row.get('score')), row.get('winner')
+        if score is None:
+            return False
+        if score[0] == score[1]:
+            return sport == 'football' and winner == 'draw'
+        return type(winner) is int and winner == (1 if score[0] > score[1] else 2)
+    return status in TERMINAL or status in ('scheduled', 'live', 'unconfirmed')
+
+
+def integrate(old, new):
+    """Keep retained values. Observe an exact fixture and verified forward result."""
+    scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'gender', 'discipline', 'competition')
+    if any(old.get(key) != new.get(key) for key in scope):
+        return None
+    if old.get('sourceConflicts') or old.get('kickoffConfirmed') is False:
+        return None
+    checked = instant(old.get('checkedAt'))
+    if checked and checked >= instant(new.get('checkedAt')):
+        return None
+    old_status, new_status = old.get('status'), new.get('status')
+    if old_status in TERMINAL:
+        if new_status != old_status or (old_status == 'completed' and
+                [score_pair(old.get('score')), old.get('winner')] != [score_pair(new.get('score')), new.get('winner')]):
+            return None
+    if old_status == 'live' and new_status in ('scheduled', 'unconfirmed'):
+        return None
+    result = {**old, 'checkedAt': new['checkedAt']}
+    if new_status == 'completed' and old_status != 'completed':
+        result.update(status=new_status, score=new['score'], winner=new['winner'])
+        if new.get('statusDetail'):
+            result['statusDetail'] = new['statusDetail']
+    elif new_status == 'live' and old_status in ('scheduled', 'unconfirmed', 'live'):
+        result['status'] = 'live'
+        old_score, new_score = score_pair(old.get('score')), score_pair(new.get('score'))
+        if new_score is not None and (old_score is None or all(a <= b for a, b in zip(old_score, new_score))):
+            result['score'] = new['score']
+    elif old_status == 'unconfirmed' and new_status == 'scheduled':
+        result['status'] = 'scheduled'
+    return result
+
+
+def possible_duplicate(row):
+    return (row.get('date'), str(row.get('competition') or '').strip().casefold(),
+            tuple(sorted(str(row.get(side)).strip().casefold() for side in ('a', 'b'))))
+
+
+def direct_detail(sport, row):
+    return {**row, 'aliasIds': [row['id']], 'aKey': native_key(sport, row, 'a'),
+            'bKey': native_key(sport, row, 'b'), 'tableKeys': []}
+
+
+def merge_day(sport, day, now, prior, candidate, meta, history):
+    old, new = board_rows(prior, sport, day), board_rows(candidate, sport, day)
+    entry = meta.get('dates', {}).get(day, {})
+    stamp = candidate.get('attemptedAt')
+    before = instant(prior.get('attemptedAt'))
+    if (type(entry.get('matches')) is not int or entry['matches'] != len(new) or
+            stamp != entry.get('checkedAt') or not PLAN['recent'](stamp, now) or
+            before and before >= instant(stamp) or
+            candidate.get('connectionStatus') not in ('ok', 'partial')):
+        raise ValueError('inconsistent_or_stale_board')
+    reports = [r for r in meta.get('sources', []) if isinstance(r, dict) and r.get('date') == day]
+    proven_reports = [r for r in reports if receipt(r, day) is not None]
+    providers = {provider for provider, count in (receipt(r, day) for r in proven_reports) if count > 0}
+    verified_empty = not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
+    if not providers and not verified_empty:
+        raise ValueError('no_verified_source_for_day')
+    lookup, detail = (history or {}).get('lookup'), (history or {}).get('matches')
+    if (history or {}).get('sport') != sport or not isinstance(lookup, dict) or not isinstance(detail, list):
+        raise ValueError('invalid_prior_detail')
+    targets = {row['id']: row for row in detail}
+    if len(targets) != len(detail):
+        raise ValueError('duplicate_prior_detail')
+    merged, new_details, duplicate_keys = dict(old), {}, {possible_duplicate(row) for row in old.values()}
+    updated = added = withheld = 0
+    for mid, row in new.items():
+        if not verified_row(row, sport, day, providers, now):
+            withheld += 1
+            continue
+        prev = old.get(mid)
+        target = targets.get(lookup.get(mid, mid))
+        if target and target.get('date') != day:
+            withheld += 1
+            continue
+        if prev is not None:
+            result = integrate(prev, row)
+            if result is None:
+                withheld += 1
+                continue
+            merged[mid] = result
+            updated += 1
+        elif target or possible_duplicate(row) in duplicate_keys:
+            # Do not reinterpret an old ID, bind an alias, or add a second
+            # provider copy of a retained fixture during outage recovery.
+            withheld += 1
+            continue
+        else:
+            duplicate_keys.add(possible_duplicate(row))
+            merged[mid] = row
+            added += 1
+        if target is None:
+            new_details[mid] = direct_detail(sport, merged[mid])
+    if not (updated or added or verified_empty):
+        raise ValueError('no_verified_fixture_advance')
+    report = {'state': 'recovered' if not verified_empty else 'verified_empty',
+              'observedAt': stamp, 'matches': len(merged), 'updated': updated, 'added': added,
+              'retained': len(old) - updated, 'withheld': withheld}
+    doc = {**prior, 'attemptedAt': stamp, 'matches': list(merged.values()),
+           'connectionStatus': 'partial' if withheld or updated != len(old) else candidate['connectionStatus'],
+           'coverage': 'Verified source observations with retained fixtures during an independent hourly recovery',
+           'hourlyRecovery': report}
+    merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
+    result_history = history
+    if new_details:
+        rows = sorted([*detail, *new_details.values()], key=lambda row: (row.get('start') or '', row['id']), reverse=True)
+        coverage = history.get('coverage', {})
+        result_history = {**history, 'matches': rows, 'lookup': {**lookup, **{mid: mid for mid in new_details}},
+                          'coverage': {**coverage, 'records': len(rows),
+                                       'from': min(row['date'] for row in rows),
+                                       'to': max(row['date'] for row in rows),
+                                       'completed': sum(row.get('status') == 'completed' for row in rows),
+                                       'confirmedResults': sum(row.get('status') == 'completed' and
+                                                               row.get('winner') in (1, 2, 'draw') and
+                                                               not row.get('sourceConflicts') for row in rows)}}
+    return doc, merged_entry, result_history, reports, report
+
+
+def optional(read, path, zipped=False):
+    try:
+        return load(read(path), zipped)
+    except FileNotFoundError:
+        return None
+
+
+def bundle(read_old, read_new, now, outage):
+    today = now.astimezone(TZ).date()
+    prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
+    assets, status = {}, {'checkedAt': now.isoformat(), 'mode': 'independent_hourly_recovery',
+                          'tennis': outage, 'sports': {}}
+    for sport in SPORTS:
+        old_meta = prior['sports'][sport]
+        meta = candidate['sports'].get(sport, {})
+        new_meta = {**old_meta, 'dates': dict(old_meta['dates']), 'sources': list(old_meta.get('sources', []))}
+        history_path = f'sports-detail/{sport}/history.json.gz'
+        history = initial_history = optional(read_old, history_path, True)
+        outcomes = status['sports'][sport] = {}
+        for day in (today.isoformat(), (today + dt.timedelta(days=1)).isoformat()):
+            path = f'sports-daily/{sport}/{day}.json.gz'
+            try:
+                old = optional(read_old, path, True) or {'sport': sport, 'date': day, 'matches': []}
+                new = load(read_new(path), True)
+                doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history)
+                assets[path] = gzip.compress(encoded(doc), mtime=0)
+                new_meta['dates'][day] = entry
+                new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
+                outcomes[day] = outcome
+            except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as error:
+                reason = str(error) if isinstance(error, ValueError) and re.fullmatch('[a-z_]+', str(error)) else 'invalid_or_missing_evidence'
+                outcomes[day] = {'state': 'retained', 'reason': reason}
+        if new_meta != old_meta:
+            prior['sports'][sport] = new_meta
+        if history != initial_history:
+            assets[history_path] = gzip.compress(encoded(history), mtime=0)
+    if assets:
+        assets[INDEX] = encoded(prior)
+        assets[HEALTH] = encoded(status)
+    return assets, status
+
+
+def retain_backoff(prior, candidate, now):
+    """Persist only known public-provider counters and longer pauses."""
+    if not isinstance(prior, dict) or not isinstance(candidate, dict):
+        raise ValueError('invalid_source_policy')
+    merged = dict(prior)
+    def number(value):
+        return type(value) in (int, float) and 0 <= value < 2**53
+    for host in {*HOSTS.values(), 'www.aiscore.com'}:
+        incoming = candidate.get(host)
+        if not isinstance(incoming, dict):
+            continue
+        record = dict(prior.get(host, {}))
+        retry = incoming.get('retryAfter')
+        if number(retry) and retry > now.timestamp() and retry > record.get('retryAfter', 0):
+            record['retryAfter'] = retry
+        if host == HOSTS['Betapilive']:
+            start, requests = incoming.get('windowStart'), incoming.get('requests')
+            saved = record.get('windowStart', 0)
+            if (number(start) and start <= now.timestamp() and type(requests) is int and
+                    0 <= requests <= 8 and (start == saved or start >= saved + 3600)):
+                record['windowStart'] = start
+                record['requests'] = max(record.get('requests', 0), requests) if start == saved else requests
+        if record:
+            merged[host] = record
+    return merged
+
+
+def git(*args, env=None, data=None):
+    return subprocess.check_output(['git', *args], cwd=ROOT, env=env, input=data, timeout=180)
+
+
+def push_assets(base, assets):
+    with tempfile.TemporaryDirectory() as temp:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(temp) / 'index'))
+        # The tree diff is fully derived from this small, validated bundle.
+        # Carry forward unrelated commits if the recovery inputs are unchanged.
+        git('fetch', '--no-tags', 'origin', 'refs/heads/main')
+        tip = git('rev-parse', 'FETCH_HEAD').decode().strip()
+        paths = list(assets)
+        git('merge-base', '--is-ancestor', base, tip)
+        if git('diff', '--name-only', base, tip, '--', *paths, 'dist/daily/index.json').strip():
+            raise RuntimeError('Verified data moved concurrently; keep the newer main snapshot')
+        git('read-tree', tip, env=env)
+        for name, raw in assets.items():
+            blob = git('hash-object', '-w', '--stdin', data=raw).decode().strip()
+            git('update-index', '--add', '--cacheinfo', '100644', blob, name, env=env)
+        tree = git('write-tree', env=env).decode().strip()
+        if set(git('diff-tree', '--no-commit-id', '--name-only', '-r', tip, tree).decode().splitlines()) != set(paths):
+            raise RuntimeError('Unexpected recovery commit scope')
+        commit = git('commit-tree', tree, '-p', tip, '-m', 'Publish verified independent hourly sports boards').decode().strip()
+        git('push', 'origin', commit + ':refs/heads/main')
+        return commit
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args()
+    if args.apply and (os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook'
+                       or os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_ACTIONS') != 'true'):
+        raise SystemExit('Authorized main workflow only')
+    now = dt.datetime.now(TZ)
+    attempt = load((ROOT / 'dist/daily/last-attempt.json').read_bytes())
+    outage = attempt.get('listingOutage', {})
+    report = load((ROOT / 'dist/daily/reconciliation-report.json').read_bytes())
+    proof = any(isinstance(p, dict) and p.get('sourceDate') == now.date().isoformat() and
+                type(p.get('matches')) is int and p['matches'] > 0 and not p.get('error')
+                for p in report.get('sourcePages', []))
+    failed = (attempt.get('status') == 'failed' and outage.get('archiveRetained') is True and
+              type(outage.get('failedPages')) is int and outage['failedPages'] > 0)
+    unverified_today = (attempt.get('status') == 'updated' and report.get('startedAt') == attempt.get('startedAt') and not proof)
+    if not PLAN['recent'](attempt.get('finishedAt'), now) or not (failed or unverified_today):
+        print('Independent recovery skipped: no current tennis listing failure or proof gap')
+        return
+    base = git('rev-parse', 'HEAD').decode().strip()
+    def read_committed(path):
+        if subprocess.run(['git', 'cat-file', '-e', base + ':' + path], cwd=ROOT,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            raise FileNotFoundError(path)
+        return git('show', base + ':' + path)
+    def read_old(path):
+        return read_committed('dist/' + path)
+    def read_new(path):
+        return (ROOT / 'dist' / path).read_bytes()
+    assets, status = bundle(read_old, read_new, now, {
+        'state': 'retained', 'attemptedAt': attempt['finishedAt'], 'failedPages': outage.get('failedPages'),
+        'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
+                                if isinstance(r, dict) and isinstance(r.get('kind'), str)})})
+    print(json.dumps(status, ensure_ascii=False))
+    scoped = {'dist/' + path: raw for path, raw in assets.items()}
+    policy_file = ROOT / BACKOFF
+    if policy_file.exists():
+        old_policy = optional(read_committed, BACKOFF) or {}
+        policy = retain_backoff(old_policy, load(policy_file.read_bytes()), now)
+        if policy != old_policy:
+            scoped[BACKOFF] = encoded(policy)
+    if scoped and args.apply:
+        commit = push_assets(base, scoped)
+        if assets:
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
+                handle.write('commit=' + commit + '\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -5,16 +5,30 @@ import re
 import pathlib
 import unittest
 import urllib.error
+import urllib.request
+import urllib.parse
 
 source = pathlib.Path(__file__).with_name('refresh-daily.py').read_text()
 tree = ast.parse(source)
-fns = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-       and node.name in ('listing_failure_kind','listing_empty_allowed','listing_outage_summary')]
+fns = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+       and node.name in ('CrossOriginListingRedirect', 'ListingRedirectHandler',
+                         'listing_failure_kind', 'listing_empty_allowed', 'listing_outage_summary')]
 ns = {'urllib': urllib, 're': re}
 exec(compile(ast.Module(body=fns, type_ignores=[]), '<listing_failure_kind>', 'exec'), ns)
 classify = ns['listing_failure_kind']
 
 class ListingFailureTest(unittest.TestCase):
+    def test_cross_origin_redirect_is_not_followed(self):
+        handler = ns['ListingRedirectHandler']()
+        request = urllib.request.Request('https://www.tennisexplorer.com/matches/?day=17')
+        with self.assertRaises(ns['CrossOriginListingRedirect']) as error:
+            handler.redirect_request(request, None, 302, 'moved', {},
+                                     'https://www.flashscore.com/tennis/')
+        self.assertEqual(classify(error.exception), 'cross_origin_listing_redirect')
+        allowed = handler.redirect_request(request, None, 302, 'moved', {},
+                                          'https://www.tennisexplorer.com/matches/?day=18')
+        self.assertEqual(allowed.get_full_url(), 'https://www.tennisexplorer.com/matches/?day=18')
+
     def test_http(self):
         for code in (403, 429, 500, 503):
             with self.subTest(code=code):

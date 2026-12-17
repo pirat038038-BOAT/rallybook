@@ -1,0 +1,117 @@
+"""Offline test of a mixed-success five-sport hourly recovery."""
+import datetime as dt
+import gzip
+import json
+from pathlib import Path
+import runpy
+
+MODULE = runpy.run_path(str(Path(__file__).with_name('hourly-sport-recovery.py')))
+now = dt.datetime.fromisoformat('2026-12-17T12:22:00+07:00')
+day, tomorrow = '2026-12-17', '2026-12-18'
+previous = '2026-12-16T23:21:00+07:00'
+observed = '2026-12-17T12:08:00+07:00'
+sports = MODULE['SPORTS']
+old_assets, new_assets = {}, {}
+old_index, new_index = {'sports': {}}, {'sports': {}}
+
+
+def archive(key, doc, assets):
+    assets[key] = gzip.compress(json.dumps(doc).encode())
+
+
+def game(mid, day, checked, **kw):
+    return dict(id=mid, date=day, start=day+'T16:00:00+07:00', checkedAt=checked,
+                provider='ESPN', source='https://www.espn.com/match/gameId/123',
+                competition='Verified league', a='A', b='B', aId='1', bId='2',
+                status='scheduled', **kw)
+
+
+for sport in sports:
+    history_path = 'sports-detail/'+sport+'/history.json.gz'
+    base = game(sport+'-saved', day, previous, prices=[1.48, 2.63])
+    history = {'sport': sport, 'matches': [base], 'lookup': {base['id']: base['id']}, 'coverage': {'records': 1}}
+    archive(history_path, history, old_assets)
+    source, meta = {}, {}
+    for date in (day, tomorrow):
+        path = f'sports-daily/{sport}/{date}.json.gz'
+        old = [base] if date == day else []
+        candidate = [dict(base, checkedAt=observed, status='completed', score=['3', '1'], winner=1, prices=[None, None])] if date == day else []
+        candidate.append(dict(game(sport+'-new-'+date, date, observed), a='C', b='D', aId='3', bId='4'))
+        if sport == 'basketball' and date == day:
+            candidate[0]['bId'] = 'unrelated'
+        if sport == 'volleyball' and date == day:
+            candidate.append(dict(game(sport+'-alternate', date, observed), a='B', b='A', aId='2', bId='1'))
+        if sport == 'badminton':
+            candidate = []
+        prior = {'sport': sport, 'date': date, 'attemptedAt': previous, 'matches': old}
+        current = {'sport': sport, 'date': date, 'attemptedAt': observed, 'matches': candidate, 'connectionStatus': 'partial'}
+        archive(path, prior, old_assets)
+        archive(path, current, new_assets)
+        source[date] = {'matches': len(old), 'checkedAt': previous}
+        meta[date] = {'matches': len(candidate), 'checkedAt': observed}
+    old_index['sports'][sport] = {'dates': source, 'sources': [{'date': '2026-12-16', 'status': 'ok'}]}
+    new_index['sports'][sport] = {'dates': meta, 'sources': [
+        {'date': date, 'status': 'failed' if sport == 'badminton' else 'ok', 'provider': 'ESPN',
+         'source': 'https://site.api.espn.com/apis/site/v2/sports/scoreboard', 'accepted': meta[date]['matches']}
+        for date in (day, tomorrow)]}
+old_assets[MODULE['INDEX']] = json.dumps(old_index).encode()
+new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
+
+
+def getter(assets):
+    def read(name):
+        if name not in assets:
+            raise FileNotFoundError(name)
+        return assets[name]
+    return read
+
+
+assets, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now,
+                                  {'state': 'retained', 'failedPages': 8})
+assert report['tennis']['state'] == 'retained'
+assert not any(path.startswith('daily/') for path in assets)
+assert not any('/badminton/' in path for path in assets)
+new = json.loads(assets[MODULE['INDEX']])
+assert new['sports']['badminton'] == old_index['sports']['badminton']
+assert new['sports']['football']['sources'][0]['date'] == '2026-12-16'
+for sport in ('football', 'basketball', 'volleyball'):
+    first = json.loads(gzip.decompress(assets[f'sports-daily/{sport}/{day}.json.gz']))
+    assert first['attemptedAt'] == observed and len(first['matches']) == 2
+    assert first['matches'][0]['prices'] == [1.48, 2.63]
+    assert first['matches'][0]['status'] == ('scheduled' if sport == 'basketball' else 'completed')
+    old_history = json.loads(gzip.decompress(old_assets[f'sports-detail/{sport}/history.json.gz']))
+    history = json.loads(gzip.decompress(assets[f'sports-detail/{sport}/history.json.gz']))
+    targets = {row['id']: row for row in history['matches']}
+    assert targets[old_history['matches'][0]['id']] == old_history['matches'][0]
+    for date in (day, tomorrow):
+        mid = sport+'-new-'+date
+        assert history['lookup'][mid] == mid and targets[mid]['date'] == date
+    assert new['sports'][sport]['dates'][day]['matches'] == 2
+assert report['sports']['volleyball'][day]['withheld'] == 1
+assert report['sports']['basketball'][day]['withheld'] == 1
+
+# Verified empty and genuine outage have separate outcomes.
+sport = 'badminton'
+old_index['sports'][sport]['dates'][tomorrow]['matches'] = 0
+source = new_index['sports'][sport]['sources'][1]
+source.update({'status': 'ok', 'provider': 'Scores24', 'source': 'https://scores24.live/en/badminton/' + tomorrow})
+new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
+_, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
+assert report['sports'][sport][tomorrow]['state'] == 'verified_empty'
+source['source'] = 'https://unrelated.example/board'
+new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
+_, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
+assert report['sports'][sport][tomorrow]['state'] == 'retained'
+
+# Bad freshness must never be promoted to a recent observation.
+_, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now+dt.timedelta(hours=2), {})
+assert all(value['state'] == 'retained' for dates in report['sports'].values() for value in dates.values())
+clock = now.timestamp()
+beta = 'stats.betapilive.com'
+original = {beta: {'windowStart': clock-180, 'requests': 5, 'retryAfter': clock+300}}
+candidate = {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock+30, 'private': 'discard'},
+             'unrecognized.example': {'retryAfter': clock+180}}
+policy = MODULE['retain_backoff'](original, candidate, now)
+assert policy == {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock+300}}
+assert MODULE['retain_backoff'](original, {beta: {'windowStart': clock, 'requests': 1}}, now) == original
+print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, and verified empty days')

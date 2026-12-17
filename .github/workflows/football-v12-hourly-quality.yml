@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - 'scripts/football-v11-refresh-reliability.py'
+      - 'scripts/check-hourly-sport-recovery.py'
+      - 'scripts/hourly-sport-recovery.py'
+      - 'scripts/monitor-football-standings-server.cjs'
+      - 'scripts/prepare-independent.py'
+      - 'worker/independent.mjs'
+      - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/football-daily-90-demand.py'
       - 'scripts/football-domestic-table-demand.py'
       - 'scripts/team-match-form.py'
@@ -46,6 +52,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
+      - run: python3 scripts/check-hourly-sport-recovery.py
+      - run: python3 scripts/test-tennis-listing-failures.py
+      - run: python3 scripts/audit-five-sport-freshness.py --self-test
+      - run: python3 scripts/tennis-hourly-schedule-gate.py --self-test
+      - run: node scripts/monitor-football-standings-server.cjs --self-test
+      - run: node scripts/check-independent.mjs
+      - run: python3 scripts/check-independent.py
       - run: python3 scripts/football-daily-90-demand.py --self-test
       - run: python3 scripts/football-domestic-table-demand.py
       - run: python3 scripts/check-football-v98-previous-rank.py

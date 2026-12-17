@@ -6,6 +6,21 @@ export function assetPath(path){
  if(p.endsWith('/'))p+='index.html';else if(!p.split('/').pop().includes('.'))p+='.html';
  return /^\/[a-zA-Z0-9_\-/ .]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)$/.test(p)&&!/^\/(api|server|client)\//.test(p)?p:null;
 }
+const coreSports=['tennis','football','basketball','volleyball','badminton'];
+export function freshnessStatus(release, now=Date.now()){
+ const currentDay=new Date(now+7*3600000).toISOString().slice(0,10);
+ const classify=(row,day)=>{
+  const stamp=Date.parse(row?.checkedAt),age=now-stamp;
+  const ageMinutes=Number.isFinite(age)&&age>=0?Math.round(age/600)/100:null;
+  const sameDay=day===currentDay;
+  const recent=sameDay&&row?.sourceVerified===true&&ageMinutes!==null&&age<=3600000&&
+   ['recent_success_timestamp','recent_check_with_ok_source','recent_check_partial_or_unverified'].includes(row?.state);
+  const state=!row||!sameDay?'missing':ageMinutes===null?'unverified':age>3600000?'stale':row.sourceVerified===true?row.state:'unverified';
+  return {...row,ageMinutes,state,stale:!recent};
+ };
+ const sportFreshness=Object.fromEntries(coreSports.map(sport=>[sport,classify(release.sportFreshness?.[sport],release.sportFreshnessDate)]));
+ return {sportFreshness,sportFreshnessDate:currentDay,stale:coreSports.some(sport=>sportFreshness[sport].stale)};
+}
 export default {async fetch(request,env){try{
  const u=new URL(request.url);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
@@ -13,7 +28,7 @@ export default {async fetch(request,env){try{
   const r=await env.ASSETS.fetch(new Request(new URL('/release-status.json',u)));
   if(!r.ok)return reply({status:'awaiting-first-deployment'},503);
   const d=await r.json();if(!/^[0-9a-f]{40}$/.test(d.commit||'')||d.engine!=='github-actions')return reply({status:'invalid-release-metadata'},503);
-  const res=reply({...d,status:'served',workRequired:false,stale:!Number.isFinite(Date.parse(d.sourceUpdatedAt))||Date.now()-Date.parse(d.sourceUpdatedAt)>3*3600000});
+  const res=reply({...d,status:'served',workRequired:false,...freshnessStatus(d)});
   return request.method==='HEAD'?new Response(null,{status:200,headers:res.headers}):res;
  }
  const raw=u.pathname.startsWith('/api/data/')?u.pathname.slice('/api/data'.length):u.pathname;
