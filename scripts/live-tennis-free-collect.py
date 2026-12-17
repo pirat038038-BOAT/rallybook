@@ -21,6 +21,8 @@ BASE='https://api.livetennisapi.com/api/public/v1'
 TZ=ZoneInfo('Asia/Bangkok')
 CAP=96
 LIMIT=200
+# Reserve enough for 39 two-page fixture attempts in a provider day.
+FIXTURE_RESERVE=78
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
@@ -183,6 +185,42 @@ def daily_projection(payload,at,day_offset=0):
                     'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
                     'status':status,'provider':'LiveTennisAPI','checkedAt':checked,**draw_info})
     return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
+
+def live_fixture_candidates(batch, rows):
+    eligible={int(row['id'].removeprefix('lta-tennis-')):row for row in rows
+              if row['status'] in ('live','unconfirmed')}
+    raw,_=unique_rows(batch)
+    return {r['match_id']:(r,eligible[r['match_id']]) for r in raw
+            if ident(r.get('match_id')) and r['match_id'] in eligible and
+            r.get('status') in ('scheduled','live') and r.get('draw')=='singles' and
+            ident(r.get('player1_id')) and ident(r.get('player2_id')) and
+            r['player1_id']!=r['player2_id'] and named(r.get('tournament'))}
+
+
+def add_live_snapshots(candidates, payload, observed):
+    live_rows,_=unique_rows(payload)
+    count=0
+    for m in live_rows:
+        if m['id'] not in candidates or m.get('status')!='live' or m.get('outcome') is not None:continue
+        f,row=candidates[m['id']]
+        players=obj(m.get('players'))
+        ids=tuple(obj(players.get(k)).get('id') for k in ('p1','p2'))
+        if (not all(ident(x) for x in ids) or ids!=(f['player1_id'],f['player2_id']) or
+                m.get('draw')!='singles' or m.get('gender')!=f.get('gender') or
+                exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
+                instant(m.get('scheduled_time'))!=instant(f.get('start_time'))):continue
+        score=obj(m.get('score'));stamp=instant(score.get('timestamp'))
+        if (not score_fields(score,observed)['usableScoreShape'] or not stamp or
+                stamp<instant(f.get('start_time')) or not 0<=(observed-stamp).total_seconds()<=120 or score.get('stale') is not False or
+                not integer(score.get('observed_age_seconds')) or score['observed_age_seconds']>120 or
+                not integer(score.get('sources_count')) or score['sources_count']<1 or
+                any(n>99 for side in score['games'] for n in side) or any(n>3 for n in score['sets'])):continue
+        row['status']='live'
+        row['liveSnapshot']={'at':stamp.isoformat(),'observedAt':observed.isoformat(),
+                             'sets':score['sets'],'games':score['games']}
+        count+=1
+    return count
+
 
 def workers_fixture_batch(first, read_second):
     """Prefer first-page evidence; a drifting or missing second page is not an empty day."""
@@ -705,12 +743,12 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
     report['mode']='manual' if manual else 'hourly'
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
-    def call(path,params,kind):
+    def call(path,params,kind,reserve=0):
         if report['requests']>=4:raise RuntimeError('per-run data budget exhausted')
         report['usageChecks']+=1
         balance=usage(get('/usage',{},key))
         report['balance']=balance
-        if balance['safeRemaining']<1:return None
+        if balance['safeRemaining']<=reserve:return None
         report['requests']+=1
         payload=get(path,params,key,history_approved=history and manual)
         summary=history_summary(payload,params) if kind=='history_sample' else future_summary(payload,params,at) if kind=='future_window' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
@@ -741,6 +779,20 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             report['dailyMatches']=daily_projection(batch,at)
             report['dailyNextDate']=(at.astimezone(TZ).date()+dt.timedelta(days=1)).isoformat()
             report['dailyNextMatches']=daily_projection(batch,at,day_offset=1)
+            # Optional FREE live slate: same quota window as fixtures. No
+            # per-match bursts, retries, or borrowing from the fixture reserve.
+            candidates=live_fixture_candidates(batch,report['dailyMatches'])
+            report['liveScoreSupplement']={'candidates':len(candidates),'published':0,'state':'not_needed'}
+            if candidates:
+                info=report['liveScoreSupplement']
+                try:
+                    live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live',reserve=FIXTURE_RESERVE)
+                    if live is None:info['state']='fixture_quota_reserved'
+                    else:
+                        info['state']='first_page'
+                        info['published']=add_live_snapshots(candidates,live,dt.datetime.now(dt.timezone.utc))
+                except (OSError,ValueError,TypeError,KeyError):
+                    info['state']='unavailable'
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -876,6 +928,30 @@ def self_test():
     assert not score_fields({**sc,'timestamp':None},t)['sourceAssertedWithinHour']
     assert not score_fields({**sc,'timestamp':'2026-12-01T11:00:00Z'},t)['sourceAssertedWithinHour']
     assert detail({'id':12,'status':'live','score':sc},12,t)['fieldsPresent']['usableScoreShape']==1
+    f={'data':[{**base,'start_time':(t-dt.timedelta(minutes=20)).isoformat(),'status':'live',
+                'gender':'women','draw':'singles','player1_id':31,'player2_id':32}]}
+    live={'id':901,'status':'live','outcome':None,'draw':'singles','gender':'women','tournament':'Example Open',
+          'scheduled_time':f['data'][0]['start_time'],'players':{'p1':{'id':31},'p2':{'id':32}},
+          'score':{**sc,'stale':False,'observed_age_seconds':20,'sources_count':1}}
+    for patch,expected in [({},1),({'outcome':'completed'},0),({'players':{'p1':{'id':32},'p2':{'id':31}}},0),
+            ({'score':{**live['score'],'verdict':{'kind':'withdrawn'}}},0),({'score':{**live['score'],'observed_age_seconds':121}},0)]:
+        rows=daily_projection(f,t)
+        assert add_live_snapshots(live_fixture_candidates(f,rows),{'data':[{**live,**patch}]},t)==expected
+        assert ('liveSnapshot' in rows[0])==bool(expected) and not {'score','winner','prices'} & rows[0].keys()
+    assert not live_fixture_candidates(f,[{**rows[0],'status':'cancelled'}])
+    fetch_saved=globals()['get']
+    try:
+        for remaining,expected in [(83,['/usage','/fixtures','/usage','/matches']),(82,['/usage','/fixtures','/usage'])]:
+            trace=[]
+            def fake(path,params,key,**kwargs):
+                trace.append(path)
+                if path=='/usage':return {**u,'today':{'calls':100-remaining,'errors':0,'remaining_day':remaining}}
+                return {**f,'meta':{'total':1,'has_more':False}} if path=='/fixtures' else {'data':[]}
+            globals()['get']=fake
+            trial=collect('mock',at=t,daily_only=True)
+            # Local cap holds a four-call cushion on top of the reserve.
+            assert trace==expected and trial['dailyMatches']
+    finally:globals()['get']=fetch_saved
     try:detail({'id':13},12,t)
     except ValueError:pass
     else:raise AssertionError('wrong match')

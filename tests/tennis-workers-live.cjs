@@ -59,7 +59,12 @@ async function verify(day){
    if(match.isQualifying===true)assert.equal(row.round,match.roundLabel||'รอบคัดเลือก');
    if(match.roundCode)assert(row.round);
    if(match.isQualifying===undefined)assert.equal(row.round,'');
-   assert(row.results.includes('ไม่มีผลยืนยัน')&&row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน')));
+   if(match.liveSnapshot){
+     assert.equal(match.status,'live');
+     assert(row.results.includes(match.liveSnapshot.games[0].map((v,i)=>v+'–'+match.liveSnapshot.games[1][i]).join(' ')));
+     assert(row.results.includes('ไม่ใช่ผลสุดท้าย'));
+   }else assert(row.results.includes('ไม่มีผลยืนยัน'));
+   assert(row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน')));
   }
   console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
   return doc;

@@ -41,6 +41,21 @@ def clock(value):
     return parsed
 
 
+def valid_live_snapshot(row, stamp):
+    if 'liveSnapshot' not in row:return True
+    score=row['liveSnapshot']
+    if row.get('status')!='live' or not isinstance(score,dict) or set(score)!={'at','observedAt','sets','games'}:return False
+    try: at, observed=clock(score['at']),clock(score['observedAt'])
+    except (ValueError,TypeError,AttributeError):return False
+    def numbers(values, maximum):
+        return isinstance(values,list) and all(type(n) is int and 0<=n<=maximum for n in values)
+    sets,games=score['sets'],score['games']
+    return (at>=clock(row['start']) and dt.timedelta(0)<=observed-stamp<=dt.timedelta(minutes=10) and
+            dt.timedelta(0)<=observed-at<=dt.timedelta(seconds=120) and
+            numbers(sets,3) and len(sets)==2 and isinstance(games,list) and len(games)==2 and
+            all(numbers(side,99) and 1<=len(side)<=5 for side in games) and len(games[0])==len(games[1]))
+
+
 def validate(raw, day):
     doc = json.loads(gzip.decompress(raw))
     if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
@@ -70,7 +85,7 @@ def validate(raw, day):
                 or row.get('time') != start.strftime('%H:%M')
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
                 or (row['status'] == 'scheduled' and start <= stamp)
-                or {'prices', 'score', 'winner'} & row.keys()):
+                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp)):
             raise ValueError('Invalid fixture evidence')
         seen.add(mid)
     return doc
@@ -180,6 +195,12 @@ def self_test():
     assert decision(pack(doc),day,t+dt.timedelta(minutes=47))=='collect'
     extended={**doc,'scope':{**doc['scope'],'pagesRead':2,'rowsReturned':201,'overlapRowsSkipped':1,'continuation':'observed'}}
     assert validate(pack(extended),day)['scope']['pagesRead']==2
+    snapshot={'at':day+'T05:59:00Z','observedAt':day+'T06:00:10Z','sets':[1,0],'games':[[6,3],[4,4]]}
+    live_row={**row,'status':'live','start':day+'T05:05:00Z','time':'12:05','liveSnapshot':snapshot}
+    assert validate(pack({**doc,'matches':[live_row]}),day)['matches'][0]['liveSnapshot']==snapshot
+    assert not valid_live_snapshot({**live_row,'status':'completed'},t)
+    assert not valid_live_snapshot({**live_row,'liveSnapshot':{**snapshot,'at':day+'T05:55:00Z'}},t)
+    assert not valid_live_snapshot({**live_row,'liveSnapshot':{**snapshot,'games':[[6,3],[4]]}},t)
     for bad_scope in ({'pagesRead':3},{'rowsReturned':401},{'continuation':'invalid_page'},{'overlapRowsSkipped':201}):
         try:validate(pack({**extended,'scope':{**extended['scope'],**bad_scope}}),day)
         except ValueError:pass
