@@ -256,6 +256,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.getElementById('directory-load').disabled);
   await text('#directory-message','พบ 0 / 0');
   assert.equal(await page.locator('#match-export').isDisabled(),true);
+  await require('./tennis-daily-refresh-browser.cjs')(browser,origin);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: twelve-sport fixture matrix, dated tennis fallback, mixed price completeness, all-sport CSV and verified empty snapshot.');
   console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence and restore, duplicate/invalid imports, CSV/XLSX downloads, market module routing, health/history charts, source failure/recovery, mobile controls and date reset.');
