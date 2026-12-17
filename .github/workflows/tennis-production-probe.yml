@@ -90,6 +90,10 @@ jobs:
           assert report['verifiedPages'] == 1
           assert report['failedPages'] == 0
           assert ns['listing_outage_summary']([], [])['priorityRetryEvidence'] == []
+          # V3.5 coverage must reject pages containing only conflicting rows.
+          source = Path('scripts/refresh-daily.py').read_text()
+          assert "p['matches']>0 or p.get('rawMatches')==0" in source
+          assert 'conflictingOrRejectedMatches' in source
           print('Collector priority, retry and outage evidence tests passed')
           PY
   production-readback:
