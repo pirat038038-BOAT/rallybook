@@ -1,6 +1,7 @@
 """Reconcile fresh TennisExplorer results, audit all years, then publish together.
 Historical/cache states are never proof of a fresh result. lxml is required.
 """
+import time,urllib.error
 import concurrent.futures,datetime as dt,gzip,hashlib,json,os,pathlib,re,runpy,subprocess,sys,urllib.request
 from zoneinfo import ZoneInfo
 from functools import lru_cache
@@ -12,12 +13,28 @@ def atomic(path,body):
  temp=path.with_name(path.name+'.tmp');temp.write_bytes(body);os.replace(temp,path)
 def fetch(url):
  error=None
- for attempt in range(2):
+ for attempt in range(3):
   try:
    req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','Pragma':'no-cache'})
    with urllib.request.urlopen(req,timeout=22) as response:return response.read()
-  except (OSError,ValueError) as e:error=e
+  except (OSError,ValueError) as e:
+   error=e
+   # Do not retry permanent HTTP errors or rate limits in parallel.
+   if isinstance(e,urllib.error.HTTPError) and e.code not in (408,500,502,503,504):break
+   if isinstance(e,ValueError):break
+   if attempt<2:
+    delay=2**attempt
+    if isinstance(e,urllib.error.HTTPError):
+     retry=e.headers.get('Retry-After','') if e.headers else ''
+     if retry:
+      if not retry.isdecimal() or int(retry)>30:break
+      delay=max(delay,int(retry))
+    time.sleep(delay)
  raise RuntimeError(str(error)) from error
+
+def listing_priority(dates,today):
+ # Today, tomorrow, remaining future dates, then newest historical dates.
+ return sorted(dates,key=lambda day:(day<today,abs((day-today).days)))
 
 def listing_failure_kind(error):
  # Classify only safe exception metadata, not URLs, bodies or credentials.
@@ -61,7 +78,17 @@ def listing_outage_summary(proofs,failures):
          'failedPages':len(failures),
          'failedDates':[{'date':p['sourceDate'],'kind':p['failureKind'],'shape':p['listingShapeKind']} for p in failures],
          'identicalFailedResponseDateGroups':[sorted(v) for v in groups.values() if len(v)>1],
-         'archiveRetained':True,'alternativeSourcePublicationAuthorized':False}
+         'priorityRetryEvidence':[{'date':p['sourceDate'],
+                                   'initialShape':p['firstInvalidResponse'].get('listingShapeKind'),
+                                   'initialSha256':p['firstInvalidResponse'].get('sha256'),
+                                   'finalSha256':p.get('sha256'),
+                                   'sameResponse':bool(p.get('sha256') and p.get('sha256')==p['firstInvalidResponse'].get('sha256')),
+                                   'recovered':p in proofs and not bool(p.get('error'))}
+                                  for p in [*proofs,*failures] if isinstance(p.get('firstInvalidResponse'),dict)],
+         'archiveRetained':True,'alternativeSourcePublicationAuthorized':False,
+         'fallbackAssessment':{'TennisMyLife':{'scope':'recorded_result_reconciliation','freshFixtureListingVerified':False},
+                               'stored_native_history':{'scope':'recorded_result_reconciliation','freshFixtureListingVerified':False},
+                               'reason':'Historical result evidence cannot establish current or future fixture completeness'}}
 
 def overdue(date,time,now=NOW):
  if time:
@@ -813,16 +840,25 @@ def refresh():
  dates={start+dt.timedelta(days=i) for i in range((TODAY-start).days+4)}
  def get_day(day):
   url=f'{BASE}/matches/?type=all&year={day.year}&month={day.month}&day={day.day}'
-  shape={};digest=None
+  shape={};digest=None;first_response=None
   try:
    body=fetch(url);digest=hashlib.sha256(body).hexdigest()
    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
+   # A successful HTTP response can still be a generic or undated page.
+   # Retry only priority dates once, with the same verified parser and URL.
+   if day in (TODAY,TODAY+dt.timedelta(days=1)) and not rows and not listing_empty_allowed(day,TODAY,shape):
+    first_response={'sha256':digest,'listingShapeKind':listing_shape_kind(shape),'listingShape':shape}
+    time.sleep(2)
+    shape={};digest=None
+    body=fetch(url);digest=hashlib.sha256(body).hexdigest()
+    rows=[r for r in S['parse_page'](body,day.isoformat(),diagnostics=shape) if r['sourceDate']==day.isoformat()]
    if not rows and not listing_empty_allowed(day,TODAY,shape):raise ValueError('No verified dated match rows')
-   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape}
-  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest}
+   return day,rows,{'url':url,'sourceDate':day.isoformat(),'checkedAt':dt.datetime.now(TZ).isoformat(),'sha256':digest,'matches':len(rows),'listingShape':shape,'firstInvalidResponse':first_response}
+  except Exception as e:return day,[],{'url':url,'sourceDate':day.isoformat(),'error':str(e),'failureKind':listing_failure_kind(e),'listingShapeKind':listing_shape_kind(shape),'listingShape':shape,'sha256':digest,'firstInvalidResponse':first_response}
  batches=[]
  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-  for day,rows,evidence in pool.map(get_day,sorted(dates)):
+  # Submit current and upcoming dates before historical catch-up. Keep all dates.
+  for day,rows,evidence in pool.map(get_day,listing_priority(dates,TODAY)):
    if evidence.get('error'):report['sourceFailures'].append(evidence)
    else:report['sourcePages'].append(evidence)
    batches.append(rows)
@@ -838,9 +874,13 @@ def refresh():
    kind=failure['failureKind'];failure_counts[kind]=failure_counts.get(kind,0)+1
   print('Tennis listing failure categories:',json.dumps(failure_counts,sort_keys=True),flush=True)
   print('Tennis listing structural evidence:',json.dumps([{'date':f['sourceDate'],'kind':f['listingShapeKind'],'counts':f['listingShape']} for f in report['sourceFailures']],sort_keys=True),flush=True)
+ report['listingOutageAssessment']=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
+ report['priorityListingCoverage']=[{'date':day.isoformat(),'verifiedMatches':verified_counts.get(day.isoformat(),0),'sourcePageVerified':any(p['sourceDate']==day.isoformat() and (p['matches']>0 or p.get('rawMatches')==0) for p in report['sourcePages']),'conflictingOrRejectedMatches':sum(max(0,p.get('rawMatches',0)-p['matches']) for p in report['sourcePages'] if p['sourceDate']==day.isoformat())} for day in (TODAY,TODAY+dt.timedelta(days=1))]
+ print('Priority listing coverage:',json.dumps(report['priorityListingCoverage'],sort_keys=True),flush=True)
  if not fresh:
   error=RuntimeError('No verified fresh listing matches; existing archive retained')
-  error.listingOutage=listing_outage_summary(report['sourcePages'],report['sourceFailures'])
+  error.listingOutage=report['listingOutageAssessment']
+  error.listingOutage['priorityListingCoverage']=report['priorityListingCoverage']
   print('Tennis listing outage:',json.dumps(error.listingOutage,sort_keys=True),flush=True)
   raise error
  report['listingUnconfirmedTerminal']=0

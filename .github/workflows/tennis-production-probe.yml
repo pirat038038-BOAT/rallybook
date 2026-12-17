@@ -1,0 +1,122 @@
+name: Tennis production probe validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/check-tennis-hourly-public.cjs'
+      - 'scripts/refresh-daily.py'
+      - 'scripts/recover-tennis-hourly-public.cjs'
+      - '.github/workflows/tennis-production-probe.yml'
+      - '.github/workflows/tennis-hourly-public-monitor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/check-tennis-hourly-public.cjs
+            scripts/recover-tennis-hourly-public.cjs
+            .github/workflows/tennis-hourly-public-monitor.yml
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-tennis-hourly-public.cjs --self-test
+      - run: node scripts/check-tennis-hourly-public.cjs --production --self-test
+      - run: node scripts/recover-tennis-hourly-public.cjs --self-test
+      - run: node scripts/recover-tennis-hourly-public.cjs --production --self-test
+      - name: Verify scheduled monitor and recovery target production
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('.github/workflows/tennis-hourly-public-monitor.yml').read_text().splitlines()
+          commands = [line for line in lines if 'run: node scripts/' in line and ('check-tennis-hourly-public.cjs' in line or 'recover-tennis-hourly-public.cjs' in line)]
+          assert len(commands) == 7, commands
+          assert all('--production' in line for line in commands), commands
+          PY
+  collector-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/refresh-daily.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test collector priority and retry without network
+        run: |
+          python -m py_compile scripts/refresh-daily.py
+          python - <<'PY'
+          import ast, datetime, urllib.request, urllib.error
+          from unittest.mock import Mock
+          from pathlib import Path
+          tree = ast.parse(Path('scripts/refresh-daily.py').read_text())
+          funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('fetch', 'listing_priority', 'listing_outage_summary')]
+          sleep = Mock()
+          from types import SimpleNamespace
+          import re
+          ns = {'re': re, 'urllib': urllib, 'time': SimpleNamespace(sleep=sleep)}
+          exec(compile(ast.Module(body=funcs, type_ignores=[]), '<collector>', 'exec'), ns)
+          today = datetime.date(2026,12,17)
+          days = [today+datetime.timedelta(days=i) for i in (-2,2,-1,1,0)]
+          assert ns['listing_priority'](days,today) == [days[i] for i in (4,3,1,2,0)]
+          from unittest.mock import patch
+          for code, count in [(403,1),(429,1),(503,3)]:
+              err = urllib.error.HTTPError('https://example.invalid',code,'test',{},None)
+              with patch('urllib.request.urlopen',side_effect=err) as request:
+                  try: ns['fetch']('https://example.invalid')
+                  except RuntimeError: pass
+                  else: raise AssertionError('expected failure')
+                  assert request.call_count == count
+          digest = 'a'*64
+          failure = {'sourceDate':today.isoformat(),'failureKind':'no_verified_rows','listingShapeKind':'no_result_tables','error':'invalid','sha256':digest,'firstInvalidResponse':{'sha256':digest,'listingShapeKind':'no_result_tables'}}
+          outage = ns['listing_outage_summary']([], [failure])
+          assert outage['priorityRetryEvidence'][0]['sameResponse'] is True
+          assert outage['priorityRetryEvidence'][0]['recovered'] is False
+          assert outage['alternativeSourcePublicationAuthorized'] is False
+          assert outage['fallbackAssessment']['TennisMyLife']['freshFixtureListingVerified'] is False
+          recovered = dict(failure, error=None, matches=5, sha256='b'*64)
+          report = ns['listing_outage_summary']([recovered], [])
+          assert report['priorityRetryEvidence'][0]['sameResponse'] is False
+          assert report['priorityRetryEvidence'][0]['recovered'] is True
+          assert report['verifiedPages'] == 1
+          assert report['failedPages'] == 0
+          assert ns['listing_outage_summary']([], [])['priorityRetryEvidence'] == []
+          # V3.5 coverage must reject pages containing only conflicting rows.
+          source = Path('scripts/refresh-daily.py').read_text()
+          assert "p['matches']>0 or p.get('rawMatches')==0" in source
+          assert 'conflictingOrRejectedMatches' in source
+          print('Collector priority, retry and outage evidence tests passed')
+          PY
+  production-readback:
+    needs: [regression, collector-regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/check-tennis-hourly-public.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify production freshness
+        run: node scripts/check-tennis-hourly-public.cjs --production
+      - name: Verify production snapshot
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-snapshot
+      - name: Verify production odds
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-odds
+      - name: Verify production columns
+        if: ${{ !cancelled() }}
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-columns
