@@ -222,6 +222,31 @@ jobs:
           site-url: https://rallybook-sports.pirat038038.workers.dev
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Keep browser verification independent of deployment and use the same
+  # supported runner as the repository's existing Playwright workflows.
+  verify_workers:
+    needs: [publish_workers, deploy_workers]
+    if: ${{ always() && !cancelled() && needs.publish_workers.result == 'success' && (needs.deploy_workers.result == 'success' || (needs.deploy_workers.result == 'skipped' && github.event_name == 'push')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/tennis-workers-live.cjs
+            /dist/live-tennis-daily/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: npm install --no-save --no-package-lock playwright@1.52.0 && npx playwright install --with-deps chromium
       - name: Verify source labels, timestamps and actual rows on Workers
         env:
