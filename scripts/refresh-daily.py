@@ -85,7 +85,10 @@ def listing_outage_summary(proofs,failures):
                                    'sameResponse':bool(p.get('sha256') and p.get('sha256')==p['firstInvalidResponse'].get('sha256')),
                                    'recovered':not bool(p.get('error'))}
                                   for p in [*proofs,*failures] if isinstance(p.get('firstInvalidResponse'),dict)],
-         'archiveRetained':True,'alternativeSourcePublicationAuthorized':False}
+         'archiveRetained':True,'alternativeSourcePublicationAuthorized':False,
+         'fallbackAssessment':{'TennisMyLife':{'scope':'recorded_result_reconciliation','freshFixtureListingVerified':False},
+                               'stored_native_history':{'scope':'recorded_result_reconciliation','freshFixtureListingVerified':False},
+                               'reason':'Historical result evidence cannot establish current or future fixture completeness'}}
 
 def overdue(date,time,now=NOW):
  if time:
