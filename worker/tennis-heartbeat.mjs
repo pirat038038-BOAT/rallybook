@@ -2,7 +2,8 @@
 const ORIGIN = 'https://rallybook-sports.pirat038038.workers.dev';
 const REPO = 'pirat038038-BOAT/rallybook';
 const API = 'https://api.github.com/repos/' + REPO + '/actions/workflows/live-tennis-free.yml';
-const DATA = ORIGIN + '/api/data/live-tennis-daily/tennis/';
+const STATUS_URL = ORIGIN + '/api/updates/status';
+const SIDECAR_PREFIX = 'live-tennis-daily/tennis/';
 const MINUTE = 60000;
 const STALE = 40 * MINUTE;
 const COOLDOWN = 25 * MINUTE;
@@ -41,35 +42,55 @@ async function bounded(stream, cap = MAX_BYTES) {
 
 function json(bytes) { return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); }
 
-async function readSidecar(fetcher, date) {
-  const res = await fetcher(DATA + date + '.json.gz', {
-    headers: {'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'},
-    redirect: 'error', signal: AbortSignal.timeout(9000)
-  });
-  if (res.status === 404) return null;
-  if (res.status !== 200) throw new Error('public_http');
-  const bytes = await bounded(res.body);
-  const obj = bytes[0] === 31 && bytes[1] === 139
-    ? json(await bounded(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))) : json(bytes);
-  const stamp = time(obj.checkedAt);
-  if (obj.schema !== 1 || obj.provider !== 'LiveTennisAPI' || obj.sport !== 'tennis' ||
-      obj.date !== date || obj.scope?.endpoint !== '/fixtures' ||
-      !Array.isArray(obj.matches) || obj.matches.length === 0 || obj.matches.length > 400 ||
-      !Number.isFinite(stamp) || (dayAt(stamp) !== date && dayAt(stamp + 24*60*MINUTE) !== date)) throw new Error('public_schema');
-  return stamp;
+async function releaseStatus(fetcher) {
+  let res;
+  try {
+    res = await fetcher(STATUS_URL, {headers: {Accept: 'application/json'}, redirect: 'error'});
+  } catch { throw new Error('site_binding_fetch_failed'); }
+  if (res.status !== 200) throw new Error('release_http');
+  if (!/^application\/json(?:\s*;|$)/i.test(res.headers.get('content-type') || ''))
+    throw new Error('release_content_type');
+  const bytes = await bounded(res.body, 128 * 1024);
+  let obj;
+  try { obj = json(bytes); }
+  catch { throw new Error('release_json_invalid'); }
+  if (obj?.status !== 'served' || obj.engine !== 'github-actions' ||
+      obj.repository !== REPO || obj.branch !== 'main' || obj.site !== ORIGIN ||
+      !/^[0-9a-f]{40}$/.test(obj.commit)) throw new Error('release_identity_invalid');
+  return obj;
+}
+
+function verifiedObservation(row, now) {
+  const date = row?.date, stamp = time(row?.checkedAt);
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      row.path !== SIDECAR_PREFIX + date + '.json.gz' || row.provider !== 'LiveTennisAPI' ||
+      row.scope?.endpoint !== '/fixtures' || !Number.isSafeInteger(row.matches) ||
+      row.matches < 1 || row.matches > 400 || !Number.isFinite(stamp) ||
+      (dayAt(stamp) !== date && dayAt(stamp + 24 * 60 * MINUTE) !== date))
+    throw new Error('release_supplement_invalid');
+  if (stamp > now) throw new Error('future_timestamp');
+  return [date, stamp];
 }
 
 async function freshness(fetcher, now) {
-  const today = dayAt(now);
-  const obs = await readSidecar(fetcher, today);
-  if (obs !== null) {
-    if (obs > now) throw new Error('future_timestamp');
+  // The site generates this metadata after validating the exact gzip files
+  // staged in the same deployment. Never use the build or request timestamp.
+  const release = await releaseStatus(fetcher);
+  const today = dayAt(now), yesterday = dayAt(now - 24 * 60 * MINUTE);
+  const observations = new Map();
+  for (const row of [release.tennisLiveSupplement, release.tennisLiveNextDaySupplement]) {
+    if (row === undefined) continue;
+    const [date, stamp] = verifiedObservation(row, now);
+    if (observations.has(date)) throw new Error('release_supplement_invalid');
+    observations.set(date, stamp);
+  }
+  const obs = observations.get(today);
+  if (obs !== undefined) {
     if (dayAt(obs) !== today) return 'bangkok_rollover';
     return now - obs >= STALE ? 'stale' : 'fresh';
   }
-  const prior = await readSidecar(fetcher, dayAt(now - 24 * 60 * MINUTE));
-  if (prior === null || prior > now) throw new Error('missing_verified_baseline');
-  return 'bangkok_rollover';
+  if (observations.has(yesterday)) return 'bangkok_rollover';
+  throw new Error('missing_verified_baseline');
 }
 
 function shouldWait(body, now) {
@@ -98,8 +119,9 @@ export async function heartbeat(env, {fetcher = fetch, now = Date.now()} = {}) {
   let state;
   try { state = await freshness(siteFetcher, now); }
   catch (error) {
-    const reasons = new Set(['public_http','public_schema','future_timestamp','missing_verified_baseline','body_too_large','no_body']);
-    return 'public_data_unverified:' + (reasons.has(error?.message) ? error.message : 'site_fetch_or_decode_failed');
+    const reasons = new Set(['site_binding_fetch_failed','release_http','release_content_type','release_json_invalid',
+      'release_identity_invalid','release_supplement_invalid','future_timestamp','missing_verified_baseline','body_too_large','no_body']);
+    return 'public_data_unverified:' + (reasons.has(error?.message) ? error.message : 'release_body_read_failed');
   }
   if (state === 'fresh') return state;
   const token = env.GITHUB_TENNIS_ACTIONS_TOKEN;
