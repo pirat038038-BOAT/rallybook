@@ -38,6 +38,7 @@ def recover():
         active=P['request']('/api/updates/activate',{'revision':new,'batches':len(items),'fileCount':len(items),'proof':proof},True)
         revision=active['revision']
     for p,b in assets.items():P['verify_asset'](p,digest(b),revision)
+    P['verify_asset']('daily/index.json',fixture,revision)
     final=P['request']('/api/updates/status')
     if final.get('revision')!=revision or final.get('proof')!=proof:raise RuntimeError('Sidecar publication changed the retained tennis source proof')
     return {'published':True,'date':day,'matches':len(matches),'changedAssets':sorted(changed),'retainedSourceProof':proof,'freshProviderData':True}
