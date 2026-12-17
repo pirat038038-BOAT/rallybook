@@ -1122,6 +1122,12 @@ function dailyCoverageGroups(matches,now=new Date()){
  const today=part('year')+'-'+part('month')+'-'+part('day');
  return [today,shift(today,1)].map(date=>({date,matches:matches.filter(r=>r.date===date)}));
 }
+function recoveryPriorityRows(matches){
+ return dailyCoverageGroups(matches).flatMap(({date,matches:rows})=>
+  fieldCoverage(rows).filter(r=>r[5]>0).map(r=>[date,r[0],r[1],r[2],r[3],r[4],r[5]])
+ ).sort((a,b)=>a[0].localeCompare(b[0])||b[6]-a[6]||a[1].localeCompare(b[1]));
+}
+const RECOVERY_HEADERS=['Date','Column','Eligible','Available','Missing','Coverage %','Gap to 90%'];
 function missingCoverageRows(matches,resolver=globalThis.RallybookCareerHigh){
  const fields=coverageFields(resolver);
  return matches.flatMap(r=>{
@@ -1281,10 +1287,12 @@ function draw(){
  $('note').textContent='ราคา A/B ครบ '+p+'/'+n+' · Coverage '+(100*p/n).toFixed(2)+'% · ขาดอีก '+gap+' Match เพื่อถึง 90% รวม · ไม่ใช่ความครอบคลุมทั่วโลก';
  const renderCoverage=rows=>table(COVERAGE_HEADERS,fieldCoverage(rows).map(row=>row.map((value,i)=>i===4&&value!==null?'<span class="'+(row[5]>0?'quality-gap':'quality-good')+'">'+esc(value.toFixed(2)+'%')+'</span>':esc(value===null?'—':value))));
  const fieldTable=renderCoverage(rs);
+ const recovery=recoveryPriorityRows(rs);
+ const recoveryTable='<h3>ลำดับงานเติมข้อมูลวันนี้ / พรุ่งนี้</h3><p>เรียงตามวันและจำนวนข้อมูลที่ต้องเติมถึง 90% เฉพาะคอลัมน์ที่วัดได้ ไม่ใช่การยืนยันว่าดึงข้อมูลสำเร็จ</p>'+table(RECOVERY_HEADERS,recovery.map(row=>row.map((v,i)=>esc(i===5?v.toFixed(2)+'%':v))));
  const missing=missingCoverageRows(rs);
  const missingTable='<h3>Match ที่ขาดข้อมูล · '+missing.length+' รายการ</h3><p>แสดงสูงสุด 100 รายการ เรียงตามจำนวนคอลัมน์ที่ขาด ไม่รวมคอลัมน์ที่ยังไม่ได้วัด</p>'+table(MISSING_COVERAGE_HEADERS,missing.slice(0,100).map(row=>row.map(v=>esc(v??'—'))));
  const dailyCoverage=dailyCoverageGroups(rs).map(({date:d,matches:rows})=>'<h3>Coverage '+esc(d)+' · '+rows.length+' Match</h3>'+(rows.length?renderCoverage(rows):'<p>ไม่มี Match ในข้อมูลที่โหลดและตัวกรองปัจจุบัน — ยังสรุป Coverage ไม่ได้</p>')).join('');
- view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+missingTable+
+ view.innerHTML='<h3>ความครบถ้วนตามคอลัมน์</h3>'+fieldTable+dailyCoverage+recoveryTable+missingTable+
   '<h3>ราคาตามทัวร์นาเมนต์</h3>'+table(['ทัวร์นาเมนต์','Match','A/B ครบ','ขาด 1 ฝั่ง','ไม่มีทั้ง 2','Coverage','ขาดถึง 90% รายการ','ทราบเวลา'],data.map(g=>[esc(g.title),g.n,g.complete,g.partial,g.missing,'<span class="'+(g.gap?'quality-gap':'quality-good')+'">'+g.coverage.toFixed(2)+'%</span>',g.gap,g.timed+'/'+g.n]));return
  }
  if(tab==='overview'){view.innerHTML=table(['ประเทศ','Tour / ระดับ','ทัวร์นาเมนต์','ประเภท','Match','ผล','ล่วงหน้า','เวลาแรก–สุดท้าย (แยกวัน)','A/B ครบ'],group(rs,r=>r.key).map(([k,g])=>{const f=g[0],times=group(g,r=>r.date).map(([d,v])=>{const ts=v.map(r=>r.time).filter(t=>minuteOf(t)!==null).sort();return esc(d+' '+(ts.length?ts[0]+'–'+ts.at(-1):'—'))}).join('<br>');return [esc(f.country),esc(f.tour+' / '+f.level),'<button type="button" data-key="'+esc(k)+'">'+esc(f.title)+'</button>',esc([...new Set(g.map(r=>r.type))].join('/')),g.length,g.filter(final).length,g.filter(upcoming).length,times,(100*g.filter(priced).length/g.length).toFixed(1)+'%']}));view.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>choose(b.dataset.key));return}
@@ -1324,7 +1332,7 @@ $('perf-xlsx').onclick=()=>saveWorkbook(perfCSV,'performance',perfExtraSheets,$(
 $('records-xlsx').onclick=()=>saveWorkbook(recordsCSV,'records',[],$('records-export-status'));
 $('match-xlsx').onclick=()=>{
  const matches=currentRows();
- saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]},{name:'ข้อมูลขาดราย Match',rows:[MISSING_COVERAGE_HEADERS,...missingCoverageRows(matches)]},...dailyCoverageGroups(matches).map(({date,matches:rows})=>({name:'Coverage '+date,rows:[['Date',date],['Loaded matches',rows.length],COVERAGE_HEADERS,...fieldCoverage(rows)]}))],$('export-note'));
+ saveWorkbook(matchReport(matches),'matches',[{name:'ความครบถ้วน',rows:[COVERAGE_HEADERS,...fieldCoverage(matches)]},{name:'ข้อมูลขาดราย Match',rows:[MISSING_COVERAGE_HEADERS,...missingCoverageRows(matches)]},{name:'Recovery priority',rows:[RECOVERY_HEADERS,...recoveryPriorityRows(matches)]},...dailyCoverageGroups(matches).map(({date,matches:rows})=>({name:'Coverage '+date,rows:[['Date',date],['Loaded matches',rows.length],COVERAGE_HEADERS,...fieldCoverage(rows)]}))],$('export-note'));
 };
 $('records-export').onclick=()=>saveReport(recordsCSV,'records');
 function newPerformanceScope(e){
