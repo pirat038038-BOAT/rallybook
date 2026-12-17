@@ -418,11 +418,15 @@ def main():
         if policy != old_policy:
             scoped[BACKOFF] = encoded(policy)
     for ledger_path in BADMINTON_QUOTAS:
-        prior_ledger = optional(read_committed, ledger_path) or {}
-        candidate_ledger = optional(lambda path: (ROOT / path).read_bytes(), ledger_path)
-        if candidate_ledger is None or candidate_ledger == prior_ledger:
+        try:
+            prior_ledger = optional(read_committed, ledger_path) or {}
+            candidate_ledger = optional(lambda path: (ROOT / path).read_bytes(), ledger_path)
+            if candidate_ledger is None or candidate_ledger == prior_ledger:
+                continue
+            ledger = retain_badminton_quota(prior_ledger, candidate_ledger, now)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            print(f'Invalid badminton quota state for {ledger_path}; prior ledger retained')
             continue
-        ledger = retain_badminton_quota(prior_ledger, candidate_ledger, now)
         if ledger != prior_ledger:
             scoped[ledger_path] = encoded(ledger)
     if scoped and args.apply:
