@@ -1,0 +1,55 @@
+name: Tennis Daily independent heartbeat
+on:
+  pull_request:
+    paths:
+      - worker/tennis-heartbeat.mjs
+      - tests/tennis-heartbeat.test.mjs
+      - wrangler.tennis-heartbeat.json
+      - .github/workflows/deploy-tennis-heartbeat.yml
+  push:
+    branches: [main]
+    paths:
+      - worker/tennis-heartbeat.mjs
+      - tests/tennis-heartbeat.test.mjs
+      - wrangler.tennis-heartbeat.json
+      - .github/workflows/deploy-tennis-heartbeat.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/tennis-heartbeat.test.mjs
+      - run: npx --yes wrangler@4.34.0 deploy --dry-run --outdir=/tmp/rallybook-tennis-heartbeat --config wrangler.tennis-heartbeat.json
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+  deploy:
+    if: github.repository == 'pirat038038-BOAT/rallybook' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency: tennis-heartbeat-deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy the separate, non-public Cron Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4.34.0 deploy --config wrangler.tennis-heartbeat.json
