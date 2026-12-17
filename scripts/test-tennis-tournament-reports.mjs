@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import '../dist/tennis-tournament-odds.js';
 
-const {matchedQuotes} = globalThis.RallybookTournamentOdds;
+const {matchedQuotes, oddsReport} = globalThis.RallybookTournamentOdds;
 const file = path => new URL('../dist/' + path, import.meta.url);
 const html = fs.readFileSync(file('tennis-league-center.html'), 'utf8');
 const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -17,7 +17,8 @@ new Function(js); // Parse the event handlers as well as the builder prefix.
 const api = new Function(js.slice(start,end) + `
   return {unpack, unique, recordMaster, masterObserved, editionFamilies, perfPlan, scanPerformance,
    performanceAppearances, perfAggregate, perfRate, historyExport, perfCSVText, recordsReport,
-   historyHref, profileLinks, performanceChart, recordStats, titleRecords, validArchive};
+   historyHref, profileLinks, performanceChart, recordStats, titleRecords, validArchive,
+   fieldCoverage, recentAppearances, comparePerformance, performanceRankingRows, performanceRankSheet};
 `)();
 const day = '2026-04-06', key = 'example/2026/atp-men', index = {dates:{[day]:{matches:1}}};
 const player = slug => 'https://www.tennisexplorer.com/player/' + slug + '/';
@@ -39,6 +40,62 @@ const quote = {matchId:m[0],market:'moneyline',period:'match',unit:'winner',line
 const archive = (...records) => ({date:day,sport:'tennis',records});
 const scan = (data, signal={aborted:false}) => api.scanPerformance(index,plan,signal,()=>{},async()=>data);
 const objectRow = (report, i=0) => Object.fromEntries(report.headers.map((h,j)=>[h,report.rows[i][j]]));
+
+test('cross-year windows split at 93 days, validate date subranges and quarantine IDs across windows',async()=>{
+  const first='2025-12-27', last='2026-03-30';
+  const family={rows:[{key,type:'MS',season:'2026',first,last}]};
+  const long=api.perfPlan(family,'2026');
+  assert.deepEqual(long.windows.map(d=>d.length),[93,1]);
+  assert.deepEqual([long.from,long.to],[first,last]);
+  assert.equal(api.perfPlan(family,'2026','2026-03-28',last).dates.size,3);
+  assert.throws(()=>api.perfPlan(family,'2026','2026-02-30',last),/วันที่/);
+  assert.throws(()=>api.perfPlan(family,'2026',last,first),/วันที่/);
+  assert.throws(()=>api.perfPlan(family,'2026','2026-05-01','2026-06-01'),/ไม่พบวัน/);
+  const snap=d=>({...shard([[...m.slice(0,12),d,...m.slice(13)]]),date:d});
+  const progress=[];
+  const scanned=await api.scanPerformance({dates:{[first]:{matches:1},[last]:{matches:1}}},long,{aborted:false},
+    (...steps)=>progress.push(steps),async file=>snap(file.includes(first)?first:last));
+  assert.equal(scanned.ok,2);
+  assert.equal(scanned.missing.length,92);
+  assert.equal(scanned.windows,2);
+  assert.equal(scanned.conflicts,1);
+  assert.equal(scanned.rows.length,0);
+  assert.deepEqual(progress,[[1,2,1],[2,2,2]]);
+});
+
+test('player samples, A/B identities, odds bands and worksheet chart ranks share the same data',()=>{
+  const late={...b,id:'te-2',date:'2026-05-06',time:'11:30',own:0,ownOdds:null};
+  assert.deepEqual(api.recentAppearances([a,b,late],b.key,1),[late]);
+  const summary=api.comparePerformance([a],[b]);
+  assert.deepEqual(summary.map(s=>[s.side,s.w,s.l]),[['A',0,1],['B',1,0]]);
+  assert.equal(api.perfAggregate([b],'odds')[0].label,'> 2.00');
+  const rows=api.performanceRankingRows([late,b]);
+  assert.deepEqual(rows.map(r=>[r.n,r.own,r.gap,r.odds]),[[1,20,-10,3.1],[2,null,null,null]]);
+  const sheet=api.performanceRankSheet([late,b]);
+  assert.equal(sheet.chart.kind,'rankingCombo');
+  assert.deepEqual(sheet.rows[1].slice(0,6),[1,-10,null,null,20,3.1]);
+});
+
+test('coverage excludes upcoming results and leaves unavailable measurements blank',()=>{
+  const future={...match,status:'scheduled',score:null,winner:null,prices:null};
+  const rows=Object.fromEntries(api.fieldCoverage([match,future]).map(r=>[r[0],r.slice(1)]));
+  assert.deepEqual(rows.Score,[1,1,0,100,0,1,'วัดจากแถวที่เข้าเกณฑ์']);
+  assert.deepEqual(rows.Winner.slice(0,6),[1,1,0,100,0,1]);
+  assert.deepEqual(rows['Odds A'].slice(0,5),[2,1,1,50,1]);
+  assert.deepEqual(rows['Previous year ranking A'].slice(0,5),[2,null,null,null,null]);
+});
+
+test('odds export retains observations, separates stage and summarizes each bookmaker side',()=>{
+  const rows=[{...quote,phase:'opening',quotedAt:'2026-04-06T01:00:00Z'},
+    {...quote,price:3.4,stage:'inplay'},{...quote,price:2.9,stage:'inplay'}];
+  const result=oddsReport(b,rows,row=>row.stage??'unknown');
+  assert.deepEqual(result.report.rows.map(r=>r.slice(0,9)),[
+    [day,'10:30','te-1','B',3.1,'Book','TennisExplorer','unknown','opening'],
+    [day,'10:30','te-1','B',3.4,'Book','TennisExplorer','inplay',undefined],
+    [day,'10:30','te-1','B',2.9,'Book','TennisExplorer','inplay',undefined]
+  ]);
+  assert.deepEqual(result.extra[0].rows[2],['B','Book','TennisExplorer','inplay',2.9,3.4,2]);
+});
 
 test('side B keeps the source score and reverses ranks and prices only',()=>{
   const row = objectRow(api.historyExport({kind:'matches'},[b]));
@@ -89,7 +146,7 @@ test('duplicate IDs, contradictory fields and out-of-scope rivals are checked be
   const wrong={...shard(),date:'2026-04-07'};
   assert.deepEqual((await scan(wrong)).failed,[day]);
   await assert.rejects(scan(shard(),{aborted:true}),/cancelled/);
-  assert.throws(()=>api.perfPlan({rows:[{first:'2026-02-30',last:'2026-03-15'}]},''),/93/);
+  assert.throws(()=>api.perfPlan({rows:[{first:'2026-02-30',last:'2026-03-15'}]},''),/ทะเบียน/);
 });
 
 test('a repeated ID across day files cannot count twice',async()=>{

@@ -81,11 +81,39 @@
     return pending.get(date);
   }
 
-  function open(appearance, href) {
+  function oddsReport(appearance, rows, stageOf) {
+    const groups = new Map();
+    const records = rows.map(row => {
+      const stage = stageOf(row);
+      const key = JSON.stringify([row.selection, row.bookmaker, row.provider ?? '', stage]);
+      const stats = groups.get(key) ?? {selection: row.selection, bookmaker: row.bookmaker,
+        provider: row.provider ?? '', stage, min: row.price, max: row.price, count: 0};
+      stats.min = Math.min(stats.min, row.price);
+      stats.max = Math.max(stats.max, row.price);
+      stats.count++;
+      groups.set(key, stats);
+      return [appearance.date, appearance.time ?? '', appearance.id, row.selection, row.price,
+        row.bookmaker, row.provider, stage, row.phase, row.quotedAt, row.observedAt, row.observationBasis, row.source];
+    });
+    return {report: {kind:'moneyline',headers:['Date','Time_TH','Match ID','Side','Price','Bookmaker','Provider',
+      'Verified stage','Phase reported','Quote time','Observed time','Observation basis','Source'],rows:records},
+      extra: [{name:'ช่วงราคา',rows:[['Side','Bookmaker','Provider','Verified stage','Min','Max','Observations'],
+        ...[...groups.values()].map(g=>[g.selection,g.bookmaker,g.provider,g.stage,g.min,g.max,g.count])]}]};
+  }
+
+  function open(appearance, href, onExport) {
     const dialog = document.getElementById('perf-odds');
     const status = document.getElementById('perf-odds-status');
     const chart = document.getElementById('perf-odds-chart');
     const stage = document.getElementById('perf-stage');
+    const exportButtons = typeof onExport === 'function'
+      ? [['csv',document.getElementById('perf-odds-csv')],['xlsx',document.getElementById('perf-odds-xlsx')]]
+      : [];
+    const clearExports = () => exportButtons.forEach(([,button]) => {
+      button.disabled = true;
+      button.onclick = null;
+    });
+    clearExports();
     const [a,b] = appearance.side === 1
       ? [appearance.name, appearance.opponent] : [appearance.opponent, appearance.name];
     const active = () => dialog.open && dialog.onclose === close;
@@ -100,6 +128,7 @@
       if (dialog.open || dialog.onclose !== close) return;
       clearTimeout(timeout);
       stage.onchange = null;
+      clearExports();
       chart.replaceChildren();
       dialog.onclose = null;
     }
@@ -137,6 +166,19 @@
             : 'ไม่พบบันทึกราคาที่ตรวจสอบได้สำหรับคู่นี้') +
             (rejected ? ' · ตัดออก ' + rejected + ' รายการที่ยืนยันไม่ได้' : '');
           chart.replaceChildren();
+          clearExports();
+          if (filtered.length && exportButtons.length) {
+            const stageOf = typeof odds.explicitQuoteStage === 'function'
+              ? row => ({pre:'prematch',live:'inplay'}[odds.explicitQuoteStage(row)] || 'unknown')
+              : () => 'unknown';
+            for (const [format,button] of exportButtons) {
+              button.disabled = false;
+              button.onclick = () => {
+                const {report,extra} = oddsReport(appearance, filtered, stageOf);
+                onExport(format, report, extra);
+              };
+            }
+          }
           if (filtered.length) odds.mountMatchMarket(chart, 'moneyline', filtered, appearance.id, {});
         };
         stage.onchange();
@@ -151,5 +193,5 @@
     }
     load();
   }
-  globalThis.RallybookTournamentOdds = {matchedQuotes, open};
+  globalThis.RallybookTournamentOdds = {matchedQuotes, oddsReport, open};
 })();
