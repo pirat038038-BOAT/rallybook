@@ -29,9 +29,10 @@ async function verify(){
   const asset=page.waitForResponse(r=>r.ok()&&new URL(r.url()).origin===origin&&new URL(r.url()).pathname.endsWith('/'+path),{timeout:90000});
   assert.equal((await page.goto(origin+'/index.html?section=daily&day='+day,{waitUntil:'domcontentloaded'})).status(),200);
   await asset;
-  const summary=page.locator('#daily-live-tennis-source');
+  const summary=page.locator('#daily-live-source-summary #daily-live-tennis-source');
   await summary.waitFor({state:'visible',timeout:90000});
   assert.equal(await summary.getAttribute('data-checked-at'),doc.checkedAt);
+  assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (ฐานหลัก)'));
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes('หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
