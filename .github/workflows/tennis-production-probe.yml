@@ -1,0 +1,45 @@
+name: Tennis production probe validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/check-tennis-hourly-public.cjs'
+      - '.github/workflows/tennis-production-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/check-tennis-hourly-public.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-tennis-hourly-public.cjs --self-test
+      - run: node scripts/check-tennis-hourly-public.cjs --production --self-test
+  production-readback:
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/check-tennis-hourly-public.cjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify production freshness
+        run: node scripts/check-tennis-hourly-public.cjs --production
+      - name: Verify production snapshot
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-snapshot
+      - name: Verify production odds
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-odds
+      - name: Verify production columns
+        run: node scripts/check-tennis-hourly-public.cjs --production --verify-columns
