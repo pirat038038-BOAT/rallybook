@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import worker, {heartbeat} from '../worker/tennis-heartbeat.mjs';
+
+const now = Date.parse('2026-12-17T14:03:00Z');
+const token = {GITHUB_TENNIS_ACTIONS_TOKEN: 'fixture-only'};
+const sidecar = (date, stamp) => ({schema: 1, provider: 'LiveTennisAPI', sport: 'tennis',
+  date, checkedAt: stamp, scope: {endpoint:'/fixtures'}, matches: [{id:'lta-tennis-1'}]});
+function setup(opts={}) {
+  const calls = [];
+  const stale = sidecar('2026-12-17','2026-12-17T12:48:17Z');
+  const fresh = sidecar('2026-12-17','2026-12-17T13:40:00Z');
+  async function fetcher(url, request) {
+    calls.push({url,request});
+    if (url.includes('.json.gz')) {
+      assert.equal(new URL(url).host,'rallybook-sports.pirat038038.workers.dev');
+      assert.equal(request.headers.Authorization,undefined);
+      const data = opts.side ? opts.side(url, calls.length) : opts.fresh ? fresh : stale;
+      return data === null ? new Response(null,{status:404}) :
+        new Response(gzipSync(JSON.stringify(data)));
+    }
+    assert.equal(new URL(url).host,'api.github.com');
+    assert.equal(request.headers.Authorization,'Bearer fixture-only');
+    assert.equal(request.redirect,'error');
+    if (url.includes('/runs?')) return Response.json({workflow_runs:opts.runs??[]},{status:opts.historyStatus??200});
+    assert(url.endsWith('/live-tennis-free.yml/dispatches'));
+    assert.equal(request.method,'POST');
+    assert.deepEqual(JSON.parse(request.body),{ref:'main',inputs:{confirm_free_request:true,sample_history:false}});
+    if (opts.timeout) throw new Error('timeout');
+    return new Response(null,{status:opts.dispatchStatus??204});
+  }
+  return {calls,fetcher};
+}
+
+test('fresh or missing secret never talks to the GitHub API',async()=>{
+  for(const [opts,env,result] of [[{fresh:true},token,'fresh'],[{}, {},'stale_observe_only']]) {
+    const {calls,fetcher}=setup(opts);
+    assert.equal(await heartbeat(env,{now,fetcher}),result);
+    assert.equal(calls.length,1);
+  }
+});
+test('old data wakes only the fixed quota-gated workflow, once',async()=>{
+  for(const [opts,result] of [[{},'dispatch_accepted'],[{dispatchStatus:403},'github_dispatch_http_403'],[{timeout:true},'github_check_or_dispatch_unverified']]) {
+    const {calls,fetcher}=setup(opts);
+    assert.equal(await heartbeat(token,{now,fetcher}),result);
+    assert.equal(calls.length,4);
+  }
+});
+test('an active or recently finished run prevents dispatch',async()=>{
+  const row={head_branch:'main',event:'workflow_dispatch',status:'completed',created_at:'2026-12-17T13:15:00Z',updated_at:'2026-12-17T13:59:00Z'};
+  for(const [opts,result] of [[{runs:[row]},'cooldown'],[{runs:[{...row,status:'queued'}]},'collector_active'],
+                              [{runs:[{...row,head_branch:'untrusted'}]},'github_check_or_dispatch_unverified'],
+                              [{historyStatus:403},'github_history_unavailable']]) {
+    const {calls,fetcher}=setup(opts);
+    assert.equal(await heartbeat(token,{now,fetcher}),result);
+    assert.equal(calls.length,2);
+  }
+  const skippedFallback=setup({runs:[{...row,event:'workflow_run'}]});
+  assert.equal(await heartbeat(token,{now,fetcher:skippedFallback.fetcher}),'dispatch_accepted');
+});
+test('invalid, future, and fully missing public data fail closed',async()=>{
+  for (const side of [()=>null, ()=>({...sidecar('2026-12-17','2026-12-17T12:00:00Z'),provider:'other'}),
+      ()=>sidecar('2026-12-17','2026-12-17T15:00:00Z')]) {
+    const {calls,fetcher}=setup({side});
+    assert.equal(await heartbeat(token,{now,fetcher}),'public_data_unverified');
+    assert(calls.every(c=>c.url.includes('.json.gz')));
+  }
+});
+test('recheck avoids a duplicate; Bangkok rollover tolerates missing today with verified yesterday',async()=>{
+  const {calls,fetcher}=setup({side:(_,n)=>sidecar('2026-12-17',n===1?'2026-12-17T12:48:17Z':'2026-12-17T13:59:00Z')});
+  assert.equal(await heartbeat(token,{now,fetcher}),'fresh_after_recheck');
+  assert.equal(calls.length,3);
+  const roll=setup({side:u=>u.includes('12-18')?null:sidecar('2026-12-17','2026-12-17T16:30:00Z')});
+  assert.equal(await heartbeat(token,{now:Date.parse('2026-12-17T17:03:00Z'),fetcher:roll.fetcher}),'dispatch_accepted');
+  assert.equal(await worker.fetch().status,404);
+});
