@@ -18,7 +18,7 @@ const api = new Function(js.slice(start,end) + `
   return {unpack, unique, recordMaster, masterObserved, editionFamilies, perfPlan, scanPerformance,
    performanceAppearances, perfAggregate, perfRate, historyExport, perfCSVText, recordsReport,
    historyHref, profileLinks, performanceChart, recordStats, titleRecords, validArchive,
-   fieldCoverage, recentAppearances, comparePerformance, performanceRankingRows, performanceRankSheet};
+   fieldCoverage, dailyCoverageGroups, missingCoverageRows, recentAppearances, comparePerformance, performanceRankingRows, performanceRankSheet};
 `)();
 const day = '2026-04-06', key = 'example/2026/atp-men', index = {dates:{[day]:{matches:1}}};
 const player = slug => 'https://www.tennisexplorer.com/player/' + slug + '/';
@@ -371,4 +371,24 @@ test('failed odds chart rendering invalidates both export buttons',async()=>{
   } finally {
     const dlg=node('perf-odds');dlg.open=false;dlg.onclose();
   }
+});
+
+test('daily coverage uses Bangkok midnight and keeps empty tomorrow separate',()=>{
+ const rows=[{...match,date:'2026-12-17'},{...match,date:'2026-12-18'}];
+ const groups=api.dailyCoverageGroups(rows,new Date('2026-12-17T17:00:00Z'));
+ assert.deepEqual(groups.map(g=>[g.date,g.matches.length]),[['2026-12-18',1],['2026-12-19',0]]);
+ assert.equal(api.fieldCoverage(groups[1].matches).find(r=>r[0]==='Odds A')[4],null);
+});
+test('missing field report excludes future results and unmeasured rankings',()=>{
+ const future={...match,status:'scheduled',score:null,winner:null,prices:null};
+ const rows=api.missingCoverageRows([future]);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0][2],future.id);
+ const missing=rows[0][8].split(', ');
+ assert.ok(missing.includes('Odds A'));
+ assert.ok(missing.includes('Odds B'));
+ assert.ok(!missing.includes('Score'));
+ assert.ok(!missing.includes('Winner'));
+ assert.ok(!missing.includes('Previous year ranking A'));
+ assert.equal(rows[0][7],missing.length);
 });
