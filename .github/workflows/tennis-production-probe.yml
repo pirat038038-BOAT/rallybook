@@ -6,6 +6,7 @@ on:
       - 'scripts/refresh-daily.py'
       - 'scripts/recover-tennis-hourly-public.cjs'
       - '.github/workflows/tennis-production-probe.yml'
+      - '.github/workflows/tennis-hourly-public-monitor.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +21,7 @@ jobs:
           sparse-checkout: |
             scripts/check-tennis-hourly-public.cjs
             scripts/recover-tennis-hourly-public.cjs
+            .github/workflows/tennis-hourly-public-monitor.yml
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
@@ -28,6 +30,15 @@ jobs:
       - run: node scripts/check-tennis-hourly-public.cjs --production --self-test
       - run: node scripts/recover-tennis-hourly-public.cjs --self-test
       - run: node scripts/recover-tennis-hourly-public.cjs --production --self-test
+      - name: Verify scheduled monitor and recovery target production
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('.github/workflows/tennis-hourly-public-monitor.yml').read_text().splitlines()
+          commands = [line for line in lines if 'run: node scripts/' in line and ('check-tennis-hourly-public.cjs' in line or 'recover-tennis-hourly-public.cjs' in line)]
+          assert len(commands) == 7, commands
+          assert all('--production' in line for line in commands), commands
+          PY
   collector-regression:
     runs-on: ubuntu-latest
     timeout-minutes: 5
