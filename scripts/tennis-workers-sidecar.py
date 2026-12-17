@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TZ = ZoneInfo('Asia/Bangkok')
 ORIGIN = 'https://rallybook-sports.pirat038038.workers.dev'
 PREFIX = 'live-tennis-daily/tennis/'
+# The runner wakes every 20 minutes. Leave one slot of headroom instead
+# of deferring a 47-minute-old snapshot to a 67-minute-old refresh.
+COLLECT_AFTER = dt.timedelta(minutes=38)
 STATUSES = {'scheduled', 'live', 'completed', 'cancelled', 'postponed', 'retired', 'walkover', 'unconfirmed'}
 
 
@@ -61,7 +64,7 @@ def decision(raw, day, now):
     age = now - clock(doc['checkedAt'])
     if age < dt.timedelta():
         raise ValueError('Saved observation is in the future')
-    return 'reuse' if age < dt.timedelta(minutes=50) else 'collect'
+    return 'reuse' if age < COLLECT_AFTER else 'collect'
 
 
 def git(*args, check=True):
@@ -132,8 +135,9 @@ def self_test():
     pack = lambda d: gzip.compress(json.dumps(d).encode())
     t = clock(doc['checkedAt'])
     assert decision(None,day,t)=='collect'
-    assert decision(pack(doc),day,t+dt.timedelta(minutes=49))=='reuse'
-    assert decision(pack(doc),day,t+dt.timedelta(minutes=50))=='collect'
+    assert decision(pack(doc),day,t+dt.timedelta(minutes=37,seconds=59))=='reuse'
+    assert decision(pack(doc),day,t+dt.timedelta(minutes=38))=='collect'
+    assert decision(pack(doc),day,t+dt.timedelta(minutes=47))=='collect'
     for rows in [[], [row,row], [{**row,'status':'mystery'}], [{**row,'prices':[1,2]}], [{**row,'time':'06:05'}]]:
         try: validate(pack({**doc,'matches':rows}),day)
         except ValueError: pass
