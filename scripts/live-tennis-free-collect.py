@@ -3,6 +3,7 @@ Reference: https://docs.livetennisapi.com/reference.html
 No paid endpoints, public writes, or automatic subscriptions.
 """
 import datetime as dt
+import gzip
 import json
 import math
 import os
@@ -51,7 +52,7 @@ def get(path,params,key,history_approved=False):
     if path=='/history/matches' and (not history_approved or set(params)!={'from','to','limit','offset'} or params['limit']!=LIMIT or params['offset']!=0):raise ValueError('history sample not allowed')
     if path=='/matches' and params.get('status') not in ('live','upcoming'):raise ValueError('status not allowed')
     req=urllib.request.Request(BASE+path+('?' +urllib.parse.urlencode(params) if params else ''),
-        headers={'X-API-Key':key,'Accept':'application/json'})
+        headers={'Authorization':'Bearer '+key,'Accept':'application/json'})
     with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as r:
         raw=r.read(8_000_001)
     if len(raw)>8_000_000:raise ValueError('response too large')
@@ -142,6 +143,26 @@ def score_fields(score,at):
             'server':type(s.get('server')) is int and s['server'] in (1,2),
             'sequence':ident(s.get('sequence')),'usableScoreShape':usable,
             'sourceAssertedWithinHour':bool(usable and ts and 0<=(at-ts).total_seconds()<=3600)}
+
+def daily_projection(payload,at):
+    """Additive current-day fixture rows; never mapped to the legacy tennis IDs."""
+    rows,_=unique_rows(payload)
+    today=at.astimezone(TZ).date().isoformat()
+    checked=at.astimezone(dt.timezone.utc).isoformat()
+    out=[]
+    for r in rows:
+        start=instant(r.get('start_time'))
+        mid=r.get('match_id')
+        a=r.get('player1_name');b=r.get('player2_name')
+        if not start or start.astimezone(TZ).date().isoformat()!=today or not ident(mid) or not named(a) or not named(b):
+            continue
+        gender=str(r.get('gender') or '').strip().lower()
+        gender='men' if gender in ('men','male','atp') else 'women' if gender in ('women','female','wta') else ''
+        out.append({'id':'lta-tennis-'+str(mid),'date':today,'start':start.isoformat(),
+                    'time':start.astimezone(TZ).strftime('%H:%M'),'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
+                    'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
+                    'status':'scheduled','provider':'LiveTennisAPI','checkedAt':checked})
+    return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
 
 def matches(data,at=None):
     rows,report=unique_rows(data)
@@ -612,7 +633,7 @@ def future_summary(data,params,at):
             'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
-def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None):
+def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,daily_only=False):
     at=at or dt.datetime.now(dt.timezone.utc)
     hour=at.astimezone(dt.timezone.utc).hour
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
@@ -647,6 +668,13 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None)
             return report
         f=call('/fixtures',{'limit':LIMIT,'offset':0},'fixtures')
         if f is None:report['status']='quota_reserved';return report
+        report['dailyDate']=at.astimezone(TZ).date().isoformat()
+        report['dailyCheckedAt']=at.astimezone(dt.timezone.utc).isoformat()
+        report['dailyMatches']=daily_projection(f,at)
+        if daily_only:
+            report['mode']='hourly_daily_projection'
+            report['status']='observed'
+            return report
         report['canonicalReview']=review_canonical(f,at)
         report['futureCanonicalReview']=review_future_days(f,at)
         if sweep:
@@ -725,9 +753,15 @@ def main():
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
     else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
-                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true')
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true',daily_only=True)
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+    if report.get('dailyDate') and isinstance(report.get('dailyMatches'),list) and report.get('status') in ('observed','partial'):
+        target=ROOT/'dist'/'live-tennis-daily'/'tennis'/(report['dailyDate']+'.json.gz')
+        target.parent.mkdir(parents=True,exist_ok=True)
+        body={'sport':'tennis','provider':'LiveTennisAPI','date':report['dailyDate'],'checkedAt':report['dailyCheckedAt'],'matches':report['dailyMatches']}
+        target.write_bytes(gzip.compress(json.dumps(body,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=9,mtime=0))
+        report['publishedProjection']={'path':str(target.relative_to(ROOT)),'matches':len(report['dailyMatches'])}
     print(json.dumps(report))
     if report['status']=='failed':raise SystemExit(1)
 
@@ -743,6 +777,8 @@ def self_test():
     assert f['byBangkokDate']=={'2026-12-02':1,'unknown_local_date':1}
     assert f['fieldsPresent']['is_qualifying']==1
     assert fixtures({'data':[row,row]})['validRows']==0
+    projection=daily_projection({'data':[{'id':1,'match_id':901,'start_time':'2026-12-01T18:00:00Z','tournament':'Example Open','player1_name':'A One','player2_name':'B Two','gender':'women','surface':'hard'},{'id':2,'match_id':902,'start_time':'2026-12-01T16:59:00Z','tournament':'Previous day','player1_name':'C','player2_name':'D'}]},dt.datetime(2026,12,1,18,tzinfo=dt.timezone.utc))
+    assert len(projection)==1 and projection[0]['id']=='lta-tennis-901' and projection[0]['date']=='2026-12-02' and projection[0]['gender']=='women'
     assert matches({'data':[]})['coveragePct']['tier'] is None
     assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
     assert profile({'id':1,'name':'Example'},1)['playerIdentityConfirmed']
@@ -792,6 +828,9 @@ def self_test():
         calls.clear()
         check=collect('fake',manual=True)
         assert check['status']=='observed' and check['requests']==1 and calls==['/usage','/fixtures']
+        calls.clear()
+        check=collect('fake',daily_only=True)
+        assert check['status']=='observed' and check['mode']=='hourly_daily_projection' and check['requests']==1 and calls==['/usage','/fixtures']
     calls.clear()
     with patch(__name__+'.get',return_value={'tier':'pro','base_tier':'pro'}) as request:
         check=collect('fake',manual=True)
