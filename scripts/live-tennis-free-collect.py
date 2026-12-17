@@ -735,7 +735,7 @@ def future_summary(data,params,at):
             'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
-def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,daily_only=False):
+def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,daily_only=False,live_extra=False):
     at=at or dt.datetime.now(dt.timezone.utc)
     hour=at.astimezone(dt.timezone.utc).hour
     report={'status':'started','requests':0,'usageChecks':0,'endpoints':[],'publicationReady':False}
@@ -782,8 +782,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             # Optional FREE live slate: same quota window as fixtures. No
             # per-match bursts, retries, or borrowing from the fixture reserve.
             candidates=live_fixture_candidates(batch,report['dailyMatches'])
-            report['liveScoreSupplement']={'candidates':len(candidates),'published':0,'state':'not_needed'}
-            if candidates:
+            report['liveScoreSupplement']={'candidates':len(candidates),'published':0,'state':'not_needed' if live_extra else 'disabled_for_trigger'}
+            if candidates and live_extra:
                 info=report['liveScoreSupplement']
                 try:
                     live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live',reserve=FIXTURE_RESERVE)
@@ -874,7 +874,8 @@ def main():
     elif os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':
         raise SystemExit('main workflow only')
     else:report=collect(key,os.environ.get('LIVE_TENNIS_MANUAL')=='true',os.environ.get('LIVE_TENNIS_HISTORY_SAMPLE')=='true',
-                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true',daily_only=os.environ.get('LIVE_TENNIS_WORKERS_DAILY')=='true')
+                        os.environ.get('LIVE_TENNIS_USAGE_ONLY')=='true',os.environ.get('LIVE_TENNIS_FIXTURE_SWEEP')=='true',daily_only=os.environ.get('LIVE_TENNIS_WORKERS_DAILY')=='true',
+                        live_extra=os.environ.get('GITHUB_EVENT_NAME') in ('schedule','workflow_run','push'))
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     if report.get('mode')=='hourly_daily_projection' and report.get('dailyMatches'):
@@ -948,7 +949,7 @@ def self_test():
                 if path=='/usage':return {**u,'today':{'calls':100-remaining,'errors':0,'remaining_day':remaining}}
                 return {**f,'meta':{'total':1,'has_more':False}} if path=='/fixtures' else {'data':[]}
             globals()['get']=fake
-            trial=collect('mock',at=t,daily_only=True)
+            trial=collect('mock',at=t,daily_only=True,live_extra=True)
             # Local cap holds a four-call cushion on top of the reserve.
             assert trace==expected and trial['dailyMatches']
     finally:globals()['get']=fetch_saved
