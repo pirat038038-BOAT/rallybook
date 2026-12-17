@@ -21,6 +21,7 @@ TZ = ZoneInfo('Asia/Bangkok')
 SPORTS = ('football', 'basketball', 'volleyball', 'badminton')
 INDEX = 'sports-daily/index.json'
 HEALTH = 'sports-daily/hourly-recovery.json'
+BACKOFF = 'data/sports-source-backoff.json'
 TERMINAL = {'completed', 'cancelled', 'postponed', 'abandoned', 'walkover', 'retired'}
 HOSTS = {
     'ESPN': 'site.api.espn.com',
@@ -276,6 +277,33 @@ def bundle(read_old, read_new, now, outage):
     return assets, status
 
 
+def retain_backoff(prior, candidate, now):
+    """Persist only known public-provider counters and longer pauses."""
+    if not isinstance(prior, dict) or not isinstance(candidate, dict):
+        raise ValueError('invalid_source_policy')
+    merged = dict(prior)
+    def number(value):
+        return type(value) in (int, float) and 0 <= value < 2**53
+    for host in {*HOSTS.values(), 'www.aiscore.com'}:
+        incoming = candidate.get(host)
+        if not isinstance(incoming, dict):
+            continue
+        record = dict(prior.get(host, {}))
+        retry = incoming.get('retryAfter')
+        if number(retry) and retry > now.timestamp() and retry > record.get('retryAfter', 0):
+            record['retryAfter'] = retry
+        if host == HOSTS['Betapilive']:
+            start, requests = incoming.get('windowStart'), incoming.get('requests')
+            saved = record.get('windowStart', 0)
+            if (number(start) and start <= now.timestamp() and type(requests) is int and
+                    0 <= requests <= 8 and (start == saved or start >= saved + 3600)):
+                record['windowStart'] = start
+                record['requests'] = max(record.get('requests', 0), requests) if start == saved else requests
+        if record:
+            merged[host] = record
+    return merged
+
+
 def git(*args, env=None, data=None):
     return subprocess.check_output(['git', *args], cwd=ROOT, env=env, input=data, timeout=180)
 
@@ -287,14 +315,14 @@ def push_assets(base, assets):
         # Carry forward unrelated commits if the recovery inputs are unchanged.
         git('fetch', '--no-tags', 'origin', 'refs/heads/main')
         tip = git('rev-parse', 'FETCH_HEAD').decode().strip()
-        paths = ['dist/' + name for name in assets]
+        paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         if git('diff', '--name-only', base, tip, '--', *paths, 'dist/daily/index.json').strip():
             raise RuntimeError('Verified data moved concurrently; keep the newer main snapshot')
         git('read-tree', tip, env=env)
         for name, raw in assets.items():
             blob = git('hash-object', '-w', '--stdin', data=raw).decode().strip()
-            git('update-index', '--add', '--cacheinfo', '100644', blob, 'dist/' + name, env=env)
+            git('update-index', '--add', '--cacheinfo', '100644', blob, name, env=env)
         tree = git('write-tree', env=env).decode().strip()
         if set(git('diff-tree', '--no-commit-id', '--name-only', '-r', tip, tree).decode().splitlines()) != set(paths):
             raise RuntimeError('Unexpected recovery commit scope')
@@ -324,11 +352,13 @@ def main():
         print('Independent recovery skipped: no current tennis listing failure or proof gap')
         return
     base = git('rev-parse', 'HEAD').decode().strip()
-    def read_old(path):
-        if subprocess.run(['git', 'cat-file', '-e', base + ':dist/' + path], cwd=ROOT,
+    def read_committed(path):
+        if subprocess.run(['git', 'cat-file', '-e', base + ':' + path], cwd=ROOT,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
             raise FileNotFoundError(path)
-        return git('show', base + ':dist/' + path)
+        return git('show', base + ':' + path)
+    def read_old(path):
+        return read_committed('dist/' + path)
     def read_new(path):
         return (ROOT / 'dist' / path).read_bytes()
     assets, status = bundle(read_old, read_new, now, {
@@ -336,10 +366,18 @@ def main():
         'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
                                 if isinstance(r, dict) and isinstance(r.get('kind'), str)})})
     print(json.dumps(status, ensure_ascii=False))
-    if assets and args.apply:
-        commit = push_assets(base, assets)
-        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
-            handle.write('commit=' + commit + '\n')
+    scoped = {'dist/' + path: raw for path, raw in assets.items()}
+    policy_file = ROOT / BACKOFF
+    if policy_file.exists():
+        old_policy = optional(read_committed, BACKOFF) or {}
+        policy = retain_backoff(old_policy, load(policy_file.read_bytes()), now)
+        if policy != old_policy:
+            scoped[BACKOFF] = encoded(policy)
+    if scoped and args.apply:
+        commit = push_assets(base, scoped)
+        if assets:
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
+                handle.write('commit=' + commit + '\n')
 
 
 if __name__ == '__main__':

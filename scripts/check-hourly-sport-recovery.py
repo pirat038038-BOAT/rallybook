@@ -106,4 +106,12 @@ assert report['sports'][sport][tomorrow]['state'] == 'retained'
 # Bad freshness must never be promoted to a recent observation.
 _, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now+dt.timedelta(hours=2), {})
 assert all(value['state'] == 'retained' for dates in report['sports'].values() for value in dates.values())
+clock = now.timestamp()
+beta = 'stats.betapilive.com'
+original = {beta: {'windowStart': clock-180, 'requests': 5, 'retryAfter': clock+300}}
+candidate = {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock+30, 'private': 'discard'},
+             'unrecognized.example': {'retryAfter': clock+180}}
+policy = MODULE['retain_backoff'](original, candidate, now)
+assert policy == {beta: {'windowStart': clock-180, 'requests': 8, 'retryAfter': clock+300}}
+assert MODULE['retain_backoff'](original, {beta: {'windowStart': clock, 'requests': 1}}, now) == original
 print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, and verified empty days')
