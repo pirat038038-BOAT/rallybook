@@ -153,14 +153,18 @@ def main():
    status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
  status['sportFreshnessDate']=today
  # This first-page supplement does not change canonical tennis freshness.
- live_sidecar='live-tennis-daily/tennis/'+today+'.json.gz'
- if live_sidecar in files:
+ live_sidecars=[]
+ tomorrow=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
+ for selected,key in ((today,'tennisLiveSupplement'),(tomorrow,'tennisLiveNextDaySupplement')):
+  live_sidecar='live-tennis-daily/tennis/'+selected+'.json.gz'
+  if live_sidecar not in files:continue
   validator=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
-  live=validator((public/live_sidecar).read_bytes(),today)
-  status['tennisLiveSupplement']={'path':live_sidecar,'provider':live['provider'],'date':today,'checkedAt':live['checkedAt'],'matches':len(live['matches']),'scope':live['scope']}
+  live=validator((public/live_sidecar).read_bytes(),selected)
+  live_sidecars.append(live_sidecar)
+  status[key]={'path':live_sidecar,'provider':live['provider'],'date':selected,'checkedAt':live['checkedAt'],'matches':len(live['matches']),'scope':live['scope']}
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
- if live_sidecar in files:names.add(live_sidecar)
+ names.update(live_sidecars)
  if master_ready:names.add('daily/tournament-master.json')
  if 'football-standings.html' in files:names.add('football-standings.html')
  if quality['status']=='ready':names.update({'football-standings-quality.html','football-standings-quality.js','sports-detail/football/standings-quality.json.gz'})
