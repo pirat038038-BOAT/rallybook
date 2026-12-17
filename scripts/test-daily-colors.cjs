@@ -45,7 +45,9 @@ assert.ok(html.includes('sports-daily.js?v='));count++;
        const bad={...fixture,prices:[value,value],priceInfo:{...fixture.priceInfo,draw:value}};
        assert.ok(actual.priceCell(bad,0,sport).includes('sports-unknown'));count++;
        assert.ok(actual.teamPrice(bad,1,sport).includes('sports-unknown'));count++;
-       if(showDraw){assert.equal(actual.rowCells(bad,sport,showDraw)[h.indexOf('ราคา X')],'—');count++;}
+       if(showDraw){const draw=actual.rowCells(bad,sport,showDraw)[h.indexOf('ราคา X')];
+         if(sport==='football')assert.ok(draw.includes('sports-unknown')&&draw.includes('ยังไม่มีราคาเสมอยืนยัน'));
+         else assert.equal(draw,'—');count++;}
      }
    }
  }
