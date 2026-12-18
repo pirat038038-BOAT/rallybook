@@ -46,6 +46,12 @@ def health(index,now,day=None):
         scope='exact_bangkok_day_dated_board_only',requestsAttempted=0,
         retainedObservationDoesNotProveCurrentAttemptSuccess=True,fixtureFreshnessVerified=False)
 
+def has_recent_board(report):
+    return report.get('sourceIndexStale') is False and any(
+        row.get('state')=='recent_full_observation' and row.get('attemptStatus')=='ok'
+        and row.get('attemptedAt')==row.get('lastUsableAt')
+        for row in report.get('providers',[]))
+
 def self_test():
     now=dt.datetime(2026,12,10,15,tzinfo=BKK);day=now.date().isoformat()
     entry=dict(provider='Scores24',date=day,scope='board',status='deferred',
@@ -68,11 +74,16 @@ def self_test():
     assert health(index,now,tomorrow)['date']==tomorrow.isoformat()
     assert health(index,now,tomorrow)['providers'][0]['state']=='no_exact_day_evidence'
     assert health(index,now,now.date())==health(index,now)
+    assert not has_recent_board(health(index,now))
+    entry.update(status='ok',lastUsableAt=entry['attemptedAt'])
+    assert has_recent_board(health(index,now))
+    assert not has_recent_board(health(index,now,tomorrow))
     print('PASS: exact date provider health, deferred versus retained observations, valid empty boards, stale and future timestamps')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--self-test',action='store_true')
+    p.add_argument('--require-recent-board',action='store_true',help='Exit nonzero unless each requested date has a recent full board observation')
     p.add_argument('--date',type=dt.date.fromisoformat,help='Bangkok calendar date to audit')
     p.add_argument('--today-tomorrow',action='store_true',help='Audit both priority dates independently')
     a=p.parse_args()
@@ -84,4 +95,6 @@ def main():
         report=[health(index,now,now.date()+dt.timedelta(days=i)) for i in (0,1)]
     else:report=health(index,now,a.date)
     print(json.dumps(report,sort_keys=True))
+    if a.require_recent_board and not all(has_recent_board(item) for item in (report if isinstance(report,list) else [report])):
+        raise SystemExit(1)
 if __name__=='__main__':main()
