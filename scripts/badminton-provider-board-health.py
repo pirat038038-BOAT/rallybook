@@ -34,7 +34,7 @@ def health(index,now,day=None):
                 n=entry.get('lastUsableRows');s=entry.get('lastUsableStatus')
                 if observed is not None and observed<=attempt and type(n) is int and 0<=n<=100000 and (s=='ok' or s=='partial' and n>0):
                     age=int((now-observed).total_seconds())
-                    state='stale_observation' if age>3600 else 'recent_full_observation' if s=='ok' else 'recent_partial_observation'
+                    state='stale_observation' if (now-observed).total_seconds()>3600 else 'recent_full_observation' if s=='ok' else 'recent_partial_observation'
                     row.update(state=state,lastUsableAt=observed.isoformat(),lastUsableRows=n,lastUsableStatus=s,ageSeconds=age)
                 else:row['state']='no_usable_observation'
             else:row['state']='invalid_attempt_evidence'
@@ -55,6 +55,8 @@ def self_test():
         return health(dict(updatedAt=now.isoformat(),sports={'badminton':{'sourceObservationHistory':{'Scores24|'+day+'|board':e}}}),now)['providers'][0]
     assert check(entry)['state']=='recent_full_observation' and check(entry)['attemptStatus']=='deferred'
     assert check(dict(entry,lastUsableAt=(now-dt.timedelta(hours=2)).isoformat()))['state']=='stale_observation'
+    assert check(dict(entry,lastUsableAt=(now-dt.timedelta(seconds=3600)).isoformat()))['state']=='recent_full_observation'
+    assert check(dict(entry,lastUsableAt=(now-dt.timedelta(seconds=3600,microseconds=1)).isoformat()))['state']=='stale_observation'
     assert check(dict(entry,lastUsableAt=(now+dt.timedelta(hours=1)).isoformat()))['state']=='no_usable_observation'
     assert check(dict(entry,lastUsableStatus='partial',lastUsableRows=0))['state']=='no_usable_observation'
     assert check(dict(entry,lastUsableStatus='partial',lastUsableRows=5))['state']=='recent_partial_observation'
