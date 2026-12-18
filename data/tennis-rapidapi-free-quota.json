@@ -1,1 +1,1 @@
-{"version":1,"reservations":[{"at":"2026-12-17T10:08:50.485904+00:00","count":1,"run":"50027979179","attempt":"1"}],"blockedUntil":"2026-12-18T10:09:01.519861+00:00"}
+{"version":1,"reservations":[{"at":"2026-12-18T17:51:42.458642+00:00","count":2,"run":"50353859802","attempt":"1","mode":"results_every_six_hours"}],"blockedUntil":"2026-12-18T10:09:01.519861+00:00","lastResultsSixHourSlot":"2026-12-18T12:00:00+00:00"}
