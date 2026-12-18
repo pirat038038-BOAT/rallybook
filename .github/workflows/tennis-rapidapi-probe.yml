@@ -5,10 +5,11 @@ on:
     paths:
       - 'scripts/tennis-rapidapi-probe.py'
       - 'scripts/tennis-rapidapi-free-collect.py'
+      - 'scripts/tennis-rapidapi-results-six-hour.py'
       - 'scripts/api-lifecycle.py'
       - '.github/workflows/tennis-rapidapi-probe.yml'
   schedule:
-    - cron: '37 * * * *'
+    - cron: '37 */6 * * *' # 01:37, 07:37, 13:37, 19:37 Asia/Bangkok
   workflow_dispatch:
     inputs:
       confirm_free_request:
@@ -38,6 +39,7 @@ jobs:
       - run: |
           python scripts/tennis-rapidapi-probe.py --self-test
           python scripts/tennis-rapidapi-free-collect.py --self-test
+          python scripts/tennis-rapidapi-results-six-hour.py --self-test
   readiness:
     # A manual run with the confirmation box unchecked is a zero-request check.
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
@@ -101,7 +103,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
@@ -115,7 +117,12 @@ jobs:
           TENNIS_API_FREE_AUTOMATION_APPROVED: ${{ vars.TENNIS_API_FREE_AUTOMATION_APPROVED }}
           TENNIS_API_PRIVATE_STORAGE_APPROVED: ${{ vars.TENNIS_API_PRIVATE_STORAGE_APPROVED }}
           TENNIS_API_MANUAL: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
-        run: python scripts/tennis-rapidapi-free-collect.py
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python scripts/tennis-rapidapi-results-six-hour.py
+          else
+            python scripts/tennis-rapidapi-free-collect.py
+          fi
       - name: Summarize free API readiness and quota
         if: always()
         run: |
@@ -135,9 +142,9 @@ jobs:
                   if k in q:
                       lines.append(f'| {k} | {q[k]} |')
               lines += ['', 'Local reservation balance is not the provider billing balance.', '',
-                        '| Endpoint family | Status | HTTP status |', '|---|---|---|']
+                        '| Endpoint / dataset | Status | HTTP status | Rows | More pages |', '|---|---|---|---|---|']
               for e in r.get('endpoints', []):
-                  lines.append(f"| {e.get('family')} | {e.get('status')} | {e.get('httpStatus', '—')} |")
+                  lines.append(f"| {e.get('family')}/{e.get('dataset', '—')} | {e.get('status')} | {e.get('httpStatus', '—')} | {e.get('rowsReturned', '—')} | {e.get('hasNextPage', '—')} |")
               lines += ['', 'Diagnostic only; not a public website update.']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write('\n'.join(lines) + '\n')
@@ -150,3 +157,4 @@ jobs:
           path: tennis-rapidapi-private-output/
           if-no-files-found: ignore
           retention-days: 1
+
