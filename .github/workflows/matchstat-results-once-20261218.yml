@@ -1,0 +1,81 @@
+name: One-time Matchstat results diagnostic
+on:
+  push:
+    branches: [diagnostics/matchstat-results-20261218-once]
+    paths: ['.github/workflows/matchstat-results-once-20261218.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rallybook-tennis-rapidapi-probe
+  cancel-in-progress: false
+jobs:
+  results:
+    if: github.repository == 'pirat038038-BOAT/rallybook' && github.run_attempt == 1 && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: One bounded Results by Date request
+        env:
+          TENNIS_API_FREE_KEY: ${{ secrets.TENNIS_RAPIDAPI_KEY }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, hashlib, json, os, re, runpy, urllib.request, urllib.error, base64
+          now=dt.datetime.now(dt.timezone.utc)
+          repo='pirat038038-BOAT/rallybook'
+          end=dt.datetime(2026,12,18,12,0,tzinfo=dt.timezone.utc)
+          if now >= end:
+              raise SystemExit('Test window expired; no provider request')
+          env,rows=runpy.run_path('scripts/api-lifecycle.py')['apply'](os.environ,now)
+          acct=next((a for a in rows if a['id']=='tennis_rapidapi'),{})
+          key=env.get('TENNIS_API_FREE_KEY','')
+          if not key or not acct.get('automaticRequestsAllowed'):
+              raise SystemExit('Credential lifecycle not eligible; no provider request')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**k): return None
+          client=urllib.request.build_opener(NoRedirect)
+          ledger_req=urllib.request.Request('https://api.github.com/repos/'+repo+'/contents/data/tennis-rapidapi-free-quota.json?ref=main',headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+os.environ['GH_TOKEN']})
+          try:
+              with client.open(ledger_req,timeout=10) as res:
+                  ledger=json.loads(base64.b64decode(json.load(res)['content']))
+              blocked=ledger.get('blockedUntil')
+              if blocked and dt.datetime.fromisoformat(blocked)>now:
+                  raise ValueError('backoff')
+              recent=sum(int(x['count']) for x in ledger['reservations'] if dt.datetime.fromisoformat(x['at'])>now-dt.timedelta(hours=24))
+              hour=sum(int(x['count']) for x in ledger['reservations'] if dt.datetime.fromisoformat(x['at'])>now-dt.timedelta(hours=1))
+              if recent>=47 or hour>=1:raise ValueError('local safety margin')
+          except Exception:
+              raise SystemExit('Quota ledger unavailable or reserved; no provider request')
+          host='tennis-api-atp-wta-itf.p.rapidapi.com'
+          day='2026-12-17'
+          req=urllib.request.Request('https://'+host+'/tennis/v2/wta/results/'+day+'?pageNo=1&pageSize=10',headers={'X-RapidAPI-Key':key,'X-RapidAPI-Host':host,'Accept':'application/json','Accept-Encoding':'identity'})
+          result={'dataset':'wta','providerDate':day,'pageSizeRequested':10,'requests':1}
+          try:
+              with client.open(req,timeout=18) as r:
+                  result['httpStatus']=r.status
+                  for h in ('x-ratelimit-requests-limit','x-ratelimit-requests-remaining','x-ratelimit-requests-reset'):
+                      v=r.headers.get(h,'')
+                      if re.fullmatch(r'[0-9]{1,10}',v):result[h]=int(v)
+                  raw=r.read(524289)
+                  if len(raw)>524288: raise ValueError('response size')
+                  d=json.loads(raw)
+                  rows=d['data']
+                  if type(rows) is not list:raise ValueError('data type')
+                  result['rows']=len(rows)
+                  result['hasNextPage']=d.get('hasNextPage') if isinstance(d.get('hasNextPage'),bool) else None
+                  result['completedScoreRows']=sum(isinstance(v,dict) and v.get('result_type')=='completed' and isinstance(v.get('result'),str) and bool(re.search(r'\d+[-–]\d+',v['result'])) for v in rows)
+                  result['otherResultRows']=sum(isinstance(v,dict) and v.get('result_type') in ('retired','walkover','default') for v in rows)
+                  result['asOf']=dt.datetime.now(dt.timezone.utc).isoformat()
+          except urllib.error.HTTPError as e:
+              result['httpStatus']=e.code
+          except Exception:
+              result['error']='request_or_payload_failed'
+          print('MATCHSTAT_TEST '+json.dumps(result))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('Matchstat one-time check (counts only):\n\n'+json.dumps(result)+'\n')
+          if result.get('httpStatus')!=200 or 'rows' not in result:raise SystemExit(1)
+          PY
