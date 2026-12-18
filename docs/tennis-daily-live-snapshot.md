@@ -28,3 +28,9 @@ scores can populate the final result. Prior confirmed entries are reused only
 when that exact fixture remains completed and bound to the same identity.
 This is not a full results feed, uses no monthly history trials, and does not
 automatically recheck previously confirmed versions for later corrections.
+
+The Fixture schema does not promise a `draw` property. Missing draw on a
+candidate does not prove singles or block the bounded read. The live slate or
+match detail must explicitly identify singles, with exact source/player IDs,
+kickoff, gender and tournament as before. A rejected result logs only a
+fixed reason code, not provider payloads or credentials.

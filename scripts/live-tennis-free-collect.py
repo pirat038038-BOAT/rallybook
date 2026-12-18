@@ -194,7 +194,7 @@ def live_fixture_candidates(batch, rows):
     raw,_=unique_rows(batch)
     return {r['match_id']:(r,eligible[r['match_id']]) for r in raw
             if ident(r.get('match_id')) and r['match_id'] in eligible and
-            r.get('status') in ('scheduled','live') and r.get('draw')=='singles' and
+            r.get('status') in ('scheduled','live') and r.get('draw') in (None,'singles') and
             ident(r.get('player1_id')) and ident(r.get('player2_id')) and
             r['player1_id']!=r['player2_id'] and named(r.get('tournament'))}
 
@@ -229,32 +229,39 @@ def final_fixture_candidates(batch, rows):
             if r['status']=='completed' and instant(r['start'])<=instant(r['checkedAt'])}
     raw,_=unique_rows(batch)
     return {f['match_id']:(f,wanted[f['match_id']]) for f in raw if ident(f.get('match_id')) and
-            f['match_id'] in wanted and f.get('draw')=='singles' and
+            f['match_id'] in wanted and f.get('draw') in (None,'singles') and
             f.get('gender') in ('men','women') and named(f.get('tournament')) and
             ident(f.get('player1_id')) and ident(f.get('player2_id')) and f['player1_id']!=f['player2_id']}
 
 
 def final_binding(f):
-    bits=[f[k] for k in ('match_id','player1_id','player2_id','gender','draw')]
+    # The match detail, not the fixture schema, establishes singles.
+    # Use the established value so an omitted fixture field does not reset it.
+    bits=[f[k] for k in ('match_id','player1_id','player2_id','gender')]+['singles']
     bits.extend([instant(f['start_time']).astimezone(dt.timezone.utc).isoformat(),exact_title(f['tournament'])])
     return hashlib.sha256(json.dumps(bits,separators=(',',':')).encode()).hexdigest()
 
 
-def final_result(f, m, observed):
-    if m.get('id')!=f['match_id'] or m.get('status')!='completed' or m.get('outcome')!='completed':return None
+def final_result(f, m, observed, audit=None):
+    def reject(reason):
+        if audit is not None:audit['reason']=reason
+        return None
+    if not ident(m.get('id')) or m['id']!=f['match_id']:return reject('match_id_mismatch')
+    if m.get('status')!='completed' or m.get('outcome')!='completed':return reject('settlement_not_completed')
+    if m.get('draw')!='singles' or f.get('draw') not in (None,'singles'):return reject('singles_not_confirmed')
     players=obj(m.get('players'))
     ids=[obj(players.get(k)).get('id') for k in ('p1','p2')]
     start=instant(f['start_time'])
     if (not all(ident(x) for x in ids) or ids!=[f['player1_id'],f['player2_id']] or start>observed or
-            m.get('gender')!=f['gender'] or m.get('draw')!=f['draw'] or
-            exact_title(m.get('tournament'))!=exact_title(f['tournament']) or instant(m.get('scheduled_time'))!=start):return None
+            m.get('gender')!=f['gender'] or
+            exact_title(m.get('tournament'))!=exact_title(f['tournament']) or instant(m.get('scheduled_time'))!=start):return reject('fixture_identity_mismatch')
     w,v=m.get('winner'),m.get('result_version')
     score=obj(m.get('score'))
-    if type(w) is not int or w not in (1,2) or not ident(v) or not score_fields(score,observed)['usableScoreShape']:return None
+    if type(w) is not int or w not in (1,2) or not ident(v) or not score_fields(score,observed)['usableScoreShape']:return reject('incomplete_final_evidence')
     sets,games=score['sets'],score['games']
-    if max(sets) not in (2,3) or sets[w-1]<=sets[2-w] or any(n>99 for side in games for n in side):return None
+    if max(sets) not in (2,3) or sets[w-1]<=sets[2-w] or any(n>99 for side in games for n in side):return reject('winner_score_conflict')
     played=list(zip(*games))
-    if any(a==b for a,b in played) or sets!=[sum(a>b for a,b in played),sum(b>a for a,b in played)]:return None
+    if any(a==b for a,b in played) or sets!=[sum(a>b for a,b in played),sum(b>a for a,b in played)]:return reject('winner_score_conflict')
     return {'winnerSide':w,'sets':sets,'games':games,'observedAt':observed.isoformat(),
             'version':v,'binding':final_binding(f)}
 
@@ -861,7 +868,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                     if match is None:audit['state']='fixture_quota_reserved'
                     else:
                         f,row=finals[mid]
-                        result=final_result(f,match,dt.datetime.now(dt.timezone.utc))
+                        result=final_result(f,match,dt.datetime.now(dt.timezone.utc),audit)
                         audit['state']='confirmed' if result else 'not_confirmed'
                         if result:
                             row['finalResult']=result
@@ -1018,6 +1025,19 @@ def self_test():
     results={**live,'status':'completed','outcome':'completed','winner':1,'result_version':1,
              'score':{'sets':[2,0],'games':[[6,7],[4,5]],'verdict':None}}
     assert final_result(terminal,results,t)['winnerSide']==1
+    no_draw={k:v for k,v in terminal.items() if k!='draw'}
+    candidate_rows=daily_projection({'data':[no_draw]},t)
+    assert set(final_fixture_candidates({'data':[no_draw]},candidate_rows))=={901}
+    assert final_result(no_draw,results,t)['binding']==final_result(terminal,results,t)['binding']
+    for unknown in (None,'doubles'):
+        why={}
+        assert final_result(no_draw,{**results,'draw':unknown},t,why) is None and why['reason']=='singles_not_confirmed'
+    assert not final_fixture_candidates({'data':[{**no_draw,'draw':'doubles'}]},candidate_rows)
+    slate_no_draw={**f,'data':[{k:v for k,v in f['data'][0].items() if k!='draw'}]}
+    slate_rows=daily_projection(slate_no_draw,t)
+    assert add_live_snapshots(live_fixture_candidates(slate_no_draw,slate_rows),{'data':[live]},t)==1
+    slate_rows=daily_projection(slate_no_draw,t)
+    assert add_live_snapshots(live_fixture_candidates(slate_no_draw,slate_rows),{'data':[{**live,'draw':None}]},t)==0
     for patch in ({'winner':2},{'status':'live'},{'outcome':'retired'},{'result_version':None},
                   {'players':{'p1':{'id':32},'p2':{'id':31}}},{'score':{'sets':[2,0],'games':[[6,4],[4,6]]}}):
         assert final_result(terminal,{**results,**patch},t) is None
@@ -1028,7 +1048,7 @@ def self_test():
             def fake_end(path,params,key,**kwargs):
                 calls.append(path)
                 if path=='/usage':return {**u,'today':{'calls':100-remaining,'errors':0,'remaining_day':remaining}}
-                if path=='/fixtures':return {'data':[terminal],'meta':{'total':1,'has_more':False}}
+                if path=='/fixtures':return {'data':[no_draw],'meta':{'total':1,'has_more':False}}
                 assert path=='/matches/901'
                 return results
             globals()['get']=fake_end
