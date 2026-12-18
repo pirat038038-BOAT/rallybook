@@ -43,12 +43,14 @@ async function verify(day){
   await asset;
   const summary=page.locator('#daily-live-source-summary #daily-live-tennis-source');
   await summary.waitFor({state:'visible',timeout:90000});
+  // Initial browser paint can precede the new public edge asset; wait for the exact verified clock.
+  await page.waitForFunction(stamp=>document.querySelector('#daily-live-source-summary #daily-live-tennis-source')?.dataset.checkedAt===stamp,doc.checkedAt,{timeout:35000});
   assert.equal(await summary.getAttribute('data-checked-at'),doc.checkedAt);
   assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (ฐานหลัก)'));
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
-   round:el.cells[2].dataset.exportRound,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
+   round:el.cells[2].dataset.exportRound,resultLabel:el.cells[10].textContent,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
   const observed=new Map(rows.map(row=>[row.id,row]));
   assert.equal(rows.length,doc.matches.length);
   for(const match of doc.matches){
@@ -59,7 +61,12 @@ async function verify(day){
    if(match.isQualifying===true)assert.equal(row.round,match.roundLabel||'รอบคัดเลือก');
    if(match.roundCode)assert(row.round);
    if(match.isQualifying===undefined)assert.equal(row.round,'');
-   if(match.liveSnapshot){
+   if(match.finalResult){
+     assert.equal(match.status,'completed');
+     assert(row.resultLabel.includes('ผู้ชนะ: '+(match.finalResult.winnerSide===1?match.a:match.b)));
+     assert(row.results.includes(match.finalResult.games[0].map((v,i)=>v+'–'+match.finalResult.games[1][i]).join(' ')));
+     assert(row.results.includes('ผลจบจาก LiveTennisAPI'));
+   }else if(match.liveSnapshot){
      assert.equal(match.status,'live');
      assert(row.results.includes(match.liveSnapshot.games[0].map((v,i)=>v+'–'+match.liveSnapshot.games[1][i]).join(' ')));
      assert(row.results.includes('ไม่ใช่ผลสุดท้าย'));

@@ -4,11 +4,13 @@ No paid endpoints, public writes, or automatic subscriptions.
 """
 import datetime as dt
 import gzip
+import hashlib
 import json
 import math
 import os
 import pathlib
 import re
+import runpy
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -219,6 +221,59 @@ def add_live_snapshots(candidates, payload, observed):
         row['liveSnapshot']={'at':stamp.isoformat(),'observedAt':observed.isoformat(),
                              'sets':score['sets'],'games':score['games']}
         count+=1
+    return count
+
+
+def final_fixture_candidates(batch, rows):
+    wanted={int(r['id'].removeprefix('lta-tennis-')):r for r in rows
+            if r['status']=='completed' and instant(r['start'])<=instant(r['checkedAt'])}
+    raw,_=unique_rows(batch)
+    return {f['match_id']:(f,wanted[f['match_id']]) for f in raw if ident(f.get('match_id')) and
+            f['match_id'] in wanted and f.get('draw')=='singles' and
+            f.get('gender') in ('men','women') and named(f.get('tournament')) and
+            ident(f.get('player1_id')) and ident(f.get('player2_id')) and f['player1_id']!=f['player2_id']}
+
+
+def final_binding(f):
+    bits=[f[k] for k in ('match_id','player1_id','player2_id','gender','draw')]
+    bits.extend([instant(f['start_time']).astimezone(dt.timezone.utc).isoformat(),exact_title(f['tournament'])])
+    return hashlib.sha256(json.dumps(bits,separators=(',',':')).encode()).hexdigest()
+
+
+def final_result(f, m, observed):
+    if m.get('id')!=f['match_id'] or m.get('status')!='completed' or m.get('outcome')!='completed':return None
+    players=obj(m.get('players'))
+    ids=[obj(players.get(k)).get('id') for k in ('p1','p2')]
+    start=instant(f['start_time'])
+    if (not all(ident(x) for x in ids) or ids!=[f['player1_id'],f['player2_id']] or start>observed or
+            m.get('gender')!=f['gender'] or m.get('draw')!=f['draw'] or
+            exact_title(m.get('tournament'))!=exact_title(f['tournament']) or instant(m.get('scheduled_time'))!=start):return None
+    w,v=m.get('winner'),m.get('result_version')
+    score=obj(m.get('score'))
+    if type(w) is not int or w not in (1,2) or not ident(v) or not score_fields(score,observed)['usableScoreShape']:return None
+    sets,games=score['sets'],score['games']
+    if max(sets) not in (2,3) or sets[w-1]<=sets[2-w] or any(n>99 for side in games for n in side):return None
+    played=list(zip(*games))
+    if any(a==b for a,b in played) or sets!=[sum(a>b for a,b in played),sum(b>a for a,b in played)]:return None
+    return {'winnerSide':w,'sets':sets,'games':games,'observedAt':observed.isoformat(),
+            'version':v,'binding':final_binding(f)}
+
+
+def retain_daily_finals(candidates, day):
+    try:
+        worker=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))
+        raw=(ROOT/'dist'/'live-tennis-daily'/'tennis'/(day+'.json.gz')).read_bytes()
+        old=worker['validate'](raw,day)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):return 0
+    count=0
+    for p in old['matches']:
+        if 'finalResult' not in p:continue
+        pair=candidates.get(int(p['id'].removeprefix('lta-tennis-')))
+        if not pair:continue
+        f,row=pair
+        if p['finalResult']['binding']==final_binding(f):
+            row['finalResult']=p['finalResult']
+            count+=1
     return count
 
 
@@ -793,6 +848,26 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                         info['published']=add_live_snapshots(candidates,live,dt.datetime.now(dt.timezone.utc))
                 except (OSError,ValueError,TypeError,KeyError):
                     info['state']='unavailable'
+            finals=final_fixture_candidates(batch,report['dailyMatches'])
+            kept=retain_daily_finals(finals,report['dailyDate']) if finals else 0
+            pending=sorted(mid for mid,(_,row) in finals.items() if 'finalResult' not in row)
+            audit={'candidates':len(finals),'retained':kept,'published':0,'state':'not_needed' if live_extra else 'disabled_for_trigger'}
+            report['finalResultSupplement']=audit
+            if pending and live_extra:
+                # Rotate among unfinished confirmations so one unavailable detail cannot block the queue.
+                mid=pending[int(at.timestamp()//(30*60)) % len(pending)]
+                try:
+                    match=call('/matches/'+str(mid),{},'detail',reserve=FIXTURE_RESERVE)
+                    if match is None:audit['state']='fixture_quota_reserved'
+                    else:
+                        f,row=finals[mid]
+                        result=final_result(f,match,dt.datetime.now(dt.timezone.utc))
+                        audit['state']='confirmed' if result else 'not_confirmed'
+                        if result:
+                            row['finalResult']=result
+                            audit['published']=1
+                except (OSError,ValueError,TypeError,KeyError):
+                    audit['state']='unavailable'
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -939,6 +1014,28 @@ def self_test():
         rows=daily_projection(f,t)
         assert add_live_snapshots(live_fixture_candidates(f,rows),{'data':[{**live,**patch}]},t)==expected
         assert ('liveSnapshot' in rows[0])==bool(expected) and not {'score','winner','prices'} & rows[0].keys()
+    terminal={**f['data'][0],'status':'finished'}
+    results={**live,'status':'completed','outcome':'completed','winner':1,'result_version':1,
+             'score':{'sets':[2,0],'games':[[6,7],[4,5]],'verdict':None}}
+    assert final_result(terminal,results,t)['winnerSide']==1
+    for patch in ({'winner':2},{'status':'live'},{'outcome':'retired'},{'result_version':None},
+                  {'players':{'p1':{'id':32},'p2':{'id':31}}},{'score':{'sets':[2,0],'games':[[6,4],[4,6]]}}):
+        assert final_result(terminal,{**results,**patch},t) is None
+    saved_get=globals()['get']
+    try:
+        for allow,remaining,wants_result in ((True,83,True),(True,82,False),(False,100,False)):
+            calls=[]
+            def fake_end(path,params,key,**kwargs):
+                calls.append(path)
+                if path=='/usage':return {**u,'today':{'calls':100-remaining,'errors':0,'remaining_day':remaining}}
+                if path=='/fixtures':return {'data':[terminal],'meta':{'total':1,'has_more':False}}
+                assert path=='/matches/901'
+                return results
+            globals()['get']=fake_end
+            logged=collect('mock',at=t,daily_only=True,live_extra=allow)
+            assert ('/matches/901' in calls)==wants_result
+            assert ('finalResult' in logged['dailyMatches'][0])==wants_result
+    finally:globals()['get']=saved_get
     assert not live_fixture_candidates(f,[{**rows[0],'status':'cancelled'}])
     fetch_saved=globals()['get']
     try:
