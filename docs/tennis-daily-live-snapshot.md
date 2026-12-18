@@ -15,5 +15,16 @@ in Bangkok and explicitly says it is not a final result. The sidecar only
 carries normalized game and set counts, never raw API records, prices,
 inferred winners, or mappings to TennisExplorer IDs.
 
-Coverage is limited to the fixture pages and the first live page. Final
-scores, settled winners, and odds require separately verified permitted feeds.
+Coverage is limited to the fixture pages and the first live page. Odds and broad final-result coverage require separately verified permitted feeds.
+
+## Limited final-result confirmation
+
+An automatic refresh may spend one additional quota-protected FREE match-detail
+read for a Bangkok-today completed singles fixture. It has the same 78-call
+fixture reserve; manual/heartbeat fixture dispatches cannot start these calls.
+Only a completed settlement with matching tournament, kickoff, draw and ordered
+native player IDs and a consistent explicit winner, result version, and set
+scores can populate the final result. Prior confirmed entries are reused only
+when that exact fixture remains completed and bound to the same identity.
+This is not a full results feed, uses no monthly history trials, and does not
+automatically recheck previously confirmed versions for later corrections.

@@ -56,6 +56,24 @@ def valid_live_snapshot(row, stamp):
             all(numbers(side,99) and 1<=len(side)<=5 for side in games) and len(games[0])==len(games[1]))
 
 
+def valid_final_result(row, stamp):
+    if 'finalResult' not in row:return True
+    result=row['finalResult']
+    if row.get('status')!='completed' or 'liveSnapshot' in row or not isinstance(result,dict) or set(result)!={'winnerSide','sets','games','observedAt','version','binding'}:return False
+    w,v,b=result['winnerSide'],result['version'],result['binding']
+    if type(w) is not int or w not in (1,2) or type(v) is not int or v<1 or not isinstance(b,str) or not re.fullmatch(r'[0-9a-f]{64}',b):return False
+    try: seen=clock(result['observedAt'])
+    except (ValueError,TypeError,AttributeError):return False
+    if not clock(row['start'])<=seen<=stamp+dt.timedelta(minutes=10):return False
+    sets,games=result['sets'],result['games']
+    if (not isinstance(sets,list) or len(sets)!=2 or not all(type(n) is int and 0<=n<=3 for n in sets) or
+            sets[w-1] not in (2,3) or sets[w-1]<=sets[2-w]):return False
+    if (not isinstance(games,list) or len(games)!=2 or not all(isinstance(g,list) and 2<=len(g)<=5 and
+            all(type(n) is int and 0<=n<=99 for n in g) for g in games) or len(games[0])!=len(games[1])):return False
+    played=list(zip(*games))
+    return all(a!=b for a,b in played) and sets==[sum(a>b for a,b in played),sum(b>a for a,b in played)]
+
+
 def validate(raw, day):
     doc = json.loads(gzip.decompress(raw))
     if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
@@ -85,7 +103,7 @@ def validate(raw, day):
                 or row.get('time') != start.strftime('%H:%M')
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
                 or (row['status'] == 'scheduled' and start <= stamp)
-                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp)):
+                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp) or not valid_final_result(row,stamp)):
             raise ValueError('Invalid fixture evidence')
         seen.add(mid)
     return doc
@@ -198,6 +216,12 @@ def self_test():
     snapshot={'at':day+'T05:59:00Z','observedAt':day+'T06:00:10Z','sets':[1,0],'games':[[6,3],[4,4]]}
     live_row={**row,'status':'live','start':day+'T05:05:00Z','time':'12:05','liveSnapshot':snapshot}
     assert validate(pack({**doc,'matches':[live_row]}),day)['matches'][0]['liveSnapshot']==snapshot
+    final={'winnerSide':1,'sets':[2,0],'games':[[6,7],[4,5]],'observedAt':day+'T06:00:10Z','version':1,'binding':'a'*64}
+    completed={**row,'status':'completed','start':day+'T05:05:00Z','time':'12:05','finalResult':final}
+    assert validate(pack({**doc,'matches':[completed]}),day)['matches'][0]['finalResult']==final
+    assert not valid_final_result({**completed,'status':'retired'},t)
+    assert not valid_final_result({**completed,'finalResult':{**final,'winnerSide':2}},t)
+    assert not valid_final_result({**completed,'finalResult':{**final,'observedAt':day+'T06:30:00Z'}},t)
     assert not valid_live_snapshot({**live_row,'status':'completed'},t)
     assert not valid_live_snapshot({**live_row,'liveSnapshot':{**snapshot,'at':day+'T05:55:00Z'}},t)
     assert not valid_live_snapshot({**live_row,'liveSnapshot':{**snapshot,'games':[[6,3],[4]]}},t)
