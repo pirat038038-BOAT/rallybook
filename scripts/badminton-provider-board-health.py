@@ -9,9 +9,9 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
 BKK=dt.timezone(dt.timedelta(hours=7))
 PROVIDERS=('Scores24','Betapilive')
-def health(index,now):
+def health(index,now,day=None):
     if now.utcoffset() is None:raise ValueError('timezone_required')
-    day=now.astimezone(BKK).date().isoformat()
+    day=(day or now.astimezone(BKK).date()).isoformat()
     index=index if isinstance(index,dict) else {}
     stamp=Q['timestamp'](index.get('updatedAt'))
     sports=index.get('sports')
@@ -61,13 +61,25 @@ def self_test():
     assert check(dict(entry,date='2026-12-09'))['state']=='no_exact_day_evidence'
     assert check(dict(entry,attemptedAt='bad'))['state']=='invalid_attempt_evidence'
     assert health({},now)['sourceIndexStale'] is None
+    index=dict(updatedAt=now.isoformat(),sports={'badminton':{'sourceObservationHistory':{'Scores24|'+day+'|board':entry}}})
+    tomorrow=now.date()+dt.timedelta(days=1)
+    assert health(index,now,tomorrow)['date']==tomorrow.isoformat()
+    assert health(index,now,tomorrow)['providers'][0]['state']=='no_exact_day_evidence'
+    assert health(index,now,now.date())==health(index,now)
     print('PASS: exact date provider health, deferred versus retained observations, valid empty boards, stale and future timestamps')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--self-test',action='store_true')
+    p.add_argument('--date',type=dt.date.fromisoformat,help='Bangkok calendar date to audit')
+    p.add_argument('--today-tomorrow',action='store_true',help='Audit both priority dates independently')
     a=p.parse_args()
+    if a.date and a.today_tomorrow:p.error('choose --date or --today-tomorrow')
     if a.self_test:self_test();return
     index=json.loads((ROOT/'dist/sports-daily/index.json').read_text(encoding='utf-8'))
-    print(json.dumps(health(index,dt.datetime.now(BKK)),sort_keys=True))
+    now=dt.datetime.now(BKK)
+    if a.today_tomorrow:
+        report=[health(index,now,now.date()+dt.timedelta(days=i)) for i in (0,1)]
+    else:report=health(index,now,a.date)
+    print(json.dumps(report,sort_keys=True))
 if __name__=='__main__':main()
