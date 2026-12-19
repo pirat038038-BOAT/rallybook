@@ -8,6 +8,7 @@ on:
       - '.github/workflows/badminton-hourly-column-monitor.yml'
       - 'scripts/badminton-coverage-target-plan.py'
       - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-provider-board-health.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +25,11 @@ jobs:
         run: |
           python3 scripts/badminton-daily-column-check.py --self-test
           python3 scripts/badminton-coverage-target-plan.py --self-test
+          python3 scripts/badminton-provider-board-health.py --self-test
+      - name: Verify priority-date provider observations within 60 minutes
+        run: python3 scripts/badminton-provider-board-health.py --today-tomorrow --require-recent-board > provider-board-health.json
       - name: Audit Bangkok yesterday through two days ahead without provider requests
+        if: always()
         run: |
           python3 - <<'PY'
           import datetime as dt, json, subprocess, os, pathlib, gzip
@@ -43,7 +48,7 @@ jobs:
                   report={'status':'audit_failed'}
               lines += ['', '### '+day.isoformat()]
               if proc.returncode or report.get('status')!='observed_board':
-                  if offset<=0:
+                  if offset<=1:
                       failed=True
                   lines += ['Stored snapshot unavailable; coverage unknown.']
                   out.append({'date':day.isoformat(),'status':'unavailable'})
@@ -69,7 +74,7 @@ jobs:
                       for family,g in provider['taskGroups'].items():
                           if g['missingCells']:
                               queue.append(dict(date=day.isoformat(),provider=provider['provider'],family=family,affectedRows=g['rowsAffected'],missingCells=g['missingCells'],additionalCellsTo90=g['additionalRequired'],mode='official_rank_gap_only_private_archive_not_measured' if family=='ranking' else 'existing_collector_review'))
-              if offset<=0 and (gaps or not report['rows']):
+              if offset<=1 and (gaps or not report['rows']):
                   failed=True
               # A newly generated audit is not evidence of a fresh collector.
               stamp=report.get('boardAttemptedAt')
@@ -142,4 +147,5 @@ jobs:
           path: |
             badminton-hourly-coverage.json
             badminton-recovery-queue.json
+            provider-board-health.json
           retention-days: 14
