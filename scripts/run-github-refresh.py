@@ -194,6 +194,13 @@ except subprocess.CalledProcessError as e:
   try:
    guarded_run([sys.executable,'scripts/refresh-sports-daily.py','--back','2','--ahead','2','--seconds','80'],cwd=ROOT,check=True,timeout=125)
    print('Independent four-sport fixture attempt completed; candidate not published',flush=True)
+   # Audit the recovered badminton candidate even when tennis blocks publication.
+   for offset in (0,1):
+    day=(dt.date.fromisoformat(today)+dt.timedelta(days=offset)).isoformat()
+    try:
+     guarded_run([sys.executable,'scripts/badminton-daily-column-check.py','--date',day],cwd=ROOT,check=True,timeout=30)
+    except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as audit_error:
+     print('Independent badminton audit unavailable for '+day+': '+type(audit_error).__name__,flush=True)
   except (OSError,subprocess.TimeoutExpired,subprocess.CalledProcessError) as recovery_error:
    print('Independent four-sport fixture attempt failed: '+type(recovery_error).__name__,flush=True)
  raise
