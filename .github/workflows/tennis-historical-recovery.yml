@@ -1,13 +1,9 @@
-name: Tennis historical ranking recovery
+name: Tennis historical ranking archive audit
 on:
   workflow_dispatch:
     inputs:
-      collect:
-        description: Fetch missing dated publications (otherwise plan only)
-        type: boolean
-        default: false
       limit:
-        description: Maximum publications per batch (1-32)
+        description: Maximum gaps to list in the archive audit (1-32)
         type: number
         default: 8
   push:
@@ -15,11 +11,15 @@ on:
       - 'scripts/refresh-historical-rankings.py'
       - 'scripts/check-ranking-publications.py'
       - '.github/workflows/tennis-historical-recovery.yml'
+      - '.github/workflows/hourly-tennis-data.yml'
+      - 'scripts/refresh-explorer-career-high.py'
   pull_request:
     paths:
       - 'scripts/refresh-historical-rankings.py'
       - 'scripts/check-ranking-publications.py'
       - '.github/workflows/tennis-historical-recovery.yml'
+      - '.github/workflows/hourly-tennis-data.yml'
+      - 'scripts/refresh-explorer-career-high.py'
 permissions:
   contents: read
 jobs:
@@ -33,27 +33,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install lxml
+      - run: pip install lxml pyyaml
       - run: python scripts/check-ranking-publications.py
+      - name: Validate retired-source and independent collection routing
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          root = Path('.github/workflows')
+          hourly = yaml.safe_load((root / 'hourly-tennis-data.yml').read_text())
+          steps = hourly['jobs']['refresh']['steps']
+          by_id = {step.get('id'): step for step in steps}
+          refresh = by_id['provider_refresh']['run']
+          assert 'legacy_tennis_retired=true' in refresh
+          assert 'refresh-sports-daily.py' in refresh and 'run-github-refresh.py' not in refresh
+          assert 'legacy_tennis_retired' in by_id['recovery_main']['if']
+          for key in ('tennis_today_proof', 'verified_main'):
+              assert "== 'publish_only'" in by_id[key]['if']
+          assert any('--no-explorer-network' in step.get('run', '') for step in steps)
+          manual = yaml.safe_load((root / 'tennis-historical-recovery.yml').read_text())
+          assert not any(step.get('name') == 'Collect verified dated snapshots' for step in manual['jobs']['validate']['steps'])
+          PY
       - name: Plan recovery
         env:
           BATCH_LIMIT: ${{ inputs.limit || 8 }}
         run: |
           set -o pipefail
           python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" | tee historical-recovery-plan.json
-      - name: Collect verified dated snapshots
-        if: github.event_name == 'workflow_dispatch' && inputs.collect
-        env:
-          BATCH_LIMIT: ${{ inputs.limit }}
-        run: |
-          python scripts/refresh-historical-rankings.py --historical-gaps --limit "$BATCH_LIMIT" --collect
-          mkdir -p recovery-review
-          git diff --name-only -- dist/daily/rankings/ | while IFS= read -r file; do
-            if [ -f "$file" ]; then cp -- "$file" recovery-review/; fi
-          done
-          git ls-files --others --exclude-standard -- dist/daily/rankings/ | while IFS= read -r file; do
-            if [ -f "$file" ]; then cp -- "$file" recovery-review/; fi
-          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
