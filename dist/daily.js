@@ -624,7 +624,7 @@ function supplementQualifiedInitials(name){
  const w=supplementText(name);let n=0;while(n<w.length&&w[n].length===1)n++;
  return n>=1&&w.length-n>=2&&w.slice(n).every(x=>/^\p{L}{2,}$/u.test(x))?w.join(' '):'';
 }
-function supplementDirectory(publications,week){
+function supplementDirectory(publications,week,allowInitials=true){
  const out={};
  for(const gender of supplementGender){
   const pool=new Map();
@@ -639,7 +639,7 @@ function supplementDirectory(publications,week){
     const keys=[key],parts=supplementText(p.name);
     // Full names from the roster may be surname-first. Do not use a
     // single surname as evidence; retain collisions across both draws.
-    for(let i=0;i<parts.length;i++){
+    for(let i=0;allowInitials&&i<parts.length;i++){
      const rotated=[...parts.slice(i),...parts.slice(0,i)];
      for(let n=1;n<=rotated.length-2;n++){
       const k=supplementQualifiedInitials([...rotated.slice(0,n).map(x=>x[0]),...rotated.slice(n)].join(' '));
@@ -679,9 +679,10 @@ function supplementDirectorySides(r,profiles,publication,week,draw){
  if(new Set(urls).size!==urls.length)return [r.a,r.b];
  return proposals.map((arr,i)=>draw==='doubles'?{...[r.a,r.b][i],members:arr}:{...[r.a,r.b][i],...arr[0]});
 }
-function enrichSupplementRows(rows,shards,calendarItems,publications,date){
+function enrichSupplementRows(rows,shards,calendarItems,publications,date,older){
  if(!rows.some(r=>supplementGender.includes(r.event.gender)))return rows;
  const week=supplementWeek(date),archive=supplementRoster(shards,week),directory=supplementDirectory(publications,week);
+ const fallback=older?supplementDirectory(older.publications,older.week,false):{};
  const cc=v=>ioc[v]||(/^[A-Z]{2}$/.test(v||'')?v:dailyCountryMap().get(String(v||'').toLowerCase()));
  return rows.map(r=>{
   if(!supplementGender.includes(r.event.gender))return r;
@@ -709,7 +710,7 @@ function enrichSupplementRows(rows,shards,calendarItems,publications,date){
   if(!['singles','doubles'].includes(draw))return {...r,event};
   const publication=publications[gender+'-'+draw],dated=supplementPublication(publication,week,gender,draw);
   const withDirectory=row=>{
-   const [a,b]=supplementDirectorySides(row,directory[gender],dated?publication:null,week,draw);
+   const [a,b]=supplementDirectorySides(row,directory[gender]||fallback[gender],dated&&directory[gender]?publication:null,directory[gender]?week:older?.week,draw);
    return {...row,event,a,b};
   };
   if(!entry||r.provider!=='LiveTennisAPI')return withDirectory(r);
@@ -734,22 +735,32 @@ function supplementRead(path,request){
  const result=Promise.resolve().then(request).catch(()=>{supplementRequests.delete(path);return null});
  supplementRequests.set(path,result);return result;
 }
+async function supplementRankReads(week,date){
+ const types=supplementGender.flatMap(g=>['singles','doubles'].map(d=>g+'-'+d));
+ const read=async day=>Object.fromEntries(await Promise.all(types.map(async type=>{
+  const path='daily/rankings/'+day+'-'+type+'.json.gz';
+  return [type,await supplementRead(path,()=>get(path))];
+ })));
+ const publications=await read(week);
+ if(types.every(type=>publications[type]?.complete===true)||date<TODAY)return {publications};
+ const idx=await supplementRead('daily/rankings/index.json',()=>get('daily/rankings/index.json'));
+ const latest=(idx?.publications?.[types[0]]||[]).filter(d=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(d)&&
+  d<week&&Date.parse(week)-Date.parse(d)<=56*86400000&&types.every(t=>idx.publications[t]?.includes(d))).sort().at(-1);
+ return {publications,older:latest?{week:latest,publications:await read(latest)}:null};
+}
 async function loadSupplementEnrichment(rows,date){
  if(!rows.some(r=>supplementGender.includes(r.event.gender)))return rows;
  const week=supplementWeek(date);
  const days=Object.keys(index?.dates||{}).filter(d=>d<=date&&d>=week).slice(-7);
  const reads=Promise.all([Promise.all(days.map(day=>supplementRead(day,()=>dailyPrimaryRequest(day)))),
   supplementRead('calendar',()=>ensureCalendar()),
-  Promise.all(supplementGender.flatMap(g=>['singles','doubles'].map(async draw=>{
-    const path='daily/rankings/'+week+'-'+g+'-'+draw+'.json.gz';
-    return [g+'-'+draw,await supplementRead(path,()=>get(path))];
-  })))]);
+  supplementRankReads(week,date)]);
  // Give the saved archive a bounded window: no external provider calls and
  // no fixture board failure if a profile, rank or calendar file is unavailable.
  let timer;
  const result=await Promise.race([reads,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),6500)})]);
  clearTimeout(timer);
- return result?enrichSupplementRows(rows,result[0],result[1]?.events||[],Object.fromEntries(result[2]),date):rows;
+ return result?enrichSupplementRows(rows,result[0],result[1]?.events||[],result[2].publications,date,result[2].older):rows;
 }
 function supplementalPlayerHTML(p,date,gender,draw){
  if(p.members)return p.members.map(m=>supplementalPlayerHTML(m,date,gender,draw)).join('<br>');
