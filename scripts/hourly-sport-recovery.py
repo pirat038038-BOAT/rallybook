@@ -343,6 +343,20 @@ def bundle(read_old, read_new, now, outage):
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
+                if sport == 'badminton':
+                    # Advance the ledger only from verified dated receipts, not publication time.
+                    ledger = new_meta.setdefault('sourceObservationHistory', dict(old_meta.get('sourceObservationHistory') or {}))
+                    for r in doc['sourceHealth']:
+                        key = '|'.join((r['provider'], day, 'board'))
+                        previous = ledger.get(key, {})
+                        observed = instant(r['checkedAt'])
+                        prior_stamp = instant(previous.get('lastUsableAt'))
+                        if prior_stamp and prior_stamp >= observed:
+                            continue
+                        ledger[key] = {**previous, 'provider': r['provider'], 'date': day, 'scope': 'board',
+                                       'attemptedAt': r['checkedAt'], 'status': r['status'],
+                                       'lastUsableAt': r['checkedAt'], 'lastUsableStatus': r['status'],
+                                       'lastUsableRows': receipt(r, day)[1]}
             except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as error:
                 reason = str(error) if isinstance(error, ValueError) and re.fullmatch('[a-z_]+', str(error)) else 'invalid_or_missing_evidence'
                 outcomes[day] = {'state': 'retained', 'reason': reason}
