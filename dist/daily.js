@@ -397,8 +397,8 @@ function supplementalTennisRow(m,date,provider='MoviOdds',scope){
  const qualifyingByTitle=live&&/\s+-\s+Qualification$/i.test(m.competition||'');
  const round=live?(m.isQualifying===true||qualifyingByTitle?(typeof m.roundLabel==='string'&&m.roundLabel.trim()?m.roundLabel:'รอบคัดเลือก'):
   m.isQualifying===false?({F:'รอบชิงชนะเลิศ',SF:'รอบรองชนะเลิศ',QF:'รอบก่อนรองชนะเลิศ',R16:'รอบ 16',R32:'รอบ 32',R64:'รอบ 64',R128:'รอบ 128',RR:'รอบแบ่งกลุ่ม',BR:'รอบชิงอันดับสาม',ER:'รอบแรกพิเศษ'}[m.roundCode]||''):''):'';
- return {id:m.id,date,time:m.time,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:'ยังไม่ยืนยันระดับ'}),gender:m.gender||'',surface:m.surface||'',country:''},
-  a:{name:m.a},b:{name:m.b},prices:live?[null,null]:m.prices||[null,null],ranks:[],ages:[],discipline:live?(typeof m.a==='string'&&typeof m.b==='string'&&[m.a,m.b].every(x=>x.split('/').length===2)?'doubles':typeof m.a==='string'&&typeof m.b==='string'&&![m.a,m.b].some(x=>x.includes('/'))?'singles':''):'',round,score:'',winner:null,status,supplemental:true,source,
+ return {id:m.id,date,time:m.time,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:live?supplementFeedLevel(m.competition,m.gender):'ยังไม่ยืนยันระดับ'}),gender:m.gender||'',surface:m.surface||'',country:''},
+  a:{name:m.a},b:{name:m.b},prices:live?[null,null]:m.prices||[null,null],ranks:[],ages:[],discipline:live&&supplementGender.includes(m.gender)&&!/\bteams?\b/i.test(m.competition||'')?(typeof m.a==='string'&&typeof m.b==='string'&&[m.a,m.b].every(x=>x.split('/').length===2)?'doubles':typeof m.a==='string'&&typeof m.b==='string'&&![m.a,m.b].some(x=>x.includes('/'))?'singles':''):'',round,score:'',winner:null,status,supplemental:true,source,
   provider,finalResult:live?supplementalFinalResult(m):null,liveSnapshot:live?supplementalLiveScore(m):null,verification:{checkedAt:m.checkedAt,pagesRead:live&&scope?.pagesRead===2?2:1,overlapRowsSkipped:live&&Number.isSafeInteger(scope?.overlapRowsSkipped)&&scope.overlapRowsSkipped>0?scope.overlapRowsSkipped:0},priceInfo:live?null:m.priceInfo};
 }
 function compactTennisEvidence(r,source,now=Date.now()){
@@ -438,6 +438,11 @@ function prizeCourtHTML(prize,court){return '<div class="daily-prize-court"><div
 // Live fixtures and retained records have separate IDs. Scope abbreviated names to
 // a unique discipline and edition in the same Bangkok week; never join match results or odds.
 const supplementGender=['men','women'];
+function supplementFeedLevel(title,gender){
+ const tier=/^(M15|M25|W15|W25|W35|W50|W60|W75|W80|W100)\s/i.exec(title||'')?.[1].toUpperCase();
+ if(tier&&((gender==='men'&&tier[0]==='M')||(gender==='women'&&tier[0]==='W')))return 'ITF '+tier;
+ return /\bWorld Tennis League Teams\b/i.test(title||'')?'Team competition':'ยังไม่ยืนยันระดับ';
+}
 const supplementProfile=/^https:\/\/www\.tennisexplorer\.com\/player\/[a-z0-9-]+\/$/;
 const supplementText=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/[’']/g,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
 const supplementWeek=day=>{const d=new Date(day+'T00:00:00Z');if(!Number.isFinite(d.getTime()))return '';d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)};
@@ -528,7 +533,7 @@ function enrichSupplementRows(rows,shards,calendarItems,publications,date){
   const prizes=[...new Set(awards.filter(x=>Number.isFinite(x.prize)&&x.prize>0&&/^[A-Z]{3}$/.test(x.currency)).map(x=>JSON.stringify([x.prize,x.currency])))];
   const [prize,currency]=prizes.length===1?JSON.parse(prizes[0]):[];
   const event={...r.event,country:derive('country')||derive('hostName')||title.code||'',prize,currency,
-   metadataSource:item?.metadataSource||entry?.url,level:dailyLevel({...r.event,level:derive('level')||r.event.level}),
+   metadataSource:item?.metadataSource||entry?.url,level:dailyLevel({...r.event,level:item?.level||(r.event.level!=='ยังไม่ยืนยันระดับ'?r.event.level:derive('level')||r.event.level)}),
    venue:item?.venue||null};
   if(!entry||!['singles','doubles'].includes(draw))return {...r,event};
   const sides=[r.a,r.b].map(p=>supplementalProfileSide(p,entry[draw],entry[draw==='singles'?'doubles':'singles']));
