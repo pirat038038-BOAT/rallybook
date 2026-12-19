@@ -1993,7 +1993,7 @@ function careerHighPatchPlan(rows,slots){
 }
 function refreshRenderedCareerHigh(){
  const host=$('daily-results'),coverage=$('daily-career-high-coverage');
- if(!host||!coverage||!dailyRenderedRows||dailyRenderedRows.some(r=>r.supplemental&&r.profileEvidence))return false;
+ if(!host||!coverage||!dailyRenderedRows||dailyRenderedRows.some(r=>r.supplemental&&[r.a,r.b].some(p=>(p.members||[p]).some(m=>m.url))))return false;
  const plan=careerHighPatchPlan(dailyRenderedRows,[...host.querySelectorAll('[data-daily-high-row][data-daily-high-side]')]);
  if(!plan)return false;
  // Update only Career High spans; normal ranks, odds, scroll and expanded match details stay intact.
