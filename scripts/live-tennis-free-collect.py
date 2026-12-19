@@ -160,8 +160,16 @@ def daily_projection(payload,at,day_offset=0):
         start=instant(r.get('start_time'))
         mid=r.get('match_id')
         a=r.get('player1_name');b=r.get('player2_name')
-        if not start or start.astimezone(TZ).date().isoformat()!=today or not ident(mid) or counts[mid]!=1 or not named(a) or not named(b):
+        fixture_id=r.get('id')
+        # A date in the provider's schedule is useful even without a clock.
+        # It is explicitly not represented as a converted Bangkok start.
+        date_only_fixture=r.get('start_time') is None and date_only(r.get('event_date'))==dt.date.fromisoformat(today)
+        if ((start is None and not date_only_fixture) or
+            (start is not None and start.astimezone(TZ).date().isoformat()!=today) or
+            (ident(mid) and counts[mid]!=1) or (not ident(mid) and (mid is not None or not ident(fixture_id))) or
+            not named(a) or not named(b)):
             continue
+        match_key='lta-tennis-'+(str(mid) if ident(mid) else 'fixture-'+str(fixture_id))
         gender=str(r.get('gender') or '').strip().lower()
         gender='men' if gender in ('men','male','atp') else 'women' if gender in ('women','female','wta') else ''
         status={'scheduled':'scheduled','live':'live','completed':'completed','finished':'completed',
@@ -169,7 +177,9 @@ def daily_projection(payload,at,day_offset=0):
                 'retired':'retired','walkover':'walkover'}.get(str(r.get('status')).lower(),'unconfirmed')
         reason=str(r.get('reason') or '').strip().lower()
         if status in ('completed','cancelled') and reason in ('retired','walkover'):status=reason
-        if status=='scheduled' and start<=at:status='unconfirmed'
+        if start is None and status in ('scheduled','live'):status='unconfirmed'
+        if status=='scheduled' and start is not None and start<=at:status='unconfirmed'
+        if not ident(mid) and status in ('live','completed'):status='unconfirmed'
         qualifying=r.get('is_qualifying')
         draw_info={}
         if qualifying is True:
@@ -182,21 +192,85 @@ def daily_projection(payload,at,day_offset=0):
             code=r.get('round_code')
             if isinstance(code,str) and code in ROUND_CODES-{'Q','Q1','Q2','Q3','Q4'}:
                 draw_info['roundCode']=code
-        out.append({'id':'lta-tennis-'+str(mid),'date':today,'start':start.isoformat(),
-                    'time':start.astimezone(TZ).strftime('%H:%M'),'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
+        out.append({'id':match_key,'date':today,'start':start.isoformat() if start else None,
+                    'time':start.astimezone(TZ).strftime('%H:%M') if start else None,'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
                     'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
-                    'status':status,'provider':'LiveTennisAPI','checkedAt':checked,**draw_info})
-    return sorted(out,key=lambda x:(x['time'],x['competition'],x['a'],x['b']))
+                    'status':status,'provider':'LiveTennisAPI','checkedAt':checked,**({'dateBasis':'provider_event_date'} if not start else {}),**draw_info})
+    return sorted(out,key=lambda x:(x['time'] or '99:99',x['competition'],x['a'],x['b']))
+
+def provider_match_key(row):
+    match=re.fullmatch(r'lta-tennis-([1-9][0-9]*)',str(row.get('id','')))
+    return int(match[1]) if match else None
+
+
+def fixture_draw(f):
+    # Fixtures normally do not carry a draw field. Require both doubles slots
+    # to be named as teams before pursuing doubles score evidence.
+    names=[f.get('player1_name'),f.get('player2_name')]
+    teams=all(isinstance(x,str) and len(x.split('/'))==2 and all(p.strip() for p in x.split('/')) for x in names)
+    draw='doubles' if teams else 'singles' if all(named(x) and '/' not in x for x in names) else None
+    return draw if f.get('draw') in (None,draw) else None
+
 
 def live_fixture_candidates(batch, rows):
-    eligible={int(row['id'].removeprefix('lta-tennis-')):row for row in rows
-              if row['status'] in ('live','unconfirmed')}
+    eligible={provider_match_key(row):row for row in rows
+              if row['status'] in ('live','unconfirmed') and instant(row.get('start')) and provider_match_key(row)}
     raw,_=unique_rows(batch)
     return {r['match_id']:(r,eligible[r['match_id']]) for r in raw
             if ident(r.get('match_id')) and r['match_id'] in eligible and
-            r.get('status') in ('scheduled','live') and r.get('draw') in (None,'singles') and
+            r.get('status') in ('scheduled','live') and fixture_draw(r) in ('singles','doubles') and
             ident(r.get('player1_id')) and ident(r.get('player2_id')) and
             r['player1_id']!=r['player2_id'] and named(r.get('tournament'))}
+
+
+def matched_daily_fields(f,m,observed):
+    """Only metadata attached to the exact already-requested match and sides."""
+    draw=fixture_draw(f)
+    start=instant(f.get('start_time'))
+    outer=obj(m.get('players'))
+    players=[obj(outer.get(k)) for k in ('p1','p2')]
+    expected=[f.get('player1_id'),f.get('player2_id')]
+    if (not start or draw is None or not ident(f.get('match_id')) or m.get('id')!=f['match_id'] or
+        not all(ident(x) for x in expected) or expected[0]==expected[1] or
+        [p.get('id') for p in players]!=expected or m.get('draw')!=draw or
+        m.get('gender')!=f.get('gender') or exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
+        instant(m.get('scheduled_time'))!=start):return None
+    result={'draw':draw,'observedAt':observed.isoformat(),'binding':final_binding(f)}
+    if m.get('surface') in ('hard','clay','grass'):
+        result['surface']=m['surface']
+    if type(m.get('indoor')) is bool:
+        result['indoor']=m['indoor']
+    tier=m.get('tier')
+    if isinstance(tier,str) and re.fullmatch(r'(?:grand_slam|atp_(?:250|500|1000|finals)|wta_(?:125|250|500|1000|finals)|challenger_(?:50|75|100|125|175)|itf_(?:m(?:15|25)|w(?:15|25|35|40|50|60|75|80|100))|juniors|utr|exhibition)',tier):
+        result['tier']=tier
+    ranks=[]
+    for p in players:
+        t=instant(p.get('ranking_checked_at')); rank=p.get('ranking')
+        ranks.append({'rank':rank,'checkedAt':t.isoformat()} if draw=='singles' and
+                     p.get('ranking_status')=='ranked' and ident(rank) and rank<=10000 and t and
+                     dt.timedelta(0)<=observed-t<=dt.timedelta(days=7) else None)
+    if any(ranks):result['ranks']=ranks
+    return result
+
+
+def retain_daily_fields(batch,rows,day):
+    # A metadata observation must remain bound to the same provider ID,
+    # same draw, same players, date, scheduled instant and event.
+    try:
+        worker=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))
+        raw=(ROOT/'dist'/'live-tennis-daily'/'tennis'/(day+'.json.gz')).read_bytes()
+        old=worker['validate'](raw,day)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):return
+    history={x['id']:x['matchFields'] for x in old['matches'] if 'matchFields' in x}
+    originals,_=unique_rows(batch)
+    inputs={x['match_id']:x for x in originals if ident(x.get('match_id'))}
+    for r in rows:
+        f=inputs.get(provider_match_key(r))
+        fields=history.get(r['id'])
+        if (f and fields and fixture_draw(f) and f.get('gender') in ('men','women') and
+            all(ident(f.get(k)) for k in ('player1_id','player2_id')) and instant(f.get('start_time')) and
+            final_binding(f)==fields['binding']):
+            r['matchFields']=fields
 
 
 def add_live_snapshots(candidates, payload, observed):
@@ -208,9 +282,11 @@ def add_live_snapshots(candidates, payload, observed):
         players=obj(m.get('players'))
         ids=tuple(obj(players.get(k)).get('id') for k in ('p1','p2'))
         if (not all(ident(x) for x in ids) or ids!=(f['player1_id'],f['player2_id']) or
-                m.get('draw')!='singles' or m.get('gender')!=f.get('gender') or
+                m.get('draw')!=fixture_draw(f) or m.get('gender')!=f.get('gender') or
                 exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
                 instant(m.get('scheduled_time'))!=instant(f.get('start_time'))):continue
+        fields=matched_daily_fields(f,m,observed)
+        if fields:row['matchFields']=fields
         score=obj(m.get('score'));stamp=instant(score.get('timestamp'))
         if (not score_fields(score,observed)['usableScoreShape'] or not stamp or
                 stamp<instant(f.get('start_time')) or not 0<=(observed-stamp).total_seconds()<=120 or score.get('stale') is not False or
@@ -225,19 +301,18 @@ def add_live_snapshots(candidates, payload, observed):
 
 
 def final_fixture_candidates(batch, rows):
-    wanted={int(r['id'].removeprefix('lta-tennis-')):r for r in rows
-            if r['status']=='completed' and instant(r['start'])<=instant(r['checkedAt'])}
+    wanted={provider_match_key(r):r for r in rows if r['status']=='completed' and provider_match_key(r)
+            and instant(r.get('start')) and instant(r['start'])<=instant(r['checkedAt'])}
     raw,_=unique_rows(batch)
     return {f['match_id']:(f,wanted[f['match_id']]) for f in raw if ident(f.get('match_id')) and
-            f['match_id'] in wanted and f.get('draw') in (None,'singles') and
+            f['match_id'] in wanted and fixture_draw(f) in ('singles','doubles') and
             f.get('gender') in ('men','women') and named(f.get('tournament')) and
             ident(f.get('player1_id')) and ident(f.get('player2_id')) and f['player1_id']!=f['player2_id']}
 
 
 def final_binding(f):
-    # The match detail, not the fixture schema, establishes singles.
-    # Use the established value so an omitted fixture field does not reset it.
-    bits=[f[k] for k in ('match_id','player1_id','player2_id','gender')]+['singles']
+    # Include draw in the identity; the singles hash remains backward-compatible.
+    bits=[f[k] for k in ('match_id','player1_id','player2_id','gender')]+[fixture_draw(f)]
     bits.extend([instant(f['start_time']).astimezone(dt.timezone.utc).isoformat(),exact_title(f['tournament'])])
     return hashlib.sha256(json.dumps(bits,separators=(',',':')).encode()).hexdigest()
 
@@ -248,7 +323,7 @@ def final_result(f, m, observed, audit=None):
         return None
     if not ident(m.get('id')) or m['id']!=f['match_id']:return reject('match_id_mismatch')
     if m.get('status')!='completed' or m.get('outcome')!='completed':return reject('settlement_not_completed')
-    if m.get('draw')!='singles' or f.get('draw') not in (None,'singles'):return reject('singles_not_confirmed')
+    if fixture_draw(f) is None or m.get('draw')!=fixture_draw(f):return reject('draw_not_confirmed')
     players=obj(m.get('players'))
     ids=[obj(players.get(k)).get('id') for k in ('p1','p2')]
     start=instant(f['start_time'])
@@ -262,6 +337,15 @@ def final_result(f, m, observed, audit=None):
     if max(sets) not in (2,3) or sets[w-1]<=sets[2-w] or any(n>99 for side in games for n in side):return reject('winner_score_conflict')
     played=list(zip(*games))
     if any(a==b for a,b in played) or sets!=[sum(a>b for a,b in played),sum(b>a for a,b in played)]:return reject('winner_score_conflict')
+    def finished_set(i, pair):
+        high,low=max(pair),min(pair)
+        if (high==6 and low<=4) or (high==7 and low in (5,6)):return True
+        # Some doubles matches play a deciding match tiebreak instead of set 3.
+        if fixture_draw(f)=='doubles' and len(played)==3 and i==2 and (played[0][0]>played[0][1])!=(played[1][0]>played[1][1]):
+            return (high==10 and low<=8) or (high>10 and high-low==2)
+        # An explicitly completed advantage set must end at a two-game margin.
+        return high>7 and high-low==2
+    if not all(finished_set(i,p) for i,p in enumerate(played)):return reject('unfinished_set_score')
     return {'winnerSide':w,'sets':sets,'games':games,'observedAt':observed.isoformat(),
             'version':v,'binding':final_binding(f)}
 
@@ -275,7 +359,7 @@ def retain_daily_finals(candidates, day):
     count=0
     for p in old['matches']:
         if 'finalResult' not in p:continue
-        pair=candidates.get(int(p['id'].removeprefix('lta-tennis-')))
+        pair=candidates.get(provider_match_key(p))
         if not pair:continue
         f,row=pair
         if p['finalResult']['binding']==final_binding(f):
@@ -841,6 +925,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             report['dailyMatches']=daily_projection(batch,at)
             report['dailyNextDate']=(at.astimezone(TZ).date()+dt.timedelta(days=1)).isoformat()
             report['dailyNextMatches']=daily_projection(batch,at,day_offset=1)
+            retain_daily_fields(batch,report['dailyMatches'],report['dailyDate'])
+            retain_daily_fields(batch,report['dailyNextMatches'],report['dailyNextDate'])
             # Optional FREE live slate: same quota window as fixtures. No
             # per-match bursts, retries, or borrowing from the fixture reserve.
             candidates=live_fixture_candidates(batch,report['dailyMatches'])
@@ -868,7 +954,10 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                     if match is None:audit['state']='fixture_quota_reserved'
                     else:
                         f,row=finals[mid]
-                        result=final_result(f,match,dt.datetime.now(dt.timezone.utc),audit)
+                        observed=dt.datetime.now(dt.timezone.utc)
+                        fields=matched_daily_fields(f,match,observed)
+                        if fields:row['matchFields']=fields
+                        result=final_result(f,match,observed,audit)
                         audit['state']='confirmed' if result else 'not_confirmed'
                         if result:
                             row['finalResult']=result
@@ -997,7 +1086,16 @@ def self_test():
     tomorrow_row={**base,'start_time':'2026-12-02T17:01:00Z','status':'scheduled'}
     assert daily_projection({'data':[tomorrow_row]},ts)==[]
     assert daily_projection({'data':[tomorrow_row]},ts,1)[0]['date']=='2026-12-03'
-    assert daily_projection({'data':[{**tomorrow_row,'match_id':None}]},ts,1)==[]
+    pending=daily_projection({'data':[{**tomorrow_row,'match_id':None}]},ts,1)[0]
+    assert pending['id']=='lta-tennis-fixture-1' and pending['status']=='scheduled'
+    untimed={**base,'match_id':None,'start_time':None,'event_date':'2026-12-02','status':'scheduled'}
+    pending=daily_projection({'data':[untimed]},ts)[0]
+    assert pending['start'] is None and pending['time'] is None and pending['dateBasis']=='provider_event_date'
+    assert pending['status']=='unconfirmed'
+    assert not live_fixture_candidates({'data':[untimed]},[pending])
+    assert not daily_projection({'data':[{**untimed,'start_time':'broken'}]},ts)
+    assert not daily_projection({'data':[{**untimed,'event_date':'2026-12-01'}]},ts)
+    assert daily_projection({'data':[{**untimed,'status':'finished'}]},ts)[0]['status']=='unconfirmed'
     assert daily_projection({'data':[{**base,'status':'scheduled','start_time':ts.isoformat()}]},ts)[0]['status']=='unconfirmed'
     assert matches({'data':[]})['coveragePct']['tier'] is None
     assert catalogue({'data':[{'id':'event','country':'THA'}]})['fieldsPresent']['country']==1
@@ -1016,6 +1114,11 @@ def self_test():
     live={'id':901,'status':'live','outcome':None,'draw':'singles','gender':'women','tournament':'Example Open',
           'scheduled_time':f['data'][0]['start_time'],'players':{'p1':{'id':31},'p2':{'id':32}},
           'score':{**sc,'stale':False,'observed_age_seconds':20,'sources_count':1}}
+    ranked={**live,'tier':'wta_125','surface':'hard','indoor':False,'players':{'p1':{'id':31,'ranking':17,'ranking_status':'ranked','ranking_checked_at':t.isoformat()},'p2':{'id':32,'ranking':234,'ranking_status':'unverified','ranking_checked_at':t.isoformat()}}}
+    proof=matched_daily_fields(f['data'][0],ranked,t)
+    assert proof['tier']=='wta_125' and proof['indoor'] is False and proof['ranks'][0]['rank']==17 and proof['ranks'][1] is None
+    assert matched_daily_fields(f['data'][0],{**ranked,'id':902},t) is None
+    assert matched_daily_fields(f['data'][0],{**ranked,'scheduled_time':'2026-12-01T09:30:00Z'},t) is None
     for patch,expected in [({},1),({'outcome':'completed'},0),({'players':{'p1':{'id':32},'p2':{'id':31}}},0),
             ({'score':{**live['score'],'verdict':{'kind':'withdrawn'}}},0),({'score':{**live['score'],'observed_age_seconds':121}},0)]:
         rows=daily_projection(f,t)
@@ -1031,8 +1134,18 @@ def self_test():
     assert final_result(no_draw,results,t)['binding']==final_result(terminal,results,t)['binding']
     for unknown in (None,'doubles'):
         why={}
-        assert final_result(no_draw,{**results,'draw':unknown},t,why) is None and why['reason']=='singles_not_confirmed'
+        assert final_result(no_draw,{**results,'draw':unknown},t,why) is None and why['reason']=='draw_not_confirmed'
     assert not final_fixture_candidates({'data':[{**no_draw,'draw':'doubles'}]},candidate_rows)
+    double_fixture={**no_draw,'player1_name':'A One/B Two','player2_name':'C Three/D Four'}
+    double_result={**results,'draw':'doubles','score':{'sets':[2,1],'games':[[6,3,10],[4,6,7]]}}
+    double_rows=daily_projection({'data':[double_fixture]},t)
+    assert set(final_fixture_candidates({'data':[double_fixture]},double_rows))=={901}
+    assert final_result(double_fixture,double_result,t)['winnerSide']==1
+    assert final_binding(double_fixture)!=final_binding(no_draw)
+    assert final_result(double_fixture,results,t) is None
+    assert final_result(double_fixture,{**double_result,'score':{'sets':[2,1],'games':[[6,3,10],[4,6,9]]}},t) is None
+    assert final_result(no_draw,{**results,'score':{'sets':[2,0],'games':[[1,2],[0,0]]}},t) is None
+    assert final_result(double_fixture,{**double_result,'players':{'p1':{'id':32},'p2':{'id':31}}},t) is None
     slate_no_draw={**f,'data':[{k:v for k,v in f['data'][0].items() if k!='draw'}]}
     slate_rows=daily_projection(slate_no_draw,t)
     assert add_live_snapshots(live_fixture_candidates(slate_no_draw,slate_rows),{'data':[live]},t)==1
