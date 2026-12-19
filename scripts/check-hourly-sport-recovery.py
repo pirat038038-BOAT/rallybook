@@ -95,10 +95,29 @@ assert report['sports']['basketball'][day]['withheld'] == 1
 sport = 'badminton'
 old_index['sports'][sport]['dates'][tomorrow]['matches'] = 0
 source = new_index['sports'][sport]['sources'][1]
-source.update({'status': 'ok', 'provider': 'Scores24', 'source': 'https://scores24.live/en/badminton/' + tomorrow})
+source.update({'status': 'ok', 'provider': 'Scores24', 'source': 'https://scores24.live/en/badminton/' + tomorrow, 'checkedAt': observed, 'matches': 0})
 new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
-_, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
+out, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
 assert report['sports'][sport][tomorrow]['state'] == 'verified_empty'
+empty = json.loads(gzip.decompress(out[f'sports-daily/{sport}/{tomorrow}.json.gz']))
+assert empty['sourceHealth'] == [source] and empty['matches'] == []
+assert empty['columnRecoveryResult']['beforeRows'] == empty['columnRecoveryResult']['afterRows'] == 0
+for patch in ({'checkedAt':previous}, {'retainedObservation':True}, {'scope':'exact_fixture_detail'},
+              {'rejected':[{'reason':'unparseable'}]}, {'source':source['source'].replace(tomorrow,day)}):
+    assert MODULE['badminton_board_receipt'](dict(source, **patch), tomorrow, now) is None
+prior_bad = game('badminton-saved', day, previous)
+prior_bad.update(provider='Scores24',source='https://scores24.live/en/badminton/example', country=None, round='Known round')
+proof = dict(provider='Scores24', source=prior_bad['source'], sourceMatchId=prior_bad['id'], checkedAt=observed)
+candidate_bad = dict(prior_bad, checkedAt=observed, country='China', round='Different round',
+                     fieldEvidence={'country':proof,'round':proof})
+filled = MODULE['integrate'](prior_bad,candidate_bad,'badminton')
+assert filled['country']=='China' and filled['round']=='Known round'
+assert filled['fieldEvidence']=={'country':proof} and prior_bad['country'] is None
+bad_proof = dict(candidate_bad, fieldEvidence={'country':dict(proof, sourceMatchId='another-fixture')})
+assert MODULE['integrate'](prior_bad,bad_proof,'badminton')['country'] is None
+assert not MODULE['verified_row'](dict(candidate_bad, status='completed', score=[3,0], winner=1),
+                                  'badminton',day,{'Scores24'},now)
+
 source['source'] = 'https://unrelated.example/board'
 new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
 _, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
