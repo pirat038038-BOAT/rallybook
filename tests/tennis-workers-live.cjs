@@ -46,7 +46,7 @@ async function verify(day){
   // Initial browser paint can precede the new public edge asset; wait for the exact verified clock.
   await page.waitForFunction(stamp=>document.querySelector('#daily-live-source-summary #daily-live-tennis-source')?.dataset.checkedAt===stamp,doc.checkedAt,{timeout:35000});
   assert.equal(await summary.getAttribute('data-checked-at'),doc.checkedAt);
-  assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (ฐานหลัก)'));
+  assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (คลังย้อนหลัง)'));
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
@@ -75,7 +75,9 @@ async function verify(day){
      assert(row.results.includes(match.liveSnapshot.games[0].map((v,i)=>v+'–'+match.liveSnapshot.games[1][i]).join(' ')));
      assert(row.results.includes('ไม่ใช่ผลสุดท้าย'));
    }else assert(row.results.includes('ไม่มีผลยืนยัน'));
-   assert(row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน')));
+   const missing=row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน'));
+   const retained=row.prices.every(s=>s.includes('ราคาเก็บก่อนแข่ง')&&s.includes('bet365 / MoviOdds'));
+   assert(missing||retained,'Expected missing price or two labeled pre-match quotes for '+match.id);
   }
   console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
   return doc;
