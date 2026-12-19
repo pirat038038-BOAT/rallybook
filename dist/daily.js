@@ -470,7 +470,7 @@ function supplementEdition(title){
 function bindTennisWinnerPrices(rows,now=Date.now()){
  const source='https://moviodds.com/odds?sport=tennis';
  const names=(p,draw)=>{
-  const full=p?.members?.length===2?p.members.map(x=>x.name||x.displayName):[p?.name||p?.displayName].flatMap(x=>String(x||'').split('/'));
+  const full=[p?.name||p?.displayName].flatMap(x=>String(x||'').split('/'));
   if(full.length!==(draw==='doubles'?2:1))return '';
   const tokens=full.map(supplementText);
   // Singles require full names, not initials or surnames. Doubles may use
@@ -493,19 +493,46 @@ function bindTennisWinnerPrices(rows,now=Date.now()){
   const keys=[names(r.a,draw),names(r.b,draw)];
   if(!keys.every(Boolean)||keys[0]===keys[1]||(draw==='doubles'&&new Set(keys.join('/').split('/')).size!==4))return null;
   const qualifier=/\bqualif(?:ication|ying)\b/i.test(title)||r.qualifying===true;
-  return {key:JSON.stringify([r.date,start,event.key,event.tier,draw,gender,qualifier,...[...keys].sort()]),keys,country:event.code};
+  const known=[r.date,start,event.tier,draw,gender,qualifier,...[...keys].sort()];
+  const series=event.key.match(/^(.+?) ([1-9]\d{0,2})$/);
+  // Some ITF books omit the weekly edition suffix. Accept an omission (not a
+  // contradictory number) only for all four literal names, an explicit source
+  // draw, an exact instant and one numbered edition in this day's source board.
+  const alias=draw==='doubles'&&!qualifier&&/^[MW]\d+$/.test(event.tier)&&(!movi||matchDraw)
+    ?{key:JSON.stringify([series?.[1]||event.key,...known]),region:JSON.stringify([r.date,series?.[1]||event.key,event.tier,gender]),number:series?.[2]||null}:null;
+  return {key:JSON.stringify([event.key,...known]),alias,keys,country:event.code};
  };
- const live=new Map(),odds=new Map();
- const add=(map,r,sh)=>{if(!sh)return;const set=map.get(sh.key)||[];set.push({r,sh});map.set(sh.key,set);};
+ const live=new Map(),odds=new Map(),liveAliases=new Map(),oddsAliases=new Map(),editions=new Map();
+ const add=(map,r,sh,key=sh?.key)=>{if(!key)return;const set=map.get(key)||[];set.push({r,sh});map.set(key,set);};
  for(const r of rows){
-  if(r.provider==='LiveTennisAPI'&&/^lta-tennis-[1-9][0-9]*$/.test(r.id))add(live,r,shape(r,false));
-  if(r.provider==='MoviOdds'&&r.source===source&&/^mo-tennis-/.test(r.id))add(odds,r,shape(r,true));
+  if(r.provider==='LiveTennisAPI'&&/^lta-tennis-(?:fixture-)?[1-9][0-9]*$/.test(r.id)){
+   const event=supplementEdition(r.event?.title), series=event.key.match(/^(.+?) ([1-9]\d{0,2})$/);
+   if(!series||!event.tier)continue;
+   const k=JSON.stringify([r.date,series[1],event.tier,r.event.gender]);
+   const set=editions.get(k)||new Set();set.add(series[2]+'|'+(event.code||r.event.country||''));editions.set(k,set);
+  }
+ }
+ for(const r of rows){
+  if(r.provider==='LiveTennisAPI'&&/^lta-tennis-[1-9][0-9]*$/.test(r.id)){
+   const sh=shape(r,false);add(live,r,sh);if(sh?.alias?.number)add(liveAliases,r,sh,sh.alias.key);
+  }
+  if(r.provider==='MoviOdds'&&r.source===source&&/^mo-tennis-/.test(r.id)){
+   const sh=shape(r,true);add(odds,r,sh);if(sh?.alias)add(oddsAliases,r,sh,sh.alias.key);
+  }
  }
  const applied=new Map(),merged=new Set();
  for(const [key,fixtures] of live){
-  const providers=odds.get(key)||[];
-  if(fixtures.length!==1||providers.length!==1)continue;
-  const [{r,sh}]=fixtures,{r:o,sh:os}=providers[0];
+  if(fixtures.length!==1)continue;
+  let providers=odds.get(key)||[];
+  const [{r,sh}]=fixtures;
+  if(sh.alias?.number&&editions.get(sh.alias.region)?.size===1){
+   const variants=(oddsAliases.get(sh.alias.key)||[]).filter(x=>!x.sh.alias.number);
+   if(providers.length&&variants.length)continue; // competing source rows
+   if(!providers.length&&variants.length===1&&liveAliases.get(sh.alias.key)?.length===1)providers=variants;
+  }
+  if(providers.length!==1)continue;
+  const {r:o,sh:os}=providers[0];
+  if(merged.has(o))continue;
   if(sh.country&&os.country&&sh.country!==os.country)continue;
   if(['cancelled','postponed','walkover','retired'].includes(r.status))continue;
   const p=o.priceInfo,stamp=Date.parse(p?.checkedAt),board=Date.parse(o.verification?.checkedAt);
