@@ -74,6 +74,7 @@ on:
       - "scripts/goldedge-sports.py"
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
+      - "scripts/project-priority-daily-odds.py"
       - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
@@ -441,11 +442,11 @@ jobs:
           python3 scripts/preflight-independent-sports.py --self-test
           python3 scripts/preflight-independent-sports.py
 
-  tennis_prices:
+  daily_prices:
     needs: [schedule_gate, refresh]
     if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.schedule_gate.result == 'success' && needs.schedule_gate.outputs.scope != 'publish_only' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     outputs:
       commit: ${{ steps.odds.outputs.commit }}
     steps:
@@ -457,7 +458,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check lxml
-      - name: Collect one authorized tennis odds board using the shared ledger
+      - name: Collect authorized daily odds boards using the shared ledger
         id: odds
         env:
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
@@ -465,33 +466,38 @@ jobs:
           RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
         run: |
           set -euo pipefail
-          if [[ -z "$MOVIODDS_FREE_KEY" || "$MOVIODDS_FREE_AND_PUBLICATION_APPROVED" != yes ]]; then
-            echo 'Tennis prices not collected: free key or publication approval missing.'
-            exit 0
-          fi
-          python scripts/free-odds-supplement.py --reserve --tennis-only
-          python scripts/free-odds-supplement.py --collect --tennis-only > "$RUNNER_TEMP/tennis-odds-result.json"
-          python - <<'PYREPORT'
+          if [[ -n "$MOVIODDS_FREE_KEY" && "$MOVIODDS_FREE_AND_PUBLICATION_APPROVED" == yes ]]; then
+            if python scripts/free-odds-supplement.py --reserve; then
+              python scripts/free-odds-supplement.py --collect > "$RUNNER_TEMP/daily-odds-result.json"
+              python - <<'PYREPORT'
           import json, os
           from pathlib import Path
-          report=json.loads((Path(os.environ['RUNNER_TEMP'])/'tennis-odds-result.json').read_text())
-          result=report.get('sports',{}).get('tennis',{})
+          report=json.loads((Path(os.environ['RUNNER_TEMP'])/'daily-odds-result.json').read_text())
+          keys=('status','httpStatus','sourceMatches','matched','supplementalMatches','supplementalQuotes')
           print(json.dumps({'status':report.get('status'),'skip':report.get('latestSkipReason'),
-                            'tennis':{k:result.get(k) for k in ('status','httpStatus','sourceMatches','matched','supplementalMatches','supplementalQuotes')}}))
+                            'sports':{sport:{k:row.get(k) for k in keys} for sport,row in report.get('sports',{}).items()}}))
           PYREPORT
+            else
+              echo 'No provider call without a persisted reservation; project retained evidence only.'
+            fi
+          else
+            echo 'Provider collection unavailable: free key or approval missing; project retained evidence only.'
+          fi
+          python scripts/project-priority-daily-odds.py --self-test
+          python scripts/project-priority-daily-odds.py
           git config user.name rallybook-hourly-bot
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add -A -- data/free-odds-last-attempt.json data/moviodds-mapping/tennis.json dist/moviodds-daily/tennis dist/odds-history/tennis
+          git add -A -- data/free-odds-last-attempt.json data/moviodds-mapping dist/moviodds-daily dist/odds-history dist/sports-daily
           if git diff --cached --quiet; then exit 0; fi
           if git diff --cached --name-only | grep -q '^dist/'; then publish=yes; else publish=no; fi
-          git commit -m "Record bounded Tennis Daily price collection"
+          git commit -m "Publish verified prices and coverage for today and tomorrow"
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
   deploy_independent:
-    needs: [refresh, tennis_prices]
+    needs: [refresh, daily_prices]
     # Roll out only independently validated commits to the Workers site.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.tennis_prices.outputs.commit != '') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.daily_prices.outputs.commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -508,7 +514,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.tennis_prices.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.daily_prices.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]
