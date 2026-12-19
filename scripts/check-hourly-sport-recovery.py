@@ -92,16 +92,40 @@ for sport in ('football', 'basketball', 'volleyball'):
 assert report['sports']['volleyball'][day]['withheld'] == 1
 assert report['sports']['basketball'][day]['withheld'] == 1
 
-# Verified empty and genuine outage have separate outcomes.
+# A dated zero source response is distinct from a confirmed empty schedule or an outage.
 sport = 'badminton'
 old_index['sports'][sport]['dates'][tomorrow]['matches'] = 0
 source = new_index['sports'][sport]['sources'][1]
 source.update({'status': 'ok', 'provider': 'Scores24', 'source': 'https://scores24.live/en/badminton/' + tomorrow, 'checkedAt': observed, 'matches': 0})
 new_assets[MODULE['INDEX']] = json.dumps(new_index).encode()
 out, report = MODULE['bundle'](getter(old_assets), getter(new_assets), now, {})
-assert report['sports'][sport][tomorrow]['state'] == 'verified_empty'
+assert report['sports'][sport][tomorrow]['state'] == 'source_returned_zero'
+assert report['sports'][sport][tomorrow]['zeroMatchProviders'] == ['Scores24']
 empty = json.loads(gzip.decompress(out[f'sports-daily/{sport}/{tomorrow}.json.gz']))
 assert empty['sourceHealth'] == [source] and empty['matches'] == []
+assert empty['connectionStatus'] == 'partial'
+assert 'ยังยืนยันไม่ได้' in empty['coverage']
+# The actual official event window is a negative test: even two agreeing
+# zero boards on the finals day or during the Series do not prove no fixtures.
+watch = json.loads(Path(__file__).resolve().parents[1].joinpath('dist/badminton-event-watch.json').read_text())
+for event_id, date in [('bwf-5849', '2026-12-20'), ('bwf-5850', '2026-12-22')]:
+    event = next(e for e in watch['events'] if e['id'] == event_id)
+    assert event['from'] <= date <= event['to']
+    ts = date + 'T09:00:00+07:00'
+    receipts = [dict(source, date=date, checkedAt=ts, provider=provider, source=url + date)
+                for provider, url in [('Scores24', 'https://scores24.live/en/badminton/'),
+                                      ('Betapilive', 'https://stats.betapilive.com/badminton/')]]
+    candidate = {'sport': sport, 'date': date, 'matches': [], 'attemptedAt': ts, 'connectionStatus': 'ok'}
+    meta = {'dates': {date: {'matches': 0, 'checkedAt': ts}}, 'sources': receipts}
+    history = {'sport': sport, 'lookup': {}, 'matches': []}
+    doc, entry, result_history, _, outcome = MODULE['merge_day'](
+        sport, date, dt.datetime.fromisoformat(date + 'T09:10:00+07:00'),
+        {'sport': sport, 'date': date, 'matches': []}, candidate, meta, history)
+    assert outcome['state'] == 'source_returned_zero'
+    assert outcome['zeroMatchProviders'] == ['Betapilive', 'Scores24']
+    assert doc['connectionStatus'] == entry['connectionStatus'] == 'partial'
+    assert doc['matches'] == result_history['matches'] == []
+    assert doc['sourceHealth'] == receipts
 assert empty['columnRecoveryResult']['beforeRows'] == empty['columnRecoveryResult']['afterRows'] == 0
 for patch in ({'checkedAt':previous}, {'retainedObservation':True}, {'scope':'exact_fixture_detail'},
               {'rejected':[{'reason':'unparseable'}]}, {'source':source['source'].replace(tomorrow,day)}):
@@ -163,7 +187,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert 'payment required' in str(error)
     else:
         raise AssertionError('SportsAPI reserved a request during the persisted payment cooldown')
-print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, verified empty days, and provider quota cooldowns')
+print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, provider zero receipts, and provider quota cooldowns')
 
 # Exercise git's real tree diff: staged no-ops cannot cancel a valid recovery.
 with tempfile.TemporaryDirectory() as tmp:

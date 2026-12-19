@@ -286,12 +286,20 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             new_details[mid] = direct_detail(sport, merged[mid])
     if not (updated or added or verified_empty):
         raise ValueError('no_verified_fixture_advance')
-    report = {'state': 'recovered' if not verified_empty else 'verified_empty',
+    # A valid zero response describes only the checked provider board, not
+    # the sport schedule. Keep the receipt without confirming an empty day.
+    badminton_zero = sport == 'badminton' and verified_empty
+    state = ('source_returned_zero' if badminton_zero else 'verified_empty') if verified_empty else 'recovered'
+    report = {'state': state,
               'observedAt': stamp, 'matches': len(merged), 'updated': updated, 'added': added,
               'retained': len(old) - updated, 'withheld': withheld}
+    if badminton_zero:
+        report['zeroMatchProviders'] = sorted({r['provider'] for r in proven_reports})
     doc = {**prior, 'attemptedAt': stamp, 'matches': list(merged.values()),
-           'connectionStatus': 'partial' if withheld or updated != len(old) else candidate['connectionStatus'],
-           'coverage': 'Verified source observations with retained fixtures during an independent hourly recovery',
+           'connectionStatus': 'partial' if badminton_zero or withheld or updated != len(old) else candidate['connectionStatus'],
+           'coverage': ('แหล่งที่ตรวจส่งกลับ 0 คู่ ยังยืนยันไม่ได้ว่าวันนี้ไม่มีการแข่งขัน'
+                        if badminton_zero else
+                        'Verified source observations with retained fixtures during an independent hourly recovery'),
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
     if sport == 'badminton':
