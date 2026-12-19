@@ -9,6 +9,12 @@ on:
       - 'scripts/badminton-coverage-target-plan.py'
       - 'scripts/badminton-daily-column-check.py'
       - 'scripts/badminton-provider-board-health.py'
+  pull_request:
+    paths:
+      - '.github/workflows/badminton-hourly-column-monitor.yml'
+      - 'scripts/badminton-provider-board-health.py'
+      - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-coverage-target-plan.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,9 +33,10 @@ jobs:
           python3 scripts/badminton-coverage-target-plan.py --self-test
           python3 scripts/badminton-provider-board-health.py --self-test
       - name: Verify priority-date provider observations within 60 minutes
+        if: github.event_name != 'pull_request'
         run: python3 scripts/badminton-provider-board-health.py --today-tomorrow --require-recent-board > provider-board-health.json
       - name: Audit Bangkok yesterday through two days ahead without provider requests
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           python3 - <<'PY'
           import datetime as dt, json, subprocess, os, pathlib, gzip
@@ -143,7 +150,7 @@ jobs:
               raise SystemExit('Non-ranking coverage below target, unavailable, or the current collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
           PY
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         with:
           name: badminton-hourly-coverage
           path: |
