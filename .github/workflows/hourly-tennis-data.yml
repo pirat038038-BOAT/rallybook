@@ -92,9 +92,8 @@ on:
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
-    # Multiple trigger opportunities; freshness gate below avoids redundant provider requests.
-    # GitHub-hosted scheduled runs are best-effort, not a guaranteed hourly SLA.
-    - cron: "17,37,57 * * * *"
+    # Tennis has its own schedule. Avoid using the retired cache as a retry trigger.
+    - cron: "17 * * * *"
   workflow_run:
     workflows: ["Football standings public watchdog"]
     types: [completed]
@@ -140,6 +139,7 @@ jobs:
             /dist/daily/last-attempt.json
             /dist/daily/reconciliation-report.json
             /dist/sports-daily/index.json
+            /dist/sports-daily/hourly-recovery.json
             /data/github-readback.json
             /scripts/tennis-hourly-schedule-gate.py
       - name: Test hourly decision boundaries without provider requests
@@ -149,7 +149,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REQUESTED_SCOPE: ${{ inputs.scope || 'hourly' }}
-        run: python3 scripts/tennis-hourly-schedule-gate.py --event "$EVENT_NAME" --requested-scope "$REQUESTED_SCOPE"
+        run: python3 scripts/tennis-hourly-schedule-gate.py --tennis-archive-only --event "$EVENT_NAME" --requested-scope "$REQUESTED_SCOPE"
 
   refresh:
     needs: schedule_gate
@@ -427,7 +427,11 @@ jobs:
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python scripts/check-hourly-sport-recovery.py
-          python scripts/hourly-sport-recovery.py --apply
+          if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
+            python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
+          else
+            python scripts/hourly-sport-recovery.py --apply
+          fi
       - name: Recover tennis Daily reader and saved profile transport only
         if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' && steps.recovery_main.outputs.commit == '' }}
         env:
