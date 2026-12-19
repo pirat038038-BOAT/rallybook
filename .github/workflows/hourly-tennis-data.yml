@@ -159,6 +159,7 @@ jobs:
     outputs:
       verified_commit: ${{ steps.verified_main.outputs.commit }}
       recovery_commit: ${{ steps.recovery_main.outputs.commit }}
+      profile_commit: ${{ steps.profile_refresh.outputs.commit }}
     steps:
       - name: Checkout source and retained history
         uses: actions/checkout@v4
@@ -201,6 +202,7 @@ jobs:
           python scripts/check-daily-reconcile.py
           python scripts/check-hourly-odds.py
       - name: Refresh tennis profiles without the retired source
+        id: profile_refresh
         if: ${{ needs.schedule_gate.outputs.scope != 'publish_only' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -258,6 +260,7 @@ jobs:
               # Keep the validated local commit for the mandatory final push.
               if python scripts/push-verified-main.py; then
                 echo "Career-high commit saved"
+                echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
               else
                 code=$?
                 if [ "$code" = 75 ] && [ -z "$(git status --porcelain --untracked-files=no)" ] && [ ! -d "$(git rev-parse --git-path rebase-merge)" ] && [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then
@@ -392,13 +395,6 @@ jobs:
           fi
           python scripts/push-verified-main.py
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Atomically update the existing Rallybook Site and verify public bytes
-        if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          # Auto checks the real public reader before migrating; an explicit false overrides.
-          RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
-        run: python scripts/publish-github-data.py
       # Keep the verified fixture snapshot exactly as it was if providers failed.
       - name: Review missing football Match IDs against committed history
         if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' }}
@@ -432,13 +428,6 @@ jobs:
           else
             python scripts/hourly-sport-recovery.py --apply
           fi
-      - name: Recover tennis Daily reader and saved profile transport only
-        if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' && steps.recovery_main.outputs.commit == '' }}
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          python scripts/publish-tennis-reader-recovery.py --self-test
-          python scripts/publish-tennis-reader-recovery.py
       - name: Audit five sports separately even when provider refresh fails
         if: ${{ always() && !cancelled() }}
         continue-on-error: true
@@ -454,9 +443,8 @@ jobs:
 
   deploy_independent:
     needs: refresh
-    # A verified commit is required, but a later legacy-site failure must
-    # not prevent the new site from serving that committed release.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '') }}
+    # Roll out only independently validated commits to the Workers site.
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -473,7 +461,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]
