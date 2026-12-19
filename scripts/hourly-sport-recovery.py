@@ -77,6 +77,54 @@ def receipt(report, day):
     return report['provider'], count
 
 
+def badminton_board_receipt(report, day, now):
+    # Persist the actual dated collector evidence, never a timestamp from
+    # publication, a cached observation, or a per-fixture detail response.
+    verified = receipt(report, day)
+    if not verified or verified[0] not in ('Betapilive', 'Scores24'):
+        return None
+    stamp = instant(report.get('checkedAt'))
+    path = urlsplit(report['source']).path.rstrip('/')
+    expected = ('/en' if verified[0] == 'Scores24' else '') + '/badminton/' + day
+    if (path != expected or report.get('scope', 'board') != 'board'
+            or report.get('retainedObservation') or not stamp
+            or not dt.timedelta(0) <= now-stamp <= dt.timedelta(hours=1)):
+        return None
+    if verified[1] == 0 and (report['status'] != 'ok' or report.get('rejected')
+                             or report.get('errors') or report.get('missingPages')):
+        return None
+    return verified
+
+
+def badminton_comparison(prior, published, day, now):
+    audit = runpy.run_path(str(ROOT / 'scripts/badminton-daily-column-check.py'))['audit']
+    day = dt.date.fromisoformat(day)
+    old = {r['id']: r for r in prior['matches']}
+    new = {r['id']: r for r in published['matches']}
+    matched = sorted(old.keys() & new.keys())
+    def compare(a, b):
+        before = {c['column']: c for c in audit(a, None, day, now)['columns']}
+        out = {}
+        for c in audit(b, None, day, now)['columns']:
+            k = c['column']
+            if k in ('rankA', 'rankB', 'rankPointsA', 'rankPointsB'):
+                continue
+            x = before[k]
+            out[k] = dict(beforeAvailable=x['available'], beforeEligible=x['eligible'],
+                          beforePct=x['coveragePct'], afterAvailable=c['available'],
+                          afterEligible=c['eligible'], afterPct=c['coveragePct'],
+                          netAvailableChange=c['available']-x['available'],
+                          additionalTo90=max(0, (9*c['eligible']+9)//10-c['available']))
+        return out
+    return dict(status='observed_snapshot_comparison', beforeRows=len(old), afterRows=len(new),
+                matchedFixtureRows=len(matched), newFixtureIds=len(new.keys()-old.keys()),
+                removedFixtureIds=len(old.keys()-new.keys()), changedOrIncompleteIdentityRows=0,
+                columns=compare(prior, published),
+                matchedFixtureColumns=compare(dict(prior, matches=[old[i] for i in matched]),
+                                              dict(published, matches=[new[i] for i in matched])),
+                rankingScope='private_archive_not_measured', causalRecoveryAttribution=False,
+                requestsAttempted=0)
+
 def native_key(sport, row, side):
     identity = row.get(side + 'Id')
     parts = [row.get('provider'), sport, row.get('gender') or '',
@@ -114,13 +162,15 @@ def verified_row(row, sport, day, providers, now):
         score, winner = score_pair(row.get('score')), row.get('winner')
         if score is None:
             return False
+        if sport == 'badminton' and sorted(score) not in ([0, 2], [1, 2]):
+            return False
         if score[0] == score[1]:
             return sport == 'football' and winner == 'draw'
         return type(winner) is int and winner == (1 if score[0] > score[1] else 2)
     return status in TERMINAL or status in ('scheduled', 'live', 'unconfirmed')
 
 
-def integrate(old, new):
+def integrate(old, new, sport=None):
     """Keep retained values. Observe an exact fixture and verified forward result."""
     scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'gender', 'discipline', 'competition')
     if any(old.get(key) != new.get(key) for key in scope):
@@ -138,6 +188,26 @@ def integrate(old, new):
     if old_status == 'live' and new_status in ('scheduled', 'unconfirmed'):
         return None
     result = {**old, 'checkedAt': new['checkedAt']}
+    if sport == 'badminton' and old.get('source') == new.get('source') and not (
+            old.get('supplemental') or new.get('supplemental')
+            or any(p.get('mappingConflict') for row in (old, new)
+                   for p in row.get('alsoReportedBy', []) if isinstance(p, dict))):
+        # Recover only missing fields with same-fixture native proof; never
+        # substitute inferred round, unknown values, or a conflicting country.
+        proof_map = new.get('fieldEvidence') or {}
+        if isinstance(proof_map, dict):
+            for field in ('country', 'round'):
+                value, proof = new.get(field), proof_map.get(field)
+                if (old.get(field) not in (None, '') or not isinstance(value, str)
+                        or value.strip().casefold() in ('', '-', 'unknown', 'n/a', 'none', 'null', 'tbd', 'tba', 'ไม่ระบุ', 'ไม่มีข้อมูล')
+                        or not isinstance(proof, dict) or not isinstance(old.get('fieldEvidence', {}), dict)
+                        or (field == 'round' and str(new.get('roundBasis', '')).startswith('conflicting_native_'))
+                        or proof.get('provider') != new['provider'] or proof.get('source') != new['source']
+                        or proof.get('sourceMatchId') != new['id']
+                        or instant(proof.get('checkedAt')) != instant(new['checkedAt'])):
+                    continue
+                result[field] = value
+                result['fieldEvidence'] = {**result.get('fieldEvidence', {}), field: proof}
     if new_status == 'completed' and old_status != 'completed':
         result.update(status=new_status, score=new['score'], winner=new['winner'])
         if new.get('statusDetail'):
@@ -173,8 +243,9 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             candidate.get('connectionStatus') not in ('ok', 'partial')):
         raise ValueError('inconsistent_or_stale_board')
     reports = [r for r in meta.get('sources', []) if isinstance(r, dict) and r.get('date') == day]
-    proven_reports = [r for r in reports if receipt(r, day) is not None]
-    providers = {provider for provider, count in (receipt(r, day) for r in proven_reports) if count > 0}
+    read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
+    proven_reports = [r for r in reports if read_receipt(r) is not None]
+    providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
     verified_empty = not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
     if not providers and not verified_empty:
         raise ValueError('no_verified_source_for_day')
@@ -196,7 +267,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             withheld += 1
             continue
         if prev is not None:
-            result = integrate(prev, row)
+            result = integrate(prev, row, sport)
             if result is None:
                 withheld += 1
                 continue
@@ -223,6 +294,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
            'coverage': 'Verified source observations with retained fixtures during an independent hourly recovery',
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
+    if sport == 'badminton':
+        doc['sourceHealth'] = proven_reports
+        doc['errors'] = [r for r in reports if r.get('status') in ('failed', 'partial', 'deferred')]
+        comparison = badminton_comparison(prior, doc, day, now)
+        doc['columnRecoveryResult'] = merged_entry['columnRecoveryResult'] = comparison
     result_history = history
     if new_details:
         rows = sorted([*detail, *new_details.values()], key=lambda row: (row.get('start') or '', row['id']), reverse=True)
