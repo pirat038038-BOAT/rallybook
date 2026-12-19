@@ -661,7 +661,7 @@ function supplementDirectorySides(r,profiles,publication,week,draw){
  for(const side of [r.a,r.b]){
   const names=side.name?.split('/').map(n=>n.trim())||[];
   if(names.length!==(draw==='doubles'?2:1))return [r.a,r.b];
-  const prior=known(side);
+  const prior=draw==='doubles'?(side.members||[]):[side];
   proposals.push(names.map((n,i)=>{
    if(prior[i]?.url)return prior[i];
    const exact=supplementNameKey(n),initials=draw==='singles'&&supplementQualifiedInitials(n);
