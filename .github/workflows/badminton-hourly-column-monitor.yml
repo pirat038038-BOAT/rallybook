@@ -149,6 +149,59 @@ jobs:
           if failed:
               raise SystemExit('Non-ranking coverage below target, unavailable, or the current collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
           PY
+      - name: Restore previous hourly coverage snapshot
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: .badminton-coverage-history
+          key: badminton-coverage-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            badminton-coverage-v1-
+      - name: Compare hourly snapshots and warn on decreases
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, runpy, os
+          current=pathlib.Path('badminton-hourly-coverage.json')
+          if not current.exists(): raise SystemExit('Current audit unavailable')
+          compare=runpy.run_path('scripts/badminton-daily-column-check.py')['compare']
+          history=pathlib.Path('.badminton-coverage-history')
+          history.mkdir(exist_ok=True)
+          results=[]
+          for item in json.loads(current.read_text()):
+              report=item.get('report')
+              if not report or report.get('status')!='observed_board': continue
+              date=report['date']
+              path=history/(date+'.json')
+              if path.exists():
+                  try:
+                      delta=compare(json.loads(path.read_text()),report)
+                  except (ValueError,KeyError,TypeError):
+                      print('::warning::Invalid baseline for '+date)
+                  else:
+                      results.append(delta)
+                      with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                          print('## Hourly comparison '+date,file=f)
+                          print('| Column | Before % | After % | Delta pp | Available change |',file=f)
+                          print('|---|---:|---:|---:|---:|',file=f)
+                          for c in delta['columns']:
+                              print('| {column} | {beforePct} | {afterPct} | {deltaPp} | {availableDelta} |'.format(**c),file=f)
+                              if c['trend']=='decreased':
+                                  print('::warning::'+date+' '+c['column']+' coverage decreased '+str(c['deltaPp'])+' pp')
+              else:
+                  print('Baseline initialized for '+date)
+              path.write_text(json.dumps(report),encoding='utf-8')
+          keep={item['date']+'.json' for item in json.loads(current.read_text())}
+          for path in history.glob('*.json'):
+              if path.name not in keep: path.unlink()
+          pathlib.Path('badminton-hourly-comparison.json').write_text(json.dumps(results),encoding='utf-8')
+          PY
+      - name: Save hourly baseline
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: .badminton-coverage-history
+          key: badminton-coverage-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name != 'pull_request'
         with:
@@ -156,5 +209,6 @@ jobs:
           path: |
             badminton-hourly-coverage.json
             badminton-recovery-queue.json
+            badminton-hourly-comparison.json
             provider-board-health.json
           retention-days: 14

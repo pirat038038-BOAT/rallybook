@@ -143,6 +143,37 @@ def audit(board,sidecar,day,now):
                 scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
                 worldwideCoveragePct=None,requestsAttempted=0)
 
+def compare(before,after):
+    # Compare the same calendar date only; unknown eligibility is not zero.
+    if before.get('status')!='observed_board' or after.get('status')!='observed_board' or before.get('date')!=after.get('date') or before.get('scope')!=after.get('scope'):
+        raise ValueError('incompatible_baseline')
+    first=Q['timestamp'](before.get('checkedAt'))
+    last=Q['timestamp'](after.get('checkedAt'))
+    if not first or not last or first>last:raise ValueError('invalid_baseline_time')
+    def indexed(report):
+        result={}
+        for c in report['columns']:
+            name=c['column'];n=c['eligible'];v=c['available']
+            if name in result or type(n) is not int or type(v) is not int or not 0<=v<=n:raise ValueError('invalid_column')
+            result[name]=(n,v)
+        return result
+    a,b=indexed(before),indexed(after)
+    rows=[]
+    for name in sorted(a.keys()|b.keys()):
+        x,y=a.get(name),b.get(name)
+        p=100*x[1]/x[0] if x and x[0] else None
+        q=100*y[1]/y[0] if y and y[0] else None
+        delta=round(q-p,2) if p is not None and q is not None else None
+        rows.append(dict(column=name,beforeEligible=x[0] if x else None,afterEligible=y[0] if y else None,
+            beforeAvailable=x[1] if x else None,afterAvailable=y[1] if y else None,
+            availableDelta=y[1]-x[1] if x and y else None,
+            beforePct=round(p,2) if p is not None else None,afterPct=round(q,2) if q is not None else None,
+            deltaPp=delta,trend='unknown' if delta is None else 'increased' if delta>0 else 'decreased' if delta<0 else 'unchanged',
+            denominatorChanged=x[0]!=y[0] if x and y else None,targetMet=q>=90 if q is not None else None))
+    return dict(date=after['date'],beforeCheckedAt=before['checkedAt'],afterCheckedAt=after['checkedAt'],
+        beforeRows=before['rows'],afterRows=after['rows'],rowDelta=after['rows']-before['rows'],columns=rows,
+        scope=after['scope'],worldwideCoveragePct=None)
+
 def self_test():
     now=dt.datetime(2026,12,8,20,tzinfo=BKK)
     day=now.date()
@@ -203,18 +234,29 @@ def self_test():
     for change in ({'retainedObservation':True},{'status':'partial'},{'status':'failed'},{'checkedAt':None},{'date':'2026-12-07'},{'scope':'exact_fixture_detail'},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}):
         assert dated_board_health(dict(sourceHealth=[dict(fresh,**change)]),day,now)['status']=='no_verified_fresh_dated_board'
     assert dated_board_health(dict(sourceHealth=[dict(fresh,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]),day,now)['staleProviders']==['Scores24']
+    baseline=dict(report,columns=[dict(column='x',eligible=10,available=5),dict(column='y',eligible=0,available=0)])
+    updated=dict(report,columns=[dict(column='x',eligible=20,available=8),dict(column='y',eligible=1,available=1)])
+    changes=compare(baseline,updated)['columns']
+    assert changes[0]['availableDelta']==3 and changes[0]['deltaPp']==-10 and changes[0]['denominatorChanged']
+    assert changes[1]['deltaPp'] is None and changes[1]['trend']=='unknown'
+    try:compare(baseline,dict(updated,date='2026-12-09'))
+    except ValueError:pass
+    else:raise AssertionError('cross-date baseline accepted')
     print('PASS: stored-board coverage, exact rank binding, category and game eligibility, provider partitions, no writes')
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,default=dt.datetime.now(BKK).date())
     p.add_argument('--summary-only',action='store_true')
+    p.add_argument('--baseline',type=pathlib.Path,help='Earlier JSON audit for the same date')
     a=p.parse_args()
     date=a.date.isoformat()
     path=ROOT/'dist/sports-daily/badminton'/(date+'.json.gz')
     rp=ROOT/'dist/sports-detail/badminton/ranks'/(date+'.json.gz')
     try:
         report=audit(read(path),read(rp) if rp.exists() else None,a.date,dt.datetime.now(BKK))
+        if a.baseline:
+            report['comparison']=compare(json.loads(a.baseline.read_text()),report)
         if a.summary_only:report.pop('providers')
         print(json.dumps(report,ensure_ascii=False,sort_keys=True))
         return 0

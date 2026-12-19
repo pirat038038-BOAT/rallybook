@@ -1451,6 +1451,15 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
  else:
   n=rotation%len(current)
   ordered=current[n:]+current[:n]
+  # Reserve the first two Beta board attempts for badminton on alternate
+  # hours, before other sports or historical pages consume the shared cap.
+  # Keep the existing rotation on other hours and never add requests.
+  if rotation%2==0:
+   priority=[j for j in ordered if j[1]=='badminton']
+   tomorrow=[j for j in remaining if j[0]=='beta' and j[1]=='badminton' and (j[4]-today).days==1]
+   if priority:
+    ordered=priority+tomorrow+[j for j in ordered if j not in priority]
+    for j in tomorrow:remaining.remove(j)
   independent=[pool.submit(fetch,j) for j in early]
   for job in ordered:yield pool.submit(fetch,job).result()
  # Submit remaining original work after all current boards, even when
