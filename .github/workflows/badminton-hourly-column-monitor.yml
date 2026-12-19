@@ -79,18 +79,20 @@ jobs:
               # A newly generated audit is not evidence of a fresh collector.
               stamp=report.get('boardAttemptedAt')
               age=None
+              age_seconds=None
               try:
                   t=dt.datetime.fromisoformat(stamp)
                   if t.tzinfo is not None:
-                      age=round((dt.datetime.now(dt.timezone.utc)-t).total_seconds()/60,1)
+                      age_seconds=(dt.datetime.now(dt.timezone.utc)-t).total_seconds()
+                      age=round(age_seconds/60,1)
               except (TypeError,ValueError,OverflowError):
                   pass
-              freshness='unknown_or_future' if age is None or age<0 else 'fresh' if age<=90 else 'stale'
-              if offset==0 and freshness!='fresh':
+              freshness='unknown_or_future' if age_seconds is None or age_seconds<0 else 'fresh' if age_seconds<=3600 else 'stale'
+              if offset in (0,1) and freshness!='fresh':
                   failed=True
               lines.append(f"Collector attempt age (minutes): {age}; freshness: {freshness}.")
               board_health=report.get('datedBoardHealth',{})
-              if offset==0 and board_health.get('status')!='fresh_dated_board':
+              if offset in (0,1) and board_health.get('status')!='fresh_dated_board':
                   failed=True
               lines.append('Verified dated board freshness: '+str(board_health.get('status','unknown'))+'; providers: '+', '.join(board_health.get('freshProviders',[])))
               recovery={'status':'not_recorded'}
