@@ -10,6 +10,11 @@ for i in range(31*24):
  assert M['reserve_slots'](ledger,t)==[]
 assert sum(len(v) for v in ledger['slots'].values())==3720
 assert M['SPORTS']['tennis']=='tennis' and M['DAY_CAP']==120 and M['MONTH_CAP']==4000
+scoped={'slots':{}}
+assert M['reserve_slots'](scoped,now,{'tennis'})==['tennis']
+assert M['reserve_slots'](scoped,now,{'tennis'})==[]
+assert M['reserve_slots'](scoped,now,{'football','tennis'})==[]
+assert M['quota_slot_status'](scoped,now,{},True)['reservedToday']==1
 assert M['reserve_slots'](ledger,now+dt.timedelta(days=31))
 # A budget exhausted by other reserved slots cannot be exceeded.
 limit={'slots':{'2026-12-other':['x']*4000}}
@@ -450,7 +455,13 @@ for name in ('free-odds-supplement.py','api-football-supplement.py'):
  assert runner.index("'scripts/"+name+"','--reserve'")<runner.index("'scripts/"+name+"','--collect'")
  assert runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/"+name+"','--reserve'")
 workflow=(ROOT/'.github/workflows/hourly-tennis-data.yml').read_text()
-assert 'python scripts/free-odds-supplement.py --reserve' not in workflow
+refresh,odds=workflow.split('  tennis_prices:',1)
+assert 'python scripts/free-odds-supplement.py --reserve' not in refresh
+reserve='python scripts/free-odds-supplement.py --reserve --tennis-only'
+collect='python scripts/free-odds-supplement.py --collect --tennis-only'
+assert odds.count(reserve)==odds.count(collect)==1 and odds.index(reserve)<odds.index(collect)
+assert 'needs: [schedule_gate, refresh]' in odds and "outputs.scope != 'publish_only'" in odds
+assert 'MOVIODDS_FREE_AND_PUBLICATION_APPROVED' in odds and 'dist/moviodds-daily/tennis dist/odds-history/tennis' in odds
 assert 'python scripts/api-football-supplement.py --reserve' not in workflow
 
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
@@ -593,7 +604,7 @@ g=M['reserve'].__globals__
 with tempfile.TemporaryDirectory() as tmp:
  p=pathlib.Path(tmp);ledger_path=p/'ledger.json';ticket=p/'ticket.json'
  initial={'slots':{}};ledger_path.write_text(__import__('json').dumps(initial));before=ledger_path.read_bytes()
- with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'MOVIODDS_FREE_KEY':'synthetic-test-only','RALLYBOOK_API_LIFECYCLE_JSON':'{}','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git,patch.dict(g,{'reserve_on_current_main':lambda: (_ for _ in ()).throw(M['ReservationError']('main advanced; recovery rejected',75))}):
+ with patch.dict(g,{'ROOT':p,'LEDGER':ledger_path,'TICKET':ticket,'now':lambda:now,'enabled':lambda:True}),patch.dict(os.environ,{'MOVIODDS_FREE_KEY':'synthetic-test-only','RALLYBOOK_API_LIFECYCLE_JSON':'{}','GITHUB_ACTIONS':'true','GITHUB_REF':'refs/heads/main'}),patch.object(subprocess,'check_output',side_effect=[sha+'\n','b'*40+'\trefs/heads/main\n']) as preflight,patch.object(subprocess,'run') as git,patch.dict(g,{'reserve_on_current_main':lambda scope=None: (_ for _ in ()).throw(M['ReservationError']('main advanced; recovery rejected',75))}):
   try:M['reserve']();raise AssertionError('Stale checkout reserved quota')
   except M['ReservationError'] as e:assert 'main advanced' in str(e) and e.exit_code==75
   assert preflight.call_count==2 and not git.called
