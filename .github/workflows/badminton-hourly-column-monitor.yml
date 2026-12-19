@@ -158,7 +158,7 @@ jobs:
           restore-keys: |
             badminton-coverage-v1-
       - name: Compare hourly snapshots and warn on decreases
-        if: always() && github.event_name != 'pull_request'
+        if: always()
         run: |
           python3 - <<'PY'
           import json, pathlib, runpy, os
@@ -190,7 +190,12 @@ jobs:
                                   print('::warning::'+date+' '+c['column']+' coverage decreased '+str(c['deltaPp'])+' pp')
               else:
                   print('Baseline initialized for '+date)
-              path.write_text(json.dumps(report),encoding='utf-8')
+              # Preserve the last usable baseline when the collector returns an
+              # empty or stale board; still report the current comparison above.
+              if report.get('rows',0)>0 and item.get('collectorFreshness')=='fresh' and report.get('datedBoardHealth',{}).get('status')=='fresh_dated_board':
+                  path.write_text(json.dumps(report),encoding='utf-8')
+              else:
+                  print('::warning::Preserving usable baseline for '+date+'; current board empty or freshness unverified')
           keep={item['date']+'.json' for item in json.loads(current.read_text())}
           for path in history.glob('*.json'):
               if path.name not in keep: path.unlink()
