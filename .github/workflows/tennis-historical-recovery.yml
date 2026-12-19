@@ -48,6 +48,15 @@ jobs:
           assert 'legacy_tennis_retired=true' in refresh
           assert 'refresh-sports-daily.py' in refresh and 'run-github-refresh.py' not in refresh
           assert 'legacy_tennis_retired' in by_id['recovery_main']['if']
+          assert '--tennis-archive-only --apply' in by_id['recovery_main']['run']
+          assert any('--tennis-archive-only' in step.get('run', '') for step in hourly['jobs']['schedule_gate']['steps'])
+          import datetime as dt
+          import runpy
+          mod = runpy.run_path('scripts/hourly-sport-recovery.py')
+          proof = mod['archive_recovery_proof']
+          now = dt.datetime.now(dt.timezone.utc)
+          assert proof(True, {}, {}, now) == {'state': 'retired_archive_only', 'fixtureProvider': 'LiveTennisAPI'}
+          assert proof(False, {}, {}, now) is None
           for key in ('tennis_today_proof', 'verified_main'):
               assert "== 'publish_only'" in by_id[key]['if']
           assert any('--no-explorer-network' in step.get('run', '') for step in steps)
