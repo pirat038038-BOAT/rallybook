@@ -36,7 +36,9 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python3 scripts/badminton-provider-board-health.py --today-tomorrow --require-recent-board > provider-board-health.json
       - name: Audit Bangkok yesterday through two days ahead without provider requests
-        if: always() && github.event_name != 'pull_request'
+        if: always()
+        env:
+          AUDIT_EVENT: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
           import datetime as dt, json, subprocess, os, pathlib, gzip
@@ -146,7 +148,7 @@ jobs:
                   matchedFixtureRows=item.get('collectorRecoveryComparison',{}).get('matchedFixtureRows'),
                   matchedFixtureChanges={k:v['netAvailableChange'] for k,v in item.get('collectorRecoveryComparison',{}).get('matchedFixtureColumns',{}).items() if v.get('netAvailableChange')})
               print('BADMINTON_COVERAGE '+json.dumps(compact,sort_keys=True),flush=True)
-          if failed:
+          if failed and os.environ.get('AUDIT_EVENT')!='pull_request':
               raise SystemExit('Non-ranking coverage below target, unavailable, or the current collector attempt/source board not verified fresh; inspect summary. Private ranking coverage is unverified.')
           PY
       - name: Restore previous hourly coverage snapshot
