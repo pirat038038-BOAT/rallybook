@@ -1306,3 +1306,26 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(api.bindTennisWinnerPrices([mk(fixture,'LiveTennisAPI'),mk(market),mk({...market,id:'mo-tennis-duplicate'})]).length,3);
  console.log('PASS: tennis winner prices require one exact fixture, bookmaker, pair, phase, time, draw and edition; reversed prices align to A/B');
 }
+{
+ const day='2026-12-19', at='2026-12-19T06:00:00Z', start='2026-12-19T07:30:00Z', now=Date.parse('2026-12-19T06:15:00Z');
+ const source='https://moviodds.com/odds?sport=tennis';
+ const live={id:'lta-tennis-77',a:'Ivanova/ Kostova',b:'Garnevska/ Simeonova',competition:'W15 Antalya 12',gender:'women',start,time:'14:30',status:'scheduled',checkedAt:at};
+ const m={id:'mo-tennis-19-proven',a:'Ivanova/Kostova',b:'Garnevska/Simeonova',competition:'W15 Antalya WD',start,time:'14:30',status:'scheduled',checkedAt:at,prices:[1.62,2.20],
+  priceInfo:{provider:'MoviOdds',source,market:'match_winner',phase:'source_display',sameBookmaker:true,checkedAt:at,sides:[{price:1.62,bookmaker:'bet365'},{price:2.2,bookmaker:'bet365'}]}};
+ const from=(v,p)=>api.supplementalTennisRow(v,day,p), l=from(live,'LiveTennisAPI');
+ const pair=(x=m,more=[])=>api.bindTennisWinnerPrices([l,from(x),...more],now);
+ assert.equal(pair().length,1);assert.deepEqual(Array.from(pair()[0].prices),[1.62,2.2]);
+ for(const x of [{...m,competition:'W15 Antalya 3 WD'},{...m,competition:'W15 Antalya'},{...m,a:'Ivanova/ Other'},{...m,competition:'W50 Antalya WD'}])assert.equal(pair(x).length,2);
+ const otherEdition=from({...live,id:'lta-tennis-fixture-78',competition:'W15 Antalya 13',a:'Different/Pair',dateBasis:'provider_event_date',start:null},'LiveTennisAPI');
+ assert.equal(pair(m,[otherEdition]).length,3);
+ const exact=from({...m,id:'mo-tennis-22-copy',competition:'W15 Antalya 12 WD'});
+ assert.equal(pair(m,[exact]).length,3);
+ const gz=n=>JSON.parse(require('zlib').gunzipSync(fs.readFileSync(n)));
+ if(process.env.RALLYBOOK_TENNIS_FIXTURES&&process.env.RALLYBOOK_TENNIS_MOVI){
+  const fixtures=gz(process.env.RALLYBOOK_TENNIS_FIXTURES), odds=gz(process.env.RALLYBOOK_TENNIS_MOVI);
+  const input=[...fixtures.matches.map(v=>api.supplementalTennisRow(v,fixtures.date,'LiveTennisAPI')),...odds.matches.map(v=>api.supplementalTennisRow(v,odds.date))];
+  const decoded=api.bindTennisWinnerPrices(input,Date.parse(odds.checkedAt)+60000);
+  console.log('READBACK REPLAY',JSON.stringify({day:day,pairs:decoded.filter(x=>x.provider==='LiveTennisAPI'&&x.priceInfo?.fixtureSourceId).length,retainedSource:decoded.filter(x=>x.provider==='MoviOdds'&&x.prices?.every(n=>typeof n==='number'&&n>1)).length}));
+ }
+ console.log('PASS: ITF edition omission requires same four exact names, one daily edition, official draw tag and exact instant');
+}
