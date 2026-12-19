@@ -92,9 +92,8 @@ on:
       - "scripts/push-verified-main.py"
       - "scripts/check-odds-trends.cjs"
   schedule:
-    # Multiple trigger opportunities; freshness gate below avoids redundant provider requests.
-    # GitHub-hosted scheduled runs are best-effort, not a guaranteed hourly SLA.
-    - cron: "17,37,57 * * * *"
+    # Tennis has its own schedule. Avoid using the retired cache as a retry trigger.
+    - cron: "17 * * * *"
   workflow_run:
     workflows: ["Football standings public watchdog"]
     types: [completed]
@@ -140,6 +139,7 @@ jobs:
             /dist/daily/last-attempt.json
             /dist/daily/reconciliation-report.json
             /dist/sports-daily/index.json
+            /dist/sports-daily/hourly-recovery.json
             /data/github-readback.json
             /scripts/tennis-hourly-schedule-gate.py
       - name: Test hourly decision boundaries without provider requests
@@ -149,7 +149,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REQUESTED_SCOPE: ${{ inputs.scope || 'hourly' }}
-        run: python3 scripts/tennis-hourly-schedule-gate.py --event "$EVENT_NAME" --requested-scope "$REQUESTED_SCOPE"
+        run: python3 scripts/tennis-hourly-schedule-gate.py --tennis-archive-only --event "$EVENT_NAME" --requested-scope "$REQUESTED_SCOPE"
 
   refresh:
     needs: schedule_gate
@@ -159,6 +159,7 @@ jobs:
     outputs:
       verified_commit: ${{ steps.verified_main.outputs.commit }}
       recovery_commit: ${{ steps.recovery_main.outputs.commit }}
+      profile_commit: ${{ steps.profile_refresh.outputs.commit }}
     steps:
       - name: Checkout source and retained history
         uses: actions/checkout@v4
@@ -200,7 +201,8 @@ jobs:
         run: |
           python scripts/check-daily-reconcile.py
           python scripts/check-hourly-odds.py
-      - name: Refresh saved tennis career-high profiles independently
+      - name: Refresh tennis profiles without the retired source
+        id: profile_refresh
         if: ${{ needs.schedule_gate.outputs.scope != 'publish_only' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -226,7 +228,11 @@ jobs:
           git add data/tennis-career-high-cadence.json
           git commit -m "Reserve hourly tennis career-high collection"
           python scripts/push-verified-main.py
-          if timeout 150s python scripts/refresh-explorer-career-high.py; then
+          # Preserve verified archive keys and use independent profile evidence.
+          if ! timeout 30s python scripts/refresh-wikidata-tennis-physical.py; then
+            echo "::warning::Wikidata profile batch unavailable; retain verified fields"
+          fi
+          if timeout 150s python scripts/refresh-explorer-career-high.py --no-explorer-network; then
             python scripts/check-career-high.py
             node scripts/audit-daily-career-high-local.cjs
             git config user.name "rallybook-hourly-bot"
@@ -254,6 +260,7 @@ jobs:
               # Keep the validated local commit for the mandatory final push.
               if python scripts/push-verified-main.py; then
                 echo "Career-high commit saved"
+                echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
               else
                 code=$?
                 if [ "$code" = 75 ] && [ -z "$(git status --porcelain --untracked-files=no)" ] && [ ! -d "$(git rev-parse --git-path rebase-merge)" ] && [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then
@@ -273,9 +280,9 @@ jobs:
           RALLYBOOK_BWF_RANKING_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED }}
           RALLYBOOK_BWF_RANKING_FEED_URL: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_URL }}
         run: python scripts/fetch-badminton-ranking-feed.py
-      # API quota is now reserved immediately before each optional collector
-      # inside run-github-refresh.py, with the same authorized main-only checks.
-      - name: Refresh all five sports (full historical enrichment once per Bangkok day)
+      # Four-sport adapters keep their existing provider limits; tennis quota
+      # stays isolated in live-tennis-free.yml.
+      - name: Refresh four sports; tennis is published by the LiveTennisAPI workflow
         id: provider_refresh
         if: ${{ needs.schedule_gate.outputs.scope != 'publish_only' }}
         env:
@@ -303,7 +310,11 @@ jobs:
           SPORTSAPI_BADMINTON_PUBLICATION_APPROVED: ${{ vars.SPORTSAPI_BADMINTON_PUBLICATION_APPROVED }}
           MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
           MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
-        run: python scripts/run-github-refresh.py
+        run: |
+          set -euo pipefail
+          echo "legacy_tennis_retired=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::TennisExplorer is archive-only. LiveTennisAPI publishes current tennis fixtures and verified scores separately."
+          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --seconds 80
       - name: Validate saved source evidence for publication-only retry
         if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         env:
@@ -329,6 +340,7 @@ jobs:
           print('Retrying committed snapshot from',proof['sourceUpdatedAt'],'without provider requests or changing source freshness')
           PY
       - name: Verify A/B identity, history and authenticated publication
+        if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
@@ -354,6 +366,7 @@ jobs:
           python scripts/check-public-readback.py
       - name: Require today's actual source evidence
         id: tennis_today_proof
+        if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         run: |
           python - <<'PY'
           import datetime as dt,json,pathlib
@@ -364,11 +377,13 @@ jobs:
               raise SystemExit('No verified current-day evidence; retain last published snapshot')
           PY
       - name: Build verified Football league master from retained archives
+        if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         run: |
           node scripts/football-v12-league-master.cjs dist/sports-detail/football/league-master.json.gz
           node scripts/check-football-v12-league-master.cjs --retained
       - name: Preserve verified data on private main
         id: verified_main
+        if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -380,48 +395,39 @@ jobs:
           fi
           python scripts/push-verified-main.py
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Atomically update the existing Rallybook Site and verify public bytes
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-          # Auto checks the real public reader before migrating; an explicit false overrides.
-          RALLYBOOK_MULTIPART_PUBLICATION_APPROVED: ${{ vars.RALLYBOOK_MULTIPART_PUBLICATION_APPROVED || 'auto' }}
-        run: python scripts/publish-github-data.py
       # Keep the verified fixture snapshot exactly as it was if providers failed.
       - name: Review missing football Match IDs against committed history
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' }}
         continue-on-error: true
         run: |
           python3 scripts/review-football-daily-id-recovery.py --self-test
           python3 scripts/review-football-daily-id-recovery.py
       - name: Preview volleyball detail route recovery against committed history
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' }}
         continue-on-error: true
         run: |
           python3 scripts/review-volleyball-detail-recovery.py --self-test
           python3 scripts/review-volleyball-detail-recovery.py
       - name: Plan narrow four-sport recovery against committed baseline
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.provider_refresh.outputs.legacy_tennis_retired == 'true' }}
         continue-on-error: true
         run: |
           python3 scripts/plan-independent-sports-recovery.py --self-test
           python3 scripts/plan-independent-sports-recovery.py
       - name: Publish verified four-sport boards independently of tennis
         id: recovery_main
-        if: ${{ failure() && (steps.provider_refresh.outcome == 'failure' || steps.tennis_today_proof.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.provider_refresh.outputs.legacy_tennis_retired == 'true' || (failure() && steps.tennis_today_proof.outcome == 'failure')) }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python scripts/check-hourly-sport-recovery.py
-          python scripts/hourly-sport-recovery.py --apply
-      - name: Recover tennis Daily reader and saved profile transport only
-        if: ${{ failure() && steps.provider_refresh.outcome == 'failure' && steps.recovery_main.outputs.commit == '' }}
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          python scripts/publish-tennis-reader-recovery.py --self-test
-          python scripts/publish-tennis-reader-recovery.py
+          if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
+            python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
+          else
+            python scripts/hourly-sport-recovery.py --apply
+          fi
       - name: Audit five sports separately even when provider refresh fails
         if: ${{ always() && !cancelled() }}
         continue-on-error: true
@@ -437,9 +443,8 @@ jobs:
 
   deploy_independent:
     needs: refresh
-    # A verified commit is required, but a later legacy-site failure must
-    # not prevent the new site from serving that committed release.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '') }}
+    # Roll out only independently validated commits to the Workers site.
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -456,7 +461,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]
