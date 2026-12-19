@@ -74,6 +74,29 @@ def valid_final_result(row, stamp):
     return all(a!=b for a,b in played) and sets==[sum(a>b for a,b in played),sum(b>a for a,b in played)]
 
 
+def valid_match_fields(row,stamp):
+    if 'matchFields' not in row:return True
+    f=row['matchFields']
+    if (not isinstance(f,dict) or set(f)-{'draw','binding','observedAt','surface','indoor','tier','ranks'} or
+        f.get('draw') not in ('singles','doubles') or not re.fullmatch(r'[0-9a-f]{64}',str(f.get('binding',''))) or
+        not re.fullmatch(r'lta-tennis-[1-9][0-9]*',str(row.get('id',''))) or row.get('start') is None):
+        return False
+    seen=clock(f['observedAt'])
+    if not dt.timedelta(days=-7)<=seen-stamp<=dt.timedelta(minutes=10):return False
+    if ('surface' in f and f['surface'] not in ('hard','clay','grass') or
+        'indoor' in f and type(f['indoor']) is not bool or
+        'tier' in f and (not isinstance(f['tier'],str) or not re.fullmatch(r'[a-z0-9_]{1,30}',f['tier']))):
+        return False
+    if 'ranks' in f:
+        if f['draw']!='singles' or not isinstance(f['ranks'],list) or len(f['ranks'])!=2:return False
+        for rank in f['ranks']:
+            if rank is None:continue
+            if (not isinstance(rank,dict) or set(rank)!={'rank','checkedAt'} or type(rank['rank']) is not int or
+                not 1<=rank['rank']<=10000 or not dt.timedelta(0)<=seen-clock(rank['checkedAt'])<=dt.timedelta(days=7)):
+                return False
+    return True
+
+
 def validate(raw, day):
     doc = json.loads(gzip.decompress(raw))
     if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
@@ -96,14 +119,20 @@ def validate(raw, day):
     seen = set()
     for row in rows:
         mid = row.get('id', '')
-        start = clock(row['start']).astimezone(TZ)
-        if (not re.fullmatch(r'lta-tennis-[1-9][0-9]*', mid) or mid in seen or row.get('date') != day
+        provisional=isinstance(mid,str) and re.fullmatch(r'lta-tennis-fixture-[1-9][0-9]*',mid)
+        date_only=row.get('dateBasis')=='provider_event_date'
+        start=clock(row['start']).astimezone(TZ) if row.get('start') is not None else None
+        timing_ok=(row.get('start') is None and row.get('time') is None and
+                   row.get('status') not in ('scheduled','live') and not {'liveSnapshot','finalResult'} & row.keys()) if date_only else (
+                   'dateBasis' not in row and start is not None and start.date().isoformat()==day and
+                   row.get('time')==start.strftime('%H:%M'))
+        if (not re.fullmatch(r'lta-tennis-(?:fixture-)?[1-9][0-9]*', mid) or mid in seen or row.get('date') != day
                 or row.get('provider') != doc['provider'] or row.get('checkedAt') != doc['checkedAt']
-                or row.get('status') not in STATUSES or not valid_round(row) or start.date().isoformat() != day
-                or row.get('time') != start.strftime('%H:%M')
+                or row.get('status') not in STATUSES or not valid_round(row) or not timing_ok
+                or (provisional and (row.get('status') in ('live','completed') or {'liveSnapshot','finalResult'} & row.keys()))
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
                 or (row['status'] == 'scheduled' and start <= stamp)
-                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp) or not valid_final_result(row,stamp)):
+                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp) or not valid_final_result(row,stamp) or not valid_match_fields(row,stamp)):
             raise ValueError('Invalid fixture evidence')
         seen.add(mid)
     return doc
@@ -207,6 +236,10 @@ def self_test():
            'scope':{'endpoint':'/fixtures','rowsReturned':200,'offset':0,'limit':200},'matches':[row]}
     pack = lambda d: gzip.compress(json.dumps(d).encode())
     t = clock(doc['checkedAt'])
+    dated={**row,'id':'lta-tennis-fixture-1','start':None,'time':None,'status':'unconfirmed','dateBasis':'provider_event_date'}
+    assert valid_match_fields(dated,clock(row['checkedAt']))
+    assert not valid_match_fields({**dated,'matchFields':{'draw':'singles','binding':'a'*64,'observedAt':row['checkedAt']}},clock(row['checkedAt']))
+    assert validate(pack({**doc,'matches':[dated]}),day)['matches'][0]['time'] is None
     assert decision(None,day,t)=='collect'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=37,seconds=59))=='reuse'
     assert decision(pack(doc),day,t+dt.timedelta(minutes=38))=='collect'

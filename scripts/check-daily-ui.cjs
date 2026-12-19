@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={dailySourceHealthModel,dailySourceHealthHTML,tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tennisLevelGroups,levelLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,enrichSupplementRows,liveTennisDailySummary,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={dailySourceHealthModel,dailySourceHealthHTML,tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tennisLevelGroups,levelLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,supplementalTennisRow,supplementalTennisCells,liveDailyFieldCoverage,liveDailyFieldCoverageHTML,enrichSupplementRows,liveTennisDailySummary,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -1260,4 +1260,26 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const tournament=api.supplementalTennisRow({...fixture,competition:'Test Open (France) - Qualification',isQualifying:false,roundCode:'SF'},day,'LiveTennisAPI');
  assert.equal(tournament.round,'รอบคัดเลือก');
  console.log('PASS retained same-edition profile identity, dated ranks, prize and match-source isolation');
+}
+
+{
+ const day='2026-12-19', stamp=day+'T04:00:00Z';
+ const untimed=api.supplementalTennisRow({id:'lta-tennis-fixture-17',competition:'Exact open',gender:'women',status:'unconfirmed',
+  a:'A One',b:'B Two',start:null,time:null,dateBasis:'provider_event_date',checkedAt:stamp},day,'LiveTennisAPI');
+ assert(api.supplementalTennisCells(untimed).includes('วันที่ตามต้นทาง'));
+ const native=api.supplementalTennisRow({id:'lta-tennis-19',competition:'Exact open',gender:'women',status:'completed',
+  a:'A One',b:'B Two',start:day+'T03:00:00Z',time:'10:00',checkedAt:stamp,
+  matchFields:{draw:'singles',tier:'wta_125',surface:'hard',indoor:true,observedAt:stamp,ranks:[{rank:29,checkedAt:stamp},null]}},day,'LiveTennisAPI');
+ assert.equal(native.event.level,'WTA 125');assert.equal(native.event.venue,'I');assert.equal(native.a.providerRank.rank,29);
+ assert(api.supplementalTennisCells(native).includes('อันดับเดี่ยวที่ LiveTennisAPI'));
+ const coverage=api.liveDailyFieldCoverage([untimed,native,{...native,provider:'MoviOdds'}]);
+ const by=Object.fromEntries(coverage.rows.map(x=>[x.label,[x.shown,x.eligible]]));
+ assert.equal(coverage.fixtures,2);
+ assert.equal(JSON.stringify(by['วันและเวลาไทย']),'[1,2]');
+ assert.equal(JSON.stringify(by['อันดับ A']),'[1,2]');
+ assert.equal(JSON.stringify(by['ราคา A']),'[0,2]');
+ assert.equal(JSON.stringify(by['ผลจบพร้อมสกอร์']),'[0,1]');
+ assert.equal(JSON.stringify(api.liveDailyFieldCoverage([untimed]).rows.find(x=>x.label==='สกอร์รายเซต').eligible),'0');
+ assert(api.liveDailyFieldCoverageHTML([native]).includes('ความครบของคอลัมน์'));
+ console.log('PASS Tennis Daily exact native rank/venue and coverage eligibility, unknown prices, date-only fixture');
 }

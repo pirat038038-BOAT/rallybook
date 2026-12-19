@@ -50,7 +50,7 @@ async function verify(day){
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
-   round:el.cells[2].dataset.exportRound,resultLabel:el.cells[10].textContent,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
+   round:el.cells[2].dataset.exportRound,time:el.cells[0].dataset.exportTime,dateLabel:el.cells[0].textContent,resultLabel:el.cells[10].textContent,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
   const observed=new Map(rows.map(row=>[row.id,row]));
   assert.equal(rows.length,doc.matches.length);
   for(const match of doc.matches){
@@ -60,7 +60,11 @@ async function verify(day){
    if(match.status==='unconfirmed')assert.equal(row.status,'unconfirmed');
    if(match.isQualifying===true)assert.equal(row.round,match.roundLabel||'รอบคัดเลือก');
    if(match.roundCode)assert(row.round);
-   if(match.isQualifying===undefined)assert.equal(row.round,'');
+   if(match.isQualifying===undefined&&!/\s-\sQualification$/i.test(match.competition))assert.equal(row.round,'');
+   if(match.dateBasis==='provider_event_date'){
+     assert.equal(row.time,'');
+     assert(row.dateLabel.includes('วันที่ตามต้นทาง'));
+   }
    if(match.finalResult){
      assert.equal(match.status,'completed');
      assert(row.resultLabel.includes('ผู้ชนะ: '+(match.finalResult.winnerSide===1?match.a:match.b)));
