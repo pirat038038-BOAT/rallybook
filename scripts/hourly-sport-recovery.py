@@ -481,17 +481,11 @@ def push_assets(base, assets):
         return commit
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--apply', action='store_true')
-    args = parser.parse_args()
-    if args.apply and (os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook'
-                       or os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_ACTIONS') != 'true'):
-        raise SystemExit('Authorized main workflow only')
-    now = dt.datetime.now(TZ)
-    attempt = load((ROOT / 'dist/daily/last-attempt.json').read_bytes())
+def archive_recovery_proof(mode, attempt, report, now):
+    """Explicit cutover never manufactures a recent TennisExplorer outage."""
+    if mode:
+        return {'state': 'retired_archive_only', 'fixtureProvider': 'LiveTennisAPI'}
     outage = attempt.get('listingOutage', {})
-    report = load((ROOT / 'dist/daily/reconciliation-report.json').read_bytes())
     proof = any(isinstance(p, dict) and p.get('sourceDate') == now.date().isoformat() and
                 type(p.get('matches')) is int and p['matches'] > 0 and not p.get('error')
                 for p in report.get('sourcePages', []))
@@ -499,6 +493,26 @@ def main():
               type(outage.get('failedPages')) is int and outage['failedPages'] > 0)
     unverified_today = (attempt.get('status') == 'updated' and report.get('startedAt') == attempt.get('startedAt') and not proof)
     if not PLAN['recent'](attempt.get('finishedAt'), now) or not (failed or unverified_today):
+        return None
+    return {'state': 'retained', 'attemptedAt': attempt['finishedAt'], 'failedPages': outage.get('failedPages'),
+            'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
+                                    if isinstance(r, dict) and isinstance(r.get('kind'), str)})}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--tennis-archive-only', action='store_true')
+    args = parser.parse_args()
+    if args.apply and (os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook'
+                       or os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_ACTIONS') != 'true'):
+        raise SystemExit('Authorized main workflow only')
+    now = dt.datetime.now(TZ)
+    attempt, report = ({}, {}) if args.tennis_archive_only else (
+        load((ROOT / 'dist/daily/last-attempt.json').read_bytes()),
+        load((ROOT / 'dist/daily/reconciliation-report.json').read_bytes()))
+    outage = archive_recovery_proof(args.tennis_archive_only, attempt, report, now)
+    if not outage:
         print('Independent recovery skipped: no current tennis listing failure or proof gap')
         return
     base = git('rev-parse', 'HEAD').decode().strip()
@@ -511,10 +525,7 @@ def main():
         return read_committed('dist/' + path)
     def read_new(path):
         return (ROOT / 'dist' / path).read_bytes()
-    assets, status = bundle(read_old, read_new, now, {
-        'state': 'retained', 'attemptedAt': attempt['finishedAt'], 'failedPages': outage.get('failedPages'),
-        'failureKinds': sorted({r.get('kind') for r in outage.get('failedDates', [])
-                                if isinstance(r, dict) and isinstance(r.get('kind'), str)})})
+    assets, status = bundle(read_old, read_new, now, outage)
     print(json.dumps(status, ensure_ascii=False))
     refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
