@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-provider-board-health.py'
       - 'scripts/badminton-data-quality.py'
       - 'scripts/badminton-title-level.py'
       - 'scripts/check-badminton-title-level.py'
@@ -23,6 +24,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 scripts/badminton-daily-column-check.py --self-test
       - run: python3 scripts/check-badminton-title-level.py
+      - name: Test exact-date provider freshness
+        run: python3 scripts/badminton-provider-board-health.py --self-test
+      - name: Audit today and tomorrow provider observations
+        run: python3 scripts/badminton-provider-board-health.py --today-tomorrow > provider-board-health.json
       - name: Audit stored daily snapshot (no network requests)
         env:
           AUDIT_DATE: ${{ inputs.date }}
@@ -88,6 +93,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: badminton-daily-column-report
-          path: daily-column-report.json
+          path: |
+            daily-column-report.json
+            provider-board-health.json
           if-no-files-found: ignore
           retention-days: 7
