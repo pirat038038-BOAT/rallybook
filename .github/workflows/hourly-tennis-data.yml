@@ -441,10 +441,57 @@ jobs:
           python3 scripts/preflight-independent-sports.py --self-test
           python3 scripts/preflight-independent-sports.py
 
+  tennis_prices:
+    needs: [schedule_gate, refresh]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.schedule_gate.result == 'success' && needs.schedule_gate.outputs.scope != 'publish_only' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      commit: ${{ steps.odds.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 40
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - name: Collect one authorized tennis odds board using the shared ledger
+        id: odds
+        env:
+          MOVIODDS_FREE_KEY: ${{ secrets.MOVIODDS_FREE_KEY }}
+          MOVIODDS_FREE_AND_PUBLICATION_APPROVED: ${{ vars.MOVIODDS_FREE_AND_PUBLICATION_APPROVED }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MOVIODDS_FREE_KEY" || "$MOVIODDS_FREE_AND_PUBLICATION_APPROVED" != yes ]]; then
+            echo 'Tennis prices not collected: free key or publication approval missing.'
+            exit 0
+          fi
+          python scripts/free-odds-supplement.py --reserve --tennis-only
+          python scripts/free-odds-supplement.py --collect --tennis-only > "$RUNNER_TEMP/tennis-odds-result.json"
+          python - <<'PYREPORT'
+          import json, os
+          from pathlib import Path
+          report=json.loads((Path(os.environ['RUNNER_TEMP'])/'tennis-odds-result.json').read_text())
+          result=report.get('sports',{}).get('tennis',{})
+          print(json.dumps({'status':report.get('status'),'skip':report.get('latestSkipReason'),
+                            'tennis':{k:result.get(k) for k in ('status','httpStatus','sourceMatches','matched','supplementalMatches','supplementalQuotes')}}))
+          PYREPORT
+          git config user.name rallybook-hourly-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A -- data/free-odds-last-attempt.json data/moviodds-mapping/tennis.json dist/moviodds-daily/tennis dist/odds-history/tennis
+          if git diff --cached --quiet; then exit 0; fi
+          if git diff --cached --name-only | grep -q '^dist/'; then publish=yes; else publish=no; fi
+          git commit -m "Record bounded Tennis Daily price collection"
+          python scripts/push-verified-main.py
+          if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+
   deploy_independent:
-    needs: refresh
+    needs: [refresh, tennis_prices]
     # Roll out only independently validated commits to the Workers site.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.tennis_prices.outputs.commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -461,7 +508,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.tennis_prices.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]

@@ -21,15 +21,16 @@ def now():return dt.datetime.now(dt.timezone.utc)
 def enabled():
  return bool(os.environ.get('MOVIODDS_FREE_KEY')) and os.environ.get('MOVIODDS_FREE_AND_PUBLICATION_APPROVED')=='yes'
 def slot(t):return t.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H')
-def reserve_slots(ledger,t):
+def reserve_slots(ledger,t,scope=None):
  hour=slot(t);month=hour[:7];day=hour[:10]
  slots=ledger.setdefault('slots',{})
  if hour in slots:return []
  month_used=sum(len(v) for k,v in slots.items() if k.startswith(month))
  day_used=sum(len(v) for k,v in slots.items() if k.startswith(day))
- count=max(0,min(len(SPORTS),MONTH_CAP-month_used,DAY_CAP-day_used))
+ keys=[sport for sport in SPORTS if scope is None or sport in scope]
+ count=max(0,min(len(keys),MONTH_CAP-month_used,DAY_CAP-day_used))
  # Rotate the first sport when fewer than five slots remain.
- keys=list(SPORTS);i=t.hour%len(keys);selected=(keys[i:]+keys[:i])[:count]
+ i=t.hour%len(keys) if keys else 0;selected=(keys[i:]+keys[:i])[:count]
  if selected:slots[hour]=selected
  return selected
 def quota_slot_status(ledger,t,last,configured):
@@ -102,7 +103,7 @@ def report_ledger():
   return snapshot['ledger']
  return read(LEDGER,{'slots':{}})
 
-def reserve_on_current_main():
+def reserve_on_current_main(scope=None):
  # A concurrent code merge must not force a dirty refresh to checkout or
  # rebase unverified data. Build a ledger-only commit on the fetched tip,
  # using an isolated Git index. Normal non-force push is the atomic gate.
@@ -127,7 +128,7 @@ def reserve_on_current_main():
  if not LIFECYCLE['request_allowed']('moviodds',os.environ,t):return t,[]
  if last.get('blockedMonth')==slot(t)[:7]:
   quota_snapshot(ledger);return t,[]
- sports=reserve_slots(ledger,t)
+ sports=reserve_slots(ledger,t,scope)
  if not sports:
   quota_snapshot(ledger);return t,[]
  with tempfile.TemporaryDirectory() as folder:
@@ -145,7 +146,7 @@ def reserve_on_current_main():
  quota_snapshot(ledger)
  return t,sports
 
-def reserve():
+def reserve(scope=None):
  TICKET.unlink(missing_ok=True)
  quota_snapshot_path().unlink(missing_ok=True)
  if not enabled():print('Free supplement disabled: missing free key or publication approval');return
@@ -153,12 +154,12 @@ def reserve():
  last=read(ROOT/'data/free-odds-last-attempt.json',{})
  if last.get('blockedMonth')==slot(now())[:7]:print('Free supplement paused after provider rate limit until next UTC month');return
  if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('GITHUB_REF')!='refs/heads/main':raise RuntimeError('Only serialized main workflow can reserve requests')
- t=now();ledger=read(LEDGER,{'slots':{}});sports=reserve_slots(ledger,t)
+ t=now();ledger=read(LEDGER,{'slots':{}});sports=reserve_slots(ledger,t,scope)
  if not sports:return
  try:verify_reservation_head()
  except ReservationError as e:
   if e.exit_code!=75:raise
-  t,sports=reserve_on_current_main()
+  t,sports=reserve_on_current_main(scope)
   if sports:save(TICKET,{'slot':slot(t),'sports':sports,'run':os.environ.get('GITHUB_RUN_ID'),'attempt':os.environ.get('GITHUB_RUN_ATTEMPT')})
   return
  # The later non-force push remains the authoritative race-safe gate.
@@ -2947,12 +2948,13 @@ def import_collected_board(payload,sport,stamp,dist=D):
  result=import_board(payload,sport,stamp,dist)
  return {'status':'ok',**result,**({'collectionReadiness':readiness,'imported':True} if readiness is not None else {})}
 
-def collect():
+def collect(scope=None):
  ticket=read(TICKET,{})
  TICKET.unlink(missing_ok=True)
  report={'enabled':enabled(),'attemptedAt':now().isoformat(),'sports':{},'status':'disabled_or_no_reserved_slot'}
  if not enabled():return {**report,'status':'disabled_missing_key_or_approval'}
  if not ticket.get('sports'):return {**report,'status':'no_reserved_slot'}
+ if scope is not None and any(s not in scope for s in ticket['sports']):return {**report,'status':'reservation_scope_mismatch'}
  if ticket.get('run')!=os.environ.get('GITHUB_RUN_ID') or ticket.get('attempt')!=os.environ.get('GITHUB_RUN_ATTEMPT'):return {**report,'status':'reservation_run_mismatch'}
  # Do not spend slots allocated to another UTC hour/month after a long job.
  if slot(now())!=ticket['slot']:return {**report,'status':'expired_reservation'}
@@ -3728,13 +3730,14 @@ def report_plan():
  'coverage':cov,'tennisSupplementEfficiency':tennis_supplement_efficiency(cov),'supplementalDaily':{'mode':'separate_overlay','additionalRequests':0,'status':overlay_status,'counts':overlay_counts,'primaryCoverageUnchanged':True},'recoveryPlanning':{'mode':'read_only_no_extra_requests','status':recovery_status,'sports':{k:{x:y for x,y in v.items() if x!='fixtures'} for k,v in recovery.items()}}}
 if __name__=='__main__':
  import sys
+ scope={'tennis'} if '--tennis-only' in sys.argv else None
  if '--reserve' in sys.argv:
-  try:reserve()
+  try:reserve(scope)
   except ReservationError as e:
    print('MoviOdds reservation rejected:',str(e),flush=True)
    sys.exit(e.exit_code)
  elif '--collect' in sys.argv:
-  result=collect();previous=read(ROOT/'data/free-odds-last-attempt.json',{})
+  result=collect(scope);previous=read(ROOT/'data/free-odds-last-attempt.json',{})
   if previous.get('blockedMonth')==slot(now())[:7]:result['blockedMonth']=previous['blockedMonth']
   # Preserve the last real attempt across duplicate-hour workflow reruns.
   if result['status']!='attempted' and previous.get('status')=='attempted':result={**previous,'latestSkippedAt':result['attemptedAt'],'latestSkipReason':result['status']}

@@ -172,6 +172,7 @@ def main():
   names.update({'sports-detail/football/weekly-standings/index.json.gz','sports-detail/football/weekly-standings/'+weekly['latestWeek']+'.json.gz'})
  if 'tennis-league-center.html' in files:names.add('tennis-league-center.html')
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
+ names.update(n for n in files if n in {f'moviodds-daily/tennis/{tomorrow}.json.gz',f'odds-history/tennis/{tomorrow}.json.gz'})
  if recovery_path in files:
   names.add(recovery_path)
   for sport,days in recovery.get('sports',{}).items():
