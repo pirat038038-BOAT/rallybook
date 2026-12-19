@@ -460,11 +460,21 @@ def push_assets(base, assets):
         if git('diff', '--name-only', base, tip, '--', *paths, *dependencies).strip():
             raise RuntimeError('Verified data moved concurrently; keep the newer main snapshot')
         git('read-tree', tip, env=env)
+        changed_paths = set()
         for name, raw in assets.items():
             blob = git('hash-object', '-w', '--stdin', data=raw).decode().strip()
+            # A deterministic projection (e.g. the football league master)
+            # can be byte-identical even when its source archive changed.
+            # Don't expect these no-op entries in the resulting tree diff.
+            old = git('ls-tree', '-z', tip, '--', ':(literal)' + name)
+            if old == f'100644 blob {blob}\t{name}\0'.encode():
+                continue
             git('update-index', '--add', '--cacheinfo', '100644', blob, name, env=env)
+            changed_paths.add(name)
+        if not changed_paths:
+            return None
         tree = git('write-tree', env=env).decode().strip()
-        if set(git('diff-tree', '--no-commit-id', '--name-only', '-r', tip, tree).decode().splitlines()) != set(paths):
+        if set(git('diff-tree', '--no-commit-id', '--name-only', '-r', tip, tree).decode().splitlines()) != changed_paths:
             raise RuntimeError('Unexpected recovery commit scope')
         commit = git('commit-tree', tree, '-p', tip, '-m', 'Publish verified independent hourly sports boards').decode().strip()
         git('push', 'origin', commit + ':refs/heads/main')
@@ -528,7 +538,7 @@ def main():
             scoped[ledger_path] = encoded(ledger)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if assets:
+        if commit and assets:
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 

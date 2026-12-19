@@ -4,6 +4,7 @@ import gzip
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 
 MODULE = runpy.run_path(str(Path(__file__).with_name('hourly-sport-recovery.py')))
@@ -163,3 +164,31 @@ with tempfile.TemporaryDirectory() as temp:
     else:
         raise AssertionError('SportsAPI reserved a request during the persisted payment cooldown')
 print('PASS independent hourly recovery, retained results and odds, exact routes, identity conflicts, verified empty days, and provider quota cooldowns')
+
+# Exercise git's real tree diff: staged no-ops cannot cancel a valid recovery.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp) / 'work'
+    remote = Path(tmp) / 'remote.git'
+    root.mkdir()
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.PIPE)
+    git('init', '-q', '-b', 'main')
+    git('init', '-q', '--bare', str(remote))
+    git('config', 'user.email', 'test@example.invalid')
+    git('config', 'user.name', 'Test')
+    git('remote', 'add', 'origin', str(remote))
+    (root / 'league-master').write_bytes(b'unchanged')
+    (root / 'board').write_bytes(b'old')
+    git('add', '.')
+    git('commit', '-qm', 'baseline')
+    git('push', 'origin', 'main')
+    base = git('rev-parse', 'HEAD').decode().strip()
+    push = MODULE['push_assets']
+    push.__globals__['ROOT'] = root
+    commit = push(base, {'league-master': b'unchanged', 'board': b'new'})
+    assert git('diff-tree', '--no-commit-id', '--name-only', '-r', commit) == b'board\n'
+    assert git('ls-remote', 'origin', 'refs/heads/main').decode().split()[0] == commit
+    assert push(commit, {'league-master': b'unchanged', 'board': b'new'}) is None
+    assert git('ls-remote', 'origin', 'refs/heads/main').decode().split()[0] == commit
+    assert (root / 'board').read_bytes() == b'old'
+print('PASS: byte-identical assets do not block the isolated recovery push')
