@@ -139,9 +139,31 @@ def trigger_plan(event,requested_scope,index,attempt,receipt,report,now):
         return True,"code_push_source_refresh_required","hourly"
     return True,"manual_or_code_trigger",requested_scope
 
+def archive_only_plan(event, requested_scope, board, health, now):
+    """The retired tennis clock can no longer trigger other sport requests."""
+    states=board_freshness(board,now)
+    if event=="workflow_dispatch":
+        return True,"explicit_manual_scope",requested_scope,states
+    try:
+        recorded=stamp(health["checkedAt"])
+        if (health.get("mode")=="independent_hourly_recovery"
+            and health.get("tennis",{}).get("state")=="retired_archive_only"
+            and dt.timedelta(0)<=now-recorded<dt.timedelta(minutes=50)):
+            return False,"recent_independent_four_sport_attempt","hourly",states
+    except (KeyError,AttributeError,ValueError,TypeError,OverflowError):
+        pass
+    return True,"independent_four_sport_attempt_due","hourly",states
+
+
 def self_test():
     import copy
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
+    receipt={"checkedAt":now.isoformat(),"mode":"independent_hourly_recovery","tennis":{"state":"retired_archive_only"}}
+    assert not archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=49))[0]
+    assert archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=50))[0]
+    assert archive_only_plan("workflow_run","hourly",{},receipt,now-dt.timedelta(seconds=1))[0]
+    assert archive_only_plan("workflow_dispatch","publish_only",{},receipt,now)[2]=="publish_only"
+
     source="2026-12-15T08:15:00+07:00"
     i={"lastSuccessAt":source,"verifiedThrough":"2026-12-15"}
     a={"startedAt":source,"finishedAt":"2026-12-15T08:16:00+07:00","status":"updated","freshMatches":100,"sourceFailures":0}
@@ -248,6 +270,7 @@ def read(path):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--self-test",action="store_true")
+    parser.add_argument("--tennis-archive-only",action="store_true")
     parser.add_argument("--event",default="schedule")
     parser.add_argument("--requested-scope",choices=("hourly","full","publish_only"),default="hourly")
     args=parser.parse_args()
@@ -255,9 +278,13 @@ def main():
         self_test()
         return
     now=dt.datetime.now(UTC)
-    due,reason,scope,boards=five_sport_plan(args.event,args.requested_scope,read("dist/daily/index.json"),
-        read("dist/daily/last-attempt.json"),read("data/github-readback.json"),
-        read("dist/daily/reconciliation-report.json"),read("dist/sports-daily/index.json"),now)
+    if args.tennis_archive_only:
+        due,reason,scope,boards=archive_only_plan(args.event,args.requested_scope,read("dist/sports-daily/index.json"),
+            read("dist/sports-daily/hourly-recovery.json"),now)
+    else:
+        due,reason,scope,boards=five_sport_plan(args.event,args.requested_scope,read("dist/daily/index.json"),
+            read("dist/daily/last-attempt.json"),read("data/github-readback.json"),
+            read("dist/daily/reconciliation-report.json"),read("dist/sports-daily/index.json"),now)
     print(json.dumps({"due":due,"reason":reason,"scope":scope,"checkedAt":now.isoformat(),"freshMinutes":FRESH_MINUTES,"otherSportCadence":boards}))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
