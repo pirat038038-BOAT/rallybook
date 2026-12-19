@@ -5,6 +5,7 @@ import json
 import pathlib
 import re
 import time
+import sys
 import unicodedata
 import urllib.error
 import urllib.request
@@ -1895,15 +1896,21 @@ def rank_refresh_history(history,report):
 def main():
     data=json.loads(OUT.read_text()) if OUT.exists() else {'players':{}}
     now=time.time()
-    paused=False
+    retired='--no-explorer-network' in sys.argv
+    paused=retired
+    # Retiring TennisExplorer does not disable ATP's independent guard.
+    atp_paused=False
+    if retired:print('TennisExplorer is archive-only; no online profile lookups',flush=True)
     if MARKET.exists():
         state=json.loads(gzip.decompress(MARKET.read_bytes()))
         if state.get('sourceBackoffUntil',0)>now:
             print('TennisExplorer source pause active; running offline evidence only')
             paused=True
+            atp_paused=not retired
     if data.get('explorerRetryAfter',0)>now:
         print('TennisExplorer career-high pause active; running offline evidence only')
         paused=True
+        atp_paused=not retired
     records=data.setdefault('explorerPlayers',{})
     identities=data.setdefault('explorerIdentities',{})
     attempts=data.setdefault('explorerAttempts',{})
@@ -1916,7 +1923,7 @@ def main():
     candidates,_=recover_identities(base_candidates,identities,records)
     candidates,_=recover_wta_archive_ids(candidates,D/'doubles-data/official-rankings',dt.datetime.now(dt.timezone.utc).date())
     candidates,_=reconcile_atp_ids(candidates,ROOT/'data/atp-career-high-evidence.json',ROOT/'data/atp-identity-catalog.json',dt.datetime.now(dt.timezone.utc).date())
-    refresh_atp_online(candidates,data.setdefault('atpOnlinePhysical',{}),now,dt.datetime.now(dt.timezone.utc).date(),paused)
+    refresh_atp_online(candidates,data.setdefault('atpOnlinePhysical',{}),now,dt.datetime.now(dt.timezone.utc).date(),atp_paused)
     save(data)
     verified={u:validated_record(records.get(u),p,t,u) for u,(p,t) in candidates.items()}
     pending=atp_pending_urls(candidates,verified,ROOT/'data/atp-career-high-evidence.json',dt.datetime.now(dt.timezone.utc).date())
@@ -1948,6 +1955,7 @@ def main():
     data['profileRecoveryQueue']['levelScope']='explicit retained completed-event levels; overlapping groups; selected jobs, not completed requests'
     data['profileRecoveryQueue']['periodicRankRechecksSelected']=sum(bool(verified[u]) and u in attempts and now-attempts[u]>=7*86400 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['sourcePaused']=paused
+    data['profileRecoveryQueue']['sourceState']='retired_archive_only' if retired else 'paused' if paused else 'available_for_checks'
     data['profileRecoveryQueue']['dailyCareerHighPriority']={**daily_stats,'day':daily_day.isoformat(),'selectedProfiles':sum(u in daily_gaps for u,_,_ in ([] if paused else jobs)),'prioritySlotsPerBatch':5,'scope':'today and next three days Bangkok; retained exact roster identities; missing confirmed ranks only; up to five existing slots per hourly batch'}
     data['profileRecoveryQueue']['dailyCareerHighPriority']['auditPrioritySelectedProfiles']=sum(daily_gaps.get(u,{}).get('auditUrgency',0)>0 for u,_,_ in ([] if paused else jobs))
     data['profileRecoveryQueue']['dailyCareerHighPriority']['selectedByStreakThreshold']={str(n):sum(daily_gaps.get(u,{}).get('auditStreak',0)>=n for u,_,_ in ([] if paused else jobs)) for n in (3,6,12,24)}
@@ -2092,6 +2100,5 @@ def probe_atp_online():
     return report
 
 if __name__=='__main__':
-    import sys
     if '--probe-atp-only' in sys.argv:probe_atp_online()
     else:main()
