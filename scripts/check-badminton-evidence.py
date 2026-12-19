@@ -1142,12 +1142,16 @@ class RotatedPool(FakePool):
 for hour in range(8):
  pool=RotatedPool()
  expected=current[hour%4:]+current[:hour%4]
+ remaining=list(later)
+ if hour%2==0:
+  expected=[current[3],later[0]]+[j for j in expected if j!=current[3]]
+  remaining.remove(later[0])
  observed=list(wave(jobs,day,lambda j:j,pool,rotation=hour))
- assert observed==expected+independent+later
+ assert observed==expected+independent+remaining
  assert pool.submitted==independent+expected
- assert pool.batches==[later] and len(pool.submitted)==8
+ assert pool.batches==[remaining] and len(pool.submitted)==len(independent)+len(expected)
  assert sorted(map(str,observed))==sorted(map(str,jobs))
-print('PASS: all current-day Betapilive boards finish before later dated requests; independent first-wave jobs preserved')
+print('PASS: alternate-hour badminton today/tomorrow priority, other-hour rotation, unchanged job count and independent first-wave jobs')
 
 # Public Betapilive rate-limit state must never be shortened by a second
 # in-flight 429 or bypassed by malformed upstream Retry-After values.
