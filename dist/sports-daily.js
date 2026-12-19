@@ -306,9 +306,17 @@ function dailyMissingColumns(rows,sport,now=Date.now()){
  for(const m of rows){
   add('วันแข่งขัน',hasText(m.date));add('เวลาแข่งขัน',hasText(m.time));add('ประเทศ',hasText(m.country));add('ลีก / ทัวร์นาเมนต์',hasText(m.competition));if(sport==='football'){add('เพศการแข่งขัน',['men','women','mixed'].includes(m.gender)&&!m.genderConflict);add('ประเภทการแข่งขัน',m.discipline==='teams');}else add('ประเภทการแข่งขัน',hasText(m.gender)||hasText(m.discipline));add('ทีม A',hasText(m.a));add('ทีม B',hasText(m.b));add('สถานะ',hasText(m.status)&&m.status!=='unconfirmed');
   if(['live','completed'].includes(m.status))add('สกอร์',Array.isArray(m.score)&&m.score.length===2&&m.score.every(v=>count(v)||typeof v==='string'&&/^\d+$/.test(v)));
-  if(sport==='football'){
+  if(!extraSports.has(sport)){
    add('รอบแข่งขัน',hasText(m.round)&&!m.roundConflict);
    add('รายละเอียด / ที่มา',/^https:\/\//i.test(m.source||'')&&hasText(m.provider));
+   const checked=Date.parse(m.checkedAt);
+   add('เวลาตรวจแหล่งข้อมูล',Number.isFinite(checked)&&checked<=now);
+   if(['basketball','volleyball'].includes(sport)&&['live','completed'].includes(m.status)){
+    const p=m.periodScores;
+    add(sport==='basketball'?'คะแนนรายควอเตอร์':'คะแนนรายเซต',!m.periodScoreConflict&&Array.isArray(p)&&p.length===2&&p.every(Array.isArray)&&p[0].length>0&&p[0].length===p[1].length&&p.every(side=>side.every(v=>count(v)||typeof v==='string'&&/^\d+$/.test(v))));
+   }
+  }
+  if(sport==='football'){
    if(m.status==='completed'){
     const h=footballDailyHalves(m,now);add('สกอร์ครึ่งแรก',!!h);add('สกอร์ครึ่งหลัง',!!h);
     add('ผลการแข่งขัน',[1,2,'draw'].includes(m.winner)&&!(m.sourceConflicts===true||m.sourceConflicts?.length));
@@ -324,6 +332,8 @@ function dailyMissingColumns(rows,sport,now=Date.now()){
   }
   if(!['cancelled','postponed','abandoned','walkover'].includes(m.status)){
    add('ราคา A',!!m.priceInfo&&price(m.prices?.[0]));add('ราคา B',!!m.priceInfo&&price(m.prices?.[1]));
+   const q=m.priceInfo,t=Date.parse(q?.checkedAt),s=q?.sides;
+   add('ราคาครบจากชุดเดียวกัน',q?.market==='match_winner'&&Number.isFinite(t)&&t<=now&&q.sameBookmaker===true&&Array.isArray(s)&&s.length===2&&hasText(s[0]?.bookmaker)&&s[0].bookmaker===s[1]?.bookmaker&&s.every((v,i)=>price(v.price)&&v.price===m.prices?.[i])&&(sport!=='football'||price(q.draw)&&q.drawBookmaker===s[0].bookmaker));
    if(sport==='football'){
     add('ราคา X',price(m.priceInfo?.draw));
     if(['scheduled','live'].includes(m.status)){
@@ -482,7 +492,7 @@ function dailyMissingColumnsHtml(rows,sport){
  const basketballPriority=sport==='basketball'?fields.filter(f=>f.eligible>0&&f.missing>0).map(f=>({...f,shortfall:Math.max(0,Math.ceil(f.eligible*95/100)-(f.eligible-f.missing))})).filter(f=>f.shortfall>0).sort((a,b)=>b.shortfall-a.shortfall||b.missing-a.missing||a.name.localeCompare(b.name)):[];
  const priorityHtml=sport==='basketball'?'<h4>ลำดับการเติมข้อมูลรายคอลัมน์ (เกณฑ์อ้างอิง 95%)</h4>'+(basketballPriority.length?'<div class="sports-scroll"><table class="sports-table"><thead><tr><th>ลำดับ</th><th>คอลัมน์</th><th>ขาดทั้งหมด (ช่อง)</th><th>Coverage</th><th>ต้องเติมถึง 95% (ช่อง)</th></tr></thead><tbody>'+basketballPriority.map((f,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(f.name)+'</td><td>'+f.missing+'</td><td>'+((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%</td><td>'+f.shortfall+'</td></tr>').join('')+'</tbody></table></div>':'<p>ไม่พบคอลัมน์ที่วัดได้และต่ำกว่า 95%</p>')+'<small>คำนวณจากแถวที่ส่งเข้ารายงานเท่านั้น · เกณฑ์อ้างอิงสำหรับจัดลำดับ ไม่เปลี่ยนเป้าหมาย Audit เดิม · จำนวนช่องไม่ใช่จำนวนแมตช์</small>':'';
 
- return '<details><summary>ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ</summary><p>นับเฉพาะช่องที่ใช้ได้กับกีฬานี้ · สกอร์ก่อนแข่งและ AI ที่ยังไม่เปิดใช้ไม่ถูกนับเป็นข้อมูลขาด · ตรวจตามข้อมูลที่โหลดมา ไม่รับประกันว่าต้นทางมีข้อมูลทุกช่อง'+(sport==='basketball'?' · Win % ต้องมีชนะ/แพ้ที่สอดคล้องกันและไม่มีผลเสมอ · ราคาตรวจภายใน 1 ชม. เฉพาะคู่รอแข่ง/Live ไม่ใช่การรับรองราคาสด':'')+'</p><div class="sports-scroll"><table><thead><tr><th>คอลัมน์</th><th>มีข้อมูล</th><th>ขาดข้อมูล</th><th>Coverage</th></tr></thead><tbody>'+fields.map(f=>'<tr><td>'+esc(f.name)+'</td><td>'+(f.eligible-f.missing)+' / '+f.eligible+'</td><td>'+f.missing+'</td><td>'+(f.eligible?((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%':'—')+'</td></tr>').join('')+'</tbody></table></div>'+priorityHtml+(sport==='football'?footballColumnPriorityHtml(fields):'')+'</details>'+(sport==='basketball'?basketballLeagueRecoveryHtml(rows)+basketballCountryCoverageHtml(rows)+basketballProviderCoverageHtml(rows):'');
+ return '<details><summary>ตรวจสอบคอลัมน์ที่ข้อมูลไม่ครบ</summary><p>นับเฉพาะช่องที่ใช้ได้กับกีฬานี้ · สกอร์ก่อนแข่งและ AI ที่ยังไม่เปิดใช้ไม่ถูกนับเป็นข้อมูลขาด · ตรวจตามข้อมูลที่โหลดมา ไม่รับประกันว่าต้นทางมีข้อมูลทุกช่อง'+(sport==='basketball'?' · Win % ต้องมีชนะ/แพ้ที่สอดคล้องกันและไม่มีผลเสมอ · ราคาตรวจภายใน 1 ชม. เฉพาะคู่รอแข่ง/Live ไม่ใช่การรับรองราคาสด':'')+'</p><p><a href="/api/data/sports-daily/priority-odds-health.json" target="_blank" rel="noopener">รายงานตรวจราคาวันนี้และพรุ่งนี้ (เฉพาะแถวหลัก)</a></p><div class="sports-scroll"><table><thead><tr><th>คอลัมน์</th><th>มีข้อมูล</th><th>ขาดข้อมูล</th><th>Coverage</th></tr></thead><tbody>'+fields.map(f=>'<tr><td>'+esc(f.name)+'</td><td>'+(f.eligible-f.missing)+' / '+f.eligible+'</td><td>'+f.missing+'</td><td>'+(f.eligible?((f.eligible-f.missing)*100/f.eligible).toFixed(2)+'%':'—')+'</td></tr>').join('')+'</tbody></table></div>'+priorityHtml+(sport==='football'?footballColumnPriorityHtml(fields):'')+'</details>'+(sport==='basketball'?basketballLeagueRecoveryHtml(rows)+basketballCountryCoverageHtml(rows)+basketballProviderCoverageHtml(rows):'');
 }
 function volleyballLeagueCoverageHtml(report,date){
  const a=report?.sports?.volleyball?.archiveGapAudit,groups=a?.byCompetition;

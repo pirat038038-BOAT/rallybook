@@ -921,3 +921,17 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!cell({...row,priceInfo:{...row.priceInfo,source:'javascript:unsafe'}},'ราคา X').includes('javascript:'));
  console.log('PASS exact-bound prior-match W/D/L and auditable draw odds, no season overwrite');
 }
+{
+ const now=Date.parse('2026-12-19T06:00:00Z'),t='2026-12-19T05:50:00Z';
+ const q={market:'match_winner',checkedAt:t,sameBookmaker:true,sides:[{bookmaker:'X',price:1.5},{bookmaker:'X',price:2.7}]};
+ const row={status:'completed',checkAt:t,checkedAt:t,source:'https://example.test/',provider:'source',round:'R1',prices:[1.5,2.7],priceInfo:q,periodScores:[[16,12],[8,24]]};
+ const get=(r,s,n)=>S.dailyMissingColumns([r],s,now).find(f=>f.name===n);
+ assert.equal(get(row,'basketball','คะแนนรายควอเตอร์').missing,0);
+ assert.equal(get({...row,periodScores:[[16],[8,24]]},'basketball','คะแนนรายควอเตอร์').missing,1);
+ assert.equal(get({...row,status:'scheduled'},'volleyball','คะแนนรายเซต'),undefined);
+ assert.equal(get(row,'basketball','ราคาครบจากชุดเดียวกัน').missing,0);
+ assert.equal(get(row,'football','ราคาครบจากชุดเดียวกัน').missing,1);
+ assert.equal(get({...row,priceInfo:{...q,draw:3.1,drawBookmaker:'X'}},'football','ราคาครบจากชุดเดียวกัน').missing,0);
+ assert.equal(get({...row,priceInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Y'}]}},'volleyball','ราคาครบจากชุดเดียวกัน').missing,1);
+ console.log('PASS: recorded same-book A/B and football X, exact checked time, and eligible quarter/set denominators');
+}

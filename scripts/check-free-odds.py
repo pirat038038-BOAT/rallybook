@@ -455,13 +455,14 @@ for name in ('free-odds-supplement.py','api-football-supplement.py'):
  assert runner.index("'scripts/"+name+"','--reserve'")<runner.index("'scripts/"+name+"','--collect'")
  assert runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/"+name+"','--reserve'")
 workflow=(ROOT/'.github/workflows/hourly-tennis-data.yml').read_text()
-refresh,odds=workflow.split('  tennis_prices:',1)
+refresh,odds=workflow.split('  daily_prices:',1)
 assert 'python scripts/free-odds-supplement.py --reserve' not in refresh
-reserve='python scripts/free-odds-supplement.py --reserve --tennis-only'
-collect='python scripts/free-odds-supplement.py --collect --tennis-only'
+reserve='python scripts/free-odds-supplement.py --reserve'
+collect='python scripts/free-odds-supplement.py --collect'
 assert odds.count(reserve)==odds.count(collect)==1 and odds.index(reserve)<odds.index(collect)
 assert 'needs: [schedule_gate, refresh]' in odds and "outputs.scope != 'publish_only'" in odds
-assert 'MOVIODDS_FREE_AND_PUBLICATION_APPROVED' in odds and 'dist/moviodds-daily/tennis dist/odds-history/tennis' in odds
+assert 'MOVIODDS_FREE_AND_PUBLICATION_APPROVED' in odds and 'dist/moviodds-daily dist/odds-history dist/sports-daily' in odds
+assert odds.index(collect)<odds.index('python scripts/project-priority-daily-odds.py')<odds.index('git add -A')
 assert 'python scripts/api-football-supplement.py --reserve' not in workflow
 
 for name in ['free-odds-supplement.py','run-github-refresh.py','publish-github-data.py']:
