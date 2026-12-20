@@ -1,12 +1,26 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {gunzipSync}=require('node:zlib');
-const {chromium}=require('playwright');
+function validIds(matches){
+ const seen=new Set();
+ return matches.every(row=>{
+  const id=row?.id;
+  if(typeof id!=='string'||seen.has(id)||row.date!==today||row.provider!=='LiveTennisAPI')return false;
+  seen.add(id);
+  if(/^lta-tennis-[1-9][0-9]*$/.test(id))return true;
+  // The fixtures endpoint can list a scheduled event before assigning
+  // its match ID. The two namespaces must never share score evidence.
+  return /^lta-tennis-fixture-[1-9][0-9]*$/.test(id)&&
+   ['scheduled','unconfirmed','cancelled','postponed','retired','walkover'].includes(row.status)&&
+   !['liveSnapshot','finalResult','matchFields','score','winner','prices'].some(k=>k in row);
+ });
+}
 const origin=new URL(process.env.RALLYBOOK_SITE_URL||'https://rallybook-sports.pirat038038.workers.dev').origin;
 const dir='tennis-daily-live-evidence';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
 async function run(){
  fs.mkdirSync(dir,{recursive:true});
+ const {chromium}=require('playwright');
  const browser=await chromium.launch();
  const page=await browser.newPage({timezoneId:'Asia/Bangkok',viewport:{width:1600,height:900}});
  const result={origin,date:today,releaseCommit:null,releaseRunId:null,browserRenderingVerified:false,careerHighVerified:false,fixtureIndexCount:null,renderedRows:null,errors:[],assetResponses:[]};
@@ -29,7 +43,7 @@ async function run(){
   assert.equal(doc.provider,'LiveTennisAPI');assert.equal(doc.date,today);
   assert(Array.isArray(doc.matches)&&doc.matches.length>0,'No LiveTennisAPI fixtures to verify');
   const ids=doc.matches.map(m=>m.id);
-  assert(ids.every(id=>/^lta-tennis-[1-9][0-9]*$/.test(id))&&new Set(ids).size===ids.length,'Invalid/duplicate fixture IDs');
+  assert(validIds(doc.matches),'Invalid/duplicate fixture IDs');
   assert(Number.isFinite(Date.parse(doc.checkedAt))&&Date.parse(doc.checkedAt)<=Date.now(),'Invalid source observation time');
   result.fixtureIndexCount=ids.length;
   result.fixtureSourceUpdatedAt=doc.checkedAt;
@@ -122,4 +136,11 @@ async function run(){
   await browser.close();
  }
 }
-run().catch(e=>{console.error(e);process.exitCode=1});
+if(process.argv.includes('--self-test')){
+ const row={id:'lta-tennis-fixture-123',provider:'LiveTennisAPI',date:today,status:'scheduled'};
+ assert(validIds([row,{...row,id:'lta-tennis-123'}]));
+ assert(!validIds([row,row]));
+ for(const patch of [{id:'lta-tennis-fixture-0'},{status:'completed'},{status:'live'},{date:'wrong'},
+  {provider:'other'},{finalResult:{}},{liveSnapshot:{}},{matchFields:{}}])assert(!validIds([{...row,...patch}]));
+ console.log('PASS distinct fixture/match namespaces, duplicate rejection and result isolation');
+}else run().catch(e=>{console.error(e);process.exitCode=1});
