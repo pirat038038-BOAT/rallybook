@@ -883,3 +883,26 @@ assert carry(fresh,prior)
 assert Y['enrich_fixture_calendar']([fresh],ambiguous,calendar_now)['matched']==0
 assert 'tournamentCalendar' not in fresh
 print('PASS: native refresh carries exact calendar evidence without restamping; stale and contradictory evidence rejected')
+
+def check_season_receipt():
+ now=dt.datetime.fromisoformat('2026-12-01T06:00:00+00:00')
+ raw=dict(id='tr_receipt',name='Test Open',start='2026-12-02',end='2026-12-06',status='upcoming')
+ payload=dict(data=[raw],meta={'as_of':now.isoformat()})
+ season=Y['calendar_events'](payload,2026,now)
+ receipt=dict(provider=Y['PROVIDER'],source=Y['CALENDAR_URL'],scope='season_calendar',publicationApproved=True,
+              year=2026,status='partial',events=1,seasonProof=Y['calendar_proof'](season))
+ old={'seasons':{},'catalogs':{'old':True}}
+ candidate={'seasons':{'2026':season},'catalogs':{'new':True}}
+ merge=Y['retain_calendar']
+ updated=merge(old,candidate,[receipt],now)
+ assert updated==dict(old,seasons=candidate['seasons'])
+ for patch in [dict(publicationApproved=False),dict(seasonProof='invalid'),dict(scope='board')]:
+  assert merge(old,candidate,[dict(receipt,**patch)],now)==old
+ assert merge(old,candidate,[receipt],now+dt.timedelta(hours=3))==old
+ for patch in [dict(name='Another tournament'),dict(id='badmintonapi-tr_different'),dict(start='2026-12-03')]:
+  later=now+dt.timedelta(minutes=10)
+  changed=Y['calendar_events'](dict(data=[dict(raw,**patch)],meta={'as_of':later.isoformat()}),2026,later)
+  proof=dict(receipt,seasonProof=Y['calendar_proof'](changed))
+  assert merge(updated,dict(seasons={'2026':changed}),[proof],later)==updated
+ print('PASS free calendar independent publication without losing stored events or publishing unrelated caches')
+check_season_receipt()

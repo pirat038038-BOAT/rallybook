@@ -817,6 +817,16 @@ def main():
             continue
         if ledger != prior_ledger:
             scoped[ledger_path] = encoded(ledger)
+    calendar_path = 'dist/badminton-season-calendar.json'
+    try:
+        saved = load(read_committed(calendar_path))
+        candidate = load((ROOT/calendar_path).read_bytes())
+        reports = load(read_new(INDEX))['sports']['badminton']['sources']
+        calendar = RESULTS['retain_calendar'](saved, candidate, reports, now)
+        if calendar != saved:
+            scoped[calendar_path] = encoded(calendar)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        print('::warning::Retaining badminton calendar due to', type(error).__name__)
     if args.tennis_archive_only and args.apply:
         try:
             supplement = runpy.run_path(str(ROOT / 'scripts/badminton-free-results.py'))
@@ -830,7 +840,7 @@ def main():
             print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
+        if commit and (assets or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 
