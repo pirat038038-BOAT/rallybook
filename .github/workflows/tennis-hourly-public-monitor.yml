@@ -45,6 +45,10 @@ jobs:
           sparse-checkout: |
             /scripts/tennis-hourly-schedule-gate.py
             /scripts/check-tennis-hourly-public.cjs
+            /scripts/tennis-workers-sidecar.py
+            /scripts/check-tennis-daily-watchdog.py
+            /scripts/tennis-current-watchdog.py
+            /dist/live-tennis-daily/tennis/
             /scripts/tennis-external-watchdog.py
             /scripts/tennis-external-recovery.py
             /scripts/tennis-windows-watchdog-task.py
@@ -81,42 +85,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-tennis-scheduler-health.cjs
-      - name: Verify actual published Daily data and report stale or unavailable source
+      - name: Verify Workers release, compressed board, 60-minute age and fixture column coverage
         id: public_check
-        run: node scripts/check-tennis-hourly-public.cjs
-      - name: Verify compressed public Daily snapshot independently
-        if: ${{ steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-snapshot
-      - name: Verify public tennis odds report independently of fixture freshness
-        if: ${{ steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-odds
-      - name: Verify public tennis coverage report for every Daily column
-        if: ${{ !cancelled() && steps.public_check.outcome == 'success' }}
-        run: node scripts/check-tennis-hourly-public.cjs --verify-columns
-  recover:
-    needs: verify
-    if: ${{ always() && contains(fromJSON('["schedule","push","workflow_dispatch"]'), github.event_name) && github.ref == 'refs/heads/main' && needs.verify.outputs.public_outcome == 'failure' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/recover-tennis-hourly-public.cjs
-            /dist/daily/index.json
-            /dist/daily/last-attempt.json
-            /dist/daily/reconciliation-report.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Reconfirm stale public data and request bounded recovery if eligible
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/recover-tennis-hourly-public.cjs
+        run: python3 scripts/tennis-current-watchdog.py --public
+      - name: Verify public MoviOdds observations separately from fixture freshness
+        if: ${{ !cancelled() && steps.public_check.outcome != 'skipped' }}
+        run: python3 scripts/tennis-current-watchdog.py --odds
+  # The existing Live Tennis API workflow listens to this monitor's
+  # scheduled completions (including failures) and owns quota and retries.
+  # Do not dispatch a second collector against the retired Daily index.

@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/check-tennis-daily-watchdog.py'
+      - 'scripts/tennis-current-watchdog.py'
       - '.github/workflows/tennis-daily-watchdog.yml'
   workflow_dispatch:
 permissions:
@@ -32,15 +33,16 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/check-tennis-daily-watchdog.py
-            /dist/daily/index.json
-            /dist/daily/auto-column-coverage.json
+            /scripts/tennis-workers-sidecar.py
+            /scripts/tennis-current-watchdog.py
+            /dist/live-tennis-daily/tennis/
       - name: Run offline regression tests
         run: python3 scripts/check-tennis-daily-watchdog.py --self-test
       - name: Verify committed source freshness and coverage
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/check-tennis-daily-watchdog.py | tee tennis-watchdog.log
+          python3 scripts/tennis-current-watchdog.py | tee tennis-watchdog.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

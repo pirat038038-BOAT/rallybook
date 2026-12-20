@@ -620,6 +620,18 @@ function supplementPublication(doc,week,gender,draw){
   /^https:\/\/www\.tennisexplorer\.com\/ranking\//.test(doc.source||'')&&
   new URLSearchParams((doc.source||'').split('?')[1]).get('date')===week;
 }
+// Partial official editions can supply a positive rank only after an
+// independent profile binding. They must never build the identity directory.
+function officialSupplementRank(side,pub,week,date,gender,draw){
+ if(side.members)return {...side,members:side.members.map(m=>officialSupplementRank(m,pub,week,date,gender,draw))};
+ if(!side.url||side.weeklyRank||gender!=='women'||pub?.provider!=='WTA Official'||pub.gender!==gender||
+    pub.discipline!==draw||pub.date!==week||pub.date>date||pub.positiveOnly!==true||pub.complete!==false||
+    !['singles','doubles'].includes(draw))return side;
+ const source='https://api.wtatennis.com/tennis/players/ranked?page=0&pageSize=100&type=rank'+(draw==='singles'?'Singles':'Doubles')+'&sort=asc&metric='+draw.toUpperCase();
+ const p=pub.players?.[side.url];
+ if(pub.source!==source||!Number.isSafeInteger(p?.officialId)||p.officialId<=0||!Number.isSafeInteger(p.rank)||p.rank<=0)return side;
+ return {...side,weeklyRank:p.rank,weeklyDate:pub.date,weeklySource:pub.source};
+}
 function supplementQualifiedInitials(name){
  const w=supplementText(name);let n=0;while(n<w.length&&w[n].length===1)n++;
  return n>=1&&w.length-n>=2&&w.slice(n).every(x=>/^\p{L}{2,}$/u.test(x))?w.join(' '):'';
@@ -711,7 +723,8 @@ function enrichSupplementRows(rows,shards,calendarItems,publications,date,older)
   const publication=publications[gender+'-'+draw],dated=supplementPublication(publication,week,gender,draw);
   const withDirectory=row=>{
    const [a,b]=supplementDirectorySides(row,directory[gender]||fallback[gender],dated&&directory[gender]?publication:null,directory[gender]?week:older?.week,draw);
-   return {...row,event,a,b};
+   const official=side=>officialSupplementRank(side,publication,week,date,gender,draw);
+   return {...row,event,a:official(a),b:official(b)};
   };
   if(!entry||r.provider!=='LiveTennisAPI')return withDirectory(r);
   const sides=[r.a,r.b].map(p=>supplementalProfileSide(p,entry[draw],entry[draw==='singles'?'doubles':'singles']));
@@ -739,7 +752,10 @@ async function supplementRankReads(week,date){
  const types=supplementGender.flatMap(g=>['singles','doubles'].map(d=>g+'-'+d));
  const read=async day=>Object.fromEntries(await Promise.all(types.map(async type=>{
   const path='daily/rankings/'+day+'-'+type+'.json.gz';
-  return [type,await supplementRead(path,()=>get(path))];
+  const retained=await supplementRead(path,()=>get(path));
+  if(retained||day!==week||!type.startsWith('women-'))return [type,retained];
+  const official='official-ranking-history/'+day+'-'+type+'.json.gz';
+  return [type,await supplementRead(official,()=>get(official))];
  })));
  const publications=await read(week);
  if(types.every(type=>publications[type]?.complete===true)||date<TODAY)return {publications};
@@ -771,7 +787,7 @@ function supplementalPlayerHTML(p,date,gender,draw){
 }
 function supplementalRankHTML(p,draw,gender){
  if(p.members)return p.members.map(m=>'<span class="team-member">'+esc(m.displayName)+'<br>'+supplementalRankHTML(m,draw,gender)+'</span>').join('<br>');
- const pub=p.weeklyRank?dailyRankNumber(p.weeklyRank)+'<small><a href="'+esc(p.weeklySource)+'" target="_blank" rel="noopener">อันดับจากคลัง '+esc(p.weeklyDate)+'</a></small>':p.providerRank?dailyRankNumber(p.providerRank.rank)+'<small>อันดับเดี่ยวที่ LiveTennisAPI ตรวจ '+esc(dailyEvidenceDate.format(new Date(p.providerRank.checkedAt)))+' เวลาไทย</small>':p.weeklyDate?'ไม่อยู่ในประกาศ '+esc(p.weeklyDate):'ยังไม่ยืนยันอันดับ';
+ const pub=p.weeklyRank?dailyRankNumber(p.weeklyRank)+'<small><a href="'+esc(p.weeklySource)+'" target="_blank" rel="noopener">'+(p.weeklySource?.startsWith('https://api.wtatennis.com/')?'WTA · ':'อันดับจากคลัง ')+esc(p.weeklyDate)+'</a></small>':p.providerRank?dailyRankNumber(p.providerRank.rank)+'<small>อันดับเดี่ยวที่ LiveTennisAPI ตรวจ '+esc(dailyEvidenceDate.format(new Date(p.providerRank.checkedAt)))+' เวลาไทย</small>':p.weeklyDate?'ไม่อยู่ในประกาศ '+esc(p.weeklyDate):'ยังไม่ยืนยันอันดับ';
  return pub+(p.url?highestRank(p,draw,gender):'');
 }
 
