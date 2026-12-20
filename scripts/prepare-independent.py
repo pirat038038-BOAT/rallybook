@@ -107,6 +107,88 @@ def basketball_readback_names(files,today):
  names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
  return names.intersection(files)
 
+def prior_form(sport, day, board, history, existing):
+ """Recover only missing form bindings from the exact release archive."""
+ from collections import Counter, defaultdict
+ if (board.get('sport')!=sport or board.get('date')!=day or history.get('sport')!=sport
+     or not isinstance(existing,dict)):
+  return {}
+ rows=history['matches']
+ unique=Counter(r['id'] for r in rows)
+ fixtures=Counter(r['id'] for r in board['matches'])
+ by_id={r['id']:r for r in rows if unique[r['id']]==1}
+ totals=defaultdict(lambda:[0,0,0])
+ def valid_key(key):
+  parts=key.split('|') if isinstance(key,str) else []
+  return (len(parts)==5 and parts[0] and parts[1]==sport and
+          parts[-1].strip().lower() not in {'','0','-1','-2','none','null','unknown','undefined','tbd'})
+ def dated(r):
+  try:
+   start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+   return start.tzinfo is not None and start.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()==r.get('date')
+  except (AttributeError,KeyError,ValueError,OverflowError):
+   return False
+ def pair(r):
+  a,b=r.get('aKey'),r.get('bKey')
+  if (a!=b and valid_key(a) and valid_key(b) and not r.get('sourceConflicts')
+      and not r.get('supplemental') and r.get('kickoffConfirmed') is not False):
+   return [a,b]
+ for r in by_id.values():
+  keys=pair(r)
+  if not keys or r.get('status')!='completed' or not r.get('date') or r['date']>=day:continue
+  if not dated(r) or r.get('periodScoreConflict'):continue
+  score=r.get('score')
+  if not isinstance(score,list) or len(score)!=2 or not all(re.fullmatch('[0-9]{1,4}',str(v)) for v in score):continue
+  a,b=map(int,score)
+  winner=1 if a>b else 2 if b>a else 'draw'
+  if (type(r.get('winner')) is not type(winner) or r['winner']!=winner or
+      (sport!='football' and winner=='draw')):continue
+  index=(1,'draw',2).index(winner)
+  totals[keys[0]][index]+=1
+  totals[keys[1]][2-index]+=1
+ result={}
+ for r in board['matches']:
+  mid=r['id']
+  if mid in existing or fixtures[mid]!=1 or history['lookup'].get(mid)!=mid or mid not in by_id:continue
+  saved=by_id[mid]
+  keys=pair(saved)
+  if (not keys or r.get('date')!=day or not dated(r) or r.get('sourceConflicts') or r.get('supplemental')
+      or r.get('kickoffConfirmed') is False or mid in history.get('reversedAliases',[])
+      or not all(r.get(k) and r[k]==saved.get(k) for k in ('provider','start','date','a','b','aId','bId'))
+      or r['a']==r['b'] or str(r['aId'])==str(r['bId'])):continue
+  # Independent recovery creates native keys. Never infer a new cross-provider alias.
+  expected=['|'.join([r['provider'],sport,r.get('gender') or '','',str(r[k])]) for k in ('aId','bId')]
+  if keys!=expected or not any(k in totals for k in keys):continue
+  result[mid]={'ids':[r['aId'],r['bId']],'start':r['start'],'keys':keys,
+               'records':[totals.get(k) for k in keys],'previous':[None,None],
+               'basis':'verified_archive_before_fixture_date','cutoffDate':day}
+ return result
+
+
+def stage_prior_forms(public, days):
+ """Only modify staged copies. Preserve provider clocks and existing form records."""
+ report={}
+ def read(path):
+  return json.loads(gzip.decompress(path.read_bytes()))
+ for sport in ('football','basketball','volleyball'):
+  detail=public/'sports-detail'/sport
+  archive=detail/'history.json.gz'
+  if not archive.is_file():continue
+  history=read(archive)
+  for day in days:
+   path=detail/'form'/(day+'.json.gz')
+   board=public/'sports-daily'/sport/(day+'.json.gz')
+   if not path.is_file() or not board.is_file():continue
+   doc=read(path)
+   additions=prior_form(sport,day,read(board),history,doc.get('matches'))
+   if not additions:continue
+   doc['matches'].update(additions)
+   path.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+   report[path.relative_to(public).as_posix()]={'fixtures':len(additions),
+     'sides':sum(v is not None for r in additions.values() for v in r['records'])}
+ return report
+
+
 def main():
  check='--check-only' in sys.argv
  if not check and (os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main'):raise SystemExit('Authorized main workflow only')
@@ -162,9 +244,11 @@ def main():
    status['sportFreshness']['tennis']['lastFailedAttemptAt']=failed.isoformat()
    status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
  status['sportFreshnessDate']=today
+ status['archiveFormRecovery']=stage_prior_forms(public,(today,tomorrow))
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(live_sidecars)
+ names.update(status['archiveFormRecovery'])
  if master_ready:names.add('daily/tournament-master.json')
  if 'football-standings.html' in files:names.add('football-standings.html')
  if quality['status']=='ready':names.update({'football-standings-quality.html','football-standings-quality.js','sports-detail/football/standings-quality.json.gz'})

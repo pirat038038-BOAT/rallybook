@@ -119,3 +119,38 @@ for missing in weekly_names:
  bad=dict(weekly_plan,samples={k:h for k,h in weekly_plan['samples'].items() if k!=missing})
  must_fail(bad,weekly_fetch,'Missing required football weekly readback')
 print('PASS football weekly release readback: direct page, index, latest shard and missing evidence rejection.')
+
+# A missing form is recoverable only from an exact identity and earlier,
+# non-conflicting final results in the very same public release.
+import gzip
+recover=m['prior_form']
+day='2026-12-20'
+target={'provider':'Scores24','id':'f1','date':day,'aId':'14','bId':'21','a':'First','b':'Second',
+        'start':'2026-12-19T18:00:00Z','aKey':'Scores24|football|||14','bKey':'Scores24|football|||21'}
+prior={**target,'id':'old','date':'2026-12-19','start':'2026-12-19T14:00:00Z',
+       'status':'completed','score':[0,2],'winner':2,'bId':'22','bKey':'Scores24|football|||22'}
+board={'sport':'football','date':day,'matches':[target]}
+history={'sport':'football','lookup':{'f1':'f1'},'matches':[target,prior]}
+assert recover('football',day,board,history,{})['f1']['records']==[[0,0,1],None]
+assert not recover('football',day,board,history,{'f1':{}})
+assert not recover('football',day,board,{**history,'lookup':{'f1':'other'}},{})
+assert not recover('football',day,board,{**history,'matches':[target,prior,prior]},{})
+for change in ({'score':[2,0]},{'score':[None,2]},{'winner':None},{'status':'live'},
+               {'sourceConflicts':True},{'date':day},{'start':'2026-12-19T18:05:00Z'}):
+ assert not recover('football',day,board,{**history,'matches':[target,{**prior,**change}]},{})
+for change in ({'aId':'22'},{'aKey':target['bKey']},{'provider':'Other'},{'kickoffConfirmed':False}):
+ assert not recover('football',day,board,{**history,'matches':[{**target,**change},prior]}, {})
+with tempfile.TemporaryDirectory() as folder:
+ public=pathlib.Path(folder)
+ name='sports-detail/football/form/'+day+'.json.gz'
+ for path,doc in [(name,{'matches':{'keep':{'evidence':'retained'}},'checkedAt':'original'}),
+                  ('sports-daily/football/'+day+'.json.gz',board),
+                  ('sports-detail/football/history.json.gz',history)]:
+  file=public/path
+  file.parent.mkdir(exist_ok=True,parents=True)
+  file.write_bytes(gzip.compress(json.dumps(doc).encode()))
+ assert m['stage_prior_forms'](public,[day])=={name:{'fixtures':1,'sides':1}}
+ restored=json.loads(gzip.decompress((public/name).read_bytes()))
+ assert restored['checkedAt']=='original' and restored['matches']['keep']=={'evidence':'retained'}
+ assert m['stage_prior_forms'](public,[day])=={}
+print('PASS staged prior form, strict Bangkok cutoff, ordered identity, null sides and no overwrites')
