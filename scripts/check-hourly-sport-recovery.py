@@ -216,3 +216,42 @@ with tempfile.TemporaryDirectory() as tmp:
     assert git('ls-remote', 'origin', 'refs/heads/main').decode().split()[0] == commit
     assert (root / 'board').read_bytes() == b'old'
 print('PASS: byte-identical assets do not block the isolated recovery push')
+
+
+def period_trial(sport, score, parts, **kwargs):
+    base = game('espn-'+sport+'-123', day, previous, **kwargs)
+    update = dict(base, checkedAt=observed, score=score, winner=1, status='completed', periodScores=parts)
+    return base, update
+
+
+def test_completed_periods():
+    merge = MODULE['integrate']
+    base, update = period_trial('basketball',[106,103],[[20,30,25,25,6],[20,20,30,30,3]])
+    context = dict(provider='ESPN',teamIds=['1','2'],feed='basketball/nba',source=base['source'],tableKey='NBA|2026')
+    update['sourceContexts']=[context]
+    row = merge(base, update, 'basketball')
+    assert row['halfScores']==[[50,40],[50,60]] and row['periodScores'][0][-1]==6
+    assert 'halfScores' not in merge(base, dict(update,sourceContexts=[dict(context,teamIds=['2','1'])]), 'basketball')
+    assert 'periodScores' not in merge(base, dict(update,score=[111,103]), 'basketball')
+    assert merge(dict(base,sourceContexts=[dict(context,tableKey='NBA|2025')]),update,'basketball') is None
+    assert merge(base,dict(update,aId='2',bId='1'),'basketball') is None
+    settled=dict(update,checkedAt=previous,periodScores=[[19,31,25,25,6],[20,20,30,30,3]])
+    held=merge(settled,update,'basketball')
+    assert held['periodScoreConflict'] and held['periodScores']==settled['periodScores']
+    for sport, score, parts, kind in (
+        ('volleyball',[3,0],[[25,26,25],[23,24,21]],'teams'),
+        ('volleyball',[2,1],[[21,18,15],[16,21,11]],'beach'),
+        ('badminton',[2,0],[[21,30],[18,29]],'singles')):
+        base,update=period_trial(sport,score,parts,discipline=kind)
+        assert merge(base,update,sport)['periodScores']==parts
+        assert 'periodScores' not in merge(base,dict(update,periodScores=[[20,20],[18,19]]),sport)
+    base,update=period_trial('football',[2,1],[])
+    meta=dict(provider='ESPN',teamIds=['1','2'],eventId='123',checkedAt=observed,start=base['start'],
+              homeAwayVerified=True,source=base['source'],regulationHalves={'periods':[1,2],'scores':[[1,1],[1,0]]})
+    assert merge(base,dict(update,matchMetadata=meta),'football')['matchMetadata']['regulationHalves']
+    assert 'matchMetadata' not in merge(base,dict(update,matchMetadata=dict(meta,eventId='456')),'football')
+    assert 'regulationHalves' not in merge(base,dict(update,matchMetadata=meta,score=[3,1]),'football')['matchMetadata']
+
+
+test_completed_periods()
+print('PASS exact-scope regulation, overtime, beach/indoor, game caps, conflict retention and ESPN halves')

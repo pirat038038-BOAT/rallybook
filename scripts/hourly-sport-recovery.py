@@ -36,6 +36,7 @@ FIXTURE_HOSTS = {
     'Scores24': {HOSTS['Scores24']},
     'Betapilive': {HOSTS['Betapilive']},
 }
+VALID_GAMES = runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['valid_games']
 PLAN = runpy.run_path(str(ROOT / 'scripts/preflight-independent-sports.py'))
 
 
@@ -170,12 +171,120 @@ def verified_row(row, sport, day, providers, now):
     return status in TERMINAL or status in ('scheduled', 'live', 'unconfirmed')
 
 
+def periods(sport, row):
+    parts = row.get('periodScores')
+    score = score_pair(row.get('score'))
+    if (row.get('status') != 'completed' or row.get('periodScoreConflict') or not score
+            or not isinstance(parts, list) or len(parts) != 2 or not all(isinstance(s, list) for s in parts)
+            or not 2 <= len(parts[0]) == len(parts[1]) <= 12):
+        return None
+    pairs = [score_pair(list(pair)) for pair in zip(*parts)]
+    if not all(pairs):
+        return None
+    if sport == 'badminton':
+        return pairs if VALID_GAMES(row) else None
+    if sport == 'volleyball':
+        from volleyball_archive_import_v3 import verified_sets
+        discipline = {'teams':'indoor', 'indoor':'indoor', 'beach':'beach'}.get(row.get('discipline'))
+        if not discipline or max(score) != (3 if discipline == 'indoor' else 2):
+            return None
+        try:
+            return pairs if verified_sets(parts, *score, discipline) else None
+        except ValueError:
+            return None
+    if sport != 'basketball' or [sum(s) for s in zip(*pairs)] != score:
+        return None
+    return pairs
+
+
+def fill_periods(sport, old, new, result):
+    if old.get('periodScoreConflict') or new.get('periodScoreConflict'):
+        result['periodScoreConflict'] = True
+        return
+    parts = periods(sport, new)
+    if not parts:
+        return
+    ids = [new['aId'], new['bId']]
+    proof = dict(sourceMatchId=new['id'], sourceTeamIds=ids, provider=new['provider'],
+                 source=new['source'], checkedAt=new['checkedAt'], basis='native_periods_reconciled_to_final')
+    supplied = (new.get('fieldEvidence') or {}).get('periodScores', proof)
+    if (not isinstance(supplied, dict) or any(supplied.get(k)!=proof[k] for k in
+            ('sourceMatchId','provider','source','checkedAt')) or supplied.get('sourceTeamIds',ids)!=ids):
+        return
+    existing = old.get('periodScores') or [[], []]
+    if not isinstance(existing, list) or len(existing)!=2 or not all(isinstance(s,list) for s in existing):
+        return
+    if any(len(side)>len(parts) or any(value is not None and str(value)!=str(parts[i][j])
+           for i,value in enumerate(side)) for j,side in enumerate(existing)):
+        if old.get('status') == 'completed':
+            result['periodScoreConflict'] = True
+        return
+    evidence = dict(result.get('fieldEvidence') or {})
+    if not all(len(side)==len(parts) and None not in side for side in existing):
+        result['periodScores'] = new['periodScores']
+        evidence['periodScores'] = supplied
+        result['fieldEvidence'] = evidence
+    if sport != 'basketball' or result.get('halfScores') or result.get('halfScoreBasis'):
+        return
+    # Only provider-confirmed competition formats. An OT period must follow a tie.
+    formats = {'basketball/mens-college-basketball':2, 'basketball/womens-college-basketball':4,
+               'basketball/nba':4, 'basketball/wnba':4}
+    feeds = {c.get('feed') for c in new.get('sourceContexts', []) if isinstance(c, dict)
+             and c.get('provider') == new['provider'] == 'ESPN' and c.get('teamIds') == ids
+             and c.get('source') == new['source']}
+    size = formats.get(next(iter(feeds))) if len(feeds)==1 else None
+    if not size or len(parts)<size or any(sum(a-b for a,b in parts[:i]) for i in range(size,len(parts))):
+        return
+    result['halfScores'] = parts[:2] if size==2 else [[a+b for a,b in zip(*parts[i:i+2])] for i in (0,2)]
+    result['halfScoreBasis'] = 'reported_halves' if size==2 else 'verified_quarter_sum'
+    evidence['halfScores'] = dict(proof, basis=result['halfScoreBasis'], feed=next(iter(feeds)))
+    result['fieldEvidence'] = evidence
+
+
+def fill_football_metadata(old, new, result):
+    meta = new.get('matchMetadata')
+    if (new['provider']!='ESPN' or not isinstance(meta,dict) or meta.get('provider')!='ESPN'
+            or meta.get('source')!=new['source'] or meta.get('checkedAt')!=new['checkedAt']
+            or meta.get('homeAwayVerified') is not True or meta.get('start')!=new['start']
+            or meta.get('teamIds')!=[str(new['aId']),str(new['bId'])]
+            or new['id']!='espn-football-'+str(meta.get('eventId'))):
+        return
+    stored = old.get('matchMetadata') or {}
+    if not isinstance(stored,dict) or stored and any(stored.get(k)!=meta.get(k) for k in
+            ('eventId','source','teamIds','provider','start','homeAwayVerified')):
+        return
+    merged = dict(stored or {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start','homeAwayVerified')})
+    proof = {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start')}
+    for field in ('attendance','neutralSite','officials','lineups','events','regulationHalves','venue'):
+        value = meta.get(field)
+        if stored.get(field) not in (None, [], {}) or value in (None, [], {}):
+            continue
+        if field=='regulationHalves':
+            scores = value.get('scores') if isinstance(value,dict) else None
+            if (new['status']!='completed' or not isinstance(value,dict) or value.get('periods')!=[1,2] or not isinstance(scores,list)
+                    or len(scores)!=2 or not all(score_pair(s) for s in scores)
+                    or [sum(score_pair(s)) for s in scores]!=score_pair(new.get('score'))):
+                continue
+        merged[field] = value
+        result['fieldEvidence'] = {**result.get('fieldEvidence',{}), 'matchMetadata.'+field:proof}
+    result['matchMetadata'] = merged
+
+
 def integrate(old, new, sport=None):
     """Keep retained values. Observe an exact fixture and verified forward result."""
     scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'gender', 'discipline', 'competition')
     if any(old.get(key) != new.get(key) for key in scope):
         return None
-    if old.get('sourceConflicts') or old.get('kickoffConfirmed') is False:
+    def contexts(row):
+        return {c['tableKey'] for c in (row.get('sourceContexts') or []) if isinstance(c,dict)
+                and c.get('provider')==row.get('provider') and c.get('tableKey')}
+    before, after = contexts(old), contexts(new)
+    if before and after and before != after:
+        return None
+    for key in ('seasonId','seasonYear','season','leagueId','sourceTournamentId'):
+        if old.get(key) not in (None,'') and new.get(key) not in (None,'',old[key]):
+            return None
+    if old.get('sourceConflicts') or new.get('sourceConflicts') or old.get('kickoffConfirmed') is False:
         return None
     checked = instant(old.get('checkedAt'))
     if checked and checked >= instant(new.get('checkedAt')):
@@ -188,7 +297,8 @@ def integrate(old, new, sport=None):
     if old_status == 'live' and new_status in ('scheduled', 'unconfirmed'):
         return None
     result = {**old, 'checkedAt': new['checkedAt']}
-    if sport == 'badminton' and old.get('source') == new.get('source') and not (
+    if (sport in SPORTS and old.get('source') == new.get('source') and
+            all(isinstance(r.get('fieldEvidence',{}),dict) for r in (old,new))) and not (
             old.get('supplemental') or new.get('supplemental')
             or any(p.get('mappingConflict') for row in (old, new)
                    for p in row.get('alsoReportedBy', []) if isinstance(p, dict))):
@@ -196,18 +306,28 @@ def integrate(old, new, sport=None):
         # substitute inferred round, unknown values, or a conflicting country.
         proof_map = new.get('fieldEvidence') or {}
         if isinstance(proof_map, dict):
-            for field in ('country', 'round'):
+            for field in ('country', 'round', 'season', 'venue', 'time'):
                 value, proof = new.get(field), proof_map.get(field)
+                if not proof and field=='time' and instant(new.get('start')) and new.get('kickoffConfirmed') is True:
+                    if instant(new['start']).astimezone(TZ).strftime('%H:%M')==value:
+                        proof=dict(provider=new['provider'],source=new['source'],checkedAt=new['checkedAt'],
+                                   sourceMatchId=new['id'],basis='confirmed_bangkok_kickoff')
                 if (old.get(field) not in (None, '') or not isinstance(value, str)
                         or value.strip().casefold() in ('', '-', 'unknown', 'n/a', 'none', 'null', 'tbd', 'tba', 'ไม่ระบุ', 'ไม่มีข้อมูล')
                         or not isinstance(proof, dict) or not isinstance(old.get('fieldEvidence', {}), dict)
-                        or (field == 'round' and str(new.get('roundBasis', '')).startswith('conflicting_native_'))
+                        or any(r.get(field+'Conflict') for r in (old,new))
+                        or str(new.get(field+'Basis', '')).startswith('conflicting_')
+                        or proof.get('sourceTeamIds',[new['aId'],new['bId']]) != [new['aId'],new['bId']]
                         or proof.get('provider') != new['provider'] or proof.get('source') != new['source']
                         or proof.get('sourceMatchId') != new['id']
                         or instant(proof.get('checkedAt')) != instant(new['checkedAt'])):
                     continue
                 result[field] = value
                 result['fieldEvidence'] = {**result.get('fieldEvidence', {}), field: proof}
+        if sport == 'football':
+            fill_football_metadata(old,new,result)
+        elif new_status == 'completed':
+            fill_periods(sport,old,new,result)
     if new_status == 'completed' and old_status != 'completed':
         result.update(status=new_status, score=new['score'], winner=new['winner'])
         if new.get('statusDetail'):
@@ -257,6 +377,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
         raise ValueError('duplicate_prior_detail')
     merged, new_details, duplicate_keys = dict(old), {}, {possible_duplicate(row) for row in old.values()}
     updated = added = withheld = 0
+    recovered = {}
     for mid, row in new.items():
         if not verified_row(row, sport, day, providers, now):
             withheld += 1
@@ -271,6 +392,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             if result is None:
                 withheld += 1
                 continue
+            for field in ('time','country','round','season','venue','periodScores','halfScores','winner'):
+                if result.get(field) and result.get(field)!=prev.get(field):
+                    recovered[field] = recovered.get(field,0)+1
+            for field in result.get('fieldEvidence') or {}:
+                if field.startswith('matchMetadata.') and field not in (prev.get('fieldEvidence') or {}):
+                    recovered[field] = recovered.get(field,0)+1
             merged[mid] = result
             updated += 1
         elif target or possible_duplicate(row) in duplicate_keys:
@@ -290,7 +417,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     # the sport schedule. Keep the receipt without confirming an empty day.
     badminton_zero = sport == 'badminton' and verified_empty
     state = ('source_returned_zero' if badminton_zero else 'verified_empty') if verified_empty else 'recovered'
-    report = {'state': state,
+    report = {'state': state, 'recoveredFields': recovered,
               'observedAt': stamp, 'matches': len(merged), 'updated': updated, 'added': added,
               'retained': len(old) - updated, 'withheld': withheld}
     if badminton_zero:
