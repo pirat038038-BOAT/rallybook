@@ -959,3 +959,13 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(S.historyBinding(row,alias,form,'football',true));
  console.log('PASS ordered daily history links, changed sides, missing IDs, conflicts and alias orientation');
 }
+{
+ const source='https://www.espn.com/soccer/match/_/gameId/123';
+ const ctx={provider:'ESPN',feed:'soccer/ita.1',leagueSlug:'ita.1',teamIds:['1','2'],tableKey:'ESPN|soccer/ita.1|2026',seasonYear:2026,source};
+ const event={...rows[0],id:'espn-football-123',provider:'ESPN',aId:'1',bId:'2',source,sourceContexts:[ctx]};
+ const season=patch=>S.rowCells({...event,...patch},'football').join(' ').includes('ฤดูกาล ESPN 2026');
+ assert(season({}));
+ for(const patch of [{sourceContexts:[{...ctx,teamIds:['2','1']}]},{sourceContexts:[ctx,{...ctx,tableKey:'ESPN|soccer/ita.2|2026'}]},
+    {source:'https://www.espn.com/other'},{sourceConflicts:['season']},{provider:'Scores24'}])assert(!season(patch));
+ console.log('PASS Daily season year requires one native ESPN context with ordered team IDs');
+}
