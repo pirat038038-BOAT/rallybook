@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-SITE = "https://rallybook-wta-th.primebead25.chatgpt.site"
+SITE = "https://rallybook-sports.pirat038038.workers.dev"
 PAGES = {
     "/": ({"rallybook-home-sports-nav"}, {"/daily-overview.html"}),
     "/sports.html": ({"sports-overview-link"}, {"/daily-overview.html"}),

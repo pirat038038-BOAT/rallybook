@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 
-const origin = 'https://rallybook-wta-th.primebead25.chatgpt.site';
+const origin = 'https://rallybook-sports.pirat038038.workers.dev';
 
 async function verify(browser) {
   const page = await browser.newPage({ timezoneId: 'Asia/Bangkok' });
@@ -26,8 +26,8 @@ async function verify(browser) {
     const sport = url.searchParams.get('sport') || 'tennis';
     assert.ok(expected.delete(sport), sport);
     assert.equal(url.searchParams.get(sport === 'tennis' ? 'day' : 'date'), day);
-    assert.match(row.count, /^[0-9,]+$/, sport);
-    total += Number(row.count.replaceAll(',', ''));
+    assert.ok(row.count === '—' || /^[0-9,]+$/.test(row.count), sport);
+    if (row.count !== '—') total += Number(row.count.replaceAll(',', ''));
     console.log(day, sport, row.count);
   }
   assert.ok(total > 0, 'Expected actual indexed fixtures');
@@ -40,5 +40,84 @@ async function verify(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { await verify(browser); } finally { await browser.close(); }
+  try { await verify(browser); await auditBoards(browser); } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
+
+// Count only rows in the selected board. Nested history and quality tables
+// also contain scores, links and prices, but are not additional fixtures.
+function measure(tennis) {
+  const host = document.querySelector(tennis ? '#daily-results' : '#sports-results');
+  const rows = [...host.querySelectorAll('td[data-export-date]')].map(cell => cell.parentElement);
+  const count = test => rows.filter(test).length;
+  const metric = { rows: rows.length };
+  for (const field of ['date','time','competition','country','level','round','gender','discipline','season','venue']) {
+    const attr = 'data-export-' + field;
+    metric[field] = count(r => [...r.cells].some(c => c.getAttribute(attr)));
+  }
+  const status = r => tennis ? r.dataset.fixtureStatus : r.cells[5].querySelector('.sports-state')?.classList[1];
+  for (const state of new Set(rows.map(status))) metric[state || 'unknown'] = count(r => status(r) === state);
+  metric.score = count(r => /\d/.test(r.cells[tennis ? 11 : 6].firstChild?.textContent || ''));
+  for (const [i, side] of ['A','B'].entries()) {
+    const name = r => r.cells[tennis ? 4 + i * 2 : 3 + i];
+    metric['name'+side] = count(r => name(r).textContent.trim());
+    metric['profile'+side] = count(r => name(r).querySelector('a[data-daily-profile], a[data-team-history]'));
+    metric['price'+side] = count(r => {
+      const index = tennis ? 8+i : [...r.closest('table').tHead.rows[0].cells].findIndex(c => c.textContent === 'ราคา '+side);
+      return r.cells[index]?.querySelector(tennis ? 'strong' : '.sports-price');
+    });
+    metric['rank'+side] = count(r => tennis ? r.cells[5+2*i].querySelector('.daily-rank-number') :
+      /^#\d/.test(r.cells[7+5*i]?.textContent || ''));
+    if (tennis) {
+      metric['careerHigh'+side] = count(r => r.cells[5+2*i].querySelector('.daily-career-high-number'));
+    } else {
+      for (const [j,key] of ['previous','wins','drawsOrWinPct','losses'].entries()) {
+        metric[key+side] = count(r => /^#?\d/.test(r.cells[8+5*i+j]?.textContent || ''));
+      }
+    }
+  }
+  return metric;
+}
+
+async function auditBoards(browser) {
+  const context = await browser.newContext({timezoneId:'Asia/Bangkok'});
+  const page = await context.newPage();
+  const release = await (await page.request.get(origin+'/api/updates/status')).json();
+  console.log('RELEASE', release.commit, JSON.stringify(release.sportFreshness));
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+  for (const day of [today, new Date(Date.parse(today)+86400000).toISOString().slice(0,10)]) {
+    for (const sport of ['tennis','football','basketball','volleyball','badminton']) {
+      const tennis = sport === 'tennis';
+      const path = tennis ? '/index.html?section=daily&day='+day : '/sports.html?sport='+sport+'&date='+day;
+      await page.goto(origin+path,{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(t => t ? document.querySelector('#daily-results')?.dataset.dailyLoadComplete === 'true' :
+        document.querySelector('#sports-count')?.textContent.includes('แมตช์ในชุดข้อมูล'),tennis,{timeout:90000});
+      const metrics = await page.evaluate(measure,tennis);
+      console.log('BOARD',day,sport,JSON.stringify(metrics));
+      if (!metrics.rows) continue;
+      for (const [i, side] of ['a','b'].entries()) {
+        const selector = tennis ? '#daily-results td:nth-child('+(5+i*2)+') a[data-daily-profile]' :
+          '#sports-results td:nth-child('+(4+i)+') a[data-team-history]';
+        let link = page.locator(selector).first();
+        const bound = await link.count();
+        if (!bound && !tennis) link = page.locator('#sports-results td:nth-child('+(4+i)+') a[href^="sports-match.html"]').first();
+        if (!await link.count()) continue;
+        const label = await link.innerText();
+        const [detail] = await Promise.all([context.waitForEvent('page'),link.click({modifiers:['Control']})]);
+        try {
+          const heading = detail.locator(tennis ? '#player-profile h1' : '#match-history-label');
+          await heading.waitFor({timeout:60000});
+          const result = await heading.innerText();
+          console.log('CLICK',day,sport,side,label,detail.url(),result);
+          const target = new URL(detail.url());
+          assert.equal(target.origin,origin);
+          if (tennis) assert.ok(target.searchParams.get('source') && result.trim());
+          else if (bound) {
+            assert.equal(target.searchParams.get('side'),side);
+            assert.ok(result.includes(label));
+          }
+        } finally { await detail.close(); }
+      }
+    }
+  }
+  await context.close();
+}
