@@ -1041,3 +1041,46 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  except (OSError,ValueError,TypeError,KeyError,AttributeError):
   report['calendarCountryStatus']='unavailable'
  return rows,reports
+
+def event_proof(row):
+ """Bind the normalized provider observation before cross-feed reconciliation."""
+ try:
+  start=dt.datetime.fromisoformat(row['start'])
+  checked=dt.datetime.fromisoformat(row['checkedAt'])
+  if start.tzinfo is None or checked.tzinfo is None:return None
+  if start.astimezone(dt.timezone.utc).date()!=checked.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1):return None
+  if row['status']!='completed' or row.get('periodScoreConflict'):return None
+  players={p['id']:p for p in row['sourcePlayers']}
+  def side(key):
+   return {'players':[players[i] for i in row[key+'Id'].split('+')]}
+  category=next(c for c,(g,d,n) in CATEGORIES.items() if (g,d)==(row['gender'],row['discipline']))
+  periods=row['periodScores']
+  if len(periods)!=2 or len(periods[0])!=len(periods[1]):return None
+  expected=normalize(dict(status='finished',team_event=False,id=row['id'].removeprefix('badmintonapi-badminton-'),
+    discipline=category,start=row['start'],side1=side('a'),side2=side('b'),
+    tournament=dict(id=row['sourceTournamentId'],name=row['competition']),
+    games=[list(map(int,g)) for g in zip(*periods)],sets=list(map(int,row['score'])),winner=row['winner']),checked)
+  fields=('provider','source','id','checkedAt','date','start','time','sourceTournamentId','competition',
+          'gender','discipline','aId','bId','sourcePlayers','status','periodScores','score','winner')
+  if any(row[k]!=expected[k] for k in fields):return None
+  return hashlib.sha256(json.dumps([row[k] for k in (*fields,'a','b')],sort_keys=True).encode()).hexdigest()
+ except (ValueError,KeyError,TypeError,AttributeError,IndexError,StopIteration):
+  return None
+
+
+def result_receipts(rows,reports):
+ """A completed event proves only its own result, never a complete or empty board."""
+ if os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true':return []
+ stamps={r.get('checkedAt') for r in reports if r.get('scope')=='yesterday UTC results only'
+         and r.get('source')==URL and r.get('provider')==PROVIDER and r.get('status') in ('ok','partial')}
+ groups={}
+ for row in rows:
+  if row.get('checkedAt') not in stamps:continue
+  proof=event_proof(row)
+  if not proof:continue
+  proofs=groups.setdefault((row['date'],row['checkedAt']),{})
+  if row['id'] in proofs:return []
+  proofs[row['id']]=proof
+ return [dict(provider=PROVIDER,date=day,checkedAt=stamp,scope='utc_yesterday_results',source=URL,
+              publicationApproved=True,status='partial',matches=len(proofs),eventProofs=proofs)
+         for (day,stamp),proofs in groups.items()]

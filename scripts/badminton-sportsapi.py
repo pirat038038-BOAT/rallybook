@@ -32,6 +32,10 @@ def reserve_request(path,now,paced=False):
  # including a Retry-After crossing the local ledger's UTC-day reset.
  day,state,until=quota_state(path,now)
  if until is not None and until>now:raise QuotaDeferred(('Provider payment required cooldown until ' if state.get('cooldownReason')=='payment_required' else 'Provider rate limit cooldown until ')+until.isoformat())
+ # Production (paced) collection needs renewed free entitlement after 402.
+ # Keep the ledger blocked until an operator reviews and clears the denial.
+ if paced and state.get('cooldownReason')=='payment_required':
+  raise QuotaDeferred('Provider payment required cooldown pending free access review')
  count=state['attempts'] if state['date']==day else 0
  if count>=DAILY_CAP:raise QuotaDeferred('Local daily request limit reached')
  # Persist the UTC-hour usage as well as the daily total. Frequent manual
@@ -62,7 +66,7 @@ def record_rate_limit(path,now,retry_after=None):
  return until
 def record_payment_required(path,now):
  # An explicit payment-required response is not an invitation to upgrade.
- # Pause for 24 hours before the next bounded check, including across UTC
+ # Retain the minimum pause across UTC
  # midnight. Preserve the existing local attempt ledger and longer backoff.
  day,state,previous=quota_state(path,now)
  until=now+dt.timedelta(hours=24)

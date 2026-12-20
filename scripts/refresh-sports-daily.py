@@ -1585,6 +1585,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   for provider,job in [('SportsAPI',sa_job),('Badminton API',ba_job)]:
    try:
     rows,checks=job.result()
+    if provider=='Badminton API':
+     reports['badminton'].extend(BADMINTONAPI['result_receipts'](rows,checks))
     results['badminton'].extend(rows)
     reports['badminton'].extend(checks if isinstance(checks,list) else [checks])
    except Exception as exc:

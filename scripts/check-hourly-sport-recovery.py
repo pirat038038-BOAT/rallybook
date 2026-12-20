@@ -171,6 +171,7 @@ assert merged_quota == {'date': '2026-12-17', 'attempts': 1, 'hour': '2026-12-17
                        'cooldownUntil': prior_quota['cooldownUntil'], 'cooldownReason': 'payment_required'}
 assert merge_quota(merged_quota, {**new_quota, 'hour': '2026-12-17T05', 'attempts': 0, 'hourAttempts': 0}, utc_now) == merged_quota
 assert merge_quota({}, prior_quota, utc_now) == prior_quota
+assert merge_quota(prior_quota, new_quota, utc_now + dt.timedelta(days=2))['cooldownReason']=='payment_required'
 try:
     merge_quota(prior_quota, {**new_quota, 'hour': '2026-12-17T07'}, utc_now)
 except ValueError:
@@ -208,12 +209,14 @@ with tempfile.TemporaryDirectory() as tmp:
     git('push', 'origin', 'main')
     base = git('rev-parse', 'HEAD').decode().strip()
     push = MODULE['push_assets']
+    saved_root = push.__globals__['ROOT']
     push.__globals__['ROOT'] = root
     commit = push(base, {'league-master': b'unchanged', 'board': b'new'})
     assert git('diff-tree', '--no-commit-id', '--name-only', '-r', commit) == b'board\n'
     assert git('ls-remote', 'origin', 'refs/heads/main').decode().split()[0] == commit
     assert push(commit, {'league-master': b'unchanged', 'board': b'new'}) is None
     assert git('ls-remote', 'origin', 'refs/heads/main').decode().split()[0] == commit
+    push.__globals__['ROOT'] = saved_root
     assert (root / 'board').read_bytes() == b'old'
 print('PASS: byte-identical assets do not block the isolated recovery push')
 
@@ -320,3 +323,52 @@ test_hourly_form()
 test_archive_final()
 test_optional_badminton_board()
 print('PASS bounded prior form, exact history updates, approved SportsAPI badminton receipts')
+
+def test_free_results():
+    import os
+    from unittest.mock import patch
+    api = MODULE['RESULTS']
+    event = dict(id='ev_midnight', status='finished', team_event=False, discipline='MS',
+                 tournament={'name':'Open', 'id':'tr_one'}, start='2026-12-16T17:00:00Z',
+                 side1={'players':[dict(id='pl_1', name='One')]}, side2={'players':[dict(id='pl_2', name='Two')]},
+                 games=[[21,15],[21,19]], sets=[2,0], winner=1)
+    rows, receipt = api['collect'](now, {day}, enabled=True, fetch=lambda:dict(data=[event], meta={'as_of':observed}))
+    assert len(rows)==1 and rows[0]['date']==day and rows[0]['time']=='00:00'
+    with patch.dict(os.environ, {'BADMINTONAPI_PUBLICATION_APPROVED':'false'}):
+        assert not api['result_receipts'](rows, [receipt])
+    with patch.dict(os.environ, {'BADMINTONAPI_PUBLICATION_APPROVED':'true'}):
+        proofs = api['result_receipts'](rows, [receipt])
+        assert not api['result_receipts']([], [receipt])
+        assert not api['result_receipts'](rows*2, [receipt])
+        assert not api['result_receipts'](rows, [dict(receipt,scope='reference_catalog')])
+    assert len(proofs)==1
+    assert not MODULE['badminton_board_receipt'](proofs[0], tomorrow, now)
+    assert not MODULE['badminton_board_receipt'](proofs[0], day, now+dt.timedelta(hours=1))
+    def merge(row):
+        board = dict(sport='badminton',date=day,matches=[row],attemptedAt=observed,connectionStatus='partial')
+        meta = dict(dates={day:dict(matches=1,checkedAt=observed)},sources=proofs)
+        return MODULE['merge_day']('badminton',day,now,dict(sport='badminton',date=day,matches=[]),
+                                   board,meta,dict(sport='badminton',lookup={},matches=[]))
+    doc, entry, history, _, outcome = merge(rows[0])
+    assert doc['connectionStatus']=='partial' and outcome['added']==1 and len(history['matches'])==1
+    for change in [dict(winner=2),dict(aId='pl_2'),dict(start='2026-12-17T00:00:00Z'),
+                   dict(source='https://api.badmintonapi.com/v1/events/ev_other'),dict(b='Different'),
+                   dict(periodScores=[['21','21'],['18','19']]),dict(sourceTournamentId='tr_other')]:
+        try:
+            merge(dict(rows[0],**change))
+        except ValueError as exc:
+            assert str(exc)=='no_verified_fixture_advance', str(exc)
+        else:
+            raise AssertionError(change)
+    with tempfile.TemporaryDirectory() as temp:
+        ledger = Path(temp)/'quota.json'
+        sportsapi['record_payment_required'](ledger,now)
+        try:
+            sportsapi['reserve_request'](ledger,now+dt.timedelta(days=3),paced=True)
+        except sportsapi['QuotaDeferred'] as exc:
+            assert 'payment required' in str(exc)
+        else:
+            raise AssertionError('unreviewed automatic retry after payment denial')
+    print('PASS: free results at Bangkok midnight, provenance, partial board, paid-provider stop')
+
+test_free_results()
