@@ -974,6 +974,8 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
    cache['seasons'][str(year)]=q;cache['seasons']={str(y):cache['seasons'][str(y)] for y in years if str(y) in cache['seasons']}
    save_json(calendar_path,cache)
    reports.append({'provider':PROVIDER,'scope':'season_calendar','date':None,'status':q['status'],'matches':0,'year':year,'events':len(q['events']),'received':q['received'],'paginationIncomplete':q['paginationIncomplete'],'conflictingIds':q['conflictingIds'],'incompleteDates':q['incompleteDates'],'rejected':q['rejected'],'rejectionReasons':q['rejectionReasons'],'source':CALENDAR_URL,'retainedPrevious':partial,'retainedCount':q['retainedCount'],'retainedConflictCount':q['retainedConflictCount'],'retainedRegressionCount':q['retainedRegressionCount']})
+   if request is None:
+    reports[-1].update(publicationApproved=True,seasonProof=calendar_proof(q))
   elif year is None and report['status'] in ('ok','partial'):
    catalogs=cache.setdefault('catalogs',{})
    if not isinstance(catalogs,dict):raise ValueError('Invalid reference cache')
@@ -1041,3 +1043,79 @@ def collect_free(now,days,calendar_path=CALENDAR,ledger_path=LEDGER,request=None
  except (OSError,ValueError,TypeError,KeyError,AttributeError):
   report['calendarCountryStatus']='unavailable'
  return rows,reports
+
+def event_proof(row):
+ """Bind the normalized provider observation before cross-feed reconciliation."""
+ try:
+  start=dt.datetime.fromisoformat(row['start'])
+  checked=dt.datetime.fromisoformat(row['checkedAt'])
+  if start.tzinfo is None or checked.tzinfo is None:return None
+  if start.astimezone(dt.timezone.utc).date()!=checked.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1):return None
+  if row['status']!='completed' or row.get('periodScoreConflict'):return None
+  players={p['id']:p for p in row['sourcePlayers']}
+  def side(key):
+   return {'players':[players[i] for i in row[key+'Id'].split('+')]}
+  category=next(c for c,(g,d,n) in CATEGORIES.items() if (g,d)==(row['gender'],row['discipline']))
+  periods=row['periodScores']
+  if len(periods)!=2 or len(periods[0])!=len(periods[1]):return None
+  expected=normalize(dict(status='finished',team_event=False,id=row['id'].removeprefix('badmintonapi-badminton-'),
+    discipline=category,start=row['start'],side1=side('a'),side2=side('b'),
+    tournament=dict(id=row['sourceTournamentId'],name=row['competition']),
+    games=[list(map(int,g)) for g in zip(*periods)],sets=list(map(int,row['score'])),winner=row['winner']),checked)
+  fields=('provider','source','id','checkedAt','date','start','time','sourceTournamentId','competition',
+          'gender','discipline','aId','bId','sourcePlayers','status','periodScores','score','winner')
+  if any(row[k]!=expected[k] for k in fields):return None
+  return hashlib.sha256(json.dumps([row[k] for k in (*fields,'a','b')],sort_keys=True).encode()).hexdigest()
+ except (ValueError,KeyError,TypeError,AttributeError,IndexError,StopIteration):
+  return None
+
+
+def result_receipts(rows,reports):
+ """A completed event proves only its own result, never a complete or empty board."""
+ if os.environ.get('BADMINTONAPI_PUBLICATION_APPROVED')!='true':return []
+ stamps={r.get('checkedAt') for r in reports if r.get('scope')=='yesterday UTC results only'
+         and r.get('source')==URL and r.get('provider')==PROVIDER and r.get('status') in ('ok','partial')}
+ groups={}
+ for row in rows:
+  if row.get('checkedAt') not in stamps:continue
+  proof=event_proof(row)
+  if not proof:continue
+  proofs=groups.setdefault((row['date'],row['checkedAt']),{})
+  if row['id'] in proofs:return []
+  proofs[row['id']]=proof
+ return [dict(provider=PROVIDER,date=day,checkedAt=stamp,scope='utc_yesterday_results',source=URL,
+              publicationApproved=True,status='partial',matches=len(proofs),eventProofs=proofs)
+         for (day,stamp),proofs in groups.items()]
+
+
+def calendar_proof(season):
+ return hashlib.sha256(json.dumps(season,sort_keys=True,allow_nan=False).encode()).hexdigest()
+
+
+def retain_calendar(saved,candidate,reports,now):
+ """Publish just the approved season. Do not copy searches or unrelated cached fields."""
+ seasons=dict(saved['seasons'])
+ for r in reports:
+  year=r.get('year')
+  if (r.get('provider')!=PROVIDER or r.get('source')!=CALENDAR_URL or r.get('scope')!='season_calendar'
+      or r.get('publicationApproved') is not True or r.get('status') not in ('partial','ok')
+      or year not in (now.astimezone(TZ).year,now.astimezone(TZ).year+1)):continue
+  key=str(year)
+  season=candidate['seasons'][key]
+  stamp=dt.datetime.fromisoformat(season['checkedAt'])
+  old=seasons.get(key,{})
+  if (stamp.tzinfo is None or not dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=2)
+      or r.get('seasonProof')!=calendar_proof(season) or r['events']!=len(season['events'])
+      or old and dt.datetime.fromisoformat(old['checkedAt'])>=stamp):continue
+  rows={e['id']:e for e in season['events']}
+  if len(rows)!=len(season['events']) or not any(e.get('observedAt')==season['checkedAt'] and not e.get('retainedPrevious') for e in rows.values()):continue
+  if any(e['provider']!=PROVIDER or e['source']!='https://badmintonapi.com/documentation/calendar'
+         or not re.fullmatch(r'badmintonapi-tr_[A-Za-z0-9_-]{1,80}',e['id']) for e in rows.values()):continue
+  # No silent removal, rescheduling, identity change or loss of a known field.
+  def compatible(e):
+   new=rows.get(e['id'])
+   return new and all(new.get(k)==e[k] for k in ('name','from','to','country','city','level','series','venue')
+                      if e.get(k) not in ('',None))
+  if all(compatible(e) for e in old.get('events',[])):
+   seasons[key]=season
+ return dict(saved,seasons=seasons)

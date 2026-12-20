@@ -969,3 +969,15 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
     {source:'https://www.espn.com/other'},{sourceConflicts:['season']},{provider:'Scores24'}])assert(!season(patch));
  console.log('PASS Daily season year requires one native ESPN context with ordered team IDs');
 }
+
+{
+ const data=JSON.parse(fs.readFileSync('dist/badminton-free-results.json','utf8'));
+ const result=S.badmintonFreeResultsHtml(data,data.sourceUpdated);
+ assert(result.includes('data-badmintok')&&result.includes(data.source));
+ assert.equal((result.match(/<tr>/g)||[]).length,data.matches.length+1);
+ assert.equal(S.badmintonFreeResultsHtml(data,'2000-01-01'),'');
+ assert.equal(S.badmintonFreeResultsHtml({...data,source:'https://badmintok.my.example.org/'},data.sourceUpdated),'');
+ const escaped=S.badmintonFreeResultsHtml({...data,tournament:'<script>'},data.sourceUpdated);
+ assert(!escaped.includes('<script>'));
+ console.log('PASS: separate Badmintok result dates, source allowlist, escaping and row count');
+}

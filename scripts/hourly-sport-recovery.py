@@ -33,12 +33,14 @@ HOSTS = {
 }
 FIXTURE_HOSTS = {
     'SportsAPI': {'api.sportsapi.app'},
+    'Badminton API': {'api.badmintonapi.com'},
     'ESPN': {'www.espn.com', 'espn.com', HOSTS['ESPN']},
     'Scores24': {HOSTS['Scores24']},
     'Betapilive': {HOSTS['Betapilive']},
 }
 PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
 PREVIOUS_RANKS = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['previous_ranks']
+RESULTS = runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VALID_GAMES = runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['valid_games']
 PLAN = runpy.run_path(str(ROOT / 'scripts/preflight-independent-sports.py'))
 
@@ -84,6 +86,17 @@ def receipt(report, day):
 def badminton_board_receipt(report, day, now):
     # Persist the actual dated collector evidence, never a timestamp from
     # publication, a cached observation, or a per-fixture detail response.
+    if isinstance(report, dict) and report.get('provider') == 'Badminton API':
+        stamp = instant(report.get('checkedAt'))
+        proofs = report.get('eventProofs')
+        if (report.get('publicationApproved') is True and report.get('date') == day
+                and report.get('scope') == 'utc_yesterday_results' and not report.get('retainedObservation')
+                and report.get('source') == RESULTS['URL'] and report.get('status') == 'partial'
+                and stamp and dt.timedelta(0) <= now-stamp <= dt.timedelta(hours=1)
+                and isinstance(proofs, dict) and proofs and type(report.get('matches')) is int
+                and report['matches'] == len(proofs)):
+            return 'Badminton API', len(proofs)
+        return None
     if (isinstance(report, dict) and report.get('provider') == 'SportsAPI'):
         stamp = instant(report.get('checkedAt'))
         count = report.get('matches')
@@ -397,6 +410,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     updated = added = withheld = 0
     recovered, advanced = {}, {}
     for mid, row in new.items():
+        if row.get('provider') == 'Badminton API':
+            proof = RESULTS['event_proof'](row)
+            if not proof or not any(r['provider'] == 'Badminton API' and r['checkedAt'] == row['checkedAt']
+                                    and r['eventProofs'].get(mid) == proof for r in proven_reports):
+                withheld += 1
+                continue
         if not verified_row(row, sport, day, providers, now):
             withheld += 1
             continue
@@ -456,7 +475,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     if badminton_zero:
         report['zeroMatchProviders'] = sorted({r['provider'] for r in proven_reports})
     doc = {**prior, 'attemptedAt': stamp, 'matches': list(merged.values()),
-           'connectionStatus': 'partial' if badminton_zero or withheld or updated != len(old) else candidate['connectionStatus'],
+           'connectionStatus': 'partial' if badminton_zero or withheld or updated != len(old)
+                               or 'Badminton API' in providers else candidate['connectionStatus'],
            'coverage': ('แหล่งที่ตรวจส่งกลับ 0 คู่ ยังยืนยันไม่ได้ว่าวันนี้ไม่มีการแข่งขัน'
                         if badminton_zero else
                         'Verified source observations with retained fixtures during an independent hourly recovery'),
@@ -557,7 +577,12 @@ def bundle(read_old, read_new, now, outage, previous=None):
         history_path = f'sports-detail/{sport}/history.json.gz'
         history = initial_history = optional(read_old, history_path, True)
         outcomes = status['sports'][sport] = {}
-        for day in (today.isoformat(), (today + dt.timedelta(days=1)).isoformat()):
+        days = [today.isoformat(), (today + dt.timedelta(days=1)).isoformat()]
+        yesterday = (today - dt.timedelta(days=1)).isoformat()
+        if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') == 'Badminton API'
+                                       and badminton_board_receipt(r, yesterday, now) for r in meta.get('sources', [])):
+            days.append(yesterday)
+        for day in days:
             path = f'sports-daily/{sport}/{day}.json.gz'
             try:
                 old = optional(read_old, path, True) or {'sport': sport, 'date': day, 'matches': []}
@@ -654,12 +679,11 @@ def retain_badminton_quota(prior, candidate, now):
         result.update(hour=hour, hourAttempts=hourly)
     pauses = [(instant(ledger.get('cooldownUntil')), ledger.get('cooldownReason'))
               for ledger in (prior, candidate)]
-    active = [(until, reason == 'payment_required') for until, reason in pauses if until and until > now]
+    active = [until for until, reason in pauses if until and (until > now or reason == 'payment_required')]
     if active:
-        until, payment_required = max(active)
-        result['cooldownUntil'] = until.isoformat()
-        if payment_required:
-            result['cooldownReason'] = 'payment_required'
+        result['cooldownUntil'] = max(active).isoformat()
+    if any(reason == 'payment_required' for _, reason in pauses):
+        result['cooldownReason'] = 'payment_required'
     return result
 
 
@@ -793,7 +817,22 @@ def main():
             continue
         if ledger != prior_ledger:
             scoped[ledger_path] = encoded(ledger)
+    calendar_path = 'dist/badminton-season-calendar.json'
+    try:
+        saved = load(read_committed(calendar_path))
+        candidate = load((ROOT/calendar_path).read_bytes())
+        reports = load(read_new(INDEX))['sports']['badminton']['sources']
+        calendar = RESULTS['retain_calendar'](saved, candidate, reports, now)
+        if calendar != saved:
+            scoped[calendar_path] = encoded(calendar)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        print('::warning::Retaining badminton calendar due to', type(error).__name__)
     if args.tennis_archive_only and args.apply:
+        try:
+            supplement = runpy.run_path(str(ROOT / 'scripts/badminton-free-results.py'))
+            scoped.update(supplement['refresh'](read_committed, now))
+        except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
+            print('::warning::Badmintok retained due to', type(error).__name__)
         try:
             rankings = runpy.run_path(str(ROOT / 'scripts/tennis-weekly-rankings.py'))
             scoped.update(rankings['weekly'](read_committed, now))
@@ -801,7 +840,7 @@ def main():
             print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or 'dist/ranking-history.json' in scoped):
+        if commit and (assets or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 
