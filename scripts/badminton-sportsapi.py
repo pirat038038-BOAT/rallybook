@@ -395,6 +395,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
  for day in day_order:
   if budget<=0:
    reports.append(dict(provider=PROVIDER,date=day,status='deferred',matches=0,error='Source blocked or request budget exhausted',source=BASE));continue
+  board_checked=None
   cursor=None;seen=set();accepted={};conflicts=set();invalid_ids=set();occurrences={};rejected=0;received=0;duplicates=0;complete=False;reason=''
   # Reserve one request for exact detail when today's board has gaps.
   while budget>0:
@@ -412,6 +413,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     if 'count' in meta and (type(meta['count']) is not int or meta['count']!=len(data)):raise ValueError('Page count mismatch')
     received+=len(data)
     checked=dt.datetime.now(TZ).isoformat()
+    board_checked=board_checked or checked
     for x in data:
      # Count an explicit same-sport positive ID before normalization.
      # A malformed or stale copy must not leave a valid copy of that ID
@@ -459,7 +461,7 @@ def collect(days,fetch=None,enabled=None,deadline=None,quota_path=QUOTA_FILE,det
     break
    except (ValueError,KeyError,TypeError,AttributeError,OSError) as e:reason=type(e).__name__;break
   rows.extend(accepted.values())
-  reports.append(dict(provider=PROVIDER,date=day,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason or 'cooldown' in reason or reason=='Lifecycle policy deferred request' else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
+  reports.append(dict(provider=PROVIDER,date=day,scope='board',checkedAt=board_checked,publicationApproved=approved,status='ok' if complete and not rejected else 'partial' if accepted else 'failed' if rejected else 'deferred' if not reason or 'limit' in reason or 'quota' in reason or 'budget' in reason or 'cooldown' in reason or reason=='Lifecycle policy deferred request' else 'failed',matches=len(accepted),received=received,rejected=rejected,identicalDuplicates=duplicates,conflictingIds=len(conflicts),error=reason or ('Page budget reached' if not complete else None),source=BASE))
  # Use at most two extra detail calls, only for actual missing fields.
  # The dated board is always attempted first; never retry a rate-limited source.
  candidates=[r for r in rows if detail_gaps(r)]

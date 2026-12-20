@@ -255,3 +255,68 @@ def test_completed_periods():
 
 test_completed_periods()
 print('PASS exact-scope regulation, overtime, beach/indoor, game caps, conflict retention and ESPN halves')
+
+
+def test_hourly_form():
+    previous_day = '2026-12-16'
+    fixture = game('espn-football-42', day, observed, gender='women')
+    past = dict(game('espn-football-41', previous_day, previous, gender='women'),
+                status='completed', score=['1','2'], winner=2)
+    def project(rows, prior=None):
+        detail = MODULE['direct_detail']
+        history = {'sport':'football','matches':[detail('football',r) for r in [fixture,*rows]],
+                   'lookup':{fixture['id']:fixture['id']}}
+        board = {'matches':[fixture], 'sport':'football', 'date':day}
+        return MODULE['recover_form']('football', board, prior or {'matches':{}}, history, {}, now)
+    doc, metrics = project([past])
+    assert metrics['archiveSides'] == 2
+    item = doc['matches'][fixture['id']]
+    assert item['records'] == [[0,0,1], [1,0,0]]
+    assert item['hourlyFormEvidence']['a']['observations'] == [[past['id'],previous]]
+    assert project([past], doc) == (doc, {'archiveSides':0,'previousRankSides':0})
+    for patch in ({'date':day}, {'gender':'men'}, {'competition':'Other'}, {'sourceConflicts':['x']},
+                  {'winner':1}, {'checkedAt':day+'T17:00:00+07:00'}, {'checkedAt':previous_day+'T14:00:00+07:00'},
+                  {'status':'live'}, {'aId':'2','bId':'1'}, {'kickoffConfirmed':False}):
+        assert project([dict(past,**patch)])[1]['archiveSides'] == 0
+    assert project([past,dict(past,id='espn-football-99')])[1]['archiveSides'] == 0
+    assert project([past], {'matches':{fixture['id']:dict(item, ids=['2','1'])}})[1]['archiveSides'] == 0
+    assert project([dict(past, bId='3')])[0]['matches'][fixture['id']]['records'] == [[0,0,1],None]
+
+
+def test_archive_final():
+    start = day+'T09:00:00+07:00'
+    old = dict(game('espn-football-21',day,previous), start=start, prices=[1.2,2.2])
+    final = dict(old, status='completed', checkedAt=observed, score=['1','2'], winner=2, prices=[None,None])
+    board = dict(sport='football',date=day,matches=[old],attemptedAt=previous)
+    candidate = dict(board, matches=[final], attemptedAt=observed, connectionStatus='ok')
+    meta = dict(dates={day:dict(checkedAt=observed,matches=1)},sources=[
+        dict(date=day,provider='ESPN',status='ok',source='https://site.api.espn.com/scoreboard',accepted=1)])
+    def advance(target):
+        history = dict(sport='football',matches=[target],lookup={old['id']:target['id']})
+        return MODULE['merge_day']('football',day,now,board,candidate,meta,history)[2]
+    doc = advance(old)
+    assert doc['coverage']['confirmedResults']==1 and doc['matches'][0]['winner']==2
+    assert doc['matches'][0]['prices']==old['prices'] and old['status']=='scheduled'
+    for patch in ({'aId':'2','bId':'1'}, {'id':'other-alias'}, {'sourceConflicts':['x']},
+                  {'competition':'Other'}, {'status':'completed','score':[2,1],'winner':1}):
+        target = dict(old,**patch)
+        assert advance(target)['matches']==[target]
+
+
+def test_optional_badminton_board():
+    receipt = dict(provider='SportsAPI',publicationApproved=True,scope='board',checkedAt=observed,
+                   status='ok',matches=1,date=day,source='https://api.sportsapi.app/v2/fixtures')
+    check = MODULE['badminton_board_receipt']
+    assert check(receipt,day,now)==('SportsAPI',1)
+    for patch in ({'date':tomorrow},{'scope':'exact_fixture_detail'},{'status':'failed'},
+                  {'publicationApproved':False},{'checkedAt':previous},{'matches':0}):
+        assert check(dict(receipt,**patch),day,now) is None
+    row = dict(game('sportsapi-badminton-42', day, observed), provider='SportsAPI',source=receipt['source']+'/42')
+    for source,valid in [(row['source'],True),(receipt['source']+'/43',False)]:
+        assert MODULE['verified_row'](dict(row,source=source),'badminton',day,{'SportsAPI'},now)==valid
+
+
+test_hourly_form()
+test_archive_final()
+test_optional_badminton_board()
+print('PASS bounded prior form, exact history updates, approved SportsAPI badminton receipts')

@@ -32,10 +32,13 @@ HOSTS = {
     'Betapilive': 'stats.betapilive.com',
 }
 FIXTURE_HOSTS = {
+    'SportsAPI': {'api.sportsapi.app'},
     'ESPN': {'www.espn.com', 'espn.com', HOSTS['ESPN']},
     'Scores24': {HOSTS['Scores24']},
     'Betapilive': {HOSTS['Betapilive']},
 }
+PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
+PREVIOUS_RANKS = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['previous_ranks']
 VALID_GAMES = runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['valid_games']
 PLAN = runpy.run_path(str(ROOT / 'scripts/preflight-independent-sports.py'))
 
@@ -81,6 +84,17 @@ def receipt(report, day):
 def badminton_board_receipt(report, day, now):
     # Persist the actual dated collector evidence, never a timestamp from
     # publication, a cached observation, or a per-fixture detail response.
+    if (isinstance(report, dict) and report.get('provider') == 'SportsAPI'):
+        stamp = instant(report.get('checkedAt'))
+        count = report.get('matches')
+        if (report.get('publicationApproved') is True and report.get('date') == day
+                and report.get('scope') == 'board' and not report.get('retainedObservation')
+                and report.get('source') == 'https://api.sportsapi.app/v2/fixtures'
+                and report.get('status') in ('ok', 'partial') and stamp
+                and dt.timedelta(0) <= now-stamp <= dt.timedelta(hours=1)
+                and type(count) is int and count > 0):
+            return 'SportsAPI', count
+        return None
     verified = receipt(report, day)
     if not verified or verified[0] not in ('Betapilive', 'Scores24'):
         return None
@@ -151,6 +165,10 @@ def verified_row(row, sport, day, providers, now):
     provider = row.get('provider')
     url = urlsplit(row['source']) if isinstance(row.get('source'), str) else None
     a, b = native_key(sport, row, 'a'), native_key(sport, row, 'b')
+    if provider == 'SportsAPI':
+        if (sport != 'badminton' or not re.fullmatch('sportsapi-badminton-[1-9][0-9]*', str(row.get('id')))
+                or row.get('source') != 'https://api.sportsapi.app/v2/fixtures/' + row['id'].rsplit('-', 1)[1]):
+            return False
     if (provider not in providers or not url or url.scheme != 'https' or
             url.netloc not in FIXTURE_HOSTS[provider] or
             not re.fullmatch('[A-Za-z0-9_-]+', row['id']) or
@@ -377,7 +395,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
         raise ValueError('duplicate_prior_detail')
     merged, new_details, duplicate_keys = dict(old), {}, {possible_duplicate(row) for row in old.values()}
     updated = added = withheld = 0
-    recovered = {}
+    recovered, advanced = {}, {}
     for mid, row in new.items():
         if not verified_row(row, sport, day, providers, now):
             withheld += 1
@@ -411,6 +429,21 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             added += 1
         if target is None:
             new_details[mid] = direct_detail(sport, merged[mid])
+        elif (target['id'] == mid and row['status'] == 'completed'
+              and target.get('source') == row.get('source')
+              and instant(row['start']) < instant(row['checkedAt']) <= now
+              and not row.get('periodScoreConflict') and not target.get('periodScoreConflict')
+              and not target.get('halfScoreConflict') and not row.get('halfScoreConflict')
+              and all(not r.get('supplemental') and not any(
+                  p.get('mappingConflict') for p in r.get('alsoReportedBy', []) if isinstance(p, dict))
+                      for r in (target,row))):
+            # The Daily board may have advanced since the original detail insert.
+            # Never follow an alias to replace another provider's result.
+            final = integrate(target, row, sport)
+            if (final and not final.get('periodScoreConflict') and not final.get('halfScoreConflict')
+                    and any(final.get(f) != target.get(f) for f in
+                            ('status', 'winner', 'score', 'periodScores', 'halfScores'))):
+                advanced[mid] = final
     if not (updated or added or verified_empty):
         raise ValueError('no_verified_fixture_advance')
     # A valid zero response describes only the checked provider board, not
@@ -435,8 +468,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
         comparison = badminton_comparison(prior, doc, day, now)
         doc['columnRecoveryResult'] = merged_entry['columnRecoveryResult'] = comparison
     result_history = history
-    if new_details:
-        rows = sorted([*detail, *new_details.values()], key=lambda row: (row.get('start') or '', row['id']), reverse=True)
+    if advanced:
+        report['updatedDetails'] = len(advanced)
+    if new_details or advanced:
+        retained = [advanced.get(r['id'],r) for r in detail]
+        rows = sorted([*retained, *new_details.values()], key=lambda row: (row.get('start') or '', row['id']), reverse=True)
         coverage = history.get('coverage', {})
         result_history = {**history, 'matches': rows, 'lookup': {**lookup, **{mid: mid for mid in new_details}},
                           'coverage': {**coverage, 'records': len(rows),
@@ -456,7 +492,60 @@ def optional(read, path, zipped=False):
         return None
 
 
-def bundle(read_old, read_new, now, outage):
+def prior_tables(row, previous, cutoff):
+    tables = {}
+    for ctx in row.get('sourceContexts', []):
+        key = ctx.get('tableKey')
+        table = previous.get(key)
+        if (not table or ctx.get('provider') != row['provider']
+                or ctx.get('teamIds') != [row['aId'], row['bId']]
+                or not key.startswith(row['provider']+'|') or ctx.get('tableEligible') is False):
+            continue
+        checked = instant(table.get('checkedAt'))
+        if checked and checked < cutoff and table.get('source') and table.get('season'):
+            tables[key] = table
+    return tables
+
+
+def recover_form(sport, doc, prior, history, previous, now):
+    """Only fill absent sides. Archive W/D/L is separate from season standings."""
+    matches = dict(prior['matches'])
+    stats = {'archiveSides': 0, 'previousRankSides': 0}
+    candidates = PRIOR_FORM(sport, doc['date'], doc, history, {}, now=now, include_empty=True)
+    for row in doc['matches']:
+        mid = row['id']
+        candidate = candidates.get(mid)
+        if not candidate:
+            continue
+        ids = candidate['ids']
+        base = matches.get(mid, {**candidate, 'records': [None,None], 'hourlyFormEvidence': {}})
+        if (any(base.get(f) != candidate[f] for f in ('ids','start','keys'))
+                or any(not isinstance(base.get(f),list) or len(base[f]) != 2 for f in ('records','previous'))):
+            continue
+        start = instant(row['start'])
+        tables = prior_tables(row, previous, min(now, start)) if None in base['previous'] else {}
+        # Only resolve a native context with a stored entry for one of these teams.
+        bound = any(any(str(team) in t.get('teams', {}) for team in ids) for t in tables.values())
+        ranks = PREVIOUS_RANKS(row, tables) if bound else [None, None]
+        records, saved = list(base['records']), list(base['previous'])
+        proof = dict(base.get('hourlyFormEvidence', {}))
+        for i, side in enumerate('ab'):
+            if records[i] in (None, [0,0,0]) and candidate['records'][i]:
+                records[i] = candidate['records'][i]
+                proof[side] = candidate['hourlyFormEvidence'][side]
+                stats['archiveSides'] += 1
+            rank = ranks[i]
+            if saved[i] is None and rank and type(rank.get('rank')) is int and rank['rank'] > 0:
+                refs = [k for k,t in tables.items() if t['source']==rank['source'] and t['season']==rank['season']]
+                if len(refs)==1:
+                    saved[i] = {**rank, 'tableKey': refs[0], 'checkedAt': tables[refs[0]]['checkedAt']}
+                    stats['previousRankSides'] += 1
+        if records != base['records'] or saved != base['previous']:
+            matches[mid] = {**base, 'records': records, 'previous': saved, 'hourlyFormEvidence': proof}
+    return {**prior, 'matches': matches}, stats
+
+
+def bundle(read_old, read_new, now, outage, previous=None):
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
     assets, status = {}, {'checkedAt': now.isoformat(), 'mode': 'independent_hourly_recovery',
@@ -474,10 +563,23 @@ def bundle(read_old, read_new, now, outage):
                 old = optional(read_old, path, True) or {'sport': sport, 'date': day, 'matches': []}
                 new = load(read_new(path), True)
                 doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history)
-                assets[path] = gzip.compress(encoded(doc), mtime=0)
+
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
+                if sport != 'badminton':
+                    form_path = f'sports-detail/{sport}/form/{day}.json.gz'
+                    try:
+                        prior_form = optional(read_old, form_path, True)
+                        if prior_form is None:
+                            prior_form = {'matches': {}}
+                        form, stats = recover_form(sport, doc, prior_form, history, previous or {}, now)
+                        if form != prior_form:
+                            assets[form_path] = gzip.compress(encoded(form), mtime=0)
+                        outcome['teamForm'] = stats
+                    except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError, IndexError) as error:
+                        outcome['teamForm'] = {'state': 'retained', 'reason': type(error).__name__}
+                assets[path] = gzip.compress(encoded(doc), mtime=0)
             except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as error:
                 reason = str(error) if isinstance(error, ValueError) and re.fullmatch('[a-z_]+', str(error)) else 'invalid_or_missing_evidence'
                 outcomes[day] = {'state': 'retained', 'reason': reason}
@@ -590,6 +692,9 @@ def push_assets(base, assets):
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         dependencies = ['dist/daily/index.json']
+        if any('/form/' in path for path in paths):
+            dependencies.append('data/previous-league-tables.json.gz')
+            dependencies.extend(f'dist/sports-detail/{s}/history.json.gz' for s in SPORTS)
         if 'dist/ranking-history.json' in assets:
             dependencies.extend(['dist/ranking-bios.json.gz', 'dist/doubles-data/official-rankings.json'])
         if 'dist/' + FOOTBALL_MASTER in assets:
@@ -662,7 +767,11 @@ def main():
         return read_committed('dist/' + path)
     def read_new(path):
         return (ROOT / 'dist' / path).read_bytes()
-    assets, status = bundle(read_old, read_new, now, outage)
+    try:
+        previous = optional(read_committed, 'data/previous-league-tables.json.gz', True)
+    except (OSError, ValueError, EOFError):
+        previous = None
+    assets, status = bundle(read_old, read_new, now, outage, previous)
     print(json.dumps(status, ensure_ascii=False))
     refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
