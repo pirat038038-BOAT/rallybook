@@ -97,6 +97,14 @@ def valid_match_fields(row,stamp):
     return True
 
 
+def retain_observation(row):
+    saved=dict(row,retained=True)
+    if saved['status'] in ('live','scheduled'):
+        saved['status']='unconfirmed'
+        saved.pop('liveSnapshot',None)
+    return saved
+
+
 def validate(raw, day):
     doc = json.loads(gzip.decompress(raw))
     if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
@@ -109,19 +117,31 @@ def validate(raw, day):
         raise ValueError('Invalid source day or API scope')
     rows = doc['matches']
     returned = scope.get('rowsReturned')
+    retained = scope.get('retainedRowsByDate',{}).get(day,0)
+    if (type(retained) is not int or not isinstance(rows,list) or not 0<=retained<len(rows)
+            or retained!=sum(r.get('retained') is True for r in rows)):
+        raise ValueError('Invalid retained row count')
     supplemental = scope.get('matchRowsByDate',{}).get(day,0)
     if (type(supplemental) is not int or not 0<=supplemental<=401 or not isinstance(rows,list)
-            or supplemental!=sum('matchEndpoint' in r for r in rows)):
+            or supplemental!=sum('matchEndpoint' in r and not r.get('retained') for r in rows)):
         raise ValueError('Invalid match source count')
     pages=scope.get('pagesRead',1)  # Legacy observations did not record this field.
     overlap=scope.get('overlapRowsSkipped',0)
     if (type(pages) is not int or pages not in (1,2) or type(overlap) is not int or
             not 0<=overlap<=(200 if pages==2 else 0) or
             (pages==2 and (type(returned) is not int or returned<=200 or scope.get('continuation')!='observed')) or
-            not isinstance(rows,list) or type(returned) is not int or not rows or not 0<=len(rows)-supplemental<=returned-overlap<=pages*200 or returned>pages*200):
+            not isinstance(rows,list) or type(returned) is not int or not rows or not 0<=len(rows)-supplemental-retained<=returned-overlap<=pages*200 or returned>pages*200):
         raise ValueError('Invalid or empty source rows')
     seen = set()
     for row in rows:
+        seen_at=clock(row['checkedAt'])
+        if 'retained' in row and row['retained'] is not True:
+            raise ValueError('Invalid retained evidence flag')
+        if row.get('retained') is True:
+            if seen_at>=stamp or row.get('status') in ('scheduled','live'):
+                raise ValueError('Retained observations cannot be live or fresh')
+        elif seen_at!=stamp:
+            raise ValueError('Mismatched clock')
         mid = row.get('id', '')
         provisional=isinstance(mid,str) and re.fullmatch(r'lta-tennis-fixture-[1-9][0-9]*',mid)
         date_only=row.get('dateBasis')=='provider_event_date'
@@ -131,19 +151,29 @@ def validate(raw, day):
                    'dateBasis' not in row and start is not None and start.date().isoformat()==day and
                    row.get('time')==start.strftime('%H:%M'))
         if (not re.fullmatch(r'lta-tennis-(?:fixture-)?[1-9][0-9]*', mid) or mid in seen or row.get('date') != day
-                or row.get('provider') != doc['provider'] or row.get('checkedAt') != doc['checkedAt']
+                or row.get('provider') != doc['provider']
                 or row.get('status') not in STATUSES or not valid_round(row) or not timing_ok
                 or (provisional and (row.get('status') in ('live','completed') or {'liveSnapshot','finalResult'} & row.keys()))
                 or any(not isinstance(row.get(k), str) or not row[k].strip() for k in ('a', 'b', 'competition'))
                 or (row['status'] == 'scheduled' and start <= stamp)
-                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp) or not valid_final_result(row,stamp) or not valid_match_fields(row,stamp)):
+                or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,seen_at) or not valid_final_result(row,seen_at) or not valid_match_fields(row,seen_at)):
             raise ValueError('Invalid fixture evidence')
-        if 'matchEndpoint' in row:
+        if 'unclassifiedBinding' in row:
+            if (row.get('gender')!='' or row.get('matchFields') or provisional or
+                    row.get('matchEndpoint') not in ('upcoming','live','detail') or
+                    (row.get('matchEndpoint')=='detail' and not row.get('settlementPending')) or
+                    not re.fullmatch('[a-f0-9]{64}',str(row['unclassifiedBinding']))):
+                raise ValueError('Invalid unclassified native match')
+        if row.get('settlementPending') and (row['status']!='completed' or 'finalResult' in row
+                                             or row.get('matchEndpoint')!='detail'):
+            raise ValueError('Invalid unsettled result')
+        if 'matchEndpoint' in row and not row.get('retained'):
             expected={'upcoming':'scheduled','live':'live','detail':row.get('status')}
             if (row['matchEndpoint'] not in expected or expected[row['matchEndpoint']]!=row['status']
-                    or row['status'] not in ('scheduled','live','completed') or not row.get('matchFields')
-                    or row['status']=='completed' and (not row.get('finalResult') or
-                        row['finalResult']['binding']!=row['matchFields']['binding'])
+                    or row['status'] not in ('scheduled','live','completed')
+                    or not (row.get('matchFields') or row.get('unclassifiedBinding'))
+                    or row['status']=='completed' and not row.get('settlementPending') and (
+                        not row.get('finalResult') or row['finalResult']['binding']!=row['matchFields']['binding'])
                     or row['status']=='live' and not row.get('liveSnapshot')):
                 raise ValueError('Invalid native match evidence')
         seen.add(mid)
@@ -200,6 +230,10 @@ def verified_changes(pairs, now):
             raise ValueError('Refusing to roll back source timestamp')
         if any(doc['checkedAt'] != prior['checkedAt'] or doc['scope'] != prior['scope'] for prior in changed.values()):
             raise ValueError('Today and tomorrow must come from one API observation')
+        previous={r['id']:r for r in validate(old,day)['matches']} if old else {}
+        for row in doc['matches']:
+            if row.get('retained') and (row['id'] not in previous or row!=retain_observation(previous[row['id']])):
+                raise ValueError('Retained row differs from committed evidence')
         changed[day] = doc
     if len(boards)==2 and boards[0] & boards[1]:
         raise ValueError('Conflicting fixture IDs across Bangkok dates')
@@ -345,6 +379,15 @@ def self_test():
         try: validate(pack({**doc,'matches':rows}),day)
         except ValueError: pass
         else: raise AssertionError('accepted invalid observation')
+    fresh=dict(row,id='lta-tennis-2',checkedAt=(t+dt.timedelta(minutes=2)).isoformat())
+    saved=retain_observation(row)
+    mixed=dict(doc,checkedAt=fresh['checkedAt'],scope=dict(doc['scope'],retainedRowsByDate={day:1}),matches=[fresh,saved])
+    assert verified_changes([(day,pack(doc),pack(mixed))],clock(fresh['checkedAt']))
+    assert retain_observation(dict(row,status='live',liveSnapshot={}))==dict(saved,status='unconfirmed')
+    for patch in (dict(a='Different'),dict(checkedAt=fresh['checkedAt']),dict(status='live'),dict(retained='1')):
+        try:verified_changes([(day,pack(doc),pack(dict(mixed,matches=[fresh,dict(saved,**patch)])))],clock(fresh['checkedAt']))
+        except ValueError:pass
+        else:raise AssertionError('Changed retained evidence accepted')
     extra=dict(row,status='scheduled',matchEndpoint='upcoming',matchFields=dict(draw='singles',
                observedAt=row['checkedAt'],binding='a'*64,ranks=[dict(rank=14,checkedAt=row['checkedAt']),None]))
     scope=dict(doc['scope'],rowsReturned=0,matchRowsByDate={day:1})

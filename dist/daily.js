@@ -467,7 +467,7 @@ function supplementalTennisRow(m,date,provider='MoviOdds',scope){
    Date.parse(proof.observedAt)-Date.parse(proof.ranks[i].checkedAt)<=7*86400000?proof.ranks[i]:null;
  return {id:m.id,date,time:m.time,start:m.start,qualifying:live&&m.isQualifying===true,dateBasis:live&&m.dateBasis==='provider_event_date'?m.dateBasis:null,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:nextLevel}),gender:gender||'',surface:m.surface||(['hard','clay','grass'].includes(proof?.surface)?proof.surface:''),venue:typeof proof?.indoor==='boolean'?(proof.indoor?'I':'O'):null,country:live?supplementEdition(m.competition).code||'':''},
   a:{name:m.a,providerRank:providerRank(0)},b:{name:m.b,providerRank:providerRank(1)},prices:live?[null,null]:m.prices||[null,null],ranks:[],ages:[],discipline:proof?.draw||moviDraw||(live&&supplementGender.includes(m.gender)&&!/\bteams?\b/i.test(m.competition||'')?(typeof m.a==='string'&&typeof m.b==='string'&&[m.a,m.b].every(x=>x.split('/').length===2)?'doubles':typeof m.a==='string'&&typeof m.b==='string'&&![m.a,m.b].some(x=>x.includes('/'))?'singles':''):''),round,score:'',winner:null,status,supplemental:true,source,
-  provider,finalResult:live?supplementalFinalResult(m):null,liveSnapshot:live?supplementalLiveScore(m):null,verification:{checkedAt:m.checkedAt,matchEndpoint:live&&m.matchEndpoint,pagesRead:live&&scope?.pagesRead===2?2:1,overlapRowsSkipped:live&&Number.isSafeInteger(scope?.overlapRowsSkipped)&&scope.overlapRowsSkipped>0?scope.overlapRowsSkipped:0},priceInfo:live?null:m.priceInfo};
+  provider,finalResult:live?supplementalFinalResult(m):null,liveSnapshot:live?supplementalLiveScore(m):null,verification:{checkedAt:m.checkedAt,retained:live&&m.retained===true,matchEndpoint:live&&m.matchEndpoint,pagesRead:live&&scope?.pagesRead===2?2:1,overlapRowsSkipped:live&&Number.isSafeInteger(scope?.overlapRowsSkipped)&&scope.overlapRowsSkipped>0?scope.overlapRowsSkipped:0},priceInfo:live?null:m.priceInfo};
 }
 function compactTennisEvidence(r,source,now=Date.now()){
  const stamp=r.verification?.checkedAt,t=Date.parse(stamp),valid=Number.isFinite(t)&&t<=now;
@@ -866,7 +866,7 @@ function supplementalTennisCells(r){
  const final=provider==='LiveTennisAPI'&&r.status==='completed'?r.finalResult:null;
  const result=final?'<small>ผู้ชนะ: '+esc(final.winnerSide===1?(r.a.displayName||r.a.name):(r.b.displayName||r.b.name))+'</small>':'';
  const score=final?esc(final.line)+'<small>ผลจบจาก LiveTennisAPI · ตรวจ '+esc(dailyEvidenceDate.format(new Date(final.at)))+' เวลาไทย</small>':snapshot?esc(snapshot.line)+'<small>สกอร์ขณะตรวจ '+esc(dailyEvidenceDate.format(new Date(snapshot.at)))+' เวลาไทย · ไม่ใช่ผลสุดท้าย</small>':provider==='LiveTennisAPI'?'ไม่มีผลยืนยัน':'—';
- const end=[esc(statusNames[r.status]||r.status)+result,score,'ยังไม่มีผลวิเคราะห์ที่ยืนยัน',(provider==='LiveTennisAPI'?'':'<a href="'+esc(url)+'">ประวัติราคา / Export</a>')+'<small>'+provider+' · ข้อมูลแมตช์</small>'+compactTennisEvidence(r,r.source)].map(cell).join('');
+ const end=[esc(statusNames[r.status]||r.status)+result+(r.verification?.retained?'<small>ข้อมูลเดิม · ยังไม่ยืนยันรอบนี้</small>':''),score,'ยังไม่มีผลวิเคราะห์ที่ยืนยัน',(provider==='LiveTennisAPI'?'':'<a href="'+esc(url)+'">ประวัติราคา / Export</a>')+'<small>'+provider+' · ข้อมูลแมตช์</small>'+compactTennisEvidence(r,r.source)].map(cell).join('');
  return '<tr data-tennis-source="'+provider+'" data-fixture-id="'+esc(r.id)+'" data-fixture-status="'+esc(r.status)+'">'+head+body+prices+end+'</tr>';
 }
 function liveDailyFieldCoverage(rows){
@@ -900,15 +900,16 @@ function liveDailyFieldCoverageHTML(rows){
 function liveTennisDailySummary(rows,now=Date.now()){
  const live=rows.filter(r=>r.supplemental&&r.provider==='LiveTennisAPI');
  if(!live.length)return '';
- const stamp=live[0].verification?.checkedAt,t=Date.parse(stamp);
+ const current=live.filter(r=>!r.verification?.retained),retained=live.length-current.length;
+ const stamp=current[0]?.verification?.checkedAt,t=Date.parse(stamp);
  const valid=typeof stamp==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp)&&Number.isFinite(t)&&t<=now;
  const time=valid?dailyEvidenceDate.format(new Date(t))+' เวลาไทย':'ยังไม่ยืนยันเวลา';
  const age=valid&&now-t>3600000?' · ข้อมูลเกิน 1 ชม.':'';
  const sample=live[0].verification?.pagesRead===2?'2 หน้า':'หน้าแรก';
  const overlap=live[0].verification?.overlapRowsSkipped||0;
- const additional=live.filter(r=>r.verification?.matchEndpoint).length;
- const origin=additional?' /fixtures ('+sample+') '+(live.length-additional)+' คู่ · /matches '+additional+' คู่':sample+' ของ /fixtures';
- return '<small id="daily-live-tennis-source" style="display:block" data-checked-at="'+esc(valid?stamp:'')+'">LiveTennisAPI · '+live.length+' แมตช์จาก '+origin+(overlap?' · ตัดแถวซ้ำระหว่างหน้า '+overlap+' แถว':'')+' · ตรวจล่าสุด '+esc(time)+age+' · อาจซ้ำกับแหล่งอื่น · ไม่ใช่ยอดครอบคลุมทั้งหมด</small>';
+ const additional=current.filter(r=>r.verification?.matchEndpoint).length;
+ const origin=!current.length?'ข้อมูลที่เก็บไว้':additional?' /fixtures ('+sample+') '+(current.length-additional)+' คู่ · /matches '+additional+' คู่':sample+' ของ /fixtures';
+ return '<small id="daily-live-tennis-source" style="display:block" data-checked-at="'+esc(valid?stamp:'')+'">LiveTennisAPI · '+live.length+' แมตช์จาก '+origin+(retained?' · ข้อมูลเดิม '+retained+' คู่':'')+(overlap?' · ตัดแถวซ้ำระหว่างหน้า '+overlap+' แถว':'')+' · ตรวจล่าสุด '+esc(time)+age+' · อาจซ้ำกับแหล่งอื่น · ไม่ใช่ยอดครอบคลุมทั้งหมด</small>';
 }
 function table(rows,preferred,liveRanks=false){if(!rows.length)return '<p class="empty-state">ยังไม่พบแมตช์ตามตัวเลือกในชุดข้อมูลที่ดึงได้</p>';
 return '<div class="scroll daily-scroll" tabindex="0"><table class="daily-table daily-compact-table" style="width:100%;min-width:1600px"><thead><tr>'+["วัน / เวลาไทย", "รายการ / ประเทศ / ระดับ", "ประเภท / รอบ", "เงินรางวัลรวม / พื้นสนามแข่งขัน", "ผู้เล่น / ทีม A", "อันดับ A", "ผู้เล่น / ทีม B", "อันดับ B", "ราคา A", "ราคา B", "สถานะ / ผล", "สกอร์รายเซต (A–B)", "AI วิเคราะห์", "รายละเอียด / ที่มา"].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,rowIndex)=>{
