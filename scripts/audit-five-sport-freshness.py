@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import runpy
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,7 +20,15 @@ def age_minutes(value, now):
     except (ValueError, TypeError):
         return None
 
-def audit(tennis, attempt, board, now):
+def live_summary(live):
+    labels = [row.get('competition') for row in live['matches']]
+    named = all(name and name != 'ยังไม่ระบุรายการ' for name in labels)
+    return dict(provider=live['provider'], date=live['date'], checkedAt=live['checkedAt'],
+                matches=len(labels), tournaments=len(set(labels)) if named else None,
+                connectionStatus='partial', scope=live['scope'])
+
+
+def audit(tennis, attempt, board, now, live=None):
     day = now.astimezone(TZ).date().isoformat()
     result = {}
     tday = tennis.get('dates', {}).get(day)
@@ -31,6 +40,14 @@ def audit(tennis, attempt, board, now):
                             sourceVerified=(tennis.get('verifiedThrough') == day and age is not None and
                                             dt.datetime.fromisoformat(last).astimezone(TZ).date().isoformat() == day),
                             basis='retained_tennis_success_timestamp_not_public_readback')
+    if live and live.get('date') == day and live.get('provider') == 'LiveTennisAPI' and live.get('matches'):
+        seen = age_minutes(live['checkedAt'], now)
+        if seen is not None and (not tday or age is None or seen < age):
+            result['tennis'] = dict(matches=live['matches'], checkedAt=live['checkedAt'],
+                provider=live['provider'], ageMinutes=seen, connectionStatus='partial',
+                state='stale' if seen > 60 else 'recent_check_partial_or_unverified',
+                sourceVerified=dt.datetime.fromisoformat(live['checkedAt']).astimezone(TZ).date().isoformat() == day,
+                basis='validated_live_tennis_fixtures_partial')
     for sport in SPORTS:
         meta = board.get('sports', {}).get(sport, {})
         entry = meta.get('dates', {}).get(day)
@@ -78,7 +95,11 @@ def self_test():
     assert r['badminton']['state']=='unknown' and r['badminton']['matches']==0
     assert audit({}, {}, {}, now)['sports']['football']['state']=='missing'
     assert age_minutes('2026-12-16T12:00:00',now) is None
-    print('PASS: retained five-sport freshness audit (8 assertions)')
+    live = dict(date=day, provider='LiveTennisAPI', matches=6, checkedAt=stamp(10))
+    assert audit(tennis, {}, {}, now, live)['sports']['tennis']['matches'] == 6
+    assert audit(tennis, {}, {}, now, dict(live, checkedAt=stamp(40)))['sports']['tennis']['matches'] == 12
+    assert audit({}, {}, {}, now, dict(live, checkedAt=stamp(-1)))['sports']['tennis']['state'] == 'missing'
+    print('PASS: retained five-sport freshness audit')
 
 def main():
     parser=argparse.ArgumentParser()
@@ -88,8 +109,15 @@ def main():
         self_test()
         return
     def load(path): return json.loads((ROOT/path).read_text())
+    now=dt.datetime.now(TZ)
+    day=now.date().isoformat()
+    path=ROOT/'dist/live-tennis-daily/tennis'/(day+'.json.gz')
+    live=None
+    if path.exists():
+        validate=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
+        live=live_summary(validate(path.read_bytes(),day))
     report=audit(load('dist/daily/index.json'),load('dist/daily/last-attempt.json'),
-                 load('dist/sports-daily/index.json'),dt.datetime.now(TZ))
+                 load('dist/sports-daily/index.json'),now,live)
     print(json.dumps(report,ensure_ascii=False))
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
