@@ -109,12 +109,16 @@ def validate(raw, day):
         raise ValueError('Invalid source day or API scope')
     rows = doc['matches']
     returned = scope.get('rowsReturned')
+    supplemental = scope.get('matchRowsByDate',{}).get(day,0)
+    if (type(supplemental) is not int or not 0<=supplemental<=401 or not isinstance(rows,list)
+            or supplemental!=sum('matchEndpoint' in r for r in rows)):
+        raise ValueError('Invalid match source count')
     pages=scope.get('pagesRead',1)  # Legacy observations did not record this field.
     overlap=scope.get('overlapRowsSkipped',0)
     if (type(pages) is not int or pages not in (1,2) or type(overlap) is not int or
             not 0<=overlap<=(200 if pages==2 else 0) or
             (pages==2 and (type(returned) is not int or returned<=200 or scope.get('continuation')!='observed')) or
-            not isinstance(rows,list) or type(returned) is not int or not 0<len(rows)<=returned-overlap<=pages*200 or returned>pages*200):
+            not isinstance(rows,list) or type(returned) is not int or not rows or not 0<=len(rows)-supplemental<=returned-overlap<=pages*200 or returned>pages*200):
         raise ValueError('Invalid or empty source rows')
     seen = set()
     for row in rows:
@@ -134,6 +138,14 @@ def validate(raw, day):
                 or (row['status'] == 'scheduled' and start <= stamp)
                 or {'prices', 'score', 'winner'} & row.keys() or not valid_live_snapshot(row,stamp) or not valid_final_result(row,stamp) or not valid_match_fields(row,stamp)):
             raise ValueError('Invalid fixture evidence')
+        if 'matchEndpoint' in row:
+            expected={'upcoming':'scheduled','live':'live','detail':row.get('status')}
+            if (row['matchEndpoint'] not in expected or expected[row['matchEndpoint']]!=row['status']
+                    or row['status'] not in ('scheduled','live','completed') or not row.get('matchFields')
+                    or row['status']=='completed' and (not row.get('finalResult') or
+                        row['finalResult']['binding']!=row['matchFields']['binding'])
+                    or row['status']=='live' and not row.get('liveSnapshot')):
+                raise ValueError('Invalid native match evidence')
         seen.add(mid)
     return doc
 
@@ -194,6 +206,27 @@ def verified_changes(pairs, now):
     return changed
 
 
+def checked_no_daily_rows(report,day,now):
+    """A complete source check outside both dates cannot refresh a saved match."""
+    try:
+        stamp=clock(report['dailyCheckedAt'])
+        scope=report['dailyScope']
+        audit=report['matchRecovery']
+        fixtures=report['endpoints'][0]
+        tomorrow=(dt.date.fromisoformat(day)+dt.timedelta(days=1)).isoformat()
+        return (report['mode']=='hourly_daily_projection' and report['status']=='observed'
+                and report['dailyDate']==day and report['dailyNextDate']==tomorrow
+                and report['dailyMatches']==[] and report['dailyNextMatches']==[]
+                and dt.timedelta(0)<=now-stamp<dt.timedelta(minutes=50)
+                and scope['hasMore'] is False and scope['continuation']=='not_needed'
+                and fixtures['family']=='fixtures' and fixtures['rejectedRows']==0
+                and not any(fixtures['byBangkokDate'].get(d) for d in (day,tomorrow,'unknown_local_date'))
+                and audit['state']=='checked' and audit['pending']==0
+                and all(audit[s]['rows']==0 and audit[s]['hasMore'] is False for s in ('live','upcoming')))
+    except (ValueError,TypeError,AttributeError,KeyError,IndexError):
+        return False
+
+
 def run(mode):
     if os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise SystemExit('Authorized main runner only')
@@ -237,6 +270,10 @@ def run(mode):
     changed = verified_changes([(day, old, pathname.read_bytes() if pathname.is_file() else None),
                                 (tomorrow, next_old, future.read_bytes() if future.is_file() else None)], now)
     if not changed:
+        receipt=ROOT/'live-tennis-private-output'/'summary.json'
+        if receipt.is_file() and checked_no_daily_rows(json.loads(receipt.read_bytes()),day,now):
+            print('::notice::Verified requests returned no matches for either target date; prior data and clock retained')
+            return
         raise SystemExit('No new verified non-empty supplement; keep last published data')
     to_stage = ['dist/' + PREFIX + date + '.json.gz' for date in changed]
     git('add', '--', *to_stage)
@@ -308,6 +345,22 @@ def self_test():
         try: validate(pack({**doc,'matches':rows}),day)
         except ValueError: pass
         else: raise AssertionError('accepted invalid observation')
+    extra=dict(row,status='scheduled',matchEndpoint='upcoming',matchFields=dict(draw='singles',
+               observedAt=row['checkedAt'],binding='a'*64,ranks=[dict(rank=14,checkedAt=row['checkedAt']),None]))
+    scope=dict(doc['scope'],rowsReturned=0,matchRowsByDate={day:1})
+    assert validate(pack(dict(doc,scope=scope,matches=[extra])),day)
+    for patch in ({'matchEndpoint':'unknown'},{'matchFields':None},{'status':'completed'}):
+        try:validate(pack(dict(doc,scope=scope,matches=[dict(extra,**patch)])),day)
+        except ValueError:pass
+        else:raise AssertionError('Unverified match supplement accepted')
+    empty=dict(mode='hourly_daily_projection',status='observed',dailyCheckedAt=row['checkedAt'],
+               dailyScope=dict(hasMore=False,continuation='not_needed'),dailyDate=day,dailyNextDate=tomorrow,
+               dailyMatches=[],dailyNextMatches=[],endpoints=[dict(family='fixtures',rejectedRows=0,byBangkokDate={})],
+               matchRecovery=dict(state='checked',pending=0,live=dict(rows=0,hasMore=False),upcoming=dict(rows=0,hasMore=False)))
+    assert checked_no_daily_rows(empty,day,t)
+    assert not checked_no_daily_rows(dict(empty,status='failed'),day,t)
+    assert not checked_no_daily_rows(dict(empty,dailyMatches=[row]),day,t)
+    assert not checked_no_daily_rows(empty,day,t+dt.timedelta(hours=1))
     print('PASS Workers sidecar validator, chronology, retry cadence and evidence boundaries')
 
 
