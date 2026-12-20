@@ -57,7 +57,9 @@ async function verify(browser) {
 
 // Count only rows in the selected board. Nested history and quality tables
 // also contain scores, links and prices, but are not additional fixtures.
-function measure(tennis) {
+function measure(sport) {
+  const tennis = sport === 'tennis';
+  const badminton = sport === 'badminton';
   const host = document.querySelector(tennis ? '#daily-results' : '#sports-results');
   const rows = [...host.querySelectorAll('td[data-export-date]')].map(cell => cell.parentElement);
   const count = test => rows.filter(test).length;
@@ -71,7 +73,9 @@ function measure(tennis) {
     for (const [column, label] of [['drawPrice','ราคา X'],['doubleChance','Double Chance'],['handicap','Asian Handicap'],['totals','Over/Under (ประตู)']]) {
       metric[column] = count(r => {
         const index = [...r.closest('table').tHead.rows[0].cells].findIndex(c => c.textContent === label);
-        return r.cells[index]?.querySelector('b');
+        if (index < 0) return false;
+        return column === 'drawPrice' ? r.cells[index].querySelector('b') :
+          /[0-9]/.test(r.cells[index].firstChild?.textContent || '');
       });
     }
   }
@@ -92,9 +96,11 @@ function measure(tennis) {
       return r.cells[index]?.querySelector(tennis ? 'strong' : '.sports-price');
     });
     metric['rank'+side] = count(r => tennis ? r.cells[5+2*i].querySelector('.daily-rank-number') :
-      /^#\d/.test(r.cells[7+5*i]?.textContent || ''));
+      /^#\d/.test(r.cells[7+(badminton?2:5)*i]?.textContent || ''));
     if (tennis) {
       metric['careerHigh'+side] = count(r => r.cells[5+2*i].querySelector('.daily-career-high-number'));
+    } else if (badminton) {
+      metric['points'+side] = count(r => r.cells[8+2*i].querySelector('b'));
     } else {
       for (const [j,key] of ['previous','wins','drawsOrWinPct','losses'].entries()) {
         metric[key+side] = count(r => /^#?\d/.test(r.cells[8+5*i+j]?.textContent || ''));
@@ -119,7 +125,11 @@ async function auditBoards(browser) {
       await page.goto(origin+path,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(t => t ? document.querySelector('#daily-results')?.dataset.dailyLoadComplete === 'true' :
         document.querySelector('#sports-count')?.textContent.includes('แมตช์ในชุดข้อมูล'),tennis,{timeout:90000});
-      const metrics = await page.evaluate(measure,tennis);
+      const metrics = await page.evaluate(measure,sport);
+      if (!tennis && await page.evaluate(() => !!window.RallybookSports?.historyIdentity)) {
+        assert.equal(metrics.profileA, metrics.profileB);
+        if (metrics.rows && !metrics.profileA) console.log('NO_VERIFIED_HISTORY', day, sport);
+      }
       if (!metrics.rows) {
         console.log('EMPTY_BOARD',day,sport,(await page.locator(tennis?'#daily-results':'#sports-status').innerText()).slice(0,240));
         assert.equal(await page.locator('#daily-retry').count(),0);
@@ -131,7 +141,7 @@ async function auditBoards(browser) {
           '#sports-results td:nth-child('+(4+i)+') a[data-team-history]';
         let link = page.locator(selector).first();
         const bound = await link.count();
-        if (!bound && !tennis) link = page.locator('#sports-results td:nth-child('+(4+i)+') a[href^="sports-match.html"]').first();
+        if (!bound && !tennis && !await page.evaluate(() => !!window.RallybookSports?.historyIdentity)) link = page.locator('#sports-results td:nth-child('+(4+i)+') a[href^="sports-match.html"]').first();
         if (!await link.count()) continue;
         const label = await link.innerText();
         const [detail] = await Promise.all([context.waitForEvent('page'),link.click({modifiers:['Control']})]);
@@ -148,7 +158,9 @@ async function auditBoards(browser) {
           }
           else if (bound) {
             assert.equal(target.searchParams.get('side'),side);
-            assert.ok(result.includes(label));
+            assert.equal(target.hash,'#history-section');
+            assert.equal(await detail.locator('#match-history-modes [data-mode="'+side+'"]').getAttribute('aria-pressed'),'true');
+            assert.ok(result.startsWith('ประวัติ · '+label+' · '));
           }
         } finally { await detail.close(); }
       }
