@@ -86,16 +86,17 @@ def plan(index,attempt,receipt,report,now):
 
 OTHER_SPORTS=("football","basketball","volleyball","badminton")
 
-def board_freshness(board,now):
+def board_freshness(board,now,day_offset=0):
     """Check cadence, not worldwide completeness. Partial sources are visible,
     and zero matches are allowed only with a dated successful source receipt."""
     today=now.astimezone(BANGKOK).date().isoformat()
+    target=(now.astimezone(BANGKOK).date()+dt.timedelta(days=day_offset)).isoformat()
     result={}
     sports=board.get("sports",{}) if isinstance(board,dict) else {}
     for sport in OTHER_SPORTS:
         try:
             meta=sports[sport]
-            entry=meta["dates"][today]
+            entry=meta["dates"][target]
             observed=stamp(entry["checkedAt"])
             count=entry["matches"]
             if not observed<=now or observed.astimezone(BANGKOK).date().isoformat()!=today:
@@ -106,7 +107,7 @@ def board_freshness(board,now):
                 result[sport]="invalid_match_count"
             elif entry.get("connectionStatus") not in ("ok","partial"):
                 result[sport]="connection_unverified"
-            elif not any(isinstance(x,dict) and x.get("date")==today and x.get("status")=="ok"
+            elif not any(isinstance(x,dict) and x.get("date")==target and x.get("status")=="ok"
                          for x in meta.get("sources",[])):
                 result[sport]="no_dated_successful_source"
             else:
@@ -142,12 +143,14 @@ def trigger_plan(event,requested_scope,index,attempt,receipt,report,now):
 def archive_only_plan(event, requested_scope, board, health, now):
     """The retired tennis clock can no longer trigger other sport requests."""
     states=board_freshness(board,now)
+    states.update({sport+"_tomorrow":state for sport,state in board_freshness(board,now,1).items()})
     if event=="workflow_dispatch":
         return True,"explicit_manual_scope",requested_scope,states
     try:
         recorded=stamp(health["checkedAt"])
         if (health.get("mode")=="independent_hourly_recovery"
             and health.get("tennis",{}).get("state")=="retired_archive_only"
+            and recorded.astimezone(BANGKOK).date()==now.astimezone(BANGKOK).date()
             and dt.timedelta(0)<=now-recorded<dt.timedelta(minutes=50)):
             return False,"recent_independent_four_sport_attempt","hourly",states
     except (KeyError,AttributeError,ValueError,TypeError,OverflowError):
@@ -159,6 +162,13 @@ def self_test():
     import copy
     now=dt.datetime.fromisoformat("2026-12-15T08:45:00+07:00")
     receipt={"checkedAt":now.isoformat(),"mode":"independent_hourly_recovery","tennis":{"state":"retired_archive_only"}}
+    midnight=dt.datetime.fromisoformat("2027-01-01T00:01:00+07:00")
+    prior=dict(receipt,checkedAt="2026-12-31T23:57:00+07:00")
+    assert archive_only_plan("schedule","hourly",{},prior,midnight)[0]
+    next_board={"sports":{"football":{"dates":{"2027-01-02":{"matches":1,"checkedAt":midnight.isoformat(),
+                "connectionStatus":"ok"}},"sources":[{"date":"2027-01-02","status":"ok"}]}}}
+    both=archive_only_plan("schedule","hourly",next_board,prior,midnight)[3]
+    assert both['football_tomorrow']=='recent_check' and both['football']=='missing_or_invalid_evidence'
     assert not archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=49))[0]
     assert archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=50))[0]
     assert archive_only_plan("workflow_run","hourly",{},receipt,now-dt.timedelta(seconds=1))[0]
