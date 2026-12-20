@@ -29,6 +29,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: tests
       - run: node --check tests/tennis-daily-live.cjs
+      - run: node tests/tennis-daily-live.cjs --self-test
   browser:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
