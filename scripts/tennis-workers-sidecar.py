@@ -170,6 +170,30 @@ def public_matches(path, raw):
         return False
 
 
+def verified_changes(pairs, now):
+    changed, boards = {}, []
+    for day, old, raw in pairs:
+        if raw is None:
+            raw = old
+        if raw is None:
+            continue
+        doc = validate(raw, day)
+        boards.append({r['id'] for r in doc['matches']})
+        if raw == old:
+            continue
+        stamp = clock(doc['checkedAt'])
+        if stamp.astimezone(TZ).date() != now.astimezone(TZ).date() or not dt.timedelta() <= now - stamp < dt.timedelta(minutes=50):
+            raise ValueError('New observation outside allowed publication window')
+        if old and stamp <= clock(validate(old, day)['checkedAt']):
+            raise ValueError('Refusing to roll back source timestamp')
+        if any(doc['checkedAt'] != prior['checkedAt'] or doc['scope'] != prior['scope'] for prior in changed.values()):
+            raise ValueError('Today and tomorrow must come from one API observation')
+        changed[day] = doc
+    if len(boards)==2 and boards[0] & boards[1]:
+        raise ValueError('Conflicting fixture IDs across Bangkok dates')
+    return changed
+
+
 def run(mode):
     if os.environ.get('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF') != 'refs/heads/main':
         raise SystemExit('Authorized main runner only')
@@ -192,40 +216,38 @@ def run(mode):
     next_old = committed(next_relative)
     if mode == '--plan':
         action = decision(old, day, now)
+        # When only tomorrow had fixtures, use its collection clock for
+        # cadence without labelling today's schedule empty or verified.
+        if action == 'collect' and next_old:
+            next_stamp = clock(validate(next_old, tomorrow)['checkedAt'])
+            if (next_stamp.astimezone(TZ).date() == now.date() and
+                    dt.timedelta() <= now-next_stamp < COLLECT_AFTER and
+                    (not old or next_stamp > clock(validate(old, day)['checkedAt']))):
+                outputs(day=tomorrow,collect='false')
+                if not public_matches(next_public, next_old):
+                    outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
+                return
         outputs(day=day, collect=str(action == 'collect').lower())
         if action == 'reuse' and (not public_matches(public, old) or
                                   (next_old is not None and not public_matches(next_public, next_old))):
             outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
         print('LiveTennisAPI Workers cadence:', action, day)
         return
-    if not pathname.is_file() or pathname.read_bytes() == old:
-        raise SystemExit('No new verified non-empty supplement; keep last published data')
-    doc = validate(pathname.read_bytes(), day)
-    stamp = clock(doc['checkedAt'])
-    if stamp.astimezone(TZ).date().isoformat() != day or not dt.timedelta() <= now - stamp < dt.timedelta(minutes=50):
-        raise ValueError('New observation outside allowed publication window')
-    if old and stamp <= clock(validate(old, day)['checkedAt']):
-        raise ValueError('Refusing to roll back source timestamp')
-    to_stage = [relative]
-    staged_next = None
     future = ROOT / next_relative
-    if future.is_file() and future.read_bytes() != next_old:
-        staged_next = validate(future.read_bytes(), tomorrow)
-        if staged_next['checkedAt'] != doc['checkedAt'] or staged_next['scope'] != doc['scope']:
-            raise ValueError('Today and tomorrow must come from one API observation')
-        if next_old and stamp <= clock(validate(next_old, tomorrow)['checkedAt']):
-            raise ValueError('Refusing to roll back next-day observation')
-        if {r['id'] for r in staged_next['matches']} & {r['id'] for r in doc['matches']}:
-            raise ValueError('Conflicting fixture IDs across Bangkok dates')
-        to_stage.append(next_relative)
+    changed = verified_changes([(day, old, pathname.read_bytes() if pathname.is_file() else None),
+                                (tomorrow, next_old, future.read_bytes() if future.is_file() else None)], now)
+    if not changed:
+        raise SystemExit('No new verified non-empty supplement; keep last published data')
+    to_stage = ['dist/' + PREFIX + date + '.json.gz' for date in changed]
     git('add', '--', *to_stage)
     staged = git('diff', '--cached', '--name-only').stdout.decode().splitlines()
     if sorted(staged) != sorted(to_stage):
         raise RuntimeError('Commit must affect only the LiveTennisAPI sidecar')
     git('commit', '-m', f'Publish LiveTennisAPI Tennis Daily supplement for {day}')
     subprocess.run([sys.executable, str(ROOT / 'scripts/push-verified-main.py')], cwd=ROOT, check=True)
-    outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip())
-    print(json.dumps({'date':day, 'checkedAt':doc['checkedAt'], 'matches':len(doc['matches']), 'tomorrowMatchesWritten':len(staged_next['matches']) if staged_next else None, 'scope':doc['scope']}))
+    outputs(commit=git('rev-parse', 'HEAD').stdout.decode().strip(), day=next(iter(changed)))
+    print(json.dumps({date:dict(checkedAt=doc['checkedAt'], matches=len(doc['matches']), scope=doc['scope'])
+                      for date,doc in changed.items()}))
 
 
 def self_test():
@@ -236,6 +258,12 @@ def self_test():
            'scope':{'endpoint':'/fixtures','rowsReturned':200,'offset':0,'limit':200},'matches':[row]}
     pack = lambda d: gzip.compress(json.dumps(d).encode())
     t = clock(doc['checkedAt'])
+    tomorrow='2026-12-18'
+    future=pack({**doc,'date':tomorrow,'matches':[{**row,'date':tomorrow,'start':tomorrow+'T06:05:00Z','status':'scheduled'}]})
+    assert list(verified_changes([(day,None,None),(tomorrow,None,future)],t))==[tomorrow]
+    try: verified_changes([(day,pack(doc),None),(tomorrow,None,future)],t)
+    except ValueError as exc: assert 'Conflicting fixture IDs' in str(exc)
+    else: raise AssertionError('duplicate across retained day')
     dated={**row,'id':'lta-tennis-fixture-1','start':None,'time':None,'status':'unconfirmed','dateBasis':'provider_event_date'}
     assert valid_match_fields(dated,clock(row['checkedAt']))
     assert not valid_match_fields({**dated,'matchFields':{'draw':'singles','binding':'a'*64,'observedAt':row['checkedAt']}},clock(row['checkedAt']))

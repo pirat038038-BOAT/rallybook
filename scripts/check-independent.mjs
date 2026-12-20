@@ -28,3 +28,15 @@ assert.equal(health.sportFreshness.tennis.stale,false);
 assert.equal(health.stale,true);
 assert.equal(freshnessStatus(report,Date.parse('2026-12-17T17:00:00Z')).sportFreshness.football.state,'missing');
 console.log('PASS independent per-sport freshness, 60-minute cutoff and Bangkok rollover.');
+
+const {withLiveTennis,rows}= (await import('../dist/sports-home-dashboard.js')).default;
+const live={provider:'LiveTennisAPI',date:'2026-12-17',matches:6,tournaments:3,checkedAt:new Date(now-60000).toISOString(),path:'live-tennis-daily/tennis/2026-12-17.json.gz'};
+const legacy={dates:{'2026-12-16':{matches:100}}};
+const combined=withLiveTennis(legacy,{tennisLiveSupplement:live},now);
+const trow=rows({tennis:combined},live.date,now).find(r=>r.id==='tennis');
+assert.deepEqual([trow.matches,trow.tournaments,trow.state,trow.stale],[6,3,'partial',false]);
+assert.equal(legacy.dates[live.date],undefined);
+assert.equal(withLiveTennis(combined,{tennisLiveSupplement:{...live,matches:77,checkedAt:new Date(now-80000).toISOString()}},now),combined);
+assert.equal(withLiveTennis(legacy,{tennisLiveNextDaySupplement:{...live,date:'2026-12-18'}},now),legacy);
+assert.equal(withLiveTennis(legacy,{tennisLiveSupplement:{...live,checkedAt:new Date(now+30000).toISOString()}},now),legacy);
+console.log('PASS LiveTennisAPI dashboard counts, partial scope, date binding and archive preservation');

@@ -173,7 +173,7 @@ jobs:
       contents: write
     outputs:
       commit: ${{ steps.persist.outputs.commit || steps.plan.outputs.commit }}
-      day: ${{ steps.plan.outputs.day }}
+      day: ${{ steps.persist.outputs.day || steps.plan.outputs.day }}
     steps:
       - uses: actions/checkout@v4
         with:

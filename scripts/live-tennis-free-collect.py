@@ -253,6 +253,28 @@ def matched_daily_fields(f,m,observed):
     return result
 
 
+def upcoming_fields(batch,rows,slate,seen):
+    # One already quota-checked page for both Bangkok days. No name-only joins.
+    fixtures,_=unique_rows(batch)
+    details,_=unique_rows(slate)
+    matches={r['id']:r for r in details if r.get('status')=='upcoming'}
+    counts=Counter(f.get('match_id') for f in fixtures if ident(f.get('match_id')))
+    by_id={f['match_id']:f for f in fixtures if ident(f.get('match_id')) and counts[f['match_id']]==1}
+    added=0
+    for row in rows:
+        mid=provider_match_key(row)
+        fixture=by_id.get(mid)
+        if (row['status']!='scheduled' or not fixture or mid not in matches or
+            fixture.get('gender') not in ('men','women') or not named(fixture.get('tournament')) or
+            row.get('matchFields') or not instant(row.get('start')) or instant(row['start'])<=seen):
+            continue
+        proof=matched_daily_fields(fixture,matches[mid],seen)
+        if proof:
+            row['matchFields']=proof
+            added+=1
+    return added
+
+
 def retain_daily_fields(batch,rows,day):
     # A metadata observation must remain bound to the same provider ID,
     # same draw, same players, date, scheduled instant and event.
@@ -964,6 +986,18 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                             audit['published']=1
                 except (OSError,ValueError,TypeError,KeyError):
                     audit['state']='unavailable'
+            # Reuse the optional detail slot only when no final needs it.
+            queue=[r for r in report['dailyMatches']+report['dailyNextMatches']
+                   if r['status']=='scheduled' and provider_match_key(r) and not r.get('matchFields')]
+            if queue and not pending and live_extra and report['liveScoreSupplement']['state'] not in ('unavailable','fixture_quota_reserved'):
+                check={'candidates':len(queue),'published':0,'state':'fixture_quota_reserved'}
+                report['upcomingFields']=check
+                try:
+                    slate=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming',reserve=FIXTURE_RESERVE)
+                    if slate is not None:
+                        check.update(state='first_page',published=upcoming_fields(batch,queue,slate,dt.datetime.now(dt.timezone.utc)))
+                except (OSError,ValueError,TypeError,KeyError):
+                    check['state']='unavailable'
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -1049,7 +1083,7 @@ def main():
                         live_extra=os.environ.get('GITHUB_EVENT_NAME') in ('schedule','workflow_run','push'))
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
-    if report.get('mode')=='hourly_daily_projection' and report.get('dailyMatches'):
+    if report.get('mode')=='hourly_daily_projection' and (report.get('dailyMatches') or report.get('dailyNextMatches')):
         scope=report['dailyScope']
         report['publishedProjections']={}
         for day, rows in [(report['dailyDate'],report['dailyMatches']), (report['dailyNextDate'],report['dailyNextMatches'])]:
@@ -1115,6 +1149,13 @@ def self_test():
           'scheduled_time':f['data'][0]['start_time'],'players':{'p1':{'id':31},'p2':{'id':32}},
           'score':{**sc,'stale':False,'observed_age_seconds':20,'sources_count':1}}
     ranked={**live,'tier':'wta_125','surface':'hard','indoor':False,'players':{'p1':{'id':31,'ranking':17,'ranking_status':'ranked','ranking_checked_at':t.isoformat()},'p2':{'id':32,'ranking':234,'ranking_status':'unverified','ranking_checked_at':t.isoformat()}}}
+    future={**f['data'][0],'status':'scheduled','start_time':'2026-12-01T18:00:00Z'}
+    pre={**ranked,'status':'upcoming','scheduled_time':future['start_time']}
+    batch={'data':[future]}
+    scheduled=daily_projection(batch,t,1)
+    assert upcoming_fields(batch,scheduled,{'data':[pre,pre]},t)==0
+    assert upcoming_fields(batch,scheduled,{'data':[{**pre,'gender':'men'}]},t)==0
+    assert upcoming_fields(batch,scheduled,{'data':[pre]},t)==1 and scheduled[0]['matchFields']['ranks'][0]['rank']==17
     proof=matched_daily_fields(f['data'][0],ranked,t)
     assert proof['tier']=='wta_125' and proof['indoor'] is False and proof['ranks'][0]['rank']==17 and proof['ranks'][1] is None
     assert matched_daily_fields(f['data'][0],{**ranked,'id':902},t) is None

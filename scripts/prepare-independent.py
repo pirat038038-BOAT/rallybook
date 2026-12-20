@@ -137,10 +137,20 @@ def main():
  status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
  # Each sport keeps its own evidence clock. A partial release must not
  # assign the deployment timestamp to a retained source.
- audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))['audit']
+ audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))
  attempt=json.loads((public/'daily/last-attempt.json').read_text()) if 'daily/last-attempt.json' in files else {}
  core_index=json.loads((public/'sports-daily/index.json').read_text())
- status['sportFreshness']=audit(index,attempt,core_index,dt.datetime.now(dt.timezone.utc))['sports']
+
+ live_sidecars=[]
+ tomorrow=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
+ for selected,key in ((today,'tennisLiveSupplement'),(tomorrow,'tennisLiveNextDaySupplement')):
+  live_sidecar='live-tennis-daily/tennis/'+selected+'.json.gz'
+  if live_sidecar not in files:continue
+  validator=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
+  live=validator((public/live_sidecar).read_bytes(),selected)
+  live_sidecars.append(live_sidecar)
+  status[key]={'path':live_sidecar,**audit['live_summary'](live)}
+ status['sportFreshness']=audit['audit'](index,attempt,core_index,dt.datetime.now(dt.timezone.utc),status.get('tennisLiveSupplement'))['sports']
  recovery_path='sports-daily/hourly-recovery.json'
  recovery=json.loads((public/recovery_path).read_text()) if recovery_path in files else {}
  recovery_tennis=recovery.get('tennis',{})
@@ -152,16 +162,6 @@ def main():
    status['sportFreshness']['tennis']['lastFailedAttemptAt']=failed.isoformat()
    status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
  status['sportFreshnessDate']=today
- # This first-page supplement does not change canonical tennis freshness.
- live_sidecars=[]
- tomorrow=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
- for selected,key in ((today,'tennisLiveSupplement'),(tomorrow,'tennisLiveNextDaySupplement')):
-  live_sidecar='live-tennis-daily/tennis/'+selected+'.json.gz'
-  if live_sidecar not in files:continue
-  validator=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
-  live=validator((public/live_sidecar).read_bytes(),selected)
-  live_sidecars.append(live_sidecar)
-  status[key]={'path':live_sidecar,'provider':live['provider'],'date':selected,'checkedAt':live['checkedAt'],'matches':len(live['matches']),'scope':live['scope']}
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(live_sidecars)
