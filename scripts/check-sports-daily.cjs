@@ -935,3 +935,27 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert.equal(get({...row,priceInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Y'}]}},'volleyball','ราคาครบจากชุดเดียวกัน').missing,1);
  console.log('PASS: recorded same-book A/B and football X, exact checked time, and eligible quarter/set denominators');
 }
+
+{
+ const row={...rows[0],id:'espn-football-42',date:'2026-12-20',start:'2026-12-20T02:00:00Z',aId:'14',bId:'21'};
+ const archive={...row,aKey:'ESPN|football|women||14',bKey:'ESPN|football|women||21'};
+ const cells=S.rowCells(row,'football');
+ for(const [index,side] of [[3,'a'],[4,'b']]){
+  assert(cells[index].includes('data-team-history="'+side+'"'));
+  assert(cells[index].includes('side='+side+'&amp;identity='));
+  assert(cells[index].includes('#history-section'));
+ }
+ assert(S.historyBinding(row,archive,null,'football',false));
+ for(const patch of [{bId:'14'},{aId:'0'},{aId:null},{aId:'unknown'},{supplemental:true},{sourceConflicts:true},{kickoffConfirmed:false}]){
+  assert(!S.historyIdentity({...row,...patch},'football'));
+ }
+ for(const patch of [{bId:'22'},{a:'Other'},{bKey:archive.aKey},{aKey:'ESPN|basketball|women||14'},{date:'2026-12-21'},{sourceConflicts:true}]){
+  assert(!S.historyBinding(row,{...archive,...patch},null,'football',false));
+ }
+ const alias={...archive,id:'other',aliasIds:[row.id]};
+ const form={ids:['14','21'],start:row.start,keys:[archive.bKey,archive.aKey]};
+ assert(!S.historyBinding(row,alias,null,'football',true));
+ assert(!S.historyBinding(row,alias,form,'football',false));
+ assert(S.historyBinding(row,alias,form,'football',true));
+ console.log('PASS ordered daily history links, changed sides, missing IDs, conflicts and alias orientation');
+}

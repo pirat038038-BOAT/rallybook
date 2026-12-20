@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-SITE = "https://rallybook-wta-th.primebead25.chatgpt.site"
+SITE = "https://rallybook-sports.pirat038038.workers.dev"
 PAGES = {
     "/": ({"rallybook-home-sports-nav"}, {"/daily-overview.html"}),
     "/sports.html": ({"sports-overview-link"}, {"/daily-overview.html"}),
@@ -37,7 +37,7 @@ class Page(HTMLParser):
 def main():
     opener = build_opener(NativeRedirect())
     for path, (ids, links) in PAGES.items():
-        req = Request(SITE + path, headers={"Cache-Control": "no-cache", "Accept": "text/html"})
+        req = Request(SITE + path, headers={"Cache-Control": "no-cache", "Accept": "text/html", "User-Agent": "Rallybook-Release-Check/1"})
         with opener.open(req, timeout=30) as res:
             if res.status != 200 or res.headers.get_content_type() != "text/html":
                 raise RuntimeError(f"Invalid HTML response for {path}")
