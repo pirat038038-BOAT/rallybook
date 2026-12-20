@@ -198,7 +198,8 @@ def refresh():
             registry['events'][row[2]] = data['events'][row[2]]
     for gender, entries in players.items():
         for pid, rows in entries.items():
-            rows[:] = [e for e in rows if e.get('origin') != 'published_match' or (gender, pid, e['eventId']) in published_entries]
+            # A dated declaration is history even after the source retires.
+            # Only the separate upcoming fixture projection expires by day.
             rows.sort(key=lambda e: (e['date'], e['tournament']))
     result = {'asOf': date, 'checkedAt': now.isoformat(), 'players': players, 'sources': reports, 'snapshots': snapshots,
               'coverage': 'รวมรายชื่อสมัครและสำรองทุกทัวร์นาเมนต์ที่ประกาศในแหล่งที่ดึงได้ ไม่ใช่รายชื่อที่ครบทุกองค์กร การไม่มีชื่อไม่ใช่การถอนตัว',

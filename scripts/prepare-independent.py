@@ -278,6 +278,7 @@ def main():
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(live_sidecars)
+ if 'daily/entry-ranks.json.gz' in files:names.add('daily/entry-ranks.json.gz')
  names.update({'badminton-free-results.json','badminton-season-calendar.json'}.intersection(files))
  names.update(status['archiveFormRecovery'])
  if master_ready:names.add('daily/tournament-master.json')

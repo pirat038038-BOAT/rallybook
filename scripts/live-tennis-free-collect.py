@@ -253,6 +253,165 @@ def matched_daily_fields(f,m,observed):
     return result
 
 
+def missing_singles_rank(row):
+    proof=obj(row.get('matchFields'))
+    return not proof or (proof.get('draw')=='singles' and
+                         sum(bool(v) for v in proof.get('ranks',[]))<2)
+
+
+def merge_match_fields(row, fields):
+    """Preserve a verified side when a later exact response omits its ranking."""
+    old=obj(row.get('matchFields'))
+    if old and (old['binding']!=fields['binding'] or old['draw']!=fields['draw'] or
+                instant(old['observedAt'])>instant(fields['observedAt'])):
+        return False
+    seen=instant(fields['observedAt'])
+    ranks=[]
+    for i in (0,1):
+        prior=old.get('ranks',[None,None])[i]
+        fresh=fields.get('ranks',[None,None])[i]
+        if prior and seen-instant(prior['checkedAt'])<=dt.timedelta(days=7):
+            if not fresh or instant(prior['checkedAt'])>=instant(fresh['checkedAt']):
+                fresh=prior
+        ranks.append(fresh)
+    merged={**old,**fields}
+    merged.pop('ranks',None)
+    if any(ranks):merged['ranks']=ranks
+    row['matchFields']=merged
+    return True
+
+
+def match_projection(m,at,observed,prior=None):
+    """Use a native FREE Match response as its own evidence, never a guessed fixture."""
+    mid=m.get('id')
+    start=instant(m.get('scheduled_time'))
+    status=m.get('status')
+    if (not ident(mid) or not start or m.get('gender') not in ('men','women') or
+            m.get('draw') not in ('singles','doubles') or not named(m.get('tournament')) or
+            status not in ('upcoming','live','completed') or
+            (status=='upcoming' and start<=observed) or (status!='upcoming' and start>observed) or
+            (status=='completed' and not prior)):
+        return None
+    offset=(start.astimezone(TZ).date()-at.astimezone(TZ).date()).days
+    if offset not in (0,1):return None
+    players=[obj(obj(m.get('players')).get(k)) for k in ('p1','p2')]
+    if not all(ident(p.get('id')) and named(p.get('name')) for p in players):return None
+    a,b=players
+    if a['id']==b['id'] or exact_title(a['name'])==exact_title(b['name']):return None
+    f={k:m[k] for k in ('id','gender','draw','tournament','surface','round_code','round_label','is_qualifying') if k in m}
+    f.update(match_id=mid,start_time=start.isoformat(),status='scheduled' if status=='upcoming' else status,
+             player1_id=a['id'],player2_id=b['id'],player1_name=a['name'],player2_name=b['name'])
+    fields=matched_daily_fields(f,m,observed)
+    if not fields:return None
+    row=daily_projection({'data':[f]},at,offset)[0]
+    if prior:
+        if (prior['id']!=row['id'] or prior['gender']!=row['gender'] or instant(prior['start'])!=start
+                or exact_title(prior['competition'])!=exact_title(row['competition'])
+                or prior.get('finalResult') or prior['status'] in ('walkover','cancelled','retired','postponed')
+                or prior['status']=='completed' and status!='completed'
+                or prior['status']=='live' and status=='upcoming'):
+            return None
+        # Historical fixtures may predate ordered ID bindings. Require the
+        # exact match key, event, gender, clock AND both ordered source labels.
+        if prior.get('matchFields'):
+            if prior['matchFields']['binding']!=fields['binding']:return None
+            row['matchFields']=prior['matchFields']
+        else:
+            def agrees(label,name):
+                label=exact_title(label)
+                words=exact_title(name).split()
+                return label==exact_title(name) or (len(words)>1 and label==' '.join(
+                    [w[0]+'.' for w in words[:-1]]+[words[-1]]))
+            if not all(agrees(prior[k],row[k]) and not agrees(prior[k],row[other])
+                       for k,other in [('a','b'),('b','a')]):return None
+        for key in ('isQualifying','roundCode','roundLabel','surface'):
+            if prior.get(key) not in (None,''):
+                if row.get(key) not in (None,'',prior[key]):return None
+                row[key]=prior[key]
+    if not merge_match_fields(row,fields):return None
+    if status=='completed':
+        result=final_result(f,m,observed)
+        if not result:return None
+        row['finalResult']=result
+    elif status=='live':
+        if not add_live_snapshots({mid:(f,row)},{'data':[m]},observed):return None
+    row['matchEndpoint']='detail' if prior else status
+    return row
+
+
+def retained_board(day):
+    path=ROOT/'dist'/'live-tennis-daily'/'tennis'/(day+'.json.gz')
+    if not path.is_file():return []
+    worker=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))
+    return worker['validate'](path.read_bytes(),day)['matches']
+
+
+def recover_match_rows(report,batch,at,call,upcoming=None):
+    """Fill missing slates inside the same four-call ceiling and fixture reserve."""
+    days={report['dailyDate']:report['dailyMatches'],report['dailyNextDate']:report['dailyNextMatches']}
+    empty=not any(days.values())
+    retained={r['id']:r for day in days for r in retained_board(day)}
+    existing={r['id'] for rows in days.values() for r in rows}
+    source_ids={r.get('match_id') for r in batch['data'] if isinstance(r,dict) and ident(r.get('match_id'))}
+    pending={provider_match_key(r):r for r in retained.values()
+             if r['date']==report['dailyDate'] and r['id'] not in existing and provider_match_key(r)
+             and provider_match_key(r) not in source_ids and instant(r.get('start')) and instant(r['start'])<=at
+             and r['status'] in ('live','scheduled','unconfirmed','completed') and not r.get('finalResult')}
+    audit=report['matchRecovery']={'pending':len(pending),'accepted':0,'state':'checked'}
+    def insert(row):
+        if not row or row['id'] in existing:return
+        prior=retained.get(row['id'])
+        if prior and prior['date']!=row['date']:return
+        for other in [*days[row['date']],*retained.values()]:
+            if (other['id']!=row['id'] and instant(other.get('start'))==instant(row['start']) and
+                    {exact_title(other[k]) for k in ('a','b')}=={exact_title(row[k]) for k in ('a','b')}):return
+        days[row['date']].append(row)
+        existing.add(row['id'])
+        audit['accepted']+=1
+    try:
+        if pending and report['requests']<4:
+            mid=next_pending(sorted(pending),at)
+            match=call('/matches/'+str(mid),{},'detail',reserve=FIXTURE_RESERVE)
+            if match is None:
+                audit['state']='quota_reserved'
+                return
+            insert(match_projection(match,at,dt.datetime.now(dt.timezone.utc),pending[mid]))
+        for status in ('upcoming','live'):
+            slate=upcoming if status=='upcoming' else None
+            if slate is None:
+                if not empty or report['requests']>=4:continue
+                first=at.astimezone(TZ).replace(hour=0,minute=0,second=0,microsecond=0)
+                last=first+dt.timedelta(days=2,seconds=-1)
+                params={'status':status,'limit':LIMIT,'offset':0,'from':first.astimezone(dt.timezone.utc).isoformat(),
+                        'to':last.astimezone(dt.timezone.utc).isoformat()}
+                slate=call('/matches',params,status,reserve=FIXTURE_RESERVE)
+                if slate is None:
+                    audit['state']='quota_reserved'
+                    return
+            observations,meta=unique_rows(slate)
+            audit[status]={'rows':meta['rowsReturned'],'rejected':meta['rejectedRows'],'hasMore':meta['hasMore']}
+            seen=dt.datetime.now(dt.timezone.utc)
+            for match in observations:
+                if match.get('status')!=status or match['id'] in source_ids:continue
+                prior=retained.get('lta-tennis-'+str(match['id']))
+                insert(match_projection(match,at,seen,prior))
+    except (OSError,TypeError,ValueError,KeyError):
+        audit['state']='unavailable'
+    finally:
+        for rows in days.values():
+            rows.sort(key=lambda r:(r['time'] or '99:99',r['competition'],r['a'],r['b']))
+        if audit['accepted']:
+            # Never let a single refreshed result erase a previously verified slate.
+            for day,rows in days.items():
+                ids={r['id'] for r in rows}
+                if any(r.get('matchEndpoint') for r in rows) and any(
+                        old['date']==day and old['id'] not in ids for old in retained.values()):
+                    rows[:]=[r for r in rows if not r.get('matchEndpoint')]
+                    audit['state']='incomplete_recovery'
+            audit['accepted']=sum('matchEndpoint' in r for rows in days.values() for r in rows)
+            report['dailyScope']['matchRowsByDate']={day:sum('matchEndpoint' in r for r in rows) for day,rows in days.items()}
+
+
 def upcoming_fields(batch,rows,slate,seen):
     # One already quota-checked page for both Bangkok days. No name-only joins.
     fixtures,_=unique_rows(batch)
@@ -266,11 +425,10 @@ def upcoming_fields(batch,rows,slate,seen):
         fixture=by_id.get(mid)
         if (row['status']!='scheduled' or not fixture or mid not in matches or
             fixture.get('gender') not in ('men','women') or not named(fixture.get('tournament')) or
-            row.get('matchFields') or not instant(row.get('start')) or instant(row['start'])<=seen):
+            not missing_singles_rank(row) or not instant(row.get('start')) or instant(row['start'])<=seen):
             continue
         proof=matched_daily_fields(fixture,matches[mid],seen)
-        if proof:
-            row['matchFields']=proof
+        if proof and merge_match_fields(row,proof):
             added+=1
     return added
 
@@ -292,7 +450,11 @@ def retain_daily_fields(batch,rows,day):
         if (f and fields and fixture_draw(f) and f.get('gender') in ('men','women') and
             all(ident(f.get(k)) for k in ('player1_id','player2_id')) and instant(f.get('start_time')) and
             final_binding(f)==fields['binding']):
-            r['matchFields']=fields
+            if dt.timedelta()<=instant(r['checkedAt'])-instant(fields['observedAt'])<=dt.timedelta(days=7):
+                ranks=[p if p and instant(r['checkedAt'])-instant(p['checkedAt'])<=dt.timedelta(days=7)
+                       else None for p in fields.get('ranks',[])]
+                r['matchFields']={k:v for k,v in fields.items() if k!='ranks'}
+                if any(ranks):r['matchFields']['ranks']=ranks
 
 
 def add_live_snapshots(candidates, payload, observed):
@@ -308,7 +470,7 @@ def add_live_snapshots(candidates, payload, observed):
                 exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
                 instant(m.get('scheduled_time'))!=instant(f.get('start_time'))):continue
         fields=matched_daily_fields(f,m,observed)
-        if fields:row['matchFields']=fields
+        if fields:merge_match_fields(row,fields)
         score=obj(m.get('score'));stamp=instant(score.get('timestamp'))
         if (not score_fields(score,observed)['usableScoreShape'] or not stamp or
                 stamp<instant(f.get('start_time')) or not 0<=(observed-stamp).total_seconds()<=120 or score.get('stale') is not False or
@@ -985,7 +1147,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                         f,row=finals[mid]
                         observed=dt.datetime.now(dt.timezone.utc)
                         fields=matched_daily_fields(f,match,observed)
-                        if fields:row['matchFields']=fields
+                        if fields:merge_match_fields(row,fields)
                         result=final_result(f,match,observed,audit)
                         audit['state']='confirmed' if result else 'not_confirmed'
                         if result:
@@ -996,7 +1158,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             # A still-unconfirmed final must not starve the entire scheduled slate.
             # Use at most one remaining free slot, never after a refusal or failed read.
             queue=[r for r in report['dailyMatches']+report['dailyNextMatches']
-                   if r['status']=='scheduled' and provider_match_key(r) and not r.get('matchFields')]
+                   if r['status']=='scheduled' and provider_match_key(r) and missing_singles_rank(r)]
+            slate=None
             if queue and extras and report['requests'] < 4 and audit['state'] not in ('unavailable','fixture_quota_reserved'):
                 check={'candidates':len(queue),'published':0,'state':'fixture_quota_reserved'}
                 report['upcomingFields']=check
@@ -1006,6 +1169,9 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                         check.update(state='first_page',published=upcoming_fields(batch,queue,slate,dt.datetime.now(dt.timezone.utc)))
                 except (OSError,ValueError,TypeError,KeyError):
                     check['state']='unavailable'
+            if (extras and audit['state'] not in ('unavailable','fixture_quota_reserved')
+                    and report.get('upcomingFields',{}).get('state') not in ('unavailable','fixture_quota_reserved')):
+                recover_match_rows(report,batch,at,call,slate)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -1177,6 +1343,27 @@ def self_test():
     results={**live,'status':'completed','outcome':'completed','winner':1,'result_version':1,
              'score':{'sets':[2,0],'games':[[6,7],[4,5]],'verdict':None}}
     assert final_result(terminal,results,t)['winnerSide']==1
+    # A disappearing /fixtures row still has a stable, free match-detail ID.
+    players={'p1':dict(ranked['players']['p1'],name='Anna One'),
+             'p2':dict(ranked['players']['p2'],name='Beth Two',ranking_status='ranked')}
+    direct={**results,'players':players,'tier':'wta_125'}
+    prior=dict(daily_projection(f,t)[0],a='A. One',b='B. Two')
+    native=match_projection(direct,t,t,prior)
+    assert native['finalResult']['winnerSide']==1 and native['matchEndpoint']=='detail'
+    assert [p['rank'] for p in native['matchFields']['ranks']]==[17,234]
+    for patch in [dict(id=902),dict(tournament='Other Open'),dict(gender='men'),dict(draw='doubles'),
+                  dict(players={'p2':players['p1'],'p1':players['p2']}),dict(scheduled_time=t.isoformat())]:
+        assert match_projection(dict(direct,**patch),t,t,prior) is None
+    assert match_projection(direct,t,t) is None
+    assert match_projection(dict(pre,players=players),t,t)['date']=='2026-12-02'
+    assert match_projection(dict(pre,players=players,scheduled_time='2026-12-02T17:00:00Z'),t,t) is None
+    fields=native['matchFields']
+    assert merge_match_fields(native,dict(fields,ranks=[None,fields['ranks'][1]]))
+    assert native['matchFields']['ranks'][0]['rank']==17
+    assert not merge_match_fields(native,dict(fields,binding='c'*64))
+    assert native['matchFields']['binding']==native['finalResult']['binding']
+    print('PASS native matches, both ranks, retained sides, title/clock/orientation conflicts and Bangkok boundaries')
+
     no_draw={k:v for k,v in terminal.items() if k!='draw'}
     candidate_rows=daily_projection({'data':[no_draw]},t)
     assert set(final_fixture_candidates({'data':[no_draw]},candidate_rows))=={901}

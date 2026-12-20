@@ -834,13 +834,18 @@ def main():
         except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Badmintok retained due to', type(error).__name__)
         try:
+            entries = runpy.run_path(str(ROOT / 'scripts/tennis-entry-ranks.py'))
+            scoped.update(entries['refresh'](read_committed, now))
+        except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
+            print('::warning::Entry rankings retained due to', type(error).__name__)
+        try:
             rankings = runpy.run_path(str(ROOT / 'scripts/tennis-weekly-rankings.py'))
             scoped.update(rankings['weekly'](read_committed, now))
         except (ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
+        if commit and (assets or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 
