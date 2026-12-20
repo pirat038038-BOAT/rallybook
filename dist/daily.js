@@ -746,6 +746,22 @@ function supplementDirectorySides(r,profiles,publication,week,draw){
  if(new Set(urls).size!==urls.length)return [r.a,r.b];
  return proposals.map((arr,i)=>draw==='doubles'?{...[r.a,r.b][i],members:arr}:{...[r.a,r.b][i],...arr[0]});
 }
+// A dated prior edition is reference evidence only. Keep it out of match
+// ranks, sorting, current coverage and any comparison with the opponent.
+function priorEditionSide(side,row,older,week){
+ if(!older||side.weeklyRank||side.providerRank||side.weeklyDate||
+    Date.parse(week)-Date.parse(older.week)!==7*86400000)return side;
+ if(side.members)return {...side,members:side.members.map(m=>priorEditionSide(m,row,older,week))};
+ const gender=row.event.gender,draw=row.discipline,doc=older.publications[gender+'-'+draw];
+ if(side.directoryWeek!==older.week||!supplementProfile.test(side.url||'')||
+    !supplementPublication(doc,older.week,gender,draw)||
+    !/(?:Z|[+-]\d{2}:\d{2})$/.test(doc.checkedAt||'')||
+    !(Date.parse(doc.checkedAt)>=Date.parse(older.week+'T00:00:00+07:00')&&
+      Date.parse(doc.checkedAt)<Date.parse(row.start)&&Date.parse(doc.checkedAt)<=Date.now()))return side;
+ const p=doc.players?.[side.url],key=supplementNameKey(side.displayName);
+ if(!key||key!==supplementNameKey(p?.name)||!Number.isSafeInteger(p?.rank)||p.rank<1||p.rank>10000)return side;
+ return {...side,previousEdition:{rank:p.rank,date:older.week}};
+}
 function enrichSupplementRows(rows,shards,calendarItems,publications,date,older){
  if(!rows.some(r=>supplementGender.includes(r.event.gender)))return rows;
  const week=supplementWeek(date),archive=supplementRoster(shards,week),directory=supplementDirectory(publications,week);
@@ -778,7 +794,7 @@ function enrichSupplementRows(rows,shards,calendarItems,publications,date,older)
   const publication=publications[gender+'-'+draw],dated=supplementPublication(publication,week,gender,draw);
   const withDirectory=row=>{
    const [a,b]=supplementDirectorySides(row,directory[gender]||fallback[gender],dated&&directory[gender]?publication:null,directory[gender]?week:older?.week,draw);
-   const official=side=>officialSupplementRank(side,publication,week,date,gender,draw);
+   const official=side=>priorEditionSide(officialSupplementRank(side,publication,week,date,gender,draw),row,older,week);
    return {...row,event,a:official(a),b:official(b)};
   };
   if(!entry||r.provider!=='LiveTennisAPI')return withDirectory(r);
@@ -846,7 +862,8 @@ function supplementalRankHTML(p,draw,gender){
  if(p.members)return p.members.map(m=>'<span class="team-member">'+esc(m.displayName)+'<br>'+supplementalRankHTML(m,draw,gender)+'</span>').join('<br>');
  const pub=p.weeklyRank?dailyRankNumber(p.weeklyRank)+'<small><a href="'+esc(p.weeklySource)+'" target="_blank" rel="noopener">'+(p.weeklySource?.startsWith('https://api.wtatennis.com/')?'WTA · ':'อันดับจากคลัง ')+esc(p.weeklyDate)+'</a></small>':p.providerRank?dailyRankNumber(p.providerRank.rank)+'<small>อันดับเดี่ยวที่ LiveTennisAPI ตรวจ '+esc(dailyEvidenceDate.format(new Date(p.providerRank.checkedAt)))+' เวลาไทย</small>':p.weeklyDate?'ไม่อยู่ในประกาศ '+esc(p.weeklyDate):'ยังไม่ยืนยันอันดับ';
  const entry=p.entryRank&&!p.weeklyRank&&!p.providerRank?'<small><a data-entry-rank href="'+esc(p.entryRank.source)+'" target="_blank" rel="noopener">อันดับตอนสมัคร #'+p.entryRank.rank+' · TickTock Tennis '+esc(p.entryRank.date)+'</a></small>':'';
- return pub+entry+(p.url?highestRank(p,draw,gender):'');
+ const previous=p.previousEdition&&!p.weeklyRank&&!p.providerRank?'<small data-prior-edition>อันดับสัปดาห์ก่อน <b>#'+p.previousEdition.rank+'</b> · คลัง Rallybook '+esc(p.previousEdition.date)+'</small>':'';
+ return pub+previous+entry+(p.url?highestRank(p,draw,gender):'');
 }
 
 function supplementalTennisCells(r){
