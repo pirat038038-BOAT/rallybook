@@ -1369,5 +1369,21 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(!fill(base,{...list,events:[{...list.events[0],players:[...list.events[0].players,['Alpha One',1]]}]}).a.entryRank);
  assert(!fill(base,{...list,events:[{...list.events[0],date:'2026-12-14'}]}).a.entryRank);
  assert.equal(api.entryCalendar(api.entryCalendar([],doc),doc).length,1);
+ const prior='2026-12-14',url='https://www.tennisexplorer.com/player/alpha-one/';
+ const release=discipline=>({date:prior,gender:'men',discipline,complete:true,checkedAt:prior+'T14:00:00Z',
+  source:'https://www.tennisexplorer.com/ranking/atp-men/?date='+prior+'&t='+discipline,
+  players:{[url]:{name:'One Alpha',rank:discipline==='singles'?32:100}}});
+ const editions={'men-singles':release('singles'),'men-doubles':release('doubles')};
+ const recovered=(row=base,patch={},week=prior)=>api.enrichSupplementRows([row],[],[],{},day,{week,publications:{...editions,...patch}})[0];
+ const saved=recovered();
+ assert.equal(saved.a.previousEdition.rank,32);assert(!saved.a.weeklyRank&&!saved.b.previousEdition);
+ assert(api.supplementalTennisCells(fill(saved)).includes('อันดับสัปดาห์ก่อน <b>#32'));
+ assert(!recovered({...base,a:{...base.a,providerRank:{rank:12}}}).a.previousEdition);
+ assert(!recovered({...base,start:prior+'T12:00:00Z'}).a.previousEdition);
+ assert(!recovered(base,{'men-doubles':null}).a.previousEdition);
+ assert(!recovered(base,{'men-singles':{...release('singles'),checkedAt:null}}).a.previousEdition);
+ assert(!recovered(base,{'men-singles':{...release('singles'),players:{[url]:{name:'One Alpha',rank:0}}}}).a.previousEdition);
+ const twin=release('doubles');
+ assert(!recovered(base,{'men-doubles':{...twin,players:{[url.replace('alpha-one','alpha-twin')]:{name:'One Alpha',rank:4}}}}).a.previousEdition);
  console.log('PASS entry ranks A/B, tournament dates, gender, duplicate rejection and current-rank separation');
 }
