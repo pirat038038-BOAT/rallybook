@@ -463,6 +463,8 @@ def push_assets(base, assets):
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         dependencies = ['dist/daily/index.json']
+        if 'dist/ranking-history.json' in assets:
+            dependencies.extend(['dist/ranking-bios.json.gz', 'dist/doubles-data/official-rankings.json'])
         if 'dist/' + FOOTBALL_MASTER in assets:
             dependencies.append(f'dist/{FOOTBALL_ARCHIVE}/tables.json.gz')
         if git('diff', '--name-only', base, tip, '--', *paths, *dependencies).strip():
@@ -555,9 +557,15 @@ def main():
             continue
         if ledger != prior_ledger:
             scoped[ledger_path] = encoded(ledger)
+    if args.tennis_archive_only and args.apply:
+        try:
+            rankings = runpy.run_path(str(ROOT / 'scripts/tennis-weekly-rankings.py'))
+            scoped.update(rankings['weekly'](read_committed, now))
+        except (ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
+            print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and assets:
+        if commit and (assets or 'dist/ranking-history.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 

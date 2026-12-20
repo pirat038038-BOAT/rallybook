@@ -10,6 +10,9 @@ on:
     paths:
       - 'scripts/refresh-historical-rankings.py'
       - 'scripts/check-ranking-publications.py'
+      - 'scripts/tennis-weekly-rankings.py'
+      - 'scripts/check-tennis-weekly-rankings.py'
+      - 'dist/rankings-view.js'
       - '.github/workflows/tennis-historical-recovery.yml'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/refresh-explorer-career-high.py'
@@ -17,6 +20,9 @@ on:
     paths:
       - 'scripts/refresh-historical-rankings.py'
       - 'scripts/check-ranking-publications.py'
+      - 'scripts/tennis-weekly-rankings.py'
+      - 'scripts/check-tennis-weekly-rankings.py'
+      - 'dist/rankings-view.js'
       - '.github/workflows/tennis-historical-recovery.yml'
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/refresh-explorer-career-high.py'
@@ -35,6 +41,8 @@ jobs:
           python-version: '3.11'
       - run: pip install lxml pyyaml
       - run: python scripts/check-ranking-publications.py
+      - run: python scripts/check-tennis-weekly-rankings.py
+      - run: node scripts/check-ranking-history.cjs
       - name: Validate retired-source and independent collection routing
         run: |
           python - <<'PY'

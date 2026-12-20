@@ -1,0 +1,180 @@
+"""Refresh mapped WTA rankings within the existing hourly commit transaction."""
+import datetime as dt
+import gzip
+import json
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo('Asia/Bangkok')
+INDEX = 'dist/ranking-history.json'
+BIOS = 'dist/ranking-bios.json.gz'
+MAPPING = 'dist/doubles-data/official-rankings.json'
+STATE = 'data/tennis-weekly-wta.json'
+API = 'https://api.wtatennis.com/tennis/players/ranked'
+DISCIPLINES = ('singles', 'doubles')
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+
+
+def endpoint(kind, page):
+    if kind not in DISCIPLINES:
+        raise ValueError('Unsupported discipline')
+    return f'{API}?page={page}&pageSize=100&type=rank{kind.title()}&sort=asc&metric={kind.upper()}'
+
+
+def fetch(kind, page):
+    url = endpoint(kind, page)
+    with urllib.request.urlopen(url, timeout=8) as response:
+        if response.url != url or response.status != 200:
+            raise ValueError('Unexpected source')
+        return json.loads(response.read(1_000_000))
+
+
+def key(name):
+    return ' '.join(unicodedata.normalize('NFC', name or '').casefold().split())
+
+
+def identities(bios, known):
+    links = defaultdict(set)
+    for url, bio in bios.items():
+        if bio.get('tour') != 'women':
+            continue
+        for pid in (bio.get('nativeId'), known.get(url, {}).get('officialId')):
+            if str(pid).isdigit() and int(pid) > 0:
+                links[int(pid)].add(url)
+    return links
+
+
+def snapshot(kind, now, bios, links, request, pause=time.sleep):
+    seen, players, publication = set(), {}, None
+    today = now.astimezone(TZ).date()
+    monday = today - dt.timedelta(days=today.weekday())
+    last = 0
+    for page in range(31):
+        if page:
+            pause(0.4)
+        rows = request(kind, page)
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise ValueError('Unexpected page')
+        for row in rows:
+            player, rank, points = row['player'], row['ranking'], row['points']
+            pid = player['id']
+            stamp = dt.datetime.fromisoformat(row['rankedAt'])
+            if (stamp.tzinfo is None or stamp > now or not monday <= stamp.date() <= today
+                    or publication and stamp != publication):
+                raise ValueError('Stale, mixed or future release')
+            publication = stamp
+            if (type(pid) is not int or pid <= 0 or pid in seen or type(rank) is not int
+                    or rank <= 0 or rank < last or type(points) is not int or points < 0):
+                raise ValueError('Invalid or duplicate ranking')
+            last = rank
+            seen.add(pid)
+            urls = links.get(pid, set())
+            if len(urls) != 1:
+                continue
+            url = next(iter(urls))
+            bio = bios[url]
+            names = {key(player.get('fullName'))}
+            if player.get('firstName') and player.get('lastName'):
+                names.add(key(player['lastName']+' '+player['firstName']))
+            if (not key(bio.get('name')) or key(bio['name']) not in names
+                    or not bio.get('birthDate') or bio['birthDate'] != player.get('dateOfBirth')
+                    or bio.get('country') and len(bio['country']) == 3 and bio['country'] != player.get('countryCode')):
+                continue
+            if url in players:
+                raise ValueError('Conflicting player binding')
+            movement = row.get('movement')
+            players[url] = dict(rank=rank, name=bio['name'], points=points, country=player.get('countryCode'),
+                                officialId=pid, movement=movement if type(movement) is int and abs(movement)<10000 else None)
+        if len(rows) < 100:
+            break
+    else:
+        raise ValueError('Pagination incomplete')
+    if not publication or len(players) < 50 or len(seen) < 100:
+        raise ValueError('Insufficient mapped sample')
+    return dict(date=publication.date().isoformat(), gender='women', discipline=kind,
+                source=endpoint(kind, 0), provider='WTA Official', positiveOnly=True, complete=False,
+                checkedAt=now.isoformat(), totalOfficialPlayers=len(seen), players=players)
+
+
+def append_release(index, doc, now, read):
+    group = index['types']['women-' + doc['discipline']]
+    day = doc['date']
+    if day <= max(group['publications'], default=''):
+        return {}
+    path = f"official-ranking-history/{day}-women-{doc['discipline']}.json.gz"
+    try:
+        read('dist/' + path)
+    except FileNotFoundError:
+        pass
+    else:
+        raise ValueError('Existing archive requires review')
+    packed = gzip.compress(encode(doc), mtime=0)
+    if json.loads(gzip.decompress(packed)) != doc:
+        raise ValueError('Archive mismatch')
+    group['publications'][day] = dict(path=path, count=len(doc['players']), date=day, positiveOnly=True,
+                                      provider=doc['provider'], source=doc['source'])
+    group['expected'] = sorted(set(group['expected']) | {day})
+    group['players'] = list(dict.fromkeys([*group['players'], *doc['players']]))
+    index['today'] = max(index['today'], now.astimezone(TZ).date().isoformat())
+    index['builtAt'] = now.isoformat()
+    week = dt.date.fromisoformat(index['weeks'][-1])
+    while (week + dt.timedelta(days=7)).isoformat() <= index['today']:
+        week += dt.timedelta(days=7)
+        index['weeks'].append(week.isoformat())
+    index['months'] = sorted(set(index['months']) | {day[:7]})
+    return {'dist/' + path: packed}
+
+
+def weekly(read, now, request=fetch):
+    local = now.astimezone(TZ)
+    today = local.date()
+    monday = (today - dt.timedelta(days=today.weekday())).isoformat()
+    if local.hour < 14:
+        return {}
+    try:
+        prior = json.loads(read(STATE))
+    except FileNotFoundError:
+        prior = {}
+    if prior.get('nextAttempt') and dt.datetime.fromisoformat(prior['nextAttempt']) > now:
+        return {}
+    index = json.loads(read(INDEX))
+    due = [kind for kind in DISCIPLINES if max(index['types']['women-'+kind]['publications'], default='') < monday]
+    if not due:
+        return {}
+    bios = json.loads(gzip.decompress(read(BIOS)))
+    links = identities(bios, json.loads(read(MAPPING))['players'])
+    state = dict(checkedAt=now.isoformat(), week=monday, results={})
+    assets = {}
+    delay = now + dt.timedelta(days=1)
+    for kind in due:
+        try:
+            doc = snapshot(kind, now, bios, links, request)
+            assets.update(append_release(index, doc, now, read))
+            state['results'][kind] = {'date':doc['date'], 'mapped':len(doc['players']), 'sourceRows':doc['totalOfficialPlayers']}
+        except urllib.error.HTTPError as exc:
+            state['results'][kind] = {'http':exc.code, 'retained':True}
+            if exc.code in (401, 403):
+                delay = now + dt.timedelta(days=7)
+            retry = exc.headers.get('Retry-After') if exc.headers else None
+            if retry:
+                try:
+                    delay = max(delay, now+dt.timedelta(seconds=int(retry)) if retry.isdigit() else parsedate_to_datetime(retry))
+                except (ValueError, TypeError, OverflowError):
+                    delay = now + dt.timedelta(days=7)
+            break
+        except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+            state['results'][kind] = {'retained':True, 'reason':type(exc).__name__}
+    state['nextAttempt'] = delay.isoformat()
+    if assets:
+        assets[INDEX] = encode(index)
+    assets[STATE] = encode(state)
+    print('WTA weekly:', json.dumps(state))
+    return assets
