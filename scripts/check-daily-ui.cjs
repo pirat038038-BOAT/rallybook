@@ -133,6 +133,14 @@ for(const status of ['live','completed','cancelled','postponed','walkover','reti
  assert(summary.includes('หน้าแรก')&&summary.includes('เวลาไทย')&&summary.includes('เกิน 1 ชม.'));
 }
 
+{
+ const saved=api.supplementalTennisRow({...ltaRow,status:'unconfirmed',retained:true,checkedAt:'2026-12-17T07:10:00Z'},'2026-12-17','LiveTennisAPI');
+ const next=api.supplementalTennisRow({...ltaRow,id:'lta-tennis-8',matchEndpoint:'live',competition:'UTR',gender:''},'2026-12-17','LiveTennisAPI');
+ assert.equal(next.discipline,'');assert.equal(next.event.gender,'');assert.equal(next.a.providerRank,null);
+ const summary=api.liveTennisDailySummary([saved,next],Date.parse(ltaStamp));
+ assert(api.supplementalTennisCells(saved).includes('ยังไม่ยืนยันรอบนี้'));
+ assert(summary.includes(ltaStamp)&&summary.includes('ข้อมูลเดิม 1 คู่')&&summary.includes('/matches 1 คู่'));
+}
 const verifiedLive={...ltaRow,status:'live',liveSnapshot:{at:'2026-12-17T07:59:10Z',observedAt:'2026-12-17T08:00:10Z',sets:[1,0],games:[[6,3],[4,4]]}};
 const verifiedLiveRow=api.supplementalTennisRow(verifiedLive,'2026-12-17','LiveTennisAPI');
 assert(api.supplementalTennisCells(verifiedLiveRow).includes('6–4 3–4'));
