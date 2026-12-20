@@ -127,7 +127,7 @@ recover=m['prior_form']
 day='2026-12-20'
 target={'provider':'Scores24','id':'f1','date':day,'aId':'14','bId':'21','a':'First','b':'Second',
         'start':'2026-12-19T18:00:00Z','aKey':'Scores24|football|||14','bKey':'Scores24|football|||21'}
-prior={**target,'id':'old','date':'2026-12-19','start':'2026-12-19T14:00:00Z',
+prior={**target,'id':'old','checkedAt':'2026-12-19T17:00:00Z','source':'https://scores24.live/old','date':'2026-12-19','start':'2026-12-19T14:00:00Z',
        'status':'completed','score':[0,2],'winner':2,'bId':'22','bKey':'Scores24|football|||22'}
 board={'sport':'football','date':day,'matches':[target]}
 history={'sport':'football','lookup':{'f1':'f1'},'matches':[target,prior]}
@@ -135,7 +135,7 @@ assert recover('football',day,board,history,{})['f1']['records']==[[0,0,1],None]
 assert not recover('football',day,board,history,{'f1':{}})
 assert not recover('football',day,board,{**history,'lookup':{'f1':'other'}},{})
 assert not recover('football',day,board,{**history,'matches':[target,prior,prior]},{})
-for change in ({'score':[2,0]},{'score':[None,2]},{'winner':None},{'status':'live'},
+for change in ({'checkedAt':None},{'checkedAt':target['start']},{'score':[2,0]},{'score':[None,2]},{'winner':None},{'status':'live'},
                {'sourceConflicts':True},{'date':day},{'start':'2026-12-19T18:05:00Z'}):
  assert not recover('football',day,board,{**history,'matches':[target,{**prior,**change}]},{})
 for change in ({'aId':'22'},{'aKey':target['bKey']},{'provider':'Other'},{'kickoffConfirmed':False}):

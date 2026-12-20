@@ -903,6 +903,11 @@ def future_summary(data,params,at):
             'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
+def next_pending(pending, at):
+    # Hourly triggers advance one slot even when the queue length is even.
+    return pending[int(at.timestamp() // 3600) % len(pending)]
+
+
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,daily_only=False,live_extra=False):
     at=at or dt.datetime.now(dt.timezone.utc)
     hour=at.astimezone(dt.timezone.utc).hour
@@ -953,7 +958,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             # per-match bursts, retries, or borrowing from the fixture reserve.
             candidates=live_fixture_candidates(batch,report['dailyMatches'])
             report['liveScoreSupplement']={'candidates':len(candidates),'published':0,'state':'not_needed' if live_extra else 'disabled_for_trigger'}
-            if candidates and live_extra:
+            extras = live_extra and scope['continuation'] not in ('fetch_failed','quota_reserved')
+            if candidates and extras:
                 info=report['liveScoreSupplement']
                 try:
                     live=call('/matches',{'status':'live','limit':LIMIT,'offset':0},'live',reserve=FIXTURE_RESERVE)
@@ -968,9 +974,10 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             pending=sorted(mid for mid,(_,row) in finals.items() if 'finalResult' not in row)
             audit={'candidates':len(finals),'retained':kept,'published':0,'state':'not_needed' if live_extra else 'disabled_for_trigger'}
             report['finalResultSupplement']=audit
-            if pending and live_extra:
+            extras = extras and report['liveScoreSupplement']['state'] not in ('unavailable','fixture_quota_reserved')
+            if pending and extras and report['requests'] < 4:
                 # Rotate among unfinished confirmations so one unavailable detail cannot block the queue.
-                mid=pending[int(at.timestamp()//(30*60)) % len(pending)]
+                mid=next_pending(pending, at)
                 try:
                     match=call('/matches/'+str(mid),{},'detail',reserve=FIXTURE_RESERVE)
                     if match is None:audit['state']='fixture_quota_reserved'
@@ -986,10 +993,11 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                             audit['published']=1
                 except (OSError,ValueError,TypeError,KeyError):
                     audit['state']='unavailable'
-            # Reuse the optional detail slot only when no final needs it.
+            # A still-unconfirmed final must not starve the entire scheduled slate.
+            # Use at most one remaining free slot, never after a refusal or failed read.
             queue=[r for r in report['dailyMatches']+report['dailyNextMatches']
                    if r['status']=='scheduled' and provider_match_key(r) and not r.get('matchFields')]
-            if queue and not pending and live_extra and report['liveScoreSupplement']['state'] not in ('unavailable','fixture_quota_reserved'):
+            if queue and extras and report['requests'] < 4 and audit['state'] not in ('unavailable','fixture_quota_reserved'):
                 check={'candidates':len(queue),'published':0,'state':'fixture_quota_reserved'}
                 report['upcomingFields']=check
                 try:
@@ -1195,6 +1203,8 @@ def self_test():
     for patch in ({'winner':2},{'status':'live'},{'outcome':'retired'},{'result_version':None},
                   {'players':{'p1':{'id':32},'p2':{'id':31}}},{'score':{'sets':[2,0],'games':[[6,4],[4,6]]}}):
         assert final_result(terminal,{**results,**patch},t) is None
+    for n in (2,4,5):
+        assert len({next_pending(list(range(n)),t+dt.timedelta(hours=h)) for h in range(n)}) == n
     saved_get=globals()['get']
     try:
         for allow,remaining,wants_result in ((True,83,True),(True,82,False),(False,100,False)):
@@ -1209,6 +1219,22 @@ def self_test():
             logged=collect('mock',at=t,daily_only=True,live_extra=allow)
             assert ('/matches/901' in calls)==wants_result
             assert ('finalResult' in logged['dailyMatches'][0])==wants_result
+        for refused in (False,True):
+            calls=[]
+            def mixed_slate(path,params,key,**kwargs):
+                if path=='/usage':return {**u,'today':{'calls':5,'errors':0,'remaining_day':95}}
+                calls.append(path)
+                if path=='/fixtures':
+                    return {'data':[no_draw,{**future,'id':998,'match_id':902}],'meta':{'total':2,'has_more':False}}
+                if path=='/matches/901':
+                    if refused:raise OSError('provider refused')
+                    return results
+                assert path=='/matches' and params['status']=='upcoming'
+                return {'data':[]}
+            globals()['get']=mixed_slate
+            trial=collect('mock',at=t,daily_only=True,live_extra=True)
+            assert calls==['/fixtures','/matches/901']+([] if refused else ['/matches']),calls
+            assert trial['requests']==len(calls)
     finally:globals()['get']=saved_get
     assert not live_fixture_candidates(f,[{**rows[0],'status':'cancelled'}])
     fetch_saved=globals()['get']

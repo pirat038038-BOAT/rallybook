@@ -107,7 +107,7 @@ def basketball_readback_names(files,today):
  names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
  return names.intersection(files)
 
-def prior_form(sport, day, board, history, existing):
+def prior_form(sport, day, board, history, existing, *, now=None, include_empty=False):
  """Recover only missing form bindings from the exact release archive."""
  from collections import Counter, defaultdict
  if (board.get('sport')!=sport or board.get('date')!=day or history.get('sport')!=sport
@@ -117,7 +117,17 @@ def prior_form(sport, day, board, history, existing):
  unique=Counter(r['id'] for r in rows)
  fixtures=Counter(r['id'] for r in board['matches'])
  by_id={r['id']:r for r in rows if unique[r['id']]==1}
- totals=defaultdict(lambda:[0,0,0])
+ now=now or dt.datetime.now(dt.timezone.utc)
+ samples=defaultdict(list)
+ appearances=Counter()
+ def scope(r,key,side):
+  return (key,str(r.get(side) or '').strip().casefold(),r.get('discipline'),r.get('ageGroup'),
+          r.get('competition'),r.get('country'))
+ def native(r):
+  return ['|'.join([r['provider'],sport,r.get('gender') or '','',str(r[k])]) for k in ('aId','bId')]
+ def conflicted(r):
+  return any(p.get('mappingConflict') for p in r.get('alsoReportedBy') or [] if isinstance(p,dict))
+
  def valid_key(key):
   parts=key.split('|') if isinstance(key,str) else []
   return (len(parts)==5 and parts[0] and parts[1]==sport and
@@ -136,7 +146,14 @@ def prior_form(sport, day, board, history, existing):
  for r in by_id.values():
   keys=pair(r)
   if not keys or r.get('status')!='completed' or not r.get('date') or r['date']>=day:continue
-  if not dated(r) or r.get('periodScoreConflict'):continue
+  if (not dated(r) or not r.get('provider') or not r.get('aId') or not r.get('bId')
+      or keys!=native(r) or conflicted(r) or r.get('sourceFinalScoreMissing')):continue
+  start=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+  for key in keys:appearances[key,start]+=1
+  try:seen=dt.datetime.fromisoformat(r['checkedAt'].replace('Z','+00:00'))
+  except (AttributeError,KeyError,TypeError,ValueError,OverflowError):continue
+  if (not seen.tzinfo or not start<seen<=now or r.get('periodScoreConflict')
+      or r.get('halfScoreConflict') or not str(r.get('source','')).startswith('https://')):continue
   score=r.get('score')
   if not isinstance(score,list) or len(score)!=2 or not all(re.fullmatch('[0-9]{1,4}',str(v)) for v in score):continue
   a,b=map(int,score)
@@ -144,8 +161,10 @@ def prior_form(sport, day, board, history, existing):
   if (type(r.get('winner')) is not type(winner) or r['winner']!=winner or
       (sport!='football' and winner=='draw')):continue
   index=(1,'draw',2).index(winner)
-  totals[keys[0]][index]+=1
-  totals[keys[1]][2-index]+=1
+  if sport=='basketball' and min(a,b)==0:continue
+  if sport=='volleyball' and max(a,b)!=(2 if r.get('discipline')=='beach' else 3):continue
+  for i,side in enumerate('ab'):
+   samples[scope(r,keys[i],side)].append((start,seen,r,index if i==0 else 2-index))
  result={}
  for r in board['matches']:
   mid=r['id']
@@ -157,10 +176,21 @@ def prior_form(sport, day, board, history, existing):
       or not all(r.get(k) and r[k]==saved.get(k) for k in ('provider','start','date','a','b','aId','bId'))
       or r['a']==r['b'] or str(r['aId'])==str(r['bId'])):continue
   # Independent recovery creates native keys. Never infer a new cross-provider alias.
-  expected=['|'.join([r['provider'],sport,r.get('gender') or '','',str(r[k])]) for k in ('aId','bId')]
-  if keys!=expected or not any(k in totals for k in keys):continue
+  if (keys!=native(r) or conflicted(r) or conflicted(saved)
+      or any(r.get(k)!=saved.get(k) for k in ('competition','gender','discipline','ageGroup'))
+      or re.search(r'\b(esoccer|virtual|simulated|esports?|efootball)\b',r.get('competition') or '',re.I)):continue
+  cutoff=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
+  records,proof=[None,None],{}
+  for i,side in enumerate('ab'):
+   sample=[(m,w) for start,seen,m,w in samples[scope(r,keys[i],side)]
+           if appearances[keys[i],start]==1 and seen<cutoff and mid not in (m.get('aliasIds') or [])]
+   if sample:
+    records[i]=[sum(w==n for _,w in sample) for n in range(3)]
+    proof[side]={'basis':'same_native_team_competition_prior_days',
+                 'observations':[[m['id'],m['checkedAt']] for m,_ in sample]}
+  if not include_empty and not any(records):continue
   result[mid]={'ids':[r['aId'],r['bId']],'start':r['start'],'keys':keys,
-               'records':[totals.get(k) for k in keys],'previous':[None,None],
+               'records':records,'previous':[None,None],'hourlyFormEvidence':proof,
                'basis':'verified_archive_before_fixture_date','cutoffDate':day}
  return result
 
@@ -268,6 +298,8 @@ def main():
     if re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) and report.get('state') in ('recovered','verified_empty'):
      names.add(f'sports-daily/{sport}/{day}.json.gz')
      names.add(f'sports-detail/{sport}/history.json.gz')
+     if report.get('teamForm',{}).get('archiveSides') or report.get('teamForm',{}).get('previousRankSides'):
+      names.add(f'sports-detail/{sport}/form/{day}.json.gz')
  names.update(basketball_readback_names(files,today))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
  (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')

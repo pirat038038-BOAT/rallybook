@@ -1337,6 +1337,19 @@ function badmintonCalendarLine(m,now=Date.now()){
  const native=p.level?'':badmintonTitleLevel(m,now);
  return calendar+(native?'<small>ระดับ '+esc(native)+' · '+sourceLink(m.source,'Scores24')+'</small>':'');
 }
+function dailySeason(m,sport){
+  if(m.provider!=='ESPN'||m.supplemental||m.seasonConflict||m.sourceConflicts?.length||
+     typeof m.id!=='string'||!m.id.startsWith('espn-'+sport+'-')||!m.source||!Array.isArray(m.sourceContexts))return '';
+  const key=monitorSeasonEvidence(m,sport);
+  if(!key.startsWith('espn:'))return '';
+  const year=key.slice(5),kind=sport==='football'?'soccer':sport;
+  const contexts=m.sourceContexts.filter(c=>c?.provider==='ESPN');
+  if(!contexts.length||new Set(contexts.map(c=>c.tableKey)).size!==1||
+     !contexts.every(c=>c.source===m.source&&c.feed===kind+'/'+c.leagueSlug&&
+      c.tableKey==='ESPN|'+c.feed+'|'+year&&String(c.seasonYear)===year&&
+      c.teamIds?.length===2&&String(c.teamIds[0])===String(m.aId)&&String(c.teamIds[1])===String(m.bId)))return '';
+  return 'ฤดูกาล ESPN '+year;
+}
 function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   if(extraSports.has(sport)){
    const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');
@@ -1353,7 +1366,7 @@ function rowCells(m,sport,showDraw=sport==='football'||sport==='basketball') {
   const source=(m.supplemental?'<small>MoviOdds · แมตช์เสริม · ยังไม่เชื่อมฐานหลัก</small>':'')+'<a href="'+link+'">'+(m.supplemental?'ราคา / ประวัติราคา':'รายละเอียด / ประวัติ')+'</a><small><a href="odds-history.html?sport='+encodeURIComponent(sport)+'&amp;date='+encodeURIComponent(m.date)+'&amp;id='+encodeURIComponent(m.id)+'">ประวัติราคา</a></small>'+
     sourceEvidence(m)+(sport==='football'?(footballHistorySummary(m)+footballHistoryGoalSummary(m)):'');
   const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');
-  const league='<a href="'+link+'#league-section">'+esc(m.competition)+'</a><small>'+[countryText(m.country),m.round].filter(Boolean).map(esc).join(' · ')+'</small>'+(sport==='football'&&m.roundEvidence?.provider==='Football-Data.org'?'<small>'+sourceLink(m.roundEvidence.source,'รอบ: Football-Data.org')+'</small>':'')+(sport==='badminton'?badmintonCalendarLine(m):sport==='volleyball'?volleyballVenueLine(m):'');
+  const league='<a href="'+link+'#league-section">'+esc(m.competition)+'</a><small>'+[countryText(m.country),m.round,dailySeason(m,sport)].filter(Boolean).map(esc).join(' · ')+'</small>'+(sport==='football'&&m.roundEvidence?.provider==='Football-Data.org'?'<small>'+sourceLink(m.roundEvidence.source,'รอบ: Football-Data.org')+'</small>':'')+(sport==='badminton'?badmintonCalendarLine(m):sport==='volleyball'?volleyballVenueLine(m):'');
   const state='<span class="sports-state '+esc(m.status)+'">'+esc(statuses[m.status]||statuses.unconfirmed)+'</span>'+
     (m.status==='completed'||m.sourceConflicts?.length?'<small>'+esc(result(m))+'</small>':'');
   const score=m.score?.length===2 && m.score.every(v=>v!=null && v!=='')?esc(m.score.join(' – ')):'—';
