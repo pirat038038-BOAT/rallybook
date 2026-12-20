@@ -37,7 +37,7 @@ class Page(HTMLParser):
 def main():
     opener = build_opener(NativeRedirect())
     for path, (ids, links) in PAGES.items():
-        req = Request(SITE + path, headers={"Cache-Control": "no-cache", "Accept": "text/html"})
+        req = Request(SITE + path, headers={"Cache-Control": "no-cache", "Accept": "text/html", "User-Agent": "Rallybook-Release-Check/1"})
         with opener.open(req, timeout=30) as res:
             if res.status != 200 or res.headers.get_content_type() != "text/html":
                 raise RuntimeError(f"Invalid HTML response for {path}")

@@ -31,6 +31,17 @@ async function verify(browser) {
     console.log(day, sport, row.count);
   }
   assert.ok(total > 0, 'Expected actual indexed fixtures');
+  const live = page.locator('#overview-rows tr').filter({hasText:'LiveTennisAPI'});
+  if (await live.count()) {
+    await page.locator('#overview-none').click();
+    await page.locator('#overview-sports input[value="tennis"]').check();
+    const expected = Number((await live.locator('td.num').first().innerText()).replaceAll(',', ''));
+    await page.locator('#directory-load').click();
+    await page.locator('#match-rows a.open-sport').first().waitFor();
+    const summary = await page.locator('#match-message').innerText();
+    assert.ok(summary.includes('/ '+expected+' '), summary);
+    console.log('LIVE_DIRECTORY',day,summary);
+  }
   await page.locator('a[href$="in-play.html"]:visible').first().click();
   await page.locator('#inplay-table').waitFor({ state: 'attached' });
   assert.equal(new URL(page.url()).origin, origin);
@@ -53,6 +64,15 @@ function measure(tennis) {
   for (const field of ['date','time','competition','country','level','round','gender','discipline','season','venue']) {
     const attr = 'data-export-' + field;
     metric[field] = count(r => [...r.cells].some(c => c.getAttribute(attr)));
+  }
+  metric.source = count(r => tennis ? r.dataset.tennisSource || r.cells[13]?.querySelector('a') : r.cells[r.cells.length-1].querySelector('a[href^="https://"]'));
+  if (!tennis) {
+    for (const [column, label] of [['drawPrice','ราคา X'],['doubleChance','Double Chance'],['handicap','Asian Handicap'],['totals','Over/Under (ประตู)']]) {
+      metric[column] = count(r => {
+        const index = [...r.closest('table').tHead.rows[0].cells].findIndex(c => c.textContent === label);
+        return r.cells[index]?.querySelector('b');
+      });
+    }
   }
   const status = r => tennis ? r.dataset.fixtureStatus : r.cells[5].querySelector('.sports-state')?.classList[1];
   for (const state of new Set(rows.map(status))) metric[state || 'unknown'] = count(r => status(r) === state);
@@ -82,6 +102,8 @@ async function auditBoards(browser) {
   const context = await browser.newContext({timezoneId:'Asia/Bangkok'});
   const page = await context.newPage();
   const release = await (await page.request.get(origin+'/api/updates/status')).json();
+  assert.equal(release.status,'served');
+  assert.equal(release.site,origin);
   console.log('RELEASE', release.commit, JSON.stringify(release.sportFreshness));
   const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
   for (const day of [today, new Date(Date.parse(today)+86400000).toISOString().slice(0,10)]) {
@@ -92,6 +114,10 @@ async function auditBoards(browser) {
       await page.waitForFunction(t => t ? document.querySelector('#daily-results')?.dataset.dailyLoadComplete === 'true' :
         document.querySelector('#sports-count')?.textContent.includes('แมตช์ในชุดข้อมูล'),tennis,{timeout:90000});
       const metrics = await page.evaluate(measure,tennis);
+      if (!metrics.rows) {
+        console.log('EMPTY_BOARD',day,sport,(await page.locator(tennis?'#daily-results':'#sports-status').innerText()).slice(0,240));
+        assert.equal(await page.locator('#daily-retry').count(),0);
+      }
       console.log('BOARD',day,sport,JSON.stringify(metrics));
       if (!metrics.rows) continue;
       for (const [i, side] of ['a','b'].entries()) {
@@ -110,7 +136,10 @@ async function auditBoards(browser) {
           console.log('CLICK',day,sport,side,label,detail.url(),result);
           const target = new URL(detail.url());
           assert.equal(target.origin,origin);
-          if (tennis) assert.ok(target.searchParams.get('source') && result.trim());
+          if (tennis) {
+            assert.equal(target.pathname,'/player.html');
+            assert.ok(target.searchParams.get('source') && result.trim());
+          }
           else if (bound) {
             assert.equal(target.searchParams.get('side'),side);
             assert.ok(result.includes(label));

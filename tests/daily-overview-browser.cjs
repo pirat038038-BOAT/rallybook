@@ -256,6 +256,20 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.getElementById('directory-load').disabled);
   await text('#directory-message','พบ 0 / 0');
   assert.equal(await page.locator('#match-export').isDisabled(),true);
+  const livePath='live-tennis-daily/tennis/'+day+'.json.gz';
+  const receipt={path:livePath,date:day,checkedAt:stamp,provider:'LiveTennisAPI',matches:1};
+  docs['api/updates/status']={status:'served',tennisLiveSupplement:receipt};
+  docs[livePath]={...receipt,sport:'tennis',matches:[{id:'lta-tennis-fixture-42',date:day,provider:'LiveTennisAPI',
+    competition:'Test Open',a:'First',b:'Second',status:'scheduled',dateBasis:'provider_event_date'}]};
+  await page.goto(origin+'/daily-overview.html?date='+day+'&sports=tennis');
+  await text('#overview-rows','LiveTennisAPI');
+  assert.equal(await page.locator('#overview-rows tr td').first().innerText(),'1');
+  await page.locator('#directory-load').click();
+  await text('#match-rows','First');
+  await text('#match-rows','รอตรวจสอบ');
+  assert.ok((await page.locator('#match-rows a.open-sport').first().getAttribute('href')).includes('section=daily&day='+day));
+  await page.locator('#overview-next').click();
+  assert.ok(!(await page.locator('#overview-rows').innerText()).includes('LiveTennisAPI'));
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('PASS: twelve-sport fixture matrix, dated tennis fallback, mixed price completeness, all-sport CSV and verified empty snapshot.');
   console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence and restore, duplicate/invalid imports, CSV/XLSX downloads, market module routing, health/history charts, source failure/recovery, mobile controls and date reset.');
