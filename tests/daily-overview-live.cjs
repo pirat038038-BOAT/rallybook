@@ -47,6 +47,7 @@ async function verify(browser) {
   assert.equal(new URL(page.url()).origin, origin);
   await page.locator('a[href$="daily-overview.html"]:visible').first().click();
   await page.locator('#overview-date').waitFor();
+  await page.close();
 }
 
 (async () => {
@@ -74,6 +75,10 @@ function measure(tennis) {
       });
     }
   }
+  if (tennis) {
+    metric.court = count(r => /ฮาร์ดคอร์ต|ดิน|หญ้า|พรม/.test(r.cells[3].querySelector('.daily-court-value')?.textContent || ''));
+    metric.prize = count(r => /[0-9]/.test(r.cells[3].querySelector('.daily-prize-value')?.textContent || ''));
+  }
   const status = r => tennis ? r.dataset.fixtureStatus : r.cells[5].querySelector('.sports-state')?.classList[1];
   for (const state of new Set(rows.map(status))) metric[state || 'unknown'] = count(r => status(r) === state);
   metric.score = count(r => /\d/.test(r.cells[tennis ? 11 : 6].firstChild?.textContent || ''));
@@ -81,6 +86,7 @@ function measure(tennis) {
     const name = r => r.cells[tennis ? 4 + i * 2 : 3 + i];
     metric['name'+side] = count(r => name(r).textContent.trim());
     metric['profile'+side] = count(r => name(r).querySelector('a[data-daily-profile], a[data-team-history]'));
+    metric['links'+side] = rows.reduce((sum,r) => sum+name(r).querySelectorAll('a[data-daily-profile], a[data-team-history]').length,0);
     metric['price'+side] = count(r => {
       const index = tennis ? 8+i : [...r.closest('table').tHead.rows[0].cells].findIndex(c => c.textContent === 'ราคา '+side);
       return r.cells[index]?.querySelector(tennis ? 'strong' : '.sports-price');
