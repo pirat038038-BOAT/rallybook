@@ -12,6 +12,10 @@ on:
       - 'scripts/check-ranking-publications.py'
       - 'scripts/tennis-weekly-rankings.py'
       - 'scripts/check-tennis-weekly-rankings.py'
+      - 'scripts/tennis-current-watchdog.py'
+      - 'scripts/check-tennis-current-watchdog.py'
+      - '.github/workflows/tennis-hourly-public-monitor.yml'
+      - '.github/workflows/tennis-daily-watchdog.yml'
       - 'dist/rankings-view.js'
       - '.github/workflows/tennis-historical-recovery.yml'
       - '.github/workflows/hourly-tennis-data.yml'
@@ -22,6 +26,10 @@ on:
       - 'scripts/check-ranking-publications.py'
       - 'scripts/tennis-weekly-rankings.py'
       - 'scripts/check-tennis-weekly-rankings.py'
+      - 'scripts/tennis-current-watchdog.py'
+      - 'scripts/check-tennis-current-watchdog.py'
+      - '.github/workflows/tennis-hourly-public-monitor.yml'
+      - '.github/workflows/tennis-daily-watchdog.yml'
       - 'dist/rankings-view.js'
       - '.github/workflows/tennis-historical-recovery.yml'
       - '.github/workflows/hourly-tennis-data.yml'
@@ -42,6 +50,9 @@ jobs:
       - run: pip install lxml pyyaml
       - run: python scripts/check-ranking-publications.py
       - run: python scripts/check-tennis-weekly-rankings.py
+      - run: python scripts/check-tennis-current-watchdog.py
+      - run: python scripts/check-tennis-daily-watchdog.py --self-test
+      - run: node scripts/check-tennis-hourly-public.cjs --self-test
       - run: node scripts/check-ranking-history.cjs
       - name: Validate retired-source and independent collection routing
         run: |
