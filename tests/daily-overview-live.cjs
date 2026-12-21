@@ -126,6 +126,7 @@ async function auditBoards(browser) {
       await page.waitForFunction(t => t ? document.querySelector('#daily-results')?.dataset.dailyLoadComplete === 'true' :
         document.querySelector('#sports-count')?.textContent.includes('แมตช์ในชุดข้อมูล'),tennis,{timeout:90000});
       const metrics = await page.evaluate(measure,sport);
+      if (tennis) await require("./daily-overview-live.tennis.cjs")(page,day);
       if (!tennis && await page.evaluate(() => !!window.RallybookSports?.historyIdentity)) {
         assert.equal(metrics.profileA, metrics.profileB);
         if (metrics.rows && !metrics.profileA) console.log('NO_VERIFIED_HISTORY', day, sport);
@@ -165,6 +166,14 @@ async function auditBoards(browser) {
         } finally { await detail.close(); }
       }
     }
+  }
+  // This archived board includes primary doubles and both supplements.
+  // Exercise individual partner links even when today's fixtures are all singles.
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+    const archive = '2026-12-17';
+    await page.goto(origin+'/index.html?section=daily&day='+archive,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#daily-results[data-daily-load-complete=true]',{timeout:90000});
+    await require('./daily-overview-live.tennis.cjs')(page,archive);
   }
   await context.close();
 }

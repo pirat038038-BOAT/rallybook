@@ -154,3 +154,40 @@ with tempfile.TemporaryDirectory() as folder:
  assert restored['checkedAt']=='original' and restored['matches']['keep']=={'evidence':'retained'}
  assert m['stage_prior_forms'](public,[day])=={}
 print('PASS staged prior form, strict Bangkok cutoff, ordered identity, null sides and no overwrites')
+
+# A new retained board and a new profile flow through the existing staging step.
+import gzip
+profiles=runpy.run_path('scripts/tennis_daily_profiles.py')
+with tempfile.TemporaryDirectory() as d:
+ root=pathlib.Path(d)
+ def put(name,data):
+  path=root/(name+'.json.gz')
+  path.parent.mkdir(parents=True,exist_ok=True)
+  path.write_bytes(gzip.compress(json.dumps(data).encode()))
+ def person(slug,name):
+  return {'url':'https://www.tennisexplorer.com/player/'+slug+'/','name':name}
+ def board(day,a,b):
+  put('live-tennis-daily/tennis/'+day,{'date':day,'matches':[{'a':a,'b':b}]})
+ for path in ('careers/index','doubles-data/index','singles-data/women'):
+  put(path,{'players':{}})
+ put('ranking-bios',{})
+ put('singles-data/men',{'players':[person('alpha','Alpha One'),person('twin','One Alpha')]})
+ first,second='2026-12-21','2026-12-22'
+ board(first,'One Alpha','A. Lee')
+ build=lambda day:profiles['build'](root,day)
+ before=build(first)
+ assert before['byName']=={'alpha one':None}
+ board(second,"René O’Neal / One Alpha",'New Person / Unverified Player')
+ put('doubles-data/index',{'players':{'n':dict(person('new','Person New'),gender='men')}})
+ week='2026-12-14'
+ source='https://www.tennisexplorer.com/ranking/atp-men/?date='+week
+ edition=dict(date=week,complete=True,source=source,gender='men',discipline='singles',
+              players={person('oneal','')['url']:{'name':"O'Neal Rene"}})
+ put('daily/rankings/'+week+'-men-singles',edition)
+ after=build(second)
+ assert after['version']!=before['version'] and after==build(second)
+ assert after['byName']=={'alpha one':None,'new person':'new','oneal rene':'oneal'}
+ assert after['weeks']=={'oneal':week} and after['byId']['new']=='men'
+ put('daily/rankings/'+week+'-men-singles',dict(edition,complete=False))
+ assert 'oneal rene' not in build(second)['byName']
+print('PASS Tennis Daily roll forward, new profile, ambiguous name, complete archive and doubles members')
