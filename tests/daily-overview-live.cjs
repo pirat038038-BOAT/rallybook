@@ -167,5 +167,13 @@ async function auditBoards(browser) {
       }
     }
   }
+  // This archived board includes primary doubles and both supplements.
+  // Exercise individual partner links even when today's fixtures are all singles.
+  if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+    const archive = '2026-12-17';
+    await page.goto(origin+'/index.html?section=daily&day='+archive,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#daily-results[data-daily-load-complete=true]',{timeout:90000});
+    await require('./daily-overview-live.tennis.cjs')(page,archive);
+  }
   await context.close();
 }

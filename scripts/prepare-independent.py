@@ -244,6 +244,9 @@ def main():
  if not source:raise RuntimeError('Missing source timestamp')
  dt.datetime.fromisoformat(source.replace('Z','+00:00'))
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
+ profiles=runpy.run_path(str(ROOT/'scripts/tennis_daily_profiles.py'))
+ index['tennisProfiles']=profiles['build'](public,today)
+ (public/'daily/index.json').write_text(json.dumps(index,ensure_ascii=False,sort_keys=True,separators=(',',':')),encoding='utf-8')
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
  status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}

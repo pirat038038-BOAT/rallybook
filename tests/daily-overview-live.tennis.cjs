@@ -15,7 +15,8 @@ async function tennisProfiles(page, day) {
       copy.querySelectorAll('small').forEach(el => el.remove());
       const members = cell.querySelectorAll('[data-tennis-member]').length ||
         Math.max(copy.querySelectorAll('br').length + 1, copy.textContent.split('/').length, links.length);
-      return {members, links:links.map(a => ({name:a.textContent.trim(),href:a.href}))};
+      const issues = [...cell.querySelectorAll('span[data-tennis-member]')].map(el=>el.nextElementSibling?.textContent);
+      return {members, issues, links:links.map(a => ({name:a.textContent.trim(),href:a.href,binding:a.dataset.binding}))};
     };
     return [...document.querySelectorAll('#daily-results td[data-export-date]')].map(td => {
       const tr = td.parentElement;
@@ -25,6 +26,7 @@ async function tennisProfiles(page, day) {
   const summary = list => Object.fromEntries(['a','b'].map(side => {
     const sides = list.map(r => r[side]);
     return [side,{linkedRows:sides.filter(x => x.links.length).length,
+      issues:sides.flatMap(x=>x.issues).reduce((counts,k)=>({...counts,[k]:(counts[k]||0)+1}),{}),
       linkedMembers:sides.reduce((n,x) => n+x.links.length,0),
       members:sides.reduce((n,x) => n+x.members,0),
       doublesMembers:sides.reduce((n,x) => n+(x.members>1 ? x.members : 0),0),
@@ -46,7 +48,7 @@ async function tennisProfiles(page, day) {
         if (!source || u.pathname !== '/player.html') continue;
         assert(!sources.has(source), 'same person occupies two positions');
         sources.add(source);
-        const group = [row.provider,side,row[side].members,member].join('/');
+        const group = [row.provider,side,row[side].members,member,entry.binding||'legacy'].join('/');
         if (examples.has(group)) continue;
         examples.add(group);
         const link = page.locator('#daily-results td:nth-child('+(side==='a'?5:7)+') a')

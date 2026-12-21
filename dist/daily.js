@@ -233,7 +233,10 @@ async function progressivelyLoadDaily(requests,hasPrimary,publish,isCurrent){
  if(!isCurrent())return;
  await publish(data,extra,true);
 }
-function linkPlayer(p,date){p=p||{};if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date)).join('<br>')+'<small><a href="'+esc(p.url)+'" target="_blank" rel="noopener">โปรไฟล์ทีม ↗</a></small>';const name=String(p.name||'').trim()||'รอตรวจสอบชื่อผู้เล่น';const year=Number(String(date).slice(0,4)),gender=p.gender==='men'?'men':'women',known=[2025,2026].includes(year)&&p.id&&RallybookPlayerLinks.resolve(gender,year,p.id,p.name,p.url);const local=!known&&/^https:\/\/www\.tennisexplorer\.com\/player\/[^/]+\/?$/.test(p.url||'');const href=known?'?'+new URLSearchParams({tour:p.gender==='men'?'men':'women',section:'history',...(p.gender==='men'?{myear:year,mmode:'single',ma:known.id}:{year,mode:'single',a:known.id})}):local?'player.html?'+new URLSearchParams({source:p.url,year,...(['men','women'].includes(p.gender)?{tour:p.gender}:{})}):p.url;return '<a href="'+esc(href)+'"'+(known||local?'':' target="_blank" rel="noopener"')+'><strong class="daily-player-name">'+esc(name)+'</strong></a><small>'+esc(country(p.country))+'</small>'}
+function linkPlayer(p,date,draw='singles'){
+ if(p.members?.length)return p.members.map(m=>linkPlayer({...m,gender:m.gender||p.gender},date,'doubles')).join('<br>');
+ return dailyMemberHTML(p,date,p.gender,draw);
+}
 function careerHighURL(value){return window.RallybookCareerHigh?.url(value)||''}
 function buildCareerHighWtaIndex(data){return window.RallybookCareerHigh?.buildCareerHighWtaIndex(data)||{}}
 // Fixtures may abbreviate given names or omit middle names. Use the exact
@@ -609,26 +612,9 @@ function bindTennisWinnerPrices(rows,now=Date.now()){
  }
  return rows.filter(r=>!merged.has(r)).map(r=>applied.get(r)||r);
 }
-function supplementNameCompatible(display,p,allowSurname){
- const words=supplementText(display),literal=words.join(' ');
- if(!literal)return false;
- for(const candidate of [p.name,p.sourceName]){
-  const full=supplementText(candidate);
-  if(full.length<2)continue;
-  if(words.length>=2&&words.every(t=>t.length>1)&&literal===full.join(' '))return true;
-  // Archives can provide either canonical given-name-first or source surname-first.
-  const sourceShort=full.at(-1).length===1;
-  if(sourceShort){
-   if(allowSurname&&literal===full.slice(0,-1).join(' '))return true;
-   if(words[0]?.length===1&&words[0]===full.at(-1)&&words.slice(1).join(' ')===full.slice(0,-1).join(' '))return true;
-   continue;
-  }
-  if(allowSurname&&full.slice(1).join(' ')===literal)return true;
-  let n=0;
-  while(n<words.length-1&&words[n].length===1&&full[n]?.startsWith(words[n]))n++;
-  if(n&&words.slice(n).join(' ')===full.slice(n).join(' '))return true;
- }
- return false;
+function supplementNameCompatible(display,p){
+ const key=supplementNameKey(display);
+ return !!key&&[p.name,p.sourceName].some(name=>supplementNameKey(name)===key);
 }
 function supplementRoster(shards,week){
  const editions=new Map();
@@ -658,8 +644,8 @@ function supplementalProfileSide(side,pool,alternates){
  const names=side.name.split('/').map(n=>n.trim());
  const profiles=names.map(n=>{
   const candidates=new Map();
-  for(const p of pool.values())if(supplementNameCompatible(n,p,names.length===2))candidates.set(p.url,p);
-  for(const p of alternates.values())if(supplementNameCompatible(n,p,false)&&!candidates.has(p.url))candidates.set(p.url,p);
+  for(const p of pool.values())if(supplementNameCompatible(n,p))candidates.set(p.url,p);
+  for(const p of alternates.values())if(supplementNameCompatible(n,p)&&!candidates.has(p.url))candidates.set(p.url,p);
   return candidates.size===1?{...candidates.values().next().value,displayName:n}:null;
  });
  return {names,profiles};
@@ -687,11 +673,7 @@ function officialSupplementRank(side,pub,week,date,gender,draw){
  if(pub.source!==source||!Number.isSafeInteger(p?.officialId)||p.officialId<=0||!Number.isSafeInteger(p.rank)||p.rank<=0)return side;
  return {...side,weeklyRank:p.rank,weeklyDate:pub.date,weeklySource:pub.source};
 }
-function supplementQualifiedInitials(name){
- const w=supplementText(name);let n=0;while(n<w.length&&w[n].length===1)n++;
- return n>=1&&w.length-n>=2&&w.slice(n).every(x=>/^\p{L}{2,}$/u.test(x))?w.join(' '):'';
-}
-function supplementDirectory(publications,week,allowInitials=true){
+function supplementDirectory(publications,week){
  const out={};
  for(const gender of supplementGender){
   const pool=new Map();
@@ -703,17 +685,8 @@ function supplementDirectory(publications,week,allowInitials=true){
     const key=supplementNameKey(p?.name);
     if(!key||!supplementProfile.test(url))continue;
     const record={url,country:p.country,name:p.name};
-    const keys=[key],parts=supplementText(p.name);
-    // Full names from the roster may be surname-first. Do not use a
-    // single surname as evidence; retain collisions across both draws.
-    for(let i=0;allowInitials&&i<parts.length;i++){
-     const rotated=[...parts.slice(i),...parts.slice(0,i)];
-     for(let n=1;n<=rotated.length-2;n++){
-      const k=supplementQualifiedInitials([...rotated.slice(0,n).map(x=>x[0]),...rotated.slice(n)].join(' '));
-      if(k)keys.push('initial|'+k);
-     }
-    }
-    for(const k of keys){if(!pool.has(k))pool.set(k,new Map());pool.get(k).set(url,record);}
+    if(!pool.has(key))pool.set(key,new Map());
+    pool.get(key).set(url,record);
    }
   }
   out[gender]=pool;
@@ -731,8 +704,7 @@ function supplementDirectorySides(r,profiles,publication,week,draw){
   const prior=draw==='doubles'?(side.members||[]):[side];
   proposals.push(names.map((n,i)=>{
    if(prior[i]?.url)return prior[i];
-   const exact=supplementNameKey(n),initials=draw==='singles'&&supplementQualifiedInitials(n);
-   const candidates=profiles?.get(exact||(initials?'initial|'+initials:''));
+   const candidates=profiles?.get(supplementNameKey(n));
    if(candidates?.size!==1)return prior[i]||{displayName:n};
    const p=candidates.values().next().value;
    if(existing.has(p.url))return prior[i]||{displayName:n};
@@ -765,7 +737,7 @@ function priorEditionSide(side,row,older,week){
 function enrichSupplementRows(rows,shards,calendarItems,publications,date,older){
  if(!rows.some(r=>supplementGender.includes(r.event.gender)))return rows;
  const week=supplementWeek(date),archive=supplementRoster(shards,week),directory=supplementDirectory(publications,week);
- const fallback=older?supplementDirectory(older.publications,older.week,false):{};
+ const fallback=older?supplementDirectory(older.publications,older.week):{};
  const cc=v=>ioc[v]||(/^[A-Z]{2}$/.test(v||'')?v:dailyCountryMap().get(String(v||'').toLowerCase()));
  return rows.map(r=>{
   if(!supplementGender.includes(r.event.gender))return r;
@@ -800,7 +772,7 @@ function enrichSupplementRows(rows,shards,calendarItems,publications,date,older)
   if(!entry||r.provider!=='LiveTennisAPI')return withDirectory(r);
   const sides=[r.a,r.b].map(p=>supplementalProfileSide(p,entry[draw],entry[draw==='singles'?'doubles':'singles']));
   const all=sides.flatMap(s=>s.profiles),resolved=all.filter(Boolean);
-  // For short/surname rows there must be independent confirmation of at least
+  // Require independent full-name confirmation of at least
   // one name on each side in the same draw. Reject any repeated profile.
   if(!sides.every(s=>s.profiles.some(Boolean))||new Set(resolved.map(p=>p.url)).size!==resolved.length)return withDirectory(r);
   const profile=(p,displayName)=>{
@@ -851,12 +823,68 @@ async function loadSupplementEnrichment(rows,date){
  const enriched=enrichSupplementRows(rows,result[0],result[1]?.events||[],result[2].publications,date,result[2].older);
  return enrichEntryRanks(enriched,result[1]?.entryLists,date);
 }
+// Resolve all positions together before rendering, including partial pairs.
+// Keep profile decisions independent of winner, prices and provider ordering.
+function bindDailyProfiles(row,dir=index?.tennisProfiles){
+ const issues={identity:'ยังยืนยันตัวผู้เล่นไม่ได้',missing:'ไม่พบโปรไฟล์ในฐาน Rallybook',directory:'ยังไม่มีดัชนีโปรไฟล์'};
+ const failed=(p,why)=>row.supplemental?
+  {displayName:p.displayName||p.name,name:p.name,providerRank:p.providerRank,profileIssue:issues[why]}:
+  {...p,profileIssue:issues[why]};
+ const participants=[];
+ function resolve(p,side){
+  const name=p.displayName||p.name,key=supplementNameKey(name);
+  const direct=!row.supplemental&&supplementProfile.test(p.url||'');
+  const explicit=direct?p.url.split('/')[4]:null;
+  if(!direct&&(!key||/\bteams?\b/i.test(row.event?.title||'')))return failed(p,'identity');
+  if(!dir?.byId||!dir?.byName)return failed(p,'directory');
+  if(explicit&&dir.byName[key]&&dir.byName[key]!==explicit)return failed(p,'identity');
+  const id=explicit||dir.byName[key];
+  if(id===null||dir.byId[id]===null)return failed(p,'identity');
+  if(!id||!Object.hasOwn(dir.byId,id))return failed(p,'missing');
+  const url='https://www.tennisexplorer.com/player/'+id+'/';
+  if(!supplementProfile.test(url)||(p.url&&p.url!==url))return failed(p,'identity');
+  const tours=new Set([dir.byId[id],p.gender,side.gender,row.event?.gender].filter(t=>supplementGender.includes(t)));
+  if(tours.size>1)return failed(p,'identity');
+  const [profileTour]=tours;
+  const resolved={...p,url,profileTour,directoryWeek:dir.weeks?.[id]||p.directoryWeek,
+   binding:direct?'id':p.url?'archive':'directory'};
+  participants.push(resolved);
+  return resolved;
+ }
+ const sides=[row.a,row.b].map(side=>{
+  if(!row.supplemental&&side.members?.length)return {...side,members:side.members.map(m=>resolve(m,side))};
+  if(!row.supplemental&&row.discipline==='doubles')return failed(side,'identity');
+  if(row.supplemental){
+   const parts=(side.displayName||side.name||'').split('/').map(n=>n.trim());
+   if(parts.length===2&&row.discipline!=='singles'&&parts.every(Boolean))return {...side,members:parts.map((displayName,i)=>resolve({...side.members?.[i],displayName},side))};
+   if(parts.length!==1||row.discipline==='doubles')return failed(side,'identity');
+  }
+  return resolve(side,side);
+ });
+ const unique=p=>participants.some(other=>other!==p&&other.url===p.url)?failed(p,'identity'):p;
+ const [a,b]=sides.map(s=>s.members?.length?{...s,members:s.members.map(unique)}:unique(s));
+ return {...row,a,b};
+}
+function dailyMemberHTML(p,date,gender,draw){
+ const name=esc(p.displayName||p.name||'รอตรวจสอบชื่อผู้เล่น');
+ const tour=p.profileTour||gender;
+ const countryLabel=p.country?'<small>'+esc(country(p.country))+'</small>':'';
+ let href='';
+ if(!p.profileIssue&&supplementProfile.test(p.url||'')){
+  const query=new URLSearchParams({source:p.url,year:date.slice(0,4)});
+  if(supplementGender.includes(tour)){
+   query.set('tour',tour);
+   if(['singles','doubles'].includes(draw)||p.directoryWeek)query.set('type',tour+'-'+(draw||'singles'));
+  }
+  if(p.directoryWeek)query.set('week',p.directoryWeek);
+  href='/player.html?'+query;
+ }
+ if(!href)return '<span data-tennis-member class="daily-player-name">'+name+'</span><small>'+esc(p.profileIssue||'ยังยืนยันตัวผู้เล่นไม่ได้')+'</small>'+countryLabel;
+ return '<a class="daily-player-name" data-tennis-member data-binding="'+esc(p.binding||'id')+'" data-daily-profile href="'+esc(href)+'"><strong>'+name+'</strong></a>'+countryLabel;
+}
 function supplementalPlayerHTML(p,date,gender,draw){
- if(p.members)return p.members.map(m=>supplementalPlayerHTML(m,date,gender,draw)).join('<br>');
- const name=esc(p.displayName||p.name);
- if(!supplementProfile.test(p.url||''))return name+'<small>ยังไม่ยืนยันโปรไฟล์</small>';
- const query=new URLSearchParams({source:p.url,year:date.slice(0,4),tour:gender,type:gender+'-'+draw,...(p.directoryWeek?{week:p.directoryWeek}:{})});
- return '<a class="daily-player-name" data-daily-profile href="/player.html?'+esc(query)+'"><strong>'+name+'</strong></a>'+(p.country?'<small>'+esc(country(p.country))+'</small>':'');
+ if(p.members?.length)return p.members.map(m=>dailyMemberHTML(m,date,gender,draw)).join('<br>');
+ return dailyMemberHTML(p,date,gender,draw);
 }
 function supplementalRankHTML(p,draw,gender){
  if(p.members)return p.members.map(m=>'<span class="team-member">'+esc(m.displayName)+'<br>'+supplementalRankHTML(m,draw,gender)+'</span>').join('<br>');
@@ -887,7 +915,7 @@ function supplementalTennisCells(r){
  return '<tr data-tennis-source="'+provider+'" data-fixture-id="'+esc(r.id)+'" data-fixture-status="'+esc(r.status)+'">'+head+body+prices+end+'</tr>';
 }
 function liveDailyFieldCoverage(rows){
- const fixtures=rows.filter(r=>r.supplemental&&r.provider==='LiveTennisAPI');
+ const fixtures=rows.filter(r=>r.supplemental&&r.provider==='LiveTennisAPI').map(r=>bindDailyProfiles(r));
  const named=x=>typeof x==='string'&&!!x.trim()&&!/^ยังไม่/.test(x);
  const linked=p=>!!p?.url||!!p?.members?.length&&p.members.every(m=>m.url);
  const ranked=p=>!!(p?.weeklyRank||p?.providerRank)||!!p?.members?.length&&p.members.every(m=>m.weeklyRank);
@@ -930,6 +958,7 @@ function liveTennisDailySummary(rows,now=Date.now()){
 }
 function table(rows,preferred,liveRanks=false){if(!rows.length)return '<p class="empty-state">ยังไม่พบแมตช์ตามตัวเลือกในชุดข้อมูลที่ดึงได้</p>';
 return '<div class="scroll daily-scroll" tabindex="0"><table class="daily-table daily-compact-table" style="width:100%;min-width:1600px"><thead><tr>'+["วัน / เวลาไทย", "รายการ / ประเทศ / ระดับ", "ประเภท / รอบ", "เงินรางวัลรวม / พื้นสนามแข่งขัน", "ผู้เล่น / ทีม A", "อันดับ A", "ผู้เล่น / ทีม B", "อันดับ B", "ราคา A", "ราคา B", "สถานะ / ผล", "สกอร์รายเซต (A–B)", "AI วิเคราะห์", "รายละเอียด / ที่มา"].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,rowIndex)=>{
+r=bindDailyProfiles(r);
 if(r.supplemental)return supplementalTennisCells(r);
 const e=r.event,source='https://www.tennisexplorer.com/match-detail/?id='+r.id.replace('te-','');let a=r.a,b=r.b,prices=r.prices,ranks=r.ranks,ages=r.ages,score=r.score,winner=r.winner;
 if(preferred&&(b.id===preferred||b.members?.some(m=>m.id===preferred))){[a,b]=[b,a];prices=[prices[1],prices[0]];ranks=[ranks[1],ranks[0]];ages=[ages[1],ages[0]];winner=winner?3-winner:null;score=score.split(' ').map(x=>x.replace(/^(\d+)-(\d+)(.*)$/,'$2-$1$3')).join(' ')}
@@ -2147,10 +2176,13 @@ async function refreshDailyAssets(now=Date.now()){
   // Retain the board, but still check both supplement and profile on the normal refresh cycle.
   if(previousIndex&&previousIndex.updatedAt===latest.updatedAt&&previousIndex.lastSuccessAt===latest.lastSuccessAt){
    index=latest;refreshCareerHigh();$('daily-range').textContent=freshnessLabel(index);
+   // A profiles-only publication must rebind even unchanged fixtures. Reuse
+   // the current board and the same scheduled reads.
+   if(previousIndex.tennisProfiles?.version!==latest.tennisProfiles?.version&&lastRows.length)drawDaily();
    await refreshDailySupplement();return;
   }
   // Invalidate old shards before prefetching, reuse this exact index.
-  ready=null;registryReady=null;upcomingReady=null;calendarReady=null;cachedDays.clear();
+  ready=null;registryReady=null;upcomingReady=null;calendarReady=null;cachedDays.clear();supplementRequests.clear();
   await ensure(value('daily-date'),latest);$('daily-range').textContent=freshnessLabel(index);await renderDaily();
  }catch{$('daily-range').textContent='ตรวจอัปเดตไม่สำเร็จ · กำลังแสดงข้อมูลล่าสุดที่โหลดไว้ ระบบจะลองใหม่อัตโนมัติ'}finally{refreshingDaily=false}
 }
