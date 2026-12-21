@@ -13,8 +13,9 @@ async function tennisProfiles(page, day) {
       });
       const copy = cell.cloneNode(true);
       copy.querySelectorAll('small').forEach(el => el.remove());
-      const members = cell.querySelectorAll('[data-tennis-member]').length ||
-        Math.max(copy.querySelectorAll('br').length + 1, copy.textContent.split('/').length, links.length);
+      // The older primary template also adds a break between two surface filters.
+      const members = copy.querySelector('br') || copy.textContent.includes('/') || names.length===2 ? 2 : 1;
+      if (links.length>members) throw Error('More internal links than players');
       const issues = [...cell.querySelectorAll('span[data-tennis-member]')].map(el=>el.nextElementSibling?.textContent);
       return {members, issues, links:links.map(a => ({name:a.textContent.trim(),href:a.href,binding:a.dataset.binding}))};
     };
