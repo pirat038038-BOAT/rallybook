@@ -126,6 +126,7 @@ async function auditBoards(browser) {
       await page.waitForFunction(t => t ? document.querySelector('#daily-results')?.dataset.dailyLoadComplete === 'true' :
         document.querySelector('#sports-count')?.textContent.includes('แมตช์ในชุดข้อมูล'),tennis,{timeout:90000});
       const metrics = await page.evaluate(measure,sport);
+      if (tennis) await require("./daily-overview-live.tennis.cjs")(page,day);
       if (!tennis && await page.evaluate(() => !!window.RallybookSports?.historyIdentity)) {
         assert.equal(metrics.profileA, metrics.profileB);
         if (metrics.rows && !metrics.profileA) console.log('NO_VERIFIED_HISTORY', day, sport);
