@@ -1,0 +1,70 @@
+name: TennisExplorer.net daily refresh
+on:
+  schedule:
+    - cron: '9,39 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/tennis-net-daily.yml
+      - scripts/tennis-net.py
+      - scripts/tennis-net-refresh.py
+      - scripts/tennis_daily_profiles.py
+      - scripts/check-tennis-links.py
+permissions:
+  contents: read
+concurrency:
+  group: tennis-net-source
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.update.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-tennis-links.py
+      - id: update
+        run: |
+          git config user.name 'rallybook-hourly-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python scripts/tennis-net-refresh.py
+  publish:
+    needs: collect
+    if: needs.collect.outputs.commit != ''
+    concurrency:
+      group: rallybook-independent-publication
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 100
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - env:
+          VERIFIED_COMMIT: ${{ needs.collect.outputs.commit }}
+        run: |
+          git merge-base --is-ancestor "$VERIFIED_COMMIT" HEAD
+          node scripts/check-daily-ui.cjs
+          node scripts/check-runtime-data.cjs
+      - uses: ./.github/actions/deploy-independent
+        with:
+          site-url: ${{ vars.RALLYBOOK_SITE_URL }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
