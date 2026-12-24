@@ -274,6 +274,7 @@ def build(public, today, *, stage=False, extra_board=None):
     saved = set()
     wanted = set()
     labels, births, flags = defaultdict(dict), defaultdict(set), {}
+    short_labels,short_names = defaultdict(set),{}
     boards, ranks = defaultdict(dict), defaultdict(dict)
     patterns = set()
     def rank(slug, draw, value, day, source, points=None):
@@ -326,6 +327,9 @@ def build(public, today, *, stage=False, extra_board=None):
         key = name_key(re.sub(r'\s*\(\d{4}\)$', '', player['name']))
         if key:
             labels[slug].setdefault(key, ' '.join(player['name'].split()))
+        elif len(tokens(player['name']))>=2:
+            short_labels[slug].add(tuple(sorted(tokens(player['name']))))
+            short_names.setdefault(slug,player['name'])
         if player.get('birthDate'):
             births[slug].add(player['birthDate'])
         flag = player.get('countryCode') or player.get('country')
@@ -448,7 +452,9 @@ def build(public, today, *, stage=False, extra_board=None):
     verified = {}
     for slug, person in optional(public/'tennis-net/profiles.json.gz').items():
         if (person.get('source') == 'https://tennisexplorer.net/player/'+slug+'/'
-                and by_id.get(slug) == person.get('gender') and name_key(person.get('name')) in labels[slug]
+                and by_id.get(slug) == person.get('gender')
+                and (name_key(person.get('name')) in labels[slug] or
+                     tuple(sorted(tokens(person.get('name') or ''))) in short_labels[slug])
                 and (not person.get('birthDate') or not births[slug] or person['birthDate'] in births[slug])):
             verified[slug] = person
             if person.get('birthDate'):
@@ -511,6 +517,11 @@ def build(public, today, *, stage=False, extra_board=None):
                 if (row.get('legacyId') and ref and by_id.get(ref) in (TOURS if gender=='mixed' else [gender])
                         and not slug and len(births[ref])<=1 and set(tokens(member)) & set(sum((tokens(x) for x in labels[ref].values()),()))):
                     slug=ref
+                if (ref and by_id.get(ref)==gender and not evidence and len(births[ref])<=1
+                        and tuple(sorted(tokens(member))) in short_labels[ref] and initials(member)):
+                    # Exact provider ID and full retained abbreviated label, e.g.
+                    # 'R. Gasanov' and 'Gasanov R.'. Never match by initials alone.
+                    slug=ref
                 if (ref and by_id.get(ref)==gender and len(births[ref])<=1 and (not slug or slug==ref)
                          and (name_key(member) in labels[ref] or ref in candidates.get(initials(member),set()))
                          and (slug==ref or ref in verified or not evidence)):
@@ -569,7 +580,10 @@ def build(public, today, *, stage=False, extra_board=None):
                 born = None
         except ValueError:
             born = None
-        cards[slug] = dict(name=next(iter(labels[slug].values()), None), country=flags.get(slug),
+        canonical=next(iter(labels[slug].values()), None)
+        if not canonical and short_labels[slug]:
+            canonical=short_names.get(slug)
+        cards[slug] = dict(name=verified.get(slug,{}).get('displayName') or canonical, country=flags.get(slug),
                            birthDate=born, ranks=ranks.get(slug, {}), net=verified.get(slug))
     result.update(cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
     if stage:

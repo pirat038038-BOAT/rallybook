@@ -106,7 +106,7 @@ async function showProfile(initialTour,initialData){let tour=initialTour,data=in
  const singles=latest?.singles,doubles=latest?.doubles;
  const net=retained?.netProfiles?.[slug];
  if(p&&net){
-  p={...p,netProfile:net,country:net.country||p.country};
+  p={...p,netProfile:net,name:net.displayName||p.name,country:net.country||p.country};
   for(const field of ['birthDate','country','hand','heightCm','weightKg'])if(!p[field]&&net[field])p[field]=net[field];
  }
  if(p&&latest)p={...p,latestRanks:latest};

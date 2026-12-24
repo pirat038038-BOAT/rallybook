@@ -262,8 +262,18 @@ def profile(raw, slug, expected, gender, now):
     doc = html.fromstring(raw)
     table = doc.xpath('//table[@class="plDetail"]')
     accepted = {name_key(v) for v in [expected['name'], *expected.get('aliases',[])]} - {''}
-    if len(table) != 1 or name_key(table[0].xpath('string(.//h3)')) not in accepted:
-        raise ValueError('Profile name mismatch')
+    if len(table)!=1:
+        raise ValueError('Missing unique profile')
+    heading=table[0].xpath('string(.//h3)').strip()
+    key=name_key(heading)
+    if not key or key not in accepted:
+        # Only expand the exact slug's retained initial after confirming the
+        # entire surname. An unrelated full name may not be replaced.
+        short=names['tokens'](expected['name'])
+        parts=names['tokens'](heading)
+        if (not key or accepted or len(short)!=2 or len(short[1])!=1 or
+                len(parts)!=2 or parts[0]!=short[0] or parts[1][0]!=short[1]):
+            raise ValueError('Profile name mismatch')
     fields = {}
     for detail in table[0].xpath('.//div[@class="date"]'):
         label, _, val = text(detail).partition(': ')
@@ -275,6 +285,8 @@ def profile(raw, slug, expected, gender, now):
     prior = codes.get((expected.get('country') or '').lower())
     record = dict(source=NET+'/player/'+slug+'/',name=expected['name'],gender=gender,
                   checkedAt=now.isoformat(),country=country,high={},reported={})
+    if not accepted:
+        record['displayName']=heading
     age = re.search(r'\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',fields.get('Age',''))
     if age:
         born = dt.date(int(age[3]),int(age[2]),int(age[1])).isoformat()

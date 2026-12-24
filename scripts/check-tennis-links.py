@@ -105,3 +105,24 @@ def stored(key):
     return state[key] if key in state else absent(key)
 assert not net['refresh'](stored,now,offline,lambda t:None)
 print('PASS: court delay, retirement, incorrect date, offline provider and retry window')
+
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp)
+    put('singles-data/women',dict(players=[player('aya','Akan A.'),player('other','Akan A.')]))
+    put('careers/index',{'players':{}})
+    net_row=dict(receipt,a='A. Akan',playerIds=['aya',None])
+    put('tennis-net/'+day,dict(date=day,matches=[net_row]))
+    result=profiles['build'](root,day)
+    assert result['fixtures'][day+'|net-1']['ids']==['aya',None]
+    put('tennis-net/'+day,dict(date=day,matches=[dict(net_row,playerIds=[])]))
+    assert not profiles['build'](root,day)['fixtures']
+    raw=b'<table class="plDetail"><tr><td><h3>Akan Aya</h3><div class="date">Sex: woman</div></td></tr></table>'
+    person,_=net['profile'](raw,'aya',dict(name='Akan A.'),'women',now)
+    assert person['displayName']=='Akan Aya'
+    try:
+        net['profile'](raw,'aya',dict(name='Akan B.'),'women',now)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Conflicting profile initial')
+print('PASS exact player path, name order, profile expansion and conflicting initial')
