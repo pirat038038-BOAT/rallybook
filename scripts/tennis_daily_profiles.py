@@ -585,6 +585,8 @@ def build(public, today, *, stage=False, extra_board=None):
             canonical=short_names.get(slug)
         cards[slug] = dict(name=verified.get(slug,{}).get('displayName') or canonical, country=flags.get(slug),
                            birthDate=born, ranks=ranks.get(slug, {}), net=verified.get(slug))
+    result['sources'] = {day:dict(odds='moviodds-daily' in docs,live='live-tennis-daily' in docs)
+                         for day,docs in boards.items()}
     result.update(cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
     if stage:
         # Only the deployment copy is enriched. Preserve every original archive

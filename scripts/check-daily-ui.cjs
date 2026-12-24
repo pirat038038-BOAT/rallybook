@@ -1141,19 +1141,23 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  vm.createContext(env);vm.runInContext(source,env);
  const R=env.window.dailyTest,init=R.ensure(today);
  await new Promise(resolve=>setImmediate(resolve));
- assert(calls.includes(path),'Today shard must begin before the index resolves');
- releaseDay();releaseIndex(true);await init;
+ assert(!calls.includes(path),'Missing archive files must not be requested speculatively');
+ releaseIndex(true);await init;
+ assert(calls.includes(path),'Start an indexed day immediately');
+ releaseDay();
  const [data]=await R.fetchDailyInputs(today,true);
  assert.equal(data.date,today);assert.equal(calls.filter(x=>x===path).length,1);
- // If today is absent from the authoritative index, the speculative shard is never used.
+ // A new .net day has no archive. Never request an absent legacy file.
+ calls.length=0;
  const env2={...env,window:{addEventListener(){}}};
  vm.createContext(env2);vm.runInContext(source,env2);
  const S=env2.window.dailyTest,missing=S.ensure(today);
  await new Promise(resolve=>setImmediate(resolve));
- releaseDay();releaseIndex(false);await missing;
+ releaseIndex(false);await missing;
  const [empty]=await S.fetchDailyInputs(today,false);
  assert.equal(empty.matches.length,0);assert.equal(empty.date,undefined);
- console.log('PASS direct today shard fetch overlaps index; authoritative index gates display');
+ assert(!calls.includes(path));
+ console.log('PASS current-day lookups avoid missing archive shards and reuse indexed data');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 {

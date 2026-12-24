@@ -97,23 +97,13 @@ function refreshCareerHigh(now=Date.now()){
  return highRequest;
 }
 function ensure(prefetchDate,verifiedIndex){if(!ready){
- // For the most common entry (today), start the shard and index in the same network round.
- // The verified index remains authoritative; no unindexed speculative result may be displayed.
- // The background refresh has already fetched the authoritative index.
+ // Only archived days have a legacy date file. Start that file as soon as
+ // the index resolves, without waiting for surface or profile metadata.
  const indexRequest=verifiedIndex?Promise.resolve(verifiedIndex):get('daily/index.json');
- const direct=prefetchDate===TODAY?dailyPrimaryRequest(prefetchDate):null;
- if(direct)direct.catch(()=>{});
  const indexed=indexRequest.then(i=>{
-  const listed=typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&i?.dates&&Object.prototype.hasOwnProperty.call(i.dates,prefetchDate);
-  if(listed){
-   dailyPrimaryRequest(prefetchDate).catch(()=>{}); // retry failed speculation after confirmation
-  }else if(direct&&cachedDays.get(prefetchDate)===direct){
-   cachedDays.delete(prefetchDate);
-  }
+  if(typeof prefetchDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(prefetchDate)&&Object.hasOwn(i?.dates||{},prefetchDate))
+   dailyPrimaryRequest(prefetchDate).catch(()=>{});
   return i;
- },e=>{
-  if(direct&&cachedDays.get(prefetchDate)===direct)cachedDays.delete(prefetchDate);
-  throw e;
  });
  ready=Promise.all([indexed,get('daily/edition-surfaces.json').catch(()=>({}))]).then(([i,surfaces])=>{
  editionSurfaces=surfaces;index=i;return true}).catch(e=>{ready=null;throw e});
@@ -212,13 +202,20 @@ function dailyPrimaryRequest(date){
  }
  return cachedDays.get(date);
 }
+function dailySupplementRequests(date){
+ const availability=index?.tennisProfiles?.sources?.[date];
+ const paths=[availability&&!availability.odds?null:'moviodds-daily/tennis/'+date+'.json.gz',
+  availability&&!availability.live?null:'live-tennis-daily/tennis/'+date+'.json.gz'];
+ if(index?.tennisProfiles?.liveDays?.[date]?.netCount)paths.push('tennis-net/'+date+'.json.gz');
+ return Promise.all(paths.map(path=>path?Promise.resolve().then(()=>window.RallybookHubCore?.get(path)).catch(()=>null):null));
+}
 function dailyInputRequests(date,hasPrimary){
  // Reuse the in-flight prefetched shard rather than transferring the same file twice.
  const primary=hasPrimary?dailyPrimaryRequest(date).catch(error=>{
   if(index?.tennisProfiles?.liveDays?.[date])return {matches:[],unavailable:true};
   throw error;
  }):Promise.resolve({matches:[]});
- const overlay=Promise.all(['moviodds-daily/tennis/'+date+'.json.gz','live-tennis-daily/tennis/'+date+'.json.gz',...(index?.tennisProfiles?.liveDays?.[date]?.netCount?['tennis-net/'+date+'.json.gz']:[])].map(path=>Promise.resolve().then(()=>window.RallybookHubCore?.get(path)).catch(()=>null)));
+ const overlay=dailySupplementRequests(date);
  return {primary,overlay};
 }
 function fetchDailyInputs(date,hasPrimary){const {primary,overlay}=dailyInputRequests(date,hasPrimary);return Promise.all([primary,overlay])}
@@ -2293,7 +2290,7 @@ function dailySupplementSignature(rows){
 async function refreshDailySupplement(){
  const date=value('daily-date'),seq=renderSeq;
  if(lastLoadedDailyDate!==date)return;
- const overlays=await Promise.all(['moviodds-daily/tennis/'+date+'.json.gz','live-tennis-daily/tennis/'+date+'.json.gz',...(index?.tennisProfiles?.liveDays?.[date]?.netCount?['tennis-net/'+date+'.json.gz']:[])].map(path=>Promise.resolve().then(()=>window.RallybookHubCore?.get(path)).catch(()=>null)));
+ const overlays=await dailySupplementRequests(date);
  if(seq!==renderSeq||date!==value('daily-date'))return;
  const raw=dailySupplementRows(overlays,date);
  let extras=await loadSupplementEnrichment(raw,date).catch(()=>raw);
