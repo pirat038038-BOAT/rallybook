@@ -3,6 +3,16 @@ const core=new Set(['football','basketball','volleyball','badminton']),extra=new
 const pathFor=id=>id==='tennis'?'daily/index.json':core.has(id)?'sports-daily/index.json':extra.has(id)?'sports-extra/index.json':null;
 const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
 const validDay=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+// Use one board per Bangkok day. Never sum two providers for the same day.
+function tennisIndex(root){
+ if(!root?.dates||!root.tennisProfiles?.liveDays)return root;
+ const dates={...root.dates};
+ for(const [day,r] of Object.entries(root.tennisProfiles.liveDays)){
+  if(validDay(day)&&count(r?.matches)>0&&Number.isFinite(Date.parse(r.checkedAt))&&(!dates[day]||day>root.asOf))
+   dates[day]={...r,liveTennis:true};
+ }
+ return {...root,dates};
+}
 function summarize(root,id,day,now=Date.now()){
  const meta=id==='tennis'?root:root?.sports?.[id];
  if(!meta||!meta.dates||typeof meta.dates!=='object'||Array.isArray(meta.dates))throw Error('ไม่พบดัชนีของกีฬานี้');
@@ -57,7 +67,7 @@ function makeSummaryCache(limit=8,ttl=120000,clock=Date.now){
   pending.set(key,request);return request;
  }};
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={summarize,pathFor,aggregate,detailSummary,detailPath,makeSummaryCache};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={tennisIndex,summarize,pathFor,aggregate,detailSummary,detailPath,makeSummaryCache};return}
 const query=new URLSearchParams(location.search),id=query.get('sport'),section=document.getElementById(id||'');if(!section?.classList.contains('center'))return;
 const path=pathFor(id),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 let selectedDay=validDay(query.get('date'))?query.get('date'):today;
@@ -94,9 +104,14 @@ function detailPanel(root){
  panel.append(box);const q=sel=>box.querySelector(sel),date=q('[data-detail-day]'),button=q('[data-detail-load]'),status=q('[role=status]'),grid=q('.sc-metrics'),link=q('[data-detail-link]');date.value=selectedDay;link.href=daily(selectedDay);
  let epoch=0;const force=q('[data-detail-force]'),breakdown=q('[data-quality-breakdown]');
  date.onchange=()=>{epoch++;button.disabled=force.disabled=false;grid.replaceChildren();breakdown.replaceChildren();status.textContent='กดโหลดรายละเอียดของวันที่เลือก';if(validDay(date.value)){link.href=daily(date.value);link.hidden=false}else link.hidden=true};
- async function readDetail(forceRefresh=false){const day=date.value,path=detailPath(id,day);if(!path){status.textContent='วันที่ไม่ถูกต้อง';return}const n=++epoch;button.disabled=force.disabled=true;grid.replaceChildren();breakdown.replaceChildren();status.textContent='กำลังโหลดรายละเอียด…';
+ async function readDetail(forceRefresh=false){const day=date.value,isLive=id==='tennis'&&validDay(day)&&root.dates[day]?.liveTennis,path=isLive?(root.dates[day].netCount?'tennis-net/':'live-tennis-daily/tennis/')+day+'.json.gz':detailPath(id,day);if(!path){status.textContent='วันที่ไม่ถูกต้อง';return}const n=++epoch;button.disabled=force.disabled=true;grid.replaceChildren();breakdown.replaceChildren();status.textContent='กำลังโหลดรายละเอียด…';
  try{const entry=await detailCache.get(path,async()=>{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const bytes=await response.arrayBuffer(),head=new Uint8Array(bytes,0,Math.min(2,bytes.byteLength));const doc=head[0]===31&&head[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
  if(doc.date&&doc.date!==day)throw Error('วันที่ snapshot ไม่ตรง');if(doc.sport&&doc.sport!==id)throw Error('ชนิดกีฬาไม่ตรง');
+ if(isLive){
+  if(doc.provider==='TennisExplorer.net'&&doc.date===day&&Array.isArray(doc.summary))return detailSummary({matches:doc.summary},id);
+  if(doc.provider!=='LiveTennisAPI'||doc.date!==day||doc.sport!=='tennis'||!Array.isArray(doc.matches))throw Error('ไม่พบข้อมูลตามวันที่เลือก');
+  return detailSummary({matches:doc.matches.map(r=>[r.id,r.time,r.competition,r.a,r.b,r.status])},id);
+ }
  return {...detailSummary(doc,id),quality:window.RallybookDashboardQuality?.summarize(doc,id)}},forceRefresh);if(n!==epoch)return;const m=entry.value,indexed=count((id==='tennis'?root:root?.sports?.[id])?.dates?.[day]?.matches);
  for(const [label,value] of [['แถวการแข่งขัน',m.rows],['รอแข่งขัน',m.scheduled],['กำลังแข่ง ณ snapshot',m.live],['จบการแข่งขัน',m.completed],['สถานะอื่น',m.other],['ฝ่ายแข่งขันไม่ซ้ำ',m.participantKeys],['รหัส/ชื่อรายการไม่ซ้ำ',m.eventKeys],['ID ซ้ำ',m.duplicateIds],['ไม่มี ID',m.missingIds],['ขาดฝ่ายแข่งขัน',m.missingSides],['ขาดรายการ',m.missingEvents],['ผลต่างจากดัชนี',indexed===null?null:m.rows-indexed]]){const card=document.createElement('div'),small=document.createElement('small'),strong=document.createElement('strong');small.textContent=label;strong.textContent=fmt(value);card.append(small,strong);grid.append(card)}
  if(m.quality){const a=m.quality;
@@ -123,11 +138,19 @@ function renderDashboard(){
  card('แมตช์วันที่เลือก',fmt(m.matches),daily(selectedDay));card('รายการวันที่เลือก',fmt(m.tournaments),overview(selectedDay));card('แมตช์ก่อนวันที่เลือก',fmt(m.previous.matches),overview(selectedDay));card('แมตช์หลังวันที่เลือก',fmt(m.future.matches),overview(selectedDay));card('วันก่อนหน้าที่มีจำนวน',fmt(m.previous.days));card('วันถัดไปที่มีจำนวน',fmt(m.future.days));
  const stamp=Number.isFinite(Date.parse(m.stamp||''))?new Date(m.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'ไม่ระบุ';
  status.textContent='วันที่ '+selectedDay+' · ตรวจข้อมูลล่าสุด '+stamp+(m.stale?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':'')+(m.status==='partial'?' · ข้อมูลบางส่วน':m.status==='unavailable'?' · แหล่งข้อมูลไม่พร้อม':'')+(m.matches===null?' · ยังไม่ทราบจำนวนวันที่เลือก':'')+' · ช่วงดัชนี '+(m.first||'—')+' ถึง '+(m.last||'—');
+ if(id==='tennis'){
+  for(const a of section.querySelectorAll('.grid a[href^="index.html?section=daily"]'))a.href=daily(selectedDay);
+  const saved=rootData.dates[selectedDay];
+  if(saved?.liveTennis){
+   card('เชื่อมผู้เล่นครบทั้งสองฝั่ง',fmt(saved.linked)+' / '+fmt(saved.matches),daily(selectedDay));
+   status.textContent+=(saved.netCount?' · TennisExplorer.net '+fmt(saved.netCount)+' แมตช์ · ตรวจร่วมกับ LiveTennisAPI':' · LiveTennisAPI')+' · ไม่รวมแมตช์เสริมจาก MoviOdds';
+  }
+ }
  chart(rootData);detailPanel(rootData);
 }
 dashboardDate.onchange=()=>{if(!validDay(dashboardDate.value))return;selectedDay=dashboardDate.value;const u=new URL(location.href);u.searchParams.set('date',selectedDay);history.replaceState(null,'',u);renderDashboard()};
 allLink.href='sports-home.html?date='+selectedDay+'#home-dashboard';
-async function load(){refreshButton.disabled=true;status.textContent='กำลังโหลดดัชนี…';try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const root=await response.json();summarize(root,id,selectedDay);rootData=root;renderDashboard()}catch(e){rootData=null;metrics.replaceChildren();for(const old of panel.querySelectorAll('.sc-chart'))old.remove();status.textContent='โหลดดัชนีไม่สำเร็จ · '+e.message}finally{refreshButton.disabled=false}}
+async function load(){refreshButton.disabled=true;status.textContent='กำลังโหลดดัชนี…';try{const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const raw=await response.json(),root=id==='tennis'?tennisIndex(raw):raw;summarize(root,id,selectedDay);rootData=root;renderDashboard()}catch(e){rootData=null;metrics.replaceChildren();for(const old of panel.querySelectorAll('.sc-chart'))old.remove();status.textContent='โหลดดัชนีไม่สำเร็จ · '+e.message}finally{refreshButton.disabled=false}}
 refreshButton.onclick=load;
 load();
 })();

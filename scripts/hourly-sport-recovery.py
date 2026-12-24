@@ -719,6 +719,10 @@ def push_assets(base, assets):
         if any('/form/' in path for path in paths):
             dependencies.append('data/previous-league-tables.json.gz')
             dependencies.extend(f'dist/sports-detail/{s}/history.json.gz' for s in SPORTS)
+        if any(p.startswith('dist/tennis-net/') for p in assets):
+            dependencies.append('dist/ranking-bios.json.gz')
+        if 'dist/daily/tennis-free.json' in assets:
+            dependencies.extend(['dist/singles-data/men.json.gz', 'scripts/data/country-codes.json'])
         if 'dist/ranking-history.json' in assets:
             dependencies.extend(['dist/ranking-bios.json.gz', 'dist/doubles-data/official-rankings.json'])
         if 'dist/' + FOOTBALL_MASTER in assets:
@@ -839,13 +843,23 @@ def main():
         except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Entry rankings retained due to', type(error).__name__)
         try:
+            net = runpy.run_path(str(ROOT / 'scripts/tennis-net.py'))
+            scoped.update(net['refresh'](read_committed, now))
+        except Exception as error:
+            print('::warning::TennisExplorer.net retained due to', type(error).__name__)
+        try:
+            evidence = runpy.run_path(str(ROOT / 'scripts/tennis-free-evidence.py'))
+            scoped.update(evidence['refresh'](read_committed, now))
+        except (ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
+            print('::warning::Tennis free sources retained due to', type(error).__name__)
+        try:
             rankings = runpy.run_path(str(ROOT / 'scripts/tennis-weekly-rankings.py'))
             scoped.update(rankings['weekly'](read_committed, now))
         except (ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
+        if commit and (assets or any(p.startswith('dist/tennis-net/') for p in scoped) or 'dist/daily/tennis-free.json' in scoped or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 

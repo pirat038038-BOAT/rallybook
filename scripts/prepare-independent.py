@@ -245,7 +245,7 @@ def main():
  dt.datetime.fromisoformat(source.replace('Z','+00:00'))
  today=dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
  profiles=runpy.run_path(str(ROOT/'scripts/tennis_daily_profiles.py'))
- index['tennisProfiles']=profiles['build'](public,today)
+ index['tennisProfiles']=profiles['build'](public,today,stage=True)
  (public/'daily/index.json').write_text(json.dumps(index,ensure_ascii=False,sort_keys=True,separators=(',',':')),encoding='utf-8')
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')

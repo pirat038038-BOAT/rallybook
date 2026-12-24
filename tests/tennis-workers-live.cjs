@@ -51,13 +51,34 @@ async function verify(day){
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
   const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
    round:el.cells[2].dataset.exportRound,time:el.cells[0].dataset.exportTime,dateLabel:el.cells[0].textContent,resultLabel:el.cells[10].textContent,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
+  // Independently check additional scores and unbranded prices against the
+  // exact, side-aligned .net receipt for this release. Never accept plain text.
+  const receipts=new Map();
+  if(heading.includes('TennisExplorer.net')){
+   const res=await page.request.get(origin+'/api/data/tennis-net/'+day+'.json.gz');
+   assert(res.ok());
+   const net=JSON.parse(gunzipSync(await res.body()));
+   assert.equal(net.date,day);assert.equal(net.provider,'TennisExplorer.net');
+   for(const m of net.bindings)receipts.set(m.id,m);
+  }
   const observed=new Map(rows.map(row=>[row.id,row]));
   assert.equal(rows.length,doc.matches.length);
   for(const match of doc.matches){
    const row=observed.get(match.id);
    assert(row,'Missing rendered fixture '+match.id);
-   if(['completed','cancelled','live','postponed','retired','walkover'].includes(match.status))assert.equal(row.status,match.status);
-   if(match.status==='unconfirmed')assert.equal(row.status,'unconfirmed');
+   const n=receipts.get(match.id);
+   if(n){
+    assert.equal(n.a,match.a);assert.equal(n.b,match.b);assert.equal(n.start,match.start);
+    assert.equal(n.competition,match.competition);assert.equal(n.gender,match.gender);
+   }
+   const netFinal=!!n?.final&&!match.finalResult&&row.results.includes('ผลจบจาก TennisExplorer.net');
+   if(netFinal){
+    assert.equal(row.status,'completed');
+    assert(row.results.includes(n.final.games[0].map((v,i)=>v+'–'+n.final.games[1][i]).join(' ')));
+    assert(row.resultLabel.includes('ผู้ชนะ: '+(n.final.winnerSide===1?n.a:n.b)));
+   }
+   if(!netFinal&&['completed','cancelled','live','postponed','retired','walkover'].includes(match.status))assert.equal(row.status,match.status);
+   if(!netFinal&&match.status==='unconfirmed')assert.equal(row.status,'unconfirmed');
    if(match.isQualifying===true)assert.equal(row.round,match.roundLabel||'รอบคัดเลือก');
    if(match.roundCode)assert(row.round);
    if(match.isQualifying===undefined&&!/\s-\sQualification$/i.test(match.competition))assert.equal(row.round,'');
@@ -70,14 +91,15 @@ async function verify(day){
      assert(row.resultLabel.includes('ผู้ชนะ: '+(match.finalResult.winnerSide===1?match.a:match.b)));
      assert(row.results.includes(match.finalResult.games[0].map((v,i)=>v+'–'+match.finalResult.games[1][i]).join(' ')));
      assert(row.results.includes('ผลจบจาก LiveTennisAPI'));
-   }else if(match.liveSnapshot){
+   }else if(!netFinal&&match.liveSnapshot){
      assert.equal(match.status,'live');
      assert(row.results.includes(match.liveSnapshot.games[0].map((v,i)=>v+'–'+match.liveSnapshot.games[1][i]).join(' ')));
      assert(row.results.includes('ไม่ใช่ผลสุดท้าย'));
-   }else assert(row.results.includes('ไม่มีผลยืนยัน'));
+   }else if(!netFinal)assert(row.results.includes('ไม่มีผลยืนยัน'));
    const missing=row.prices.every(s=>s.includes('ยังไม่มีราคายืนยัน'));
    const retained=row.prices.every(s=>s.includes('ราคาเก็บก่อนแข่ง')&&s.includes('bet365 / MoviOdds'));
-   assert(missing||retained,'Expected missing price or two labeled pre-match quotes for '+match.id);
+   const netPrice=n?.prices?.length===2&&row.prices.every((s,i)=>s.includes('TennisExplorer.net')&&s.includes(n.prices[i].toFixed(2)));
+   assert(missing||retained||netPrice,'Expected missing price or two labeled pre-match quotes for '+match.id);
   }
   console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
   return doc;

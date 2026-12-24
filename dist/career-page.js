@@ -1,1 +1,1 @@
-(()=>{const q=new URLSearchParams(location.search),el=document.getElementById('career');if(q.get('player'))el.dataset.player=q.get('player');if(q.get('source'))el.dataset.url=q.get('source');if(q.get('year'))el.dataset.year=q.get('year')})();
+(()=>{const q=new URLSearchParams(location.search),el=document.getElementById('career');if(q.get('player'))el.dataset.player=q.get('player');if(q.get('source'))el.dataset.url=(window.rallybookArchiveKey?.(q.get('source'))||q.get('source'));if(q.get('year'))el.dataset.year=q.get('year')})();

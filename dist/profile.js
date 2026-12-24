@@ -55,6 +55,7 @@ function ensureCareerHighResolver(){
 
   function portrait(player, tour) {
     const alternate = window.extraPortraits?.[tour]?.[player.id];
+    const active = url => url && !/tennisexplorer\.com/i.test(url);
     const tourImage = tour === 'women'
       ? window.womensPortraits?.[player.id] || window.archivedPortraits?.[player.id]
       : window.mensPortraits?.[player.id];
@@ -64,11 +65,11 @@ function ensureCareerHighResolver(){
     frame.className = 'profile-photo';
     const note = document.createElement('small');
     note.textContent = 'ยังไม่มีรูปนักเทนนิส';
-    if (source) {
+    if (active(source)) {
       const img = document.createElement('img');
       img.alt = 'รูปของ ' + player.name;
       img.src = source;
-      if (alternate && alternate !== source) img.dataset.alternate = alternate;
+      if (active(alternate) && alternate !== source) img.dataset.alternate = alternate;
       img.referrerPolicy = 'no-referrer';
       note.hidden = true;
       frame.append(img);

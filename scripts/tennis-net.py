@@ -1,0 +1,376 @@
+"""Bounded TennisExplorer.net reads. Historical URL keys are storage IDs only."""
+from collections import Counter, defaultdict
+import datetime as dt
+import gzip
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import time
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+from lxml import html, etree
+
+NET = 'https://tennisexplorer.net'
+TH = ZoneInfo('Asia/Bangkok')
+CET = ZoneInfo('Europe/Berlin')
+BASE = 'dist/tennis-net/'
+STATE = 'data/tennis-net-state.json'
+names = runpy.run_path(str(Path(__file__).with_name('tennis_daily_profiles.py')))
+name_key = names['name_key']
+
+
+def fetch(path):
+    if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/')):
+        raise ValueError('Unexpected resource')
+    # No redirects, no credentials and no paid API requests.
+    return subprocess.run(['curl', '--silent', '--show-error', '--fail', '--max-time', '12',
+                           '--max-filesize', '2000000', NET + path], check=True, capture_output=True).stdout
+
+
+def text(node):
+    return ' '.join(node.text_content().split())
+
+
+def packed(doc):
+    return gzip.compress(json.dumps(doc, ensure_ascii=False, separators=(',', ':')).encode(), mtime=0)
+
+
+def load(read, path):
+    try:
+        raw = read(path)
+        return json.loads(gzip.decompress(raw) if path.endswith('.gz') else raw)
+    except FileNotFoundError:
+        return {}
+
+
+def ranking_page(raw, day, draw):
+    doc = html.fromstring(raw)
+    title = doc.xpath('string(//h1)')
+    expected = dt.date.fromisoformat(day).strftime('%d.%m.%Y')
+    if (not title.endswith(expected) or 'rankings on' not in title or
+            'Ranking - '+draw not in [text(x) for x in doc.xpath('//*[@id="center"]//li[@class="set"]')]):
+        raise ValueError('Wrong edition or discipline')
+    output = []
+    for row in doc.xpath('//*[@id="center"]//tr[td[@class="rank first"]]'):
+        rank, _, player, country, points = row.xpath('./td')
+        links = player.xpath('.//a/@href')
+        slug = re.fullmatch(r'/player/([a-z0-9-]+)/', links[0].split('?')[0]) if len(links) == 1 else None
+        flag = re.search(r'fl-([a-z]{2})\b', country.xpath('string(.//span/@class)'))
+        output.append((int(text(rank).rstrip('.')), slug[1] if slug else None, text(player),
+                       flag[1].upper() if flag else None, int(text(points).replace(',', ''))))
+    return output
+
+
+def publication(day, draw, now, bios, request=fetch, pause=time.sleep):
+    source = f'/ranking/atp-men/?date={day}&t={draw}'
+    rows = []
+    for page in range(1, 81):
+        if page > 1:
+            pause(1)
+        batch = ranking_page(request(source+f'&page={page}'), day, draw)
+        if len(batch) > 50 or not batch and page == 1:
+            raise ValueError('Invalid ranking length')
+        if rows and batch and batch[0][0] < rows[-1][0]:
+            raise ValueError('Non-monotonic ranking pages')
+        rows.extend(batch)
+        if len(batch) < 50:
+            break
+    else:
+        raise ValueError('Pagination incomplete')
+    if len(rows) < 500 or rows[0][0] != 1 or any(r[0] < 1 or r[0] > 10000 or r[4] < 0 for r in rows):
+        raise ValueError('Truncated or invalid publication')
+    catalog = {u.split('/')[-2]: (u, p) for u, p in bios.items() if p.get('tour') == 'men'}
+    counts = Counter(r[1] for r in rows)
+    players = {}
+    for rank, slug, label, country, points in rows:
+        if not slug or counts[slug] != 1 or slug not in catalog:
+            continue
+        url, person = catalog[slug]
+        if not name_key(label) or name_key(label) != name_key(person['name']):
+            continue
+        players[url] = dict(rank=rank, name=person['name'], country=person.get('country') or country, points=points)
+    if len(players) < len(rows) // 2 or not any(p['rank'] == 1 for p in players.values()):
+        raise ValueError('Insufficient named records')
+    return dict(provider='TennisExplorer.net', gender='men', discipline=draw, date=day,
+                checkedAt=now.isoformat(), source=NET+source, complete=False, positiveOnly=True,
+                verifiedPages=page, rowsRead=len(rows), players=players)
+
+
+def result(a,b):
+    if 'Finished' not in a.xpath('.//td[contains(@class,"time")]//span/text()'):
+        return None
+    sets, games = [], []
+    for row in (a,b):
+        score = row.xpath('string(./td[@class="result"])').strip()
+        if score not in ('0','1','2','3'):
+            return None
+        sets.append(int(score))
+        values = [str(c.text or '').strip() for c in row.xpath('./td[@class="score"]')]
+        values = [n for n in values if n]
+        if not all(re.fullmatch('[0-9]{1,2}', v) for v in values):
+            return None
+        games.append([int(v) for v in values])
+    if len(games[0]) != len(games[1]) or not 2 <= len(games[0]) <= 5 or sets[0] == sets[1] or max(sets) not in (2,3):
+        return None
+    if sum(sets) != len(games[0]) or any(sum(a>b for a,b in zip(games[i],games[1-i])) != sets[i] for i in (0,1)):
+        return None
+    return dict(sets=sets, games=games, winnerSide=1 if sets[0]>sets[1] else 2)
+
+
+def listing(raw, local, now):
+    doc = html.fromstring(raw)
+    if local.strftime('%d. %m. %Y') not in [text(x) for x in doc.xpath('//*[@id="center"]//span[@class="tab"]')]:
+        raise ValueError('Incorrect schedule day')
+    event = None
+    for tr in doc.xpath('//*[@id="center"]//tr'):
+        if 'head' in tr.get('class','').split():
+            event = None
+            href = tr.xpath('string(.//td[@class="t-name"]/a/@href)')
+            if not href.startswith('/live-tournament/?'):
+                continue
+            params = parse_qs(urlsplit(href).query)
+            types = re.search(r'type-(women|men|mixed)(2|4)\b', ' '.join(tr.xpath('.//span/@class')))
+            flag = params.get('flag',[''])[0]
+            if not types or not re.fullmatch('[a-z]{2}',flag) or not params.get('name'):
+                continue
+            event = dict(title=params['name'][0], gender=types[1], country=flag.upper(),
+                         draw='singles' if types[2]=='2' else 'doubles', tournament=href)
+            continue
+        if not event or not re.fullmatch('m[0-9]+', tr.get('id','')):
+            continue
+        other=tr.getnext()
+        if other is None or other.get('id')!=tr.get('id')+'b':
+            continue
+        link = tr.xpath('string(.//a[starts-with(@href,"/live-match-detail/")]/@href)')
+        params = parse_qs(urlsplit(link).query)
+        mid=params.get('id',[''])[0]
+        if (not mid.isdigit() or params.get('dt') != [local.isoformat()] or
+                params.get('turl') != [event['tournament']]):
+            continue
+        stamp = tr.xpath('string(./td[contains(@class,"time")]/text())').strip()
+        if not re.fullmatch('(?:[01][0-9]|2[0-3]):[0-5][0-9]',stamp):
+            continue
+        moment=dt.datetime.combine(local,dt.time.fromisoformat(stamp),tzinfo=CET)
+        if moment.utcoffset()!=moment.replace(fold=1).utcoffset():
+            continue
+        thai=moment.astimezone(TH)
+        slots = [r.xpath('./td[@class="t-name"]') for r in (tr,other)]
+        if any(len(s)!=1 or not text(s[0]) for s in slots):
+            continue
+        a,b = (text(s[0]).lstrip('● ').strip() for s in slots)
+        if any(len(s.split('/'))!=(2 if event['draw']=='doubles' else 1) for s in (a,b)):
+            continue
+        players=[]
+        for cell in slots:
+            href = cell[0].xpath('string(./a/@href)')
+            m = re.fullmatch(r'/player/([a-z0-9-]+)/',href)
+            players.append(m[1] if m and event['draw']=='singles' else None)
+        outcome=result(tr,other) if moment<=now else None
+        odds=[text(v) for v in tr.xpath('./td[starts-with(@class,"course")]')]
+        prices=[float(v) for v in odds] if len(odds)==2 and all(re.fullmatch(r'\d{1,4}\.\d{1,3}',v) and float(v)>1 for v in odds) else None
+        yield dict(**event, id='net-'+mid, date=thai.date().isoformat(), time=thai.strftime('%H:%M'),
+                   start=moment.astimezone(dt.timezone.utc).isoformat(), a=a,b=b, playerIds=players, final=outcome,
+                   prices=prices, checkedAt=now.isoformat(), source=NET+link)
+
+
+def event_detail(raw, row):
+    doc=html.fromstring(raw)
+    heading=doc.xpath('string(//h1)').strip()
+    if not heading.casefold().startswith(row['title'].casefold()+' ') or not doc.xpath(
+            '//a[@href=$link]', link=row['source'][len(NET):]):
+        return {}
+    desc=doc.xpath('string(//h1/following-sibling::div[1])').strip()
+    m=re.fullmatch(r'\(([$€£])([0-9,]+),\s*(hard|clay|grass|carpet),\s*(women|men|mixed)\)',desc,re.I)
+    if not m or m[4].lower()!=row['gender']:
+        return {}
+    return dict(prize=int(m[2].replace(',','')),currency={'$':'USD','€':'EUR','£':'GBP'}[m[1]],
+                surface=m[3].lower(), source=NET+row['tournament'])
+
+
+def profile(raw, slug, expected, gender, now):
+    doc = html.fromstring(raw)
+    table = doc.xpath('//table[@class="plDetail"]')
+    accepted = {name_key(v) for v in [expected['name'], *expected.get('aliases',[])]} - {''}
+    if len(table) != 1 or name_key(table[0].xpath('string(.//h3)')) not in accepted:
+        raise ValueError('Profile name mismatch')
+    fields = {}
+    for detail in table[0].xpath('.//div[@class="date"]'):
+        label, _, val = text(detail).partition(': ')
+        fields[label] = val
+    if fields.get('Sex') != {'men':'man','women':'woman'}.get(gender):
+        raise ValueError('Profile tour mismatch')
+    codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
+    country = codes.get(re.sub('[^a-z]','',fields.get('Country','').lower()))
+    prior = codes.get((expected.get('country') or '').lower())
+    record = dict(source=NET+'/player/'+slug+'/',name=expected['name'],gender=gender,
+                  checkedAt=now.isoformat(),country=country,high={},reported={})
+    age = re.search(r'\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',fields.get('Age',''))
+    if age:
+        born = dt.date(int(age[3]),int(age[2]),int(age[1])).isoformat()
+        if expected.get('birthDate') and born != expected['birthDate']:
+            raise ValueError('Profile birthday mismatch')
+        record['birthDate']=born
+    if country and prior and prior != country:
+        if not record.get('birthDate') or record['birthDate'] != expected.get('birthDate'):
+            raise ValueError('Profile country mismatch')
+        record['countryConflict']=True
+    if fields.get('Plays') in ('left','right'):
+        record['hand']=fields['Plays']
+    for label,unit in [('Height','cm'),('Weight','kg')]:
+        v = re.fullmatch(r'(\d{2,3}) '+unit,fields.get(label,''))
+        if v:
+            record[label.lower()+unit.title()] = int(v[1])
+    for draw in ('singles','doubles'):
+        value=fields.get('Current/Highest rank - '+draw,'')
+        v=re.fullmatch(r'(\d{1,4}|-)\.? / (\d{1,4})\.',value)
+        if v and int(v[2])>0:
+            record['high'][draw]=int(v[2])
+            if v[1].isdigit() and int(v[1])>0:
+                record['reported'][draw]=int(v[1])
+    history = {}
+    for block in doc.xpath('//div[starts-with(@id,"matches-")]'):
+        section = re.fullmatch('matches-(20[0-9]{2})-([123])-data',block.get('id',''))
+        if not section:
+            continue
+        draw = {'1':'singles','2':'doubles','3':'mixed'}[section[2]]
+        event = ''
+        for row in block.xpath('.//tr'):
+            if 'head' in row.get('class','').split():
+                event = row.xpath('string(./td[@class="t-name"]/a)').strip()
+                continue
+            sides = row.xpath('./td[@class="t-name"]/a')
+            score = row.xpath('./td[@class="tl"]/a')
+            when = row.xpath('string(./td[@class="first time"])').strip()
+            if not event or len(sides)!=2 or len(score)!=1 or not re.fullmatch(r'\d{1,2}\.\d{1,2}\.',when):
+                continue
+            path = score[0].get('href','')
+            if not re.fullmatch(r'/match-detail/\?id=[0-9]+',path):
+                continue
+            if sum(slug in el.get('href','').split('/')[2:] for el in sides)!=1:
+                continue
+            date = dt.datetime.strptime(when+section[1],'%d.%m.%Y').date()
+            if date > now.date() or not text(score[0]):
+                continue
+            a,b = [x.get('title') or text(x) for x in sides]
+            history[path]=dict(date=date.isoformat(),draw=draw,event=event,a=a,b=b,score=text(score[0]),
+                               round=row.xpath('string(./td[@class="round"])').strip())
+    return record,history
+
+
+def refresh_profiles(read,now,request,pause,attempt,staged):
+    day = now.astimezone(TH).date().isoformat()
+    path = BASE+'profiles.json.gz'
+    profiles = load(read,path)
+    board = staged.get(BASE+day+'.json.gz')
+    directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
+                               extra_board=json.loads(gzip.decompress(board)) if board else None)
+    targets = {}
+    aliases = defaultdict(set)
+    for binding in directory['fixtures'].values():
+        if binding['date']==day:
+            for i,slug in enumerate(binding['ids']):
+                if slug and re.fullmatch('[a-z0-9-]+',slug):
+                    if binding.get('names'):
+                        aliases[slug].add(binding['names'][i])
+                    targets[slug]=profiles.get(slug,{}).get('checkedAt','')
+    batches = {}
+    left = 12
+    for slug in sorted(targets,key=targets.get):
+        if not left:
+            break
+        if not attempt('profile:'+slug,168 if targets[slug] else 24):
+            continue
+        left -= 1
+        try:
+            pause(1)
+            record, history = profile(request('/player/'+slug+'/'),slug,dict(directory['cards'][slug],aliases=aliases[slug]),
+                                      directory['byId'][slug],now)
+            # Store separately by initial, so viewing one profile doesn't read the entire history.
+            bucket = BASE+'history-'+slug[0]+'.json.gz'
+            if bucket not in batches:
+                batches[bucket]=load(read,bucket)
+            retained = batches[bucket].setdefault(slug,{})
+            retained.update(history)
+            record['history']=len(retained)
+            profiles[slug]=record
+        except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError,etree.Error):
+            continue
+    if batches:
+        staged[path]=packed(profiles)
+        staged.update({p:packed(data) for p,data in batches.items()})
+
+
+def refresh(read, now, request=fetch, pause=time.sleep):
+    state=load(read,STATE)
+    today=now.astimezone(TH).date()
+    week=(today-dt.timedelta(days=today.weekday())).isoformat()
+    staged={}
+    errors=(ValueError, TypeError, OSError, AttributeError, KeyError, IndexError, subprocess.SubprocessError, etree.Error)
+    def attempt(key, hours):
+        if state.get(key) and now < dt.datetime.fromisoformat(state[key])+dt.timedelta(hours=hours):
+            return False
+        state[key]=now.isoformat()
+        return True
+    # One new publication at a time, with a separate backoff for each draw.
+    for draw in ('singles','doubles'):
+        path=BASE+week+'-men-'+draw+'.json.gz'
+        if load(read,path) or not attempt(draw,24):
+            continue
+        try:
+            bios=load(read,'dist/ranking-bios.json.gz')
+            doc=publication(week,draw,now,bios,request,pause)
+            staged[path]=packed(doc)
+            print('TennisExplorer.net',draw,week,len(doc['players']),'verified players')
+            break
+        except errors as exc:
+            print('::warning::Ranking kept',draw,type(exc).__name__)
+    if attempt('daily',1):
+        groups=defaultdict(dict)
+        # Include the European evening that rolls into the Thai morning.
+        for local in [today-dt.timedelta(days=1),today]:
+            try:
+                endpoint='results' if local<today else 'matches'
+                page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
+                for row in listing(page,local,now):
+                    groups[row['date']][row['id']]=row
+            except errors as exc:
+                print('::warning::Listing kept',local,type(exc).__name__)
+        remaining=12
+        for day, fresh in sorted(groups.items(),reverse=True):
+            path=BASE+day+'.json.gz'
+            old=load(read,path)
+            records={r['id']:r for r in old.get('matches',[])}
+            venues=old.get('venues',{})
+            for mid, row in fresh.items():
+                prior=records.get(mid)
+                if prior and all(prior[k]==row[k] for k in ('start','a','b','tournament')):
+                    if prior.get('final'):
+                        row['final']=prior['final']
+                        row['finalAt']=prior.get('finalAt',prior['checkedAt'])
+                    if not row['prices'] and prior.get('prices'):
+                        row.update(prices=prior['prices'],priceAt=prior.get('priceAt',prior['checkedAt']))
+                records[mid]=row
+                key=row['tournament']
+                if remaining and key not in venues and day==today.isoformat() and attempt('event:'+key,24):
+                    remaining-=1
+                    try:
+                        pause(.6)
+                        proof=event_detail(request(key),row)
+                        if proof:
+                            venues[key]=proof
+                    except errors as exc:
+                        print('::warning::Tournament details unavailable',type(exc).__name__)
+            if fresh:
+                staged[path]=packed(dict(date=day,provider='TennisExplorer.net',checkedAt=now.isoformat(),
+                                         matches=list(records.values()),venues=venues))
+    if attempt('profiles',1):
+        try:
+            refresh_profiles(read,now,request,pause,attempt,staged)
+        except errors as exc:
+            print('::warning::Profiles kept',type(exc).__name__)
+    if staged or state!=load(read,STATE):
+        staged[STATE]=json.dumps({k:v for k,v in state.items() if (now-dt.datetime.fromisoformat(v)).days<21},
+                                 sort_keys=True).encode()
+    return staged

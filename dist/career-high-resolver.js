@@ -32,6 +32,21 @@ function savedRecord(data,section,value){
  }
  return index.get(url)||null;
 }
+// A new publication can improve the observed best without proving a career high.
+function withNetProfile(best,person,kind){
+ const high=person?.high?.[kind];
+ if(!Number.isSafeInteger(high)||high<=0||!person?.source?.startsWith('https://tennisexplorer.net/player/')||best?.confirmed)return best;
+ if(best?.rank<high)return {...best,needsReview:true};
+ return {rank:high,confirmed:true,source:'TennisExplorer.net',date:null,checkedAt:person.checkedAt,archiveRank:best?.rank,archiveDate:best?.date};
+}
+function withPublication(best,current){
+ if(!['WTA','ATP','TennisExplorer.net'].includes(current?.source)||!Number.isSafeInteger(current.rank)||current.rank<1||
+    !/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(current.date)||current.date>bangkokDate.format(new Date())||
+    best&&best.rank<=current.rank)return best;
+ if(best?.confirmed)return {...best,needsReview:true,comparison:'archive_better',archiveRank:current.rank,archiveDate:current.date};
+ return {rank:current.rank,date:current.date,confirmed:false,dateObserved:true,source:current.source,
+  archiveRank:current.rank,archiveDate:current.date,comparison:'archive_only'};
+}
 function resolve(p,discipline,data,wtaIndex=indexFor(data)){
  const TODAY=bangkokDate.format(new Date());
  const url=[p?.explorerUrl,p?.url,p?.profileUrl].map(careerHighURL).find(Boolean)||'',name=careerHighName(p?.name),kind=discipline;
@@ -110,5 +125,5 @@ async function readProfileData(read){
  if(!validProfileData(legacy))throw Error('Invalid legacy profile');
  return legacy;
 }
-window.RallybookCareerHigh={resolve,buildCareerHighWtaIndex,url:careerHighURL,savedRecord,buildProfileRanks,profileRank,loadSaved,readProfileData};
+window.RallybookCareerHigh={resolve,withPublication,withNetProfile,buildCareerHighWtaIndex,url:careerHighURL,savedRecord,buildProfileRanks,profileRank,loadSaved,readProfileData};
 })();

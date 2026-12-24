@@ -84,3 +84,10 @@ td.odds{text-align:center;vertical-align:middle}
 .daily-compact-table .daily-court-value{margin-top:7px;padding-top:6px;border-top:1px solid #dce2eb;font-size:.875rem}
 .daily-compact-table .daily-prize-court a{text-underline-offset:2px}
 @media(max-width:650px){.daily-compact-table thead th:nth-child(4),.daily-compact-table tbody td:nth-child(4){width:150px;min-width:135px;max-width:170px}}
+
+/* Tennis daily names, dates and rank evidence share one compact row. */
+#daily-results .daily-compact-table small{letter-spacing:normal;line-height:1.5;font-size:.85rem;font-weight:400;display:block}
+#daily-results .daily-compact-table .daily-full-name{font-size:.94rem;font-weight:600;color:#204337}
+#daily-results .daily-compact-table td[data-export-date]{min-width:115px;white-space:nowrap}
+#daily-results .daily-compact-table td:nth-child(6),#daily-results .daily-compact-table td:nth-child(8){min-width:153px}
+#daily-results .daily-compact-table a.daily-player-name{text-underline-offset:3px}

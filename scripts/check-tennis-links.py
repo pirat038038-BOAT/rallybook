@@ -1,0 +1,80 @@
+"""Offline regression checks for schedule ingestion, links, mixed teams and evidence dates."""
+import datetime as dt
+import gzip
+import json
+from pathlib import Path
+import runpy
+import tempfile
+
+profiles = runpy.run_path('scripts/tennis_daily_profiles.py')
+feed = runpy.run_path('scripts/tennis-free-evidence.py')
+now = dt.datetime.fromisoformat('2026-12-24T11:00:00+07:00')
+day = '2026-12-24'
+start = '2026-12-24T04:30:00+00:00'
+live = dict(date=day, start=start, competition='W35 Pune', gender='women', isQualifying=False,
+            provider='LiveTennisAPI', id='lta-tennis-1', a='M. Uchijima', b='V. Milovanova')
+odds = dict(live, id='mo-tennis-1', a='Victoria Milovanova', b='Maiko Uchijima',
+            supplemental=True, provider='MoviOdds')
+proof = profiles['pair_proof']
+assert proof(live, [odds])[1] == ('Maiko Uchijima', 'Victoria Milovanova')
+assert not proof(live, [odds, odds])
+for change in (dict(start='2026-12-24T04:31:00Z'), dict(date='2026-12-23'),
+               dict(a='Viktor Ivanov'), dict(gender='men'), dict(competition='W50 Pune')):
+    assert not proof(live, [dict(odds, **change)])
+assert profiles['names_fit']('S. R. Bhamidipaty', 'Shrivalli Rashmikaa Bhamidipaty')
+assert not profiles['names_fit']('R. S. Bhamidipaty', 'Shrivalli Rashmikaa Bhamidipaty')
+assert not profiles['names_fit']('Bartone', 'Kamilla Bartone')
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    def put(key, data):
+        path = root / (key + '.json.gz')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(json.dumps(data).encode()))
+    def player(slug, name):
+        return dict(name=name, url='https://www.tennisexplorer.com/player/'+slug+'/', birthDate='2001-01-01')
+    put('singles-data/women', dict(players=[player('maiko', 'Maiko Uchijima'), player('moyuka', 'Moyuka Uchijima'),
+                                            player('victoria', 'Victoria Milovanova')]))
+    put('singles-data/men', dict(players=[player('john', 'John Smith'), player('mike', 'Mike Wall')]))
+    put('careers/index', {'players': {}})
+    mixed = dict(live, gender='mixed', id='lta-tennis-2', competition='Mixed Open',
+                 a='J. Smith / Maiko Uchijima', b='Mike Wall / V. Milovanova')
+    put('live-tennis-daily/tennis/'+day, dict(date=day, matches=[live, mixed]))
+    build = profiles['build']
+    first = build(root,day)
+    assert first['fixtures'][day+'|'+live['id']]['ids'] == [None, 'victoria']
+    assert first['fixtures'][day+'|'+mixed['id']]['ids'] == ['john', 'maiko', 'mike', 'victoria']
+    put('moviodds-daily/tennis/'+day, dict(date=day, matches=[odds]))
+    second = build(root,day,stage=True)
+    assert second['version'] != first['version']
+    assert second['fixtures'][day+'|'+live['id']]['ids'] == ['maiko','victoria']
+    assert len(profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']['maiko']) == 2
+    assert build(root,day,stage=True) == second
+    prev = dict(men={'john': {'rank': 9}}, events=[{'id': 33}])
+    def unavailable(_):
+        raise OSError('no connection')
+    def read(path):
+        if path==feed['PATH']:
+            return json.dumps(prev).encode()
+        return (root / path.removeprefix('dist/')).read_bytes()
+    saved = json.loads(feed['refresh'](read,now,unavailable)[feed['PATH']])
+    assert saved['men']==prev['men'] and saved['events']==prev['events']
+    assert feed['refresh'](lambda _:json.dumps(saved).encode(),now,unavailable)=={}
+print('PASS: ambiguous initials, exact odds opponent, duplicate/changed fixture, mixed identity, history, daily retry guard')
+
+net = runpy.run_path('scripts/tennis-net.py')
+receipt = dict(date=day, start=start, id='net-1', a=live['b'], b=live['a'], title='Pune ITF',
+               source='https://tennisexplorer.net/live-match-detail/?id=1',draw='singles',gender='women',
+               checkedAt='2026-12-24T14:00:00+07:00',prices=[1.4,3.6],playerIds=['victoria','maiko'],
+               final={'sets':[2,0],'games':[[6,6],[2,1]],'winnerSide':1})
+rows=[dict(live,status='unconfirmed')]
+checked=profiles['net_merge'](rows,dict(matches=[receipt]),day)
+assert len(rows)==1 and rows[0]['netIds']==['maiko','victoria'] and checked[0]['prices']==[3.6,1.4]
+assert rows[0]['finalResult']['winnerSide']==2 and rows[0]['finalResult']['games'][0]==[2,1]
+standalone=[]
+profiles['net_merge'](standalone,dict(matches=[receipt]),day)
+assert standalone[0]['status']=='completed'
+assert not profiles['net_merge']([],dict(matches=[receipt,receipt]),day)
+assert not profiles['net_merge']([],dict(matches=[receipt]),'2026-12-25')
+assert not profiles['net_merge']([],dict(matches=[dict(receipt,source='https://invalid/')]),day)
+print('PASS: TennisExplorer.net date, host, standalone feed, duplicate, side, score and price guards')

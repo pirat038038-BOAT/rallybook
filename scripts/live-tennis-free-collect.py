@@ -171,7 +171,8 @@ def daily_projection(payload,at,day_offset=0):
             continue
         match_key='lta-tennis-'+(str(mid) if ident(mid) else 'fixture-'+str(fixture_id))
         gender=str(r.get('gender') or '').strip().lower()
-        gender='men' if gender in ('men','male','atp') else 'women' if gender in ('women','female','wta') else ''
+        gender='men' if gender in ('men','male','atp') else 'women' if gender in ('women','female','wta') else (
+            'mixed' if gender in ('mixed','mixed doubles') and fixture_draw(r)=='doubles' else '')
         status={'scheduled':'scheduled','live':'live','completed':'completed','finished':'completed',
                 'cancelled':'cancelled','canceled':'cancelled','postponed':'postponed',
                 'retired':'retired','walkover':'walkover'}.get(str(r.get('status')).lower(),'unconfirmed')
@@ -290,7 +291,8 @@ def match_projection(m,at,observed,prior=None,audit=None):
     # shape of a participant label into a published singles classification.
     unclassified=(m.get('tier')=='utr' and m.get('gender') is None and m.get('draw') is None)
     if (not ident(mid) or not start or not named(m.get('tournament')) or
-            (not unclassified and (m.get('gender') not in ('men','women') or
+            (not unclassified and (m.get('gender') not in ('men','women','mixed') or
+                                   m.get('gender')=='mixed' and m.get('draw')!='doubles' or
                                    m.get('draw') not in ('singles','doubles'))) or
             status not in ('upcoming','live','completed') or
             (status=='upcoming' and start<=observed) or (status!='upcoming' and start>observed) or
@@ -490,7 +492,7 @@ def retain_daily_fields(batch,rows,day):
     for r in rows:
         f=inputs.get(provider_match_key(r))
         fields=history.get(r['id'])
-        if (f and fields and fixture_draw(f) and f.get('gender') in ('men','women') and
+        if (f and fields and fixture_draw(f) and f.get('gender') in ('men','women','mixed') and
             all(ident(f.get(k)) for k in ('player1_id','player2_id')) and instant(f.get('start_time')) and
             final_binding(f)==fields['binding']):
             if dt.timedelta()<=instant(r['checkedAt'])-instant(fields['observedAt'])<=dt.timedelta(days=7):
@@ -538,7 +540,7 @@ def final_fixture_candidates(batch, rows):
     raw,_=unique_rows(batch)
     return {f['match_id']:(f,wanted[f['match_id']]) for f in raw if ident(f.get('match_id')) and
             f['match_id'] in wanted and fixture_draw(f) in ('singles','doubles') and
-            f.get('gender') in ('men','women') and named(f.get('tournament')) and
+            f.get('gender') in ('men','women','mixed') and named(f.get('tournament')) and
             ident(f.get('player1_id')) and ident(f.get('player2_id')) and f['player1_id']!=f['player2_id']}
 
 
