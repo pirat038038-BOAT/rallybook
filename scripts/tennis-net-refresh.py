@@ -1,0 +1,70 @@
+"""Refresh the free .net data independently of the other sports."""
+import datetime as dt
+import gzip
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[1]
+feed=runpy.run_path(str(ROOT/'scripts/tennis-net.py'))
+push=runpy.run_path(str(ROOT/'scripts/hourly-sport-recovery.py'))['push_assets']
+
+
+def read(path):
+    return (ROOT/path).read_bytes()
+
+
+def verify(files):
+    for path,raw in files.items():
+        if path==feed['STATE']:
+            for stamp in json.loads(raw).values():
+                assert dt.datetime.fromisoformat(stamp).tzinfo
+            continue
+        if not re.fullmatch(r'dist/tennis-net/(?:20\d\d-\d\d-\d\d(?:-men-(?:singles|doubles))?|profiles|history-[0-9a-z])\.json\.gz',path):
+            raise ValueError('Unexpected update path')
+        doc=json.loads(gzip.decompress(raw))
+        if 'matches' not in doc:
+            continue
+        rows=doc['matches']
+        if (not rows or doc.get('date')!=Path(path).name[:10] or doc['provider']!='TennisExplorer.net'
+                or len(set(r['id'] for r in rows))!=len(rows)):
+            raise ValueError('Invalid board')
+        for row in rows:
+            clock=dt.datetime.fromisoformat(row['start']).astimezone(feed['TH'])
+            if (row['date']!=doc['date'] or clock.date().isoformat()!=doc['date'] or
+                    row['time']!=clock.strftime('%H:%M') or not row['source'].startswith(feed['NET']+'/')):
+                raise ValueError('Wrong Thai date, clock or origin')
+        old=feed['load'](read,path)
+        if not {r['id'] for r in old.get('matches',[])}.issubset(r['id'] for r in rows):
+            raise ValueError('Missing retained match')
+
+
+def main():
+    if (os.getenv('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.getenv('GITHUB_REF')!='refs/heads/main'
+            or os.getenv('GITHUB_ACTIONS')!='true'):
+        raise SystemExit('Run on GitHub Actions main only')
+    base=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+    now=dt.datetime.now(feed['TH'])
+    files=feed['refresh'](read,now)
+    verify(files)
+    today=feed['BASE']+now.date().isoformat()+'.json.gz'
+    if today in files:
+        report=json.loads(gzip.decompress(files[today]))
+        print('Thai day',report['date'],'matches',len(report['matches']),'final scores',
+              sum(bool(r.get('final')) for r in report['matches']))
+    elif feed['STATE'] in files:
+        print('::warning::No new Thai-day board. Keeping last verified data.')
+    if not files:
+        print('Collection interval already covered')
+        return
+    commit=push(base,files)
+    if commit and any(k.startswith(feed['BASE']) for k in files):
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as out:
+            print('commit='+commit,file=out)
+
+
+if __name__=='__main__':
+    main()

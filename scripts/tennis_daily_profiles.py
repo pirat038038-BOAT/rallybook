@@ -113,19 +113,33 @@ def net_merge(rows, board, day):
         return (r['date'], moment, event.casefold(), r.get('gender'), tuple(sorted((r['a'],r['b']))))
 
     matches = [r for r in board.get('matches',[]) if r.get('date') == day and
-               r.get('source','').startswith('https://tennisexplorer.net/live-match-detail/?') and
+               r.get('source','').startswith(('https://tennisexplorer.net/live-match-detail/?','https://tennisexplorer.net/match-detail/?id=')) and
                re.fullmatch('net-[0-9]+', r.get('id','')) and key(r)]
     live, net = defaultdict(list), defaultdict(list)
     for r in rows:
         live[key(r)].append(r)
     for r in matches:
         net[key(r)].append(r)
+    # A court delay can change the displayed time between provider polls.
+    # Only pair one occurrence of the same event, draw, both sides and Thai day.
+    grouping = lambda key: key[:1]+key[2:]
+    unique_live,unique_net = defaultdict(list),defaultdict(list)
+    for k,group in live.items():
+        if k:
+            unique_live[grouping(k)].extend(group)
+    for k,group in net.items():
+        unique_net[grouping(k)].extend(group)
     receipts = []
     for k, records in net.items():
         if len(records) != 1 or len(live[k]) > 1:
             continue
         record = records[0]
         row = live[k][0] if live[k] else None
+        if not row and len(unique_live[grouping(k)])==len(unique_net[grouping(k)])==1:
+            candidate=unique_live[grouping(k)][0]
+            if ('/' in candidate['a'])==(record['draw']=='doubles') and not candidate.get('isQualifying'):
+                row=candidate
+        original_start = row.get('start') if row else None
         if row and (row.get('dateBasis') or row['a']==row['b']):
             continue
         if not row:
@@ -134,20 +148,125 @@ def net_merge(rows, board, day):
             if dt.datetime.fromisoformat(record['start'])>dt.datetime.fromisoformat(record['checkedAt']):
                 row['status']='scheduled'
             rows.append(row)
+        newer = not row.get('checkedAt') or dt.datetime.fromisoformat(record['checkedAt'])>=dt.datetime.fromisoformat(row['checkedAt'])
+        if newer:
+            row.update(start=record['start'],time=record['time'])
+        notice = record.get('notice') if newer and not row.get('finalResult') and not record.get('final') else None
+        if notice in ('retired','cancelled','postponed','walkover'):
+            row.update(status=notice,checkedAt=record['checkedAt'],resultSource='TennisExplorer.net')
+        if record.get('firstStart'):
+            row['firstStart']=record['firstStart']
         rev = record['a'] != row['a']
-        if record['draw']=='singles':
-            raw = record.get('playerIds',[])
-            row['netIds'] = raw[::-1] if rev else raw
+        raw = record.get('playerIds',[])
+        half = len(raw)//2
+        row['netIds'] = raw[half:]+raw[:half] if rev else raw
         final = record.get('final')
         if rev and final:
             final = dict(sets=final['sets'][::-1], games=final['games'][::-1], winnerSide=3-final['winnerSide'])
-        if final and not row.get('finalResult') and row.get('status') in ('scheduled','unconfirmed','live','completed'):
+        current = record.get('liveGames') if newer and not final else None
+        if rev and current:
+            current=current[::-1]
+        if current and row.get('status') in ('unconfirmed','scheduled','live'):
+            row.update(status='live',checkedAt=record['checkedAt'])
+        if final and row.get('finalResult') and final['games']!=row['finalResult'].get('games'):
+            final=None
+        if final and row.get('status') in ('scheduled','unconfirmed','live','completed'):
             row.update(finalResult=final,status='completed',resultSource='TennisExplorer.net',checkedAt=record['checkedAt'])
         prices = record.get('prices')
         receipts.append(dict(record,id=row['id'],originId=record['id'],competition=row['competition'],
-                             start=row['start'],a=row['a'],b=row['b'],final=final,
+                             start=row['start'],time=row.get('time'),liveStart=original_start,notice=notice,a=row['a'],b=row['b'],final=final,liveGames=current,
                              prices=prices[::-1] if rev and prices else prices))
     return receipts
+
+
+def archive_match(rows, receipts, archive, day, by_id, history):
+    """Use verified stored player IDs and keep the original archive in place."""
+    original = {x[0]:x for x in archive.get('matches',[]) if len(x)>=16}
+    if not original or not receipts:
+        return [],0
+    players = archive.get('players',{})
+    events = archive.get('events',{})
+    def slugs(x):
+        return [slug for side in x[3:5] for slug in side.strip('/').split('/')[1:]]
+    def sides(x):
+        return [players.get(k,{}).get('name',k) for k in x[3:5]]
+    def initials_key(label):
+        parts = tokens(label)
+        return tuple(sorted(parts))
+    def literal(labels):
+        return tuple(tuple(initials_key(part) for part in label.split('/')) for label in labels)
+    by_time = defaultdict(list)
+    for x in original.values():
+        by_time[x[1],x[10]].append(x)
+    refs = {r['id']:r for r in receipts}
+    matched = set()
+    for row in rows:
+        rec = refs.get(row['id'])
+        if not rec:
+            continue
+        choices = []
+        prior = original.get(rec.get('legacyId'))
+        ids = row.get('netIds') or []
+        n = len(ids)//2
+        event = rec['title'].casefold()
+        allowed = [x for x in original.values() if x[10]==rec['draw'] and
+                   events.get(x[2],{}).get('title','').casefold()==event]
+        # Same-draw archive IDs or complete team surnames are required across a time change.
+        if prior:
+            allowed=[prior]
+        elif not allowed:
+            allowed=by_time[row.get('time'),rec['draw']]
+        for x in allowed:
+            old = slugs(x)
+            forward = literal([row['a'],row['b']])
+            archived = literal(sides(x))
+            if all(ids) and ids and old==ids:
+                choices.append((x,False))
+            elif all(ids) and ids and old==ids[n:]+ids[:n]:
+                choices.append((x,True))
+            elif forward==archived or forward[::-1]==archived:
+                choices.append((x,forward!=archived))
+            elif rec['draw']=='doubles' and event==events.get(x[2],{}).get('title','').casefold():
+                family=tuple(tuple(tuple(w for w in person if len(w)>1) for person in team) for team in archived)
+                if forward==family or forward[::-1]==family:
+                    choices.append((x,forward!=family))
+        if len(choices)!=1:
+            continue
+        x, flip=choices[0]
+        if x[0] in matched:
+            continue
+        matched.add(x[0])
+        old = slugs(x)
+        width=len(old)//2
+        row['archiveIds']=old[width:]+old[:width] if flip else old
+        rec.update(archiveId=x[0],archiveFlip=flip,archiveTime=x[1])
+        if x[5]=='completed' and x[6] in (1,2) and x[7]:
+            row['archivedScore'] = (3-x[6] if flip else x[6],x[7] if not flip else
+                                     re.sub(r'(\d+)[–-](\d+)',r'\2–\1',x[7]))
+            row['status']='completed'
+    summary=[]
+    linked=0
+    for mid,x in original.items():
+        if mid in matched:
+            continue
+        event = events.get(x[2],{})
+        title = event.get('title') or 'Rallybook'
+        a,b = sides(x)
+        ids=slugs(x)
+        width=2 if x[10]=='doubles' else 1
+        status=x[5] if x[5]!='scheduled' else 'unconfirmed'
+        summary.append([mid,x[1],title,a,b,status])
+        if len(ids)!=width*2 or len(set(ids))!=len(ids):
+            continue
+        linked+=all(by_id.get(k) in TOURS for k in ids)
+        for pos,slug in enumerate(ids):
+            if by_id.get(slug) not in TOURS:
+                continue
+            final = status=='completed' and x[6] in (1,2) and x[7]
+            history[slug].append(dict(id=mid,date=day,time=x[1],event=title,a=a,b=b,draw=x[10],
+                gender=x[15],side=1+pos//width,status=status,winner=x[6] if final else None,
+                score=x[7] if final else '',checkedAt=archive.get('updatedAt'),provider='Rallybook'))
+    return summary,linked
 
 
 def build(public, today, *, stage=False, extra_board=None):
@@ -342,21 +461,26 @@ def build(public, today, *, stage=False, extra_board=None):
         rows = [r for r in live.get('matches', []) if r.get('date') == day and r.get('provider') == 'LiveTennisAPI']
         board = docs.get('tennis-net', {})
         receipts = net_merge(rows,board,day)
+        old = optional(public/'daily/dates'/(day+'.json.gz')) if receipts else {}
+        previous,prior_links = archive_match(rows,receipts,old,day,by_id,history)
         if receipts and stage:
             # Deployment-only projection. Preserve the source receipts and attach
             # the validated orientation for both the table and dashboard.
             path = public / 'tennis-net' / (day+'.json.gz')
             board['bindings'] = receipts
-            board['summary'] = [[r.get(k) for k in ('id','time','competition','a','b','status')] for r in rows]
+            board['summary'] = previous+[[r.get(k) for k in ('id','time','competition','a','b','status')] for r in rows]
             path.write_bytes(gzip.compress(json.dumps(board,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
         odds = docs.get('moviodds-daily', {}).get('matches', [])
         proof = {r['id']: pair_proof(r, odds) for r in rows}
+        for r in rows:
+            if not proof[r['id']] and r.get('firstStart') and r['firstStart']!=r.get('start'):
+                proof[r['id']]=pair_proof(dict(r,start=r['firstStart']),odds)
         used = defaultdict(int)
         for evidence in proof.values():
             if evidence:
                 used[evidence[0]] += 1
         monday = dt.date.fromisoformat(day).isocalendar()[:2]
-        linked = 0
+        linked = prior_links
         for row in sorted(rows, key=lambda r: '/' in r['a'] + r['b']):
             gender, event, mid = row.get('gender'), row['competition'], row['id']
             if gender not in (*TOURS, 'mixed') or re.search(r'\bteams?\b', event, re.I):
@@ -379,6 +503,14 @@ def build(public, today, *, stage=False, extra_board=None):
                 hints = row.get('netIds',[])
                 ref = hints[position] if len(hints)==len(members) else None
                 slug = identify(member, gender)
+                prior = row.get('archiveIds') or []
+                if len(prior)==len(members) and by_id.get(prior[position]) in (TOURS if gender=='mixed' else [gender]):
+                    known = prior[position]
+                    if not slug or slug==known:
+                        slug=known
+                if (row.get('legacyId') and ref and by_id.get(ref) in (TOURS if gender=='mixed' else [gender])
+                        and not slug and len(births[ref])<=1 and set(tokens(member)) & set(sum((tokens(x) for x in labels[ref].values()),()))):
+                    slug=ref
                 if (ref and by_id.get(ref)==gender and len(births[ref])<=1 and (not slug or slug==ref)
                          and (name_key(member) in labels[ref] or ref in candidates.get(initials(member),set()))
                          and (slug==ref or ref in verified or not evidence)):
@@ -399,7 +531,7 @@ def build(public, today, *, stage=False, extra_board=None):
                 edition[monday, gender, event].update(i for i in ids if i)
             linked += all(ids)
             bindings[day+'|'+mid] = dict(date=day, start=row.get('start'), title=event, a=row['a'], b=row['b'],
-                                 gender=gender, ids=ids, book=evidence[0] if evidence and all(ids) else None,
+                                 gender=gender, ids=ids, firstStart=row.get('firstStart'), book=evidence[0] if evidence and all(ids) else None,
                                  names=evidence[1] if evidence and all(ids) else None)
             for pos, slug in enumerate(ids):
                 if not slug:
@@ -409,9 +541,12 @@ def build(public, today, *, stage=False, extra_board=None):
                 score = ''
                 if len(games) == 2 and row.get('status') == 'completed' and final.get('winnerSide') in (1, 2):
                     score = ' '.join(f'{a}–{b}' for a,b in zip(*games))
+                winner = final.get('winnerSide') if score else None
+                if not score and row.get('archivedScore'):
+                    winner, score = row['archivedScore']
                 history[slug].append(dict(id=mid,date=day,time=row.get('time'),event=event,
                     a=row['a'],b=row['b'],side=1+pos//width,draw=draw,gender=gender,
-                    status=row.get('status'),winner=final.get('winnerSide') if score else None,
+                    status=row.get('status'),winner=winner,
                     score=score,provider=row.get('resultSource',row.get('provider')),checkedAt=row.get('checkedAt')))
                 # Source ranks are dated observations only. Do not treat them
                 # as an official ranking publication or a doubles ranking.
@@ -420,7 +555,7 @@ def build(public, today, *, stage=False, extra_board=None):
                     v = values[pos]
                     rank(slug, draw, v.get('rank'), (v.get('checkedAt') or '')[:10], 'LiveTennisAPI')
         if rows:
-            days[day] = dict(matches=len(rows), tournaments=len({r['competition'] for r in rows}),
+            days[day] = dict(matches=len(rows)+len(previous), tournaments=len({r['competition'] for r in rows}|{x[2] for x in previous}),
                              checkedAt=max(filter(None,(live.get('checkedAt'),board.get('checkedAt'))),key=dt.datetime.fromisoformat,default=None), netCount=len(receipts), linked=linked, connectionStatus='partial')
 
     extra = optional(public / 'daily/tennis-free.json')

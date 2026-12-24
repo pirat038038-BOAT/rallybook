@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as temp:
 print('PASS: ambiguous initials, exact odds opponent, duplicate/changed fixture, mixed identity, history, daily retry guard')
 
 net = runpy.run_path('scripts/tennis-net.py')
-receipt = dict(date=day, start=start, id='net-1', a=live['b'], b=live['a'], title='Pune ITF',
+receipt = dict(date=day, start=start,time='11:30', id='net-1', a=live['b'], b=live['a'], title='Pune ITF',
                source='https://tennisexplorer.net/live-match-detail/?id=1',draw='singles',gender='women',
                checkedAt='2026-12-24T14:00:00+07:00',prices=[1.4,3.6],playerIds=['victoria','maiko'],
                final={'sets':[2,0],'games':[[6,6],[2,1]],'winnerSide':1})
@@ -78,3 +78,30 @@ assert not profiles['net_merge']([],dict(matches=[receipt,receipt]),day)
 assert not profiles['net_merge']([],dict(matches=[receipt]),'2026-12-25')
 assert not profiles['net_merge']([],dict(matches=[dict(receipt,source='https://invalid/')]),day)
 print('PASS: TennisExplorer.net date, host, standalone feed, duplicate, side, score and price guards')
+
+# Late court assignment, stable identities, changed day, and bilingual score status.
+late=dict(receipt,start='2026-12-24T04:40:00+00:00',time='11:40',firstStart=start)
+rows=[dict(live,status='scheduled')]
+item=profiles['net_merge'](rows,dict(matches=[late]),day)[0]
+assert len(rows)==1 and item['liveStart']==start and rows[0]['time']=='11:40'
+assert profiles['pair_proof'](dict(rows[0],start=rows[0]['firstStart']),[odds])[0]==odds['id']
+rows=[dict(live,status='scheduled')]
+profiles['net_merge'](rows,dict(matches=[dict(late,final=None,notice='retired')]),day)
+assert rows[0]['status']=='retired' and not rows[0].get('finalResult')
+try:
+    list(net['listing'](b'<div id="center"><span class="tab">23. 12. 2026</span></div>',now.date(),now))
+except ValueError:
+    pass
+else:
+    raise AssertionError('Wrong calendar day accepted')
+refresh=runpy.run_path('scripts/tennis-net-refresh.py')
+def absent(_):
+    raise FileNotFoundError()
+def offline(_):
+    raise OSError('test outage')
+state=net['refresh'](absent,now,offline,lambda t:None)
+assert list(state)==[net['STATE']]
+def stored(key):
+    return state[key] if key in state else absent(key)
+assert not net['refresh'](stored,now,offline,lambda t:None)
+print('PASS: court delay, retirement, incorrect date, offline provider and retry window')

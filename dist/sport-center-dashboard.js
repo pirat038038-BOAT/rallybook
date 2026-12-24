@@ -8,7 +8,7 @@ function tennisIndex(root){
  if(!root?.dates||!root.tennisProfiles?.liveDays)return root;
  const dates={...root.dates};
  for(const [day,r] of Object.entries(root.tennisProfiles.liveDays)){
-  if(validDay(day)&&count(r?.matches)>0&&Number.isFinite(Date.parse(r.checkedAt))&&(!dates[day]||day>root.asOf))
+  if(validDay(day)&&count(r?.matches)>0&&Number.isFinite(Date.parse(r.checkedAt))&&(!dates[day]||day>root.asOf||r.netCount>0))
    dates[day]={...r,liveTennis:true};
  }
  return {...root,dates};

@@ -98,8 +98,8 @@ def publication(day, draw, now, bios, request=fetch, pause=time.sleep):
                 verifiedPages=page, rowsRead=len(rows), players=players)
 
 
-def result(a,b):
-    if 'Finished' not in a.xpath('.//td[contains(@class,"time")]//span/text()'):
+def result(a,b,*,archive=False):
+    if not archive and 'Finished' not in a.xpath('.//td[contains(@class,"time")]//span/text()'):
         return None
     sets, games = [], []
     for row in (a,b):
@@ -119,10 +119,69 @@ def result(a,b):
     return dict(sets=sets, games=games, winnerSide=1 if sets[0]>sets[1] else 2)
 
 
+def historical(doc, local, now):
+    # Older /results/ pages change IDs, player name order and tournament paths.
+    event = None
+    for tr in doc.xpath('//*[@id="center"]//tr'):
+        if 'head' in tr.get('class','').split():
+            event = None
+            link = tr.xpath('./td[@class="t-name"]/a')
+            if not link:
+                continue
+            href = link[0].get('href','')
+            classes = ' '.join(link[0].xpath('.//span/@class'))
+            types = re.search(r'type-(women|men|mixed)(2|4)\b',classes)
+            flag = re.search(r'fl-([a-z]{2})\b',classes)
+            if not types or not re.fullmatch(r'/[a-z0-9-]+/20[0-9]{2}/[a-z-]+/(?:\?type=double)?',href):
+                continue
+            event = dict(title=text(link[0]),gender=types[1],country=flag[1].upper() if flag else '',
+                         draw='singles' if types[2]=='2' else 'doubles',tournament=href)
+            continue
+        if not event or not re.fullmatch('r[0-9]+',tr.get('id','')):
+            continue
+        other=tr.getnext()
+        if other is None or other.get('id')!=tr.get('id')+'b':
+            continue
+        link=tr.xpath('string(.//a[starts-with(@href,"/match-detail/")]/@href)')
+        mid=re.fullmatch(r'/match-detail/\?id=([0-9]+)',link)
+        stamp=tr.xpath('string(./td[contains(@class,"time")]/text())').strip()
+        if not mid or not re.fullmatch('(?:[01][0-9]|2[0-3]):[0-5][0-9]',stamp):
+            continue
+        moment=dt.datetime.combine(local,dt.time.fromisoformat(stamp),tzinfo=CET)
+        if moment>now or moment.utcoffset()!=moment.replace(fold=1).utcoffset():
+            continue
+        thai=moment.astimezone(TH)
+        players, labels = [], []
+        for r in (tr,other):
+            cell = r.xpath('./td[@class="t-name"]/a')
+            if len(cell)!=1:
+                break
+            path = cell[0].get('href','')
+            pattern = r'/player/([a-z0-9-]+)/' if event['draw']=='singles' else r'/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/'
+            ref = re.fullmatch(pattern,path)
+            if not ref:
+                break
+            label = cell[0].get('title') or text(cell[0])
+            if len(label.split('/')) != len(ref.groups()):
+                break
+            labels.append(label)
+            players.extend(ref.groups())
+        if len(labels)!=2 or len(set(players))!=len(players):
+            continue
+        odds=[text(v) for v in tr.xpath('./td[starts-with(@class,"course")]')]
+        prices=[float(v) for v in odds] if len(odds)==2 and all(re.fullmatch(r'\d{1,4}\.\d{1,3}',v) and float(v)>1 for v in odds) else None
+        yield dict(**event,id='net-'+mid[1],legacyId='te-'+mid[1],date=thai.date().isoformat(),
+                   time=thai.strftime('%H:%M'),start=moment.astimezone(dt.timezone.utc).isoformat(),
+                   a=labels[0],b=labels[1],playerIds=players,checkedAt=now.isoformat(),prices=prices,
+                   source=NET+link,final=result(tr,other,archive=True))
+
+
 def listing(raw, local, now):
     doc = html.fromstring(raw)
     if local.strftime('%d. %m. %Y') not in [text(x) for x in doc.xpath('//*[@id="center"]//span[@class="tab"]')]:
         raise ValueError('Incorrect schedule day')
+    if local<now.astimezone(CET).date() and doc.xpath('//*[@id="center"]//tr[starts-with(@id,"r")]'):
+        yield from historical(doc,local,now)
     event = None
     for tr in doc.xpath('//*[@id="center"]//tr'):
         if 'head' in tr.get('class','').split():
@@ -168,10 +227,20 @@ def listing(raw, local, now):
             m = re.fullmatch(r'/player/([a-z0-9-]+)/',href)
             players.append(m[1] if m and event['draw']=='singles' else None)
         outcome=result(tr,other) if moment<=now else None
+        current=None
+        notices=tr.xpath('.//td[contains(@class,"time")]//span/text()')
+        status=next((s for t,s in [('Retired','retired'),('Cancelled','cancelled'),('Postponed','postponed'),
+                                     ('Walkover','walkover')] if t in notices),None)
+        if moment<=now and 'LIVE' in tr.xpath('.//td[contains(@class,"time")]//span/text()'):
+            games=[[str(v.text or '').strip() for v in r.xpath('./td[@class="score"]')] for r in (tr,other)]
+            games=[[v for v in line if v] for line in games]
+            if len(games[0])==len(games[1]) and 1<=len(games[0])<=5 and all(
+                    re.fullmatch('[0-9]{1,2}',v) for line in games for v in line):
+                current=[[int(v) for v in line] for line in games]
         odds=[text(v) for v in tr.xpath('./td[starts-with(@class,"course")]')]
         prices=[float(v) for v in odds] if len(odds)==2 and all(re.fullmatch(r'\d{1,4}\.\d{1,3}',v) and float(v)>1 for v in odds) else None
         yield dict(**event, id='net-'+mid, date=thai.date().isoformat(), time=thai.strftime('%H:%M'),
-                   start=moment.astimezone(dt.timezone.utc).isoformat(), a=a,b=b, playerIds=players, final=outcome,
+                   start=moment.astimezone(dt.timezone.utc).isoformat(), a=a,b=b, playerIds=players, final=outcome, liveGames=current, notice=status,
                    prices=prices, checkedAt=now.isoformat(), source=NET+link)
 
 
@@ -326,14 +395,17 @@ def refresh(read, now, request=fetch, pause=time.sleep):
             break
         except errors as exc:
             print('::warning::Ranking kept',draw,type(exc).__name__)
-    if attempt('daily',1):
+    if attempt('daily',.5):
         groups=defaultdict(dict)
         # Include the European evening that rolls into the Thai morning.
         for local in [today-dt.timedelta(days=1),today]:
             try:
                 endpoint='results' if local<today else 'matches'
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
-                for row in listing(page,local,now):
+                batch=list(listing(page,local,now))
+                if len({r['id'] for r in batch})!=len(batch):
+                    raise ValueError('Conflicting fixture identifiers')
+                for row in batch:
                     groups[row['date']][row['id']]=row
             except errors as exc:
                 print('::warning::Listing kept',local,type(exc).__name__)
@@ -345,6 +417,13 @@ def refresh(read, now, request=fetch, pause=time.sleep):
             venues=old.get('venues',{})
             for mid, row in fresh.items():
                 prior=records.get(mid)
+                if prior and any(prior.get(k)!=row.get(k) for k in ('a','b','tournament','date','gender','draw')):
+                    print('::warning::Provider ID changed participants or event. Previous row kept',mid)
+                    continue
+                if prior:
+                    row['firstStart']=prior.get('firstStart',prior['start'])
+                    if prior.get('start')!=row['start'] and prior.get('final') and not row['final']:
+                        continue
                 if prior and all(prior[k]==row[k] for k in ('start','a','b','tournament')):
                     if prior.get('final'):
                         row['final']=prior['final']
@@ -353,7 +432,7 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                         row.update(prices=prior['prices'],priceAt=prior.get('priceAt',prior['checkedAt']))
                 records[mid]=row
                 key=row['tournament']
-                if remaining and key not in venues and day==today.isoformat() and attempt('event:'+key,24):
+                if remaining and key.startswith('/live-tournament/?') and key not in venues and day==today.isoformat() and attempt('event:'+key,24):
                     remaining-=1
                     try:
                         pause(.6)

@@ -26,7 +26,10 @@ except ValueError:
 else:
     raise AssertionError('wrong release')
 board=json.loads(gzip.decompress((m['ROOT']/'dist/moviodds-daily/tennis'/f'{day}.json.gz').read_bytes()))
-stamp=m['worker']['clock'](board['checkedAt'])
+# Archived boards may be rechecked days later. Use a fixed in-day test
+# clock for both age thresholds, without changing real publication timestamps.
+stamp=dt.datetime.fromisoformat(day+'T12:00:00+07:00')
+board=dict(board,checkedAt=stamp.isoformat())
 assert m['odds'](board,stamp)['status']=='ok'
 assert m['odds'](board,stamp+dt.timedelta(hours=2))['status']=='error'
 try:
