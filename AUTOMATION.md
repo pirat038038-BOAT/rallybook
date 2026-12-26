@@ -211,7 +211,18 @@ Only basketball extends through the seventh day after today in Asia/Bangkok.
 The collector requests both US dates intersecting each local day, reuses
 ESPN and Scores24 boards across days and leaves the shared Betapilive limit
 unchanged. One standings fetch per active ESPN league is shared by the window.
-A scoreboard W/L fallback has no league position. Unconfirmed tip-offs have
+A scoreboard W/L fallback has no league position. After collection, the
+independent publisher also checks up to two missing closed ESPN seasons and
+refreshes up to four native Scores24 tables per pass. It rotates league
+requests, verifies the team identities and season, and retains confirmed
+observations if a source is unavailable. For an unconfirmed tip-off only
+a verified prior season may populate a new form entry. Recheck that binding
+when the provider confirms the time.
+
+The home dashboard reads the same daily index. Basketball uses the daily
+table's country and competition groups and keeps the original provider clocks.
+Basketball full-game results and exports show wins and losses with Win %.
+Quarter ties remain in the source results. Unconfirmed tip-offs have
 a blank time. Missing sources never prove that a schedule is empty.
 
 The independent publisher validates the native event ID, ordered teams, date
@@ -227,6 +238,8 @@ Offline checks run from the repository root.
 ```sh
 python scripts/check-basketball-daily-window.py
 python scripts/check-basketball-scoreboard-records.py
+python scripts/check-basketball-previous-season.py
+python scripts/check-basketball-scores24-tables.py
 python scripts/check-hourly-sport-recovery.py
 node scripts/basketball-daily-column-audit.cjs --self-test
 ```

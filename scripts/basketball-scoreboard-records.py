@@ -22,10 +22,10 @@ def instant(value):
         return None
 
 
-def context(row):
+def context(row, *, allow_pending=False):
     """Require a single native, ordered ESPN table context for this game."""
     if (not isinstance(row, dict) or row.get('provider') != 'ESPN' or row.get('supplemental')
-            or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False
+            or row.get('sourceConflicts') or (row.get('kickoffConfirmed') is False and not allow_pending)
             or row.get('status') not in ('scheduled', 'live', 'completed')):
         return None
     match = re.fullmatch(r'espn-basketball-([1-9][0-9]*)', str(row.get('id')))

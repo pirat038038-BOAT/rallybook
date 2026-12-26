@@ -43,6 +43,8 @@ on:
       - "scripts/run-github-refresh.py"
       - "scripts/basketball-daily-window.py"
       - "scripts/basketball-scoreboard-records.py"
+      - "scripts/basketball-previous-season.py"
+      - "scripts/basketball-scores24-tables.py"
       - "scripts/hourly-sport-recovery.py"
       - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
@@ -454,6 +456,8 @@ jobs:
           python scripts/check-hourly-sport-recovery.py
           python scripts/check-basketball-daily-window.py
           python scripts/check-basketball-scoreboard-records.py
+          python scripts/check-basketball-previous-season.py
+          python scripts/check-basketball-scores24-tables.py
           if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
             python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
           else
