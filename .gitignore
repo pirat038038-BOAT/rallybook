@@ -10,3 +10,7 @@ node_modules/
 
 /.rallybook-deploy/
 /.wrangler/
+
+/offline-risk/runtime/
+/offline-risk/*.sqlite3*
+/offline-risk/*.db*

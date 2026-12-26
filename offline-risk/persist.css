@@ -1,0 +1,66 @@
+#rbStorage {
+  --rbs-ink:#124f4e;
+  --rbs-border:#c8dfd9;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 14px;
+  min-width:0;
+  width:100%;
+  padding:10px 14px;
+  color:var(--rbs-ink);
+  border:1px solid var(--rbs-border);
+  background:#f1faf7;
+  border-radius:10px;
+  font:14px/1.5 system-ui, Tahoma, sans-serif;
+  text-align:left;
+}
+#rbStorage * {box-sizing:border-box}
+#rbStorage .rbs-line {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#rbStorage > .rbs-line {flex:1 1 auto}
+#rbStorage #rbStatus {flex:1 1 220px;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#rbStatus[data-state="error"] {color:#9c3030}
+#rbStatus[data-state="dirty"] {color:#89520b}
+#rbStatus::before {
+  content:"";display:inline-block;vertical-align:middle;width:8px;height:8px;border-radius:50%;
+  background:currentColor;margin:0 7px 2px 0
+}
+#rbStorage button, #rbStorage summary {
+  margin:0;
+  font:600 13px/1.5 system-ui, Tahoma, sans-serif;
+  min-height:32px;
+  color:var(--rbs-ink);
+  background:white;
+  cursor:pointer;
+  padding:6px 11px;
+  border-radius:7px;
+  border:1px solid var(--rbs-border)
+}
+#rbStorage button:is(#rbSave,#rbApply) {background:#0c695f;color:#fff;border-color:#0c695f}
+#rbStorage button:hover:not(:disabled),#rbStorage summary:hover {border-color:#0c695f;color:white;background:#0c5851}
+#rbStorage button:disabled {cursor:default;opacity:.55}
+#rbStorage :is(button,input,summary):focus-visible {outline:2px solid #08796b;outline-offset:2px}
+#rbStorage details {margin:0;padding:0;border:0;min-width:0;background:transparent}
+#rbStorage details[open] {width:100%}
+#rbStorage summary {width:fit-content}
+#rbStorage details .rbs-line {margin-top:10px}
+#rbStorage label {display:flex;flex-direction:row;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%;font-size:13px}
+#rbStorage input[type=file] {padding:4px;font-size:13px;background:white;border:1px solid var(--rbs-border);max-width:100%}
+#rbStorage p {margin:9px 0 0;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+#rbStorage dialog {
+  color:#183b35;background:#fff;border:none;border-radius:14px;
+  box-shadow:0 14px 80px #04282142;width:min(540px,94vw);max-width:94vw;
+  max-height:90vh;padding:20px;margin:auto;
+}
+#rbStorage dialog::backdrop {background:rgb(7 34 40 / .48)}
+#rbStorage dialog h2 {font-size:18px;margin:0 0 12px}
+#rbStorage dialog .rbs-line {justify-content:flex-end;margin-top:16px}
+#rbStorage #rbSummary {max-height:45vh;overflow:auto}
+#rbStorage table {width:100%;min-width:0;border-collapse:collapse}
+#rbStorage th,#rbStorage td {font-size:13px;padding:7px;text-align:right;white-space:normal;font-variant-numeric:tabular-nums}
+#rbStorage th:first-child,#rbStorage td:first-child {text-align:left;overflow-wrap:anywhere}
+@media(max-width:580px){
+ #rbStorage {padding:10px;gap:8px}
+ #rbStorage #rbStatus {flex-basis:100%}
+ #rbStorage button,#rbStorage summary {padding-inline:9px}
+}

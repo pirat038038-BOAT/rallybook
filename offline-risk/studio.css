@@ -1,0 +1,67 @@
+*{box-sizing:border-box}body{padding:0;margin:0;background:#f3f6fa;color:#152e49;font:15px/1.6 "Segoe UI","Noto Sans Thai",Tahoma,sans-serif}
+:root{scroll-padding-top:68px}body [hidden]{display:none!important}body :focus-visible{outline:3px solid #e99431;outline-offset:3px}
+.rbSkip{position:fixed;top:-100px;z-index:200;background:#fff;padding:12px}.rbSkip:focus{top:0}
+#rbSidebar{position:fixed;inset:0 auto 0 0;width:268px;color:#ecf4fa;background:#122e49;padding:23px 15px;display:flex;flex-direction:column;gap:18px;z-index:100;box-shadow:3px 0 12px #102c480d;overflow-y:auto}
+#rbSidebar a{text-decoration:none;color:inherit}
+.rbBrand{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:750;line-height:1.3;margin-left:6px}
+.rbBrand b{background:#28b59a;border-radius:12px;width:43px;height:43px;text-align:center;font:bold italic 28px/43px Arial}
+.rbBrand small{display:block;color:#adc3d6;font-weight:500;font-size:12px}
+#rbFind{width:100%;padding:10px 13px;font:inherit;border:1px solid #496078;background:#203d59;color:#fff;border-radius:10px}
+#rbFind::placeholder{color:#c3d4e5}
+#rbLinks{overflow:auto;flex:1;min-height:160px;scrollbar-width:thin}
+#rbSidebar details{margin:0 0 4px;border:0;padding:0;background:none}
+#rbSidebar summary{display:flex;gap:9px;padding:11px 8px;align-items:center;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;color:#eef6ff}
+#rbSidebar summary i{font:12px sans-serif;color:#78cbbb}
+#rbSidebar summary small{margin-left:auto;font-size:11px;color:#bfd2e2;font-weight:400}
+#rbSidebar details[open] summary,#rbSidebar summary:hover{background:#294861}
+#rbSidebar details a{display:block;padding:8px 12px 8px 32px;color:#cfe0ef;font-size:14px;border-radius:8px}
+#rbSidebar details a:hover,#rbSidebar details a[aria-current]{color:#a1f7dc;background:#17535d}
+.rbBottom{display:flex;justify-content:space-between;font-size:12px;color:#c1d5e7}
+#rbPage{margin-left:268px;min-width:0}
+#rbTop,.rbHero,.rbJump{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#rbTop{min-height:57px;position:sticky;top:0;z-index:20;padding:10px 24px;background:white;border-bottom:1px solid #dce5ee;color:#385673;font-size:14px;font-weight:600}
+#rbTop strong{color:#087662;border-radius:8px;background:#e2f6ee;padding:5px 11px;font-size:13px;white-space:nowrap}
+#rbMenu{display:none;background:#173754;color:white;border:none;padding:6px 12px;border-radius:6px;font:inherit}
+#rbContent>header{position:static;display:block;padding:18px 24px;background:#193b59;color:white}
+#rbContent>header:has(>b):not(:has(h1)){display:none}
+#rbContent>header a{color:#e3f2ff}
+#rbContent>header nav{position:static;display:flex;flex-wrap:wrap;background:none;font-size:14px;gap:8px 16px}
+#rbContent>header p{margin:0 0 5px}
+#rbContent>main{max-width:1560px;width:100%;margin:auto;padding:22px;min-width:0}
+#rbContent section{min-width:0;overflow-wrap:anywhere}
+#rbContent section:not(#rbGuard){border-radius:14px;border:1px solid #dce5ee;background:#fff;padding:18px;margin:0 0 18px}
+#rbContent :is(input,select,textarea){max-width:100%}
+#rbContent main :is(.grid,.card,form,label){min-width:0}
+#rbContent :is(.scroll,.table-wrap,.tableWrap,.chart){overflow-x:auto;max-width:100%}
+.rbDash h1{font-size:clamp(25px,3vw,34px);margin:0;letter-spacing:-.6px;line-height:1.35}
+.rbDash h2{font-size:20px;margin:0 0 8px}
+.rbHero p,#rbInfo{margin:6px 0 10px;color:#506a80}
+.rbHero,.rbJump{flex-wrap:wrap;margin-bottom:15px}
+.rbDash a{text-decoration:none;color:#046c5a;font-weight:600}
+.rbDash a:hover{text-decoration:underline}
+.rbDash .rbPrimary{display:inline-block;padding:10px 16px;border-radius:9px;color:#fff;background:#087662}
+#rbKpi,.rbCatalog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#rbKpi article{background:#fff;border:1px solid #dce5ee;border-radius:14px;padding:15px 19px;color:#4e6479;font-weight:500}
+#rbKpi article:first-child{background:#12685f;color:#fff}
+#rbKpi b{display:block;font-size:clamp(19px,1.8vw,29px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rbCatalog{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.rbCatalog a{display:block;padding:6px 0}
+.rbJump{justify-content:start;gap:10px}
+.rbJump a{background:#fff;border:1px solid #d7e3ed;border-radius:10px;padding:8px 14px}
+#rbInfo,#rbAudit{font-size:14px}#rbAudit div{border-top:1px solid #e8edf4;padding:8px 0}
+#rbBackupPanel{margin-top:18px!important}
+@media(max-width:1110px){#rbKpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){
+ #rbSidebar:not(.rbOpen){display:none}#rbSidebar{top:58px;width:min(305px,94vw);box-shadow:5px 7px 14px #192d4540}
+ #rbPage{margin:0}#rbMenu{display:block}#rbTop{padding:10px 12px;gap:8px;height:58px}
+ #rbCrumb{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #rbContent>main{padding:14px}
+}
+@media(max-width:560px){
+ #rbContent>header{padding:15px}
+ #rbKpi{gap:8px}#rbKpi article{padding:12px;font-size:13px}
+ .rbJump{display:grid;grid-template-columns:1fr 1fr;gap:7px;font-size:13px}.rbJump a{padding:7px 10px}
+ #rbTop strong{font-size:11px}#rbContent section:not(#rbGuard){padding:12px;overflow-x:auto}
+ #rbContent .grid{grid-template-columns:1fr}
+}
+@media print{#rbSidebar,#rbTop,#rbStorage,#rbImport{display:none}#rbPage{margin:0}}
