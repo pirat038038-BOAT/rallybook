@@ -1,0 +1,35 @@
+#rbAuto{font-size:13px;color:#234e41;margin:8px 0 14px;background:#fff;border:1px solid #d4e3da;border-radius:12px;line-height:1.5;overflow-wrap:anywhere}
+#rbAuto .ra-head,#rbAuto .ra-toggle,#rbAuto .ra-links{display:flex;align-items:center;gap:10px}
+#rbAuto .ra-head{padding:5px 10px}
+#rbAuto button{font:inherit;font-weight:600;color:#075c4b;background:none;border:0;cursor:pointer;padding:6px}
+#rbAuto .ra-toggle{flex:1;text-align:left;flex-wrap:wrap;row-gap:1px}
+#rbAuto .ra-toggle span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 8px 1px 0;background:#69877d}
+#rbAuto.ra-warn .ra-toggle span:before{background:#c07a11}
+#rbAuto .ra-toggle span:after{content:'⌄';margin-left:6px}
+#rbAuto .ra-toggle[aria-expanded=true] span:after{content:'⌃'}
+#rbAuto small{font:inherit;font-weight:400;color:#4e675e}
+#rbAuto.ra-warn small,#rbAuto .ra-alert{color:#935006}
+#rbAuto .ra-check{background:#edf6f0;border:1px solid #d4e8dd;white-space:nowrap;border-radius:8px;padding:5px 12px}
+#rbAuto .ra-check[aria-disabled=true]{cursor:progress}
+#rbAuto .ra-check:hover,#rbAuto .ra-counts a:hover{background:#daeee4}
+#rbAuto :focus-visible{outline:3px solid #00816e;outline-offset:1px}
+#rbAuto #ra-body{border-top:1px solid #e4ede7;padding:0 16px 14px}
+#rbAuto h4{font-size:14px;font-weight:700;margin:15px 0 8px}
+#rbAuto p{font-size:13px;color:#516960;margin:7px 0}
+#rbAuto dl,#rbAuto .ra-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;margin:0}
+#rbAuto dl div,#rbAuto .ra-counts a{background:#f4f8f6;border-radius:8px;padding:9px 12px}
+#rbAuto dt{color:#526960}
+#rbAuto dd{margin:3px 0 0;font-weight:600}
+#rbAuto .ra-counts{grid-template-columns:repeat(5,minmax(0,1fr))}
+#rbAuto .ra-counts a{color:#085848}
+#rbAuto .ra-counts b{display:block;font-size:17px}
+#rbAuto .ra-history{max-height:190px;overflow:auto}
+#rbAuto .ra-history>div{display:flex;align-items:center;flex-wrap:wrap;gap:2px 15px;padding:7px 0;border-top:1px solid #edf2ee}
+#rbAuto .ra-links{flex-wrap:wrap;margin-top:12px;gap:4px 14px}
+#rbAuto .ra-links a{color:#066352;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:730px){
+ #rbAuto .ra-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rbAuto .ra-links span{width:100%}
+ #rbAuto .ra-toggle small{flex-basis:100%;font-size:12px}
+ #rbAuto .ra-history>div{display:grid}
+}

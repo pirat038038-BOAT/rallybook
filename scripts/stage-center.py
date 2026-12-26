@@ -64,9 +64,81 @@ def attach(sport, row, games, prices, used):
     return len(trail)-before
 
 
+VB_DETAILS = {'VBM','VBW','VX0003','VX0004','VX0005','VX0355','VX0356','VX0357','VX0358'}
+
+
+def instant(value):
+    try:
+        stamp = datetime.fromisoformat(value.replace('Z','+00:00'))
+        if stamp.tzinfo:
+            return stamp
+    except (ValueError,TypeError,AttributeError,OverflowError):
+        pass
+
+
+def rank_index(dest, sport, prices, candidates):
+    # Confirm that each provider ID belongs to a single existing month row.
+    # No approximate match, reverse pairing or date-only match is sufficient.
+    index = {}
+    for month in sorted({x['date'][:7] for x in candidates.values()}):
+        if not re.fullmatch(r'20\d\d-\d\d',month):
+            continue
+        path = dest/'months'/(month+'.json.gz')
+        if not path.exists():
+            continue
+        for day, board in read(path).items():
+            for m in board.get(sport,{}).get('rows',[]):
+                key = provider_id(sport,m,prices)
+                if key in candidates:
+                    index[key] = m if key not in index and day==m.get('date') else None
+    return index
+
+
+def propagate_rank(sport, match, detail, prices, candidates, index, patches):
+    key = provider_id(sport,match,prices)
+    src, daily = candidates.get(key), index.get(key)
+    if not src or not daily or any(daily.get(k)!=match.get(k) for k in ('id','code','season','eventRef','ft')):
+        return False
+    kick = instant(src.get('utc'))
+    if not kick or src.get('ft')!=match.get('ft'):
+        return False
+    for row in (match, daily, detail):
+        if not row and row is detail:
+            continue
+        if row.get('sourceConflicts') or row.get('conflict') or any(row.get('rankSource') or []):
+            return False
+        if row.get('ft') is not None and row['ft']!=match.get('ft'):
+            return False
+        if any(row.get(k) is not None and row[k]!=match[k] for k in ('id','code','season')):
+            return False
+        if any(row.get(k)!=src[k] for k in ('home','away','date')):
+            return False
+        if (row is not detail or row.get('utc')) and instant(row.get('utc'))!=kick:
+            return False
+    ranks = list(match.get('rank') or [None,None])
+    proofs = list(match.get('rankSource') or [None,None])
+    dirty = False
+    for side, proof in enumerate(src['rankSource']):
+        n = src['rank'][side]
+        if not isinstance(proof,dict) or not proof.get('provider') or not proof.get('scope') or type(n) is not int or not 0<n<10000:
+            continue
+        at = instant(proof.get('checkedAt'))
+        if not at or at>=kick:
+            continue
+        ranks[side],proofs[side] = src['rank'][side],proof
+        dirty = True
+    if dirty:
+        match.update(rank=ranks,rankSource=proofs)
+        if detail:
+            detail.update(rank=ranks,rankSource=proofs)
+        patches[match['id']] = (ranks,proofs)
+    return dirty
+
+
 def stage_packets(public, additions, odds, capacity):
     dest = public/'center/data'
     days = defaultdict(lambda:defaultdict(list))
+    patches = {}
     catalogs, summary = {}, {}
     initial = len(list(dest.rglob('*.json.gz')))
     samples = []
@@ -77,13 +149,16 @@ def stage_packets(public, additions, odds, capacity):
         if prices.get('sport') != sport:
             raise ValueError('Wrong odds feed ' + sport)
         cat = catalogs[sport] = read(dest/'catalog'/name)
+        candidates = new.get('rankCandidates',{})
+        index = rank_index(dest,sport,prices,candidates)
+        detail_days = set()
         registry = {r['id']:r for r in cat['registry']}
         base_count = len(registry)
         known = set(cat['leagues'])
         seen, used = set(), {}
         packets = defaultdict(dict)
         stats = dict(originalRegistry=base_count,newLeagues=0,newMatches=0,matches=0,finished=0,
-                     seasons=0,linkedQuotes=0,linkedMatches=0,timedMatches=0)
+                     seasons=0,linkedQuotes=0,linkedMatches=0,timedMatches=0,verifiedRanks=0,verifiedRankMatches=0,primaryRankUpdates=0)
         for row in new['registry']:
             previous = registry.get(row['id'])
             if row['sport'] != sport or row['code'] not in new['leagues'] or (previous and previous.get('code')):
@@ -107,6 +182,7 @@ def stage_packets(public, additions, odds, capacity):
                 details_file = dest/'details'/(key+'.json.gz')
                 details = {'games':{},'books':{}} if extra else read(details_file)
                 season_new = 0
+                dirty = ranked = False
                 season.update(timed=0, rosters=0, stats=0, ranked=0, priced=0, timelines=0)
                 season['profiles'] = len(fixture.get('clubs') or {})
                 stats['seasons'] += 1
@@ -123,6 +199,20 @@ def stage_packets(public, additions, odds, capacity):
                     season_new += added
                     stats['linkedMatches'] += int(added > 0)
                     detail = details['games'].get(match['id']) or {}
+                    if not extra:
+                        if (match.get('ft') and (sport!='VB' or code in VB_DETAILS)
+                                and re.fullmatch(re.escape(code)+r':[0-9]+',match.get('eventRef') or '')):
+                            detail_days.add(match['date'])
+                        if detail.get('teamInfo') and all(detail.get(k)==match[k] for k in ('home','away','date')):
+                            match['teamInfo'] = detail['teamInfo']
+                            dirty = True
+                        if propagate_rank(sport,match,detail,prices,candidates,index,patches):
+                            dirty = ranked = True
+                            stats['primaryRankUpdates'] += 1
+                            days[match['date'][:7]].setdefault((match['date'],sport),[])
+                    count = sum(bool(p) for p in match.get('rankSource') or [])
+                    stats['verifiedRanks'] += count
+                    stats['verifiedRankMatches'] += int(count>0)
                     season['rosters'] += int(any(detail.get('lineups') or []))
                     season['stats'] += int(bool(detail.get('stats')))
                     season['ranked'] += int(all(match.get('rank') or [None]))
@@ -134,13 +224,17 @@ def stage_packets(public, additions, odds, capacity):
                 stats['linkedQuotes'] += season_new
                 if extra:
                     packets[meta['pack']][key] = {'league':fixture,'details':details}
-                elif season_new:
-                    write(details_file,details)
+                else:
+                    if dirty:
+                        write(dest/'league'/(key+'.json.gz'),fixture)
+                    if ranked or season_new:
+                        write(details_file,details)
             if extra:
                 meta['seen'] = sum(len(packets[meta['pack']][code+'/'+y]['league']['rows']) for y in meta['seasons'])
         stats['registeredConnected'] = sum(bool(r.get('code')) for r in cat['registry'][:base_count])
         stats['leagues'] = len(cat['leagues'])
         stats['registry'] = len(cat['registry'])
+        cat['detailDays'] = sorted(detail_days,reverse=True)
         cat['coverage'] = summary[sport] = stats
         write(dest/'catalog'/name,cat)
         for pack, contents in sorted(packets.items()):
@@ -160,6 +254,9 @@ def stage_packets(public, additions, odds, capacity):
                 code = m['code']
                 if code not in bycode:
                     bycode[code] = {k:v for k,v in cat['leagues'][code].items() if k != 'seasons'}
+            for game in board['rows']:
+                if game['id'] in patches:
+                    game['rank'],game['rankSource'] = patches[game['id']]
             board['rows'].extend(events)
             board['rows'].sort(key=lambda r:(r.get('utc') or '~',r['id']))
             if len({r['id'] for r in board['rows']}) != len(board['rows']):

@@ -67,11 +67,32 @@
     next.observed=prev?.ft?{...fresh,...old,quotes}:{...old,...fresh,quotes}
     if(fresh.stats||old.stats)next.observed.stats=prev?.ft?{...fresh.stats,...old.stats}:{...old.stats,...fresh.stats}
    }
+   for(const field of ['ht','periods','pen','et','setMinutes','neutral'])if(next[field]==null&&next.observed?.[field]!=null)next[field]=next.observed[field]
    byId.set(row.id,next)
   }
   const rows=[...byId.values()]
   rows.sort((a,b)=>Number(!!b.live)-Number(!!a.live)||a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))
   return {...base,rows,...(leagues?{leagues}:{}),pollTime:update.attempted,changed:update.changed,feedReport:update.check}
+ }
+ function profiles(s,base){
+  const clubs=Object.assign(Object.create(null),base.clubs)
+  for(const row of base.rows.slice().reverse()){
+   const teams=row.observed?.teamInfo||row.teamInfo
+   if(!Array.isArray(teams))continue
+   for(const i of [0,1]){
+    const f=teams[i],name=i?row.away:row.home
+    if(!f||!name)continue
+    window.center?.registerBadge?.(s,row.code,name,f.logo)
+    if(!base.code)continue
+    const c={...clubs[name]}
+    for(const k of ['fullName','founded','city','clubAddress','stadium','venueAddress','capacity']){
+     if((k==='venueAddress'||k==='capacity')&&(!f.stadium||f.stadium!==c.stadium))continue
+     if(!c[k]&&f[k])c[k]=f[k]
+    }
+    if(Object.keys(c).length)clubs[name]=c
+   }
+  }
+  return base.code?{...base,clubs}:base
  }
  async function seasonal(k,y,currentSport){
   if(!valid(k,y))throw Error('Invalid competition')
@@ -82,7 +103,7 @@
   if(window.hourly?.league){
    try{data=await window.hourly.league(k,y,structuredClone(data),l)||data}catch{/* offline */}
   }
-  return overlay(currentSport,data,await update)
+  return profiles(currentSport,await overlay(currentSport,data,await update))
  }
  async function daily(s,d){
   if(!/^(FB|BB|VB)$/.test(s)||!/^20\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
@@ -93,7 +114,7 @@
   if(window.hourly?.day){
    try{data=await window.hourly.day(s,d,structuredClone(data))||data}catch{/* offline */}
   }
-  return overlay(s,data,await update)
+  return profiles(s,await overlay(s,data,await update))
  }
  const pictures=async(name,pack)=>{
   if(!/^m\d{3,5}$/.test(pack))throw Error('Unknown logo')
@@ -108,5 +129,7 @@
   if(kind==='details'&&valid(a,b))return dataset('details',a,b,s)
   throw Error('Unknown sports dataset')
  }
- window.rbArchive={daily,catalog,pictures,query}
+ window.rbArchive={daily,catalog,pictures,query,invalidate(){
+  for(const map of [months,indexes,packets,bundles])map.clear()
+ }}
 })()

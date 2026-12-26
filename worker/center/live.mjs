@@ -9,7 +9,7 @@ const validId=/^[A-Z0-9]{1,12}\/[0-9]{4}\/[a-zA-Z0-9_-]{1,72}$/
 const pair=v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isInteger(n)&&n>=0&&n<1000)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const hostList=new Set(['site.api.espn.com','ww2.legavolley.it','ww5.legavolleyfemminile.it'])
-function requests(report){
+export function requests(report,limit=12){
  const controller=new AbortController()
  let calls=0
  const timer=setTimeout(()=>controller.abort(),6500)
@@ -17,8 +17,8 @@ function requests(report){
   close(){clearTimeout(timer);controller.abort()},
   async request(url,max,accept){
    const parsed=new URL(url)
-   if(parsed.protocol!=='https:'||!hostList.has(parsed.host)||calls>=12||controller.signal.aborted)return
-   report.requests=++calls
+   if(parsed.protocol!=='https:'||!hostList.has(parsed.host)||calls>=limit||controller.signal.aborted)return
+   calls++;report.requests=(report.requests||0)+1
    const res=await fetch(url,{signal:controller.signal,redirect:'manual',headers:{accept}})
    if(!res.ok)report.httpStatus=res.status
    if(!res.ok||Number(res.headers.get('content-length'))>max){
@@ -27,7 +27,9 @@ function requests(report){
    }
    const reader=res.body?.getReader()
    if(!reader)return
-   const decoder=new TextDecoder()
+   const italian=parsed.hostname.endsWith('legavolley.it')||parsed.hostname.endsWith('legavolleyfemminile.it')
+   const encoding=italian&&/iso-8859-1|windows-1252/i.test(res.headers.get('content-type')||'')?'windows-1252':'utf-8'
+   const decoder=new TextDecoder(encoding)
    let size=0,text=''
    for(;;){
     const {value,done}=await reader.read()

@@ -1,6 +1,7 @@
 // Historical snapshots are versioned with the site. Each sport has an isolated
 // SQLite object for recent scores, observations and registration of refreshes.
 import {latest} from './live.mjs'
+import {combineFacts,enrich,plan,historicalDay} from './jobs.mjs'
 const sports=['FB','BB','VB'], dayMs=86400000
 const dateOf=stamp=>new Date(stamp+25200000).toISOString().slice(0,10)
 const dateValid=s=>/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
@@ -22,8 +23,10 @@ async function catalog(env,s){
  catalogs.set(s,{at:Date.now(),value})
  return value
 }
-async function daily(env,s,d){
- const raw=await read(env,'months/'+d.slice(0,7),true)
+async function daily(env,s,d,batch=new Map()){
+ const key='months/'+d.slice(0,7)
+ if(!batch.has(key))batch.set(key,read(env,key,true))
+ const raw=await batch.get(key)
  return raw?.[d]?.[s]||{asOf:(await catalog(env,s)).asOf,rows:[],leagues:{},checked:null}
 }
 function getStub(env,sport){
@@ -40,9 +43,11 @@ export function mergeUpdates(base,patches,cat){
    [...rows.values()].some(m=>m.code===change.code&&(change.eventRef&&change.eventRef===m.eventRef||matches(m,change)))))continue
   const {updatedAt,...record}=change
   if(record.live&&Date.now()-updatedAt>600000){record.live=null;delete record.clock}
-  const merged=prev?.ft?{...prev,observed:{...record.observed,...prev.observed}}:{...prev,...record}
+  const merged=prev?.ft?{...prev}:{...prev,...record}
+  if(prev?.observed||record.observed)merged.observed=combineFacts(prev?.observed,record.observed)
   if(prev?.rank){merged.rank=prev.rank;merged.rankSource=prev.rankSource}
-  if(merged.ft)merged.live=null
+  if(merged.ft){merged.live=null;delete merged.clock}
+  for(const field of ['ht','periods','pen','et','setMinutes','neutral'])if(merged[field]==null&&merged.observed?.[field]!=null)merged[field]=merged.observed[field]
   rows.set(record.id,merged)
   if(leagues&&!leagues[record.code]){
    const {seasons,...meta}=cat.leagues[record.code]
@@ -66,6 +71,12 @@ export class SportCenter {
  async fetch(req){
   const [sport,key,y]=new URL(req.url).pathname.slice(1).split('/')
   if(!sports.includes(sport))return absent()
+  if(key==='status'){
+   const checks=this.db.exec('SELECT r.day,r.attempted,r.changed,c.summary FROM refresh r LEFT JOIN checks c ON r.day=c.day ORDER BY r.attempted DESC LIMIT 36').toArray().map(({day,attempted,changed,summary})=>({day,attempted,changed,check:summary?JSON.parse(summary):null}))
+   const revision=this.db.exec('SELECT MAX(changed) AS stamp FROM refresh').toArray()[0]?.stamp||0
+   const lastSuccess=Math.max(0,...checks.map(c=>c.check?.received&&!c.check.failed?c.check.at:0))
+   return json({sport,now:Date.now(),revision,lastAttempt:checks[0]?.attempted||0,lastSuccess,lastChange:revision,checks})
+  }
   if(y&&/^[A-Z0-9]{1,12}$/.test(key)&&/^\d{4}$/.test(y))return json({rows:this.rows('code=? AND season=?',key,y)})
   if(!dateValid(key))return absent()
   // The object binding is internal. This method is never exposed by the
@@ -84,45 +95,60 @@ export class SportCenter {
    return json({ok:true})
   }
   const stamp=Date.now(),days=(Date.parse(key)-Date.parse(dateOf(stamp)))/dayMs
-  const interval=days===0?120000:3600000
+  const archive=new URL(req.url).searchParams.get('archive')==='1'&&days< -3
+  const interval=days===0?120000:58*60000
   const info=this.db.exec('SELECT attempted,changed FROM refresh WHERE day=?',key).toArray()[0]
   const check=this.db.exec('SELECT summary FROM checks WHERE day=?',key).toArray()[0]
-  const due=days>=-3&&days<=7&&stamp-(info?.attempted||0)>=interval
+  const checkInfo=check?JSON.parse(check.summary):null
+  const incomplete=info?.attempted&&info.attempted!==checkInfo?.at
+  const due=(archive||days>=-3&&days<=7)&&stamp-(info?.attempted||0)>=(incomplete?90000:interval)
   if(due)this.db.exec('INSERT INTO refresh(day,attempted) VALUES (?,?) ON CONFLICT(day) DO UPDATE SET attempted=excluded.attempted',key,stamp)
-  return json({rows:this.rows('day=?',key),due,attempted:due?stamp:info?.attempted||null,changed:info?.changed||null,check:check?JSON.parse(check.summary):null})
+  return json({rows:this.rows('day=?',key),due,attempted:due?stamp:info?.attempted||null,changed:info?.changed||null,check:checkInfo})
  }
 }
 // Only the parent Worker owns static assets. Provider requests and writes
 // belong to its execution context, independent of a visitor closing the tab.
-async function sync(env,s,date,previous,stamp){
- const report={at:stamp,status:'archive_unavailable',requests:0,received:0}
+async function sync(env,s,date,previous,stamp,prior,task,batch){
+ const report={at:stamp,status:'archive_unavailable',requests:0,received:0,task}
  let rows=[]
  try{
-  const [cat,base]=await Promise.all([catalog(env,s),daily(env,s,date)])
+  const [cat,base]=await Promise.all([catalog(env,s),daily(env,s,date,batch)])
   report.scheduled=base.rows.length
   report.status='feed_unavailable'
-  rows=await latest(mergeUpdates(base,previous,cat).rows,date,s,cat,report)
+  const existing=mergeUpdates(base,previous,cat).rows
+  const scoreChanges=task==='archive'?[]:await latest(existing,date,s,cat,report)
+  const budget=task==='archive'?3:task==='calendar'?2:3
+  rows=await enrich(existing,scoreChanges,s,report,prior,budget)
   if(report.received)report.status=rows.length?'updated':'no_changes'
   else if(!report.requests)report.status='no_eligible_events'
- }catch{}
+ }catch{report.failed=true}
  report.updated=rows.length
  const saved=await getStub(env,s).fetch('https://center/'+s+'/'+date,{method:'POST',body:JSON.stringify({stamp,rows,report})})
  if(!saved.ok)throw Error('Sports snapshot failed')
 }
-export async function refreshSports(env){
- const date=dateOf(Date.now())
- return Promise.allSettled(sports.map(s=>changes(env,s,date)))
+// The Worker has one cron for the public centers. Three runs cover every sport.
+// On each run 1x today + 1x previous/upcoming + 1x historical page. The worst
+// case incl. internal requests stays within 50 subrequests on a free Worker.
+export async function refreshSports(env,stamp=Date.now()){
+ const {sport:s,today,secondary,cycle}=plan(stamp)
+ const cat=await catalog(env,s)
+ const older=historicalDay(cat,today,cycle)
+ const work=[[today,'current'],[secondary,'calendar']]
+ if(older&&dateValid(older))work.push([older,'archive'])
+ const batch=new Map()
+ const results=await Promise.allSettled(work.map(([d,task])=>changes(env,s,d,null,task,batch)))
+ if(results.some(r=>r.status==='rejected'||r.value?.offline))throw Error('One or more sports refreshes failed')
 }
-async function changes(env,s,key,ctx){
+async function changes(env,s,key,ctx,task='visitor',batch){
  try{
   if(env.SPORT_CENTER){
-   const r=await getStub(env,s).fetch('https://center/'+s+'/'+key)
+   const r=await getStub(env,s).fetch('https://center/'+s+'/'+key+(task==='archive'?'?archive=1':''))
    if(r.ok){
     const {due,...data}=await r.json()
     if(due){
-     const task=sync(env,s,key,data.rows,data.attempted)
-     if(ctx?.waitUntil)ctx.waitUntil(task)
-     else await task
+     const job=sync(env,s,key,data.rows,data.attempted,data.check,task,batch)
+     if(ctx?.waitUntil)ctx.waitUntil(job)
+     else await job
     }
     return data
    }
@@ -132,6 +158,11 @@ async function changes(env,s,key,ctx){
 }
 export async function sportAPI(request,env,ctx){
  const path=new URL(request.url).pathname
+ const status=path.match(/^\/api\/center-status\/(FB|BB|VB)$/)
+ if(status){
+  if(!env.SPORT_CENTER)return json({offline:true},503)
+  return getStub(env,status[1]).fetch('https://center/'+status[1]+'/status')
+ }
  const updates=path.match(/^\/api\/center-state\/(FB|BB|VB)\/(20\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
  if(updates){
   const [,s,key]=updates
@@ -154,8 +185,19 @@ export async function sportAPI(request,env,ctx){
    if(!meta?.seasons?.[y])continue
    const data=meta.pack?(await read(env,'pack/'+meta.pack))[key]?.[type]:await read(env,type+'/'+key)
    if(!data)return absent()
-   if(type==='details')return json(data)
    const patch=await changes(env,s,key)
+   if(type==='details'){
+    const games={...data.games}
+    for(const m of patch.rows){
+     const d=games[m.id]
+     if(!m.observed||d&&!matches({...d,id:m.id,code,season:y},m))continue
+     const {quotes,...facts}=m.observed
+     games[m.id]={...(d||{id:m.id,home:m.home,away:m.away,code,season:y,date:m.date}),...facts,
+      ...(d?.stats||facts.stats?{stats:{...d?.stats,...facts.stats}}:{}),
+      ...(quotes?.length?{priceTrail:[...(d?.priceTrail||[]),...quotes]}:{})}
+    }
+    return json({...data,games})
+   }
    return json(mergeUpdates(data,patch.rows,cat))
   }
  }
