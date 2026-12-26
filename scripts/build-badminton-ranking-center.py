@@ -117,6 +117,28 @@ def publish_refresh(rows,source_health,out=OUT,**kwargs):
  build(rows,out=out,**kwargs)
  return {'status':'rebuilt'}
 
+def feed_receipt(state,now,today):
+ # The runner's approved feed file is temporary. Persist its real clock
+ # and outcome so later hourly archive reads do not imply another fetch.
+ if not isinstance(state,dict) or state.get('checkedDay')!=today.isoformat():return None
+ fingerprint=state.get('feedFingerprint')
+ if not isinstance(fingerprint,str) or not re.fullmatch('[a-f0-9]{64}',fingerprint):return None
+ try:
+  checked=dt.datetime.fromisoformat(state['checkedAt'])
+  if (not checked.tzinfo or checked>now or
+      checked.astimezone(dt.timezone(dt.timedelta(hours=7))).date()!=today):return None
+ except (ValueError,TypeError,KeyError,OverflowError):return None
+ if state.get('status') not in ('attempted','staged','unchanged','empty','http_error','retained_previous'):return None
+ result={'checkedDay':today.isoformat(),'checkedAt':checked.isoformat(),'status':state['status']}
+ for k in ('requestsAttempted','httpStatus','received','validated','deduplicated'):
+  if type(state.get(k)) is int and 0<=state[k]<=1000000:result[k]=state[k]
+ if state['status'] in ('staged','unchanged'):
+  try:day=R['date'](state.get('publishedDate'))
+  except (TypeError,ValueError):return None
+  if day>today:return None
+  result['publishedDate']=day.isoformat()
+ return result
+
 def hourly_assets(read_committed,scoped,now,root=ROOT):
  """Project only approved BWF evidence onto the actual recovered boards.
 
@@ -130,15 +152,17 @@ def hourly_assets(read_committed,scoped,now,root=ROOT):
  def optional(path):
   try:return read(path)
   except FileNotFoundError:return None
- changes={}
+ changes={};receipt=None
  feed_path='data/badminton-ranking-feed-status.json'
  feed=root/feed_path
  if feed.is_file() and not feed.is_symlink():
   # Keep the attempt fingerprint private so subsequent jobs respect the
   # once-per-Bangkok-day quota. No endpoint or raw response enters Git.
-  state=json.loads(feed.read_bytes())
-  if state.get('checkedDay')==today.isoformat() and re.fullmatch('[a-f0-9]{64}',state.get('feedFingerprint','')):
-   changes[feed_path]=R['row_bytes']({k:state[k] for k in ('checkedDay','feedFingerprint')})+b'\n'
+  try:state=json.loads(feed.read_bytes())
+  except (OSError,ValueError):state=None
+  receipt=feed_receipt(state,now,today)
+  if receipt:
+   changes[feed_path]=R['row_bytes']({**receipt,'feedFingerprint':state['feedFingerprint']})+b'\n'
  with tempfile.TemporaryDirectory() as directory:
   base=pathlib.Path(directory)
   store=base/'data'/R['STORE'].name
@@ -148,6 +172,12 @@ def hourly_assets(read_committed,scoped,now,root=ROOT):
    raw=optional(p.relative_to(base).as_posix())
    if raw is not None:p.write_bytes(raw)
   observations,health=R['ingest_exports'](today,root/'data/badminton-ranking-inbox',store)
+  if receipt:
+   health['feed']=receipt
+   if health['status']=='not_configured':
+    if receipt['status']=='empty':health['status']='partial'
+    elif any(r['publishedDate']==receipt.get('publishedDate') for r in observations):health['status']='ok'
+    else:health['status']='failed'
   out=base/'dist/badminton-ranking'
   atomic(out/'source-health.json',{'checkedAt':now.isoformat(),**health,
          'categories':R['ranking_health'](observations,today),'source':'https://extranet-api.bwf.sport/'})

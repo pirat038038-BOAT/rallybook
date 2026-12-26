@@ -91,6 +91,18 @@ def freshness(rows,generated_at,today,quotes=None):
  fields=('fresh','stale','missing','unverified')
  def counts(c):return {k:c[k]for k in fields}
  return {'eligible':len(active),**counts(totals),'providers':[{'provider':p,'eligible':sum(c.values()),**counts(c)}for p,c in sorted(providers.items())],'gaps':sorted(gaps,key=lambda r:(r['date']or '',r['time']or '',r['id']or ''))}
+def explicit_walkover(r):
+ proof=r.get('resultEvidence')
+ if (r.get('status')!='completed' or r.get('statusDetail')!='walkover' or r.get('sourceConflicts')
+     or r.get('provider')!='Scores24' or not isinstance(proof,dict) or proof.get('provider')!='Scores24'
+     or proof.get('basis')!='native_explicit_walkover' or proof.get('sourceStatusCode')!='91'
+     or not r.get('id') or proof.get('sourceMatchId')!=r['id'] or not r.get('source')
+     or proof.get('source')!=r['source'] or proof.get('historySource')!=r['source']
+     or type(proof.get('reversed')) is not bool or type(proof.get('sourceWinner')) is not int
+     or proof['sourceWinner'] not in (1,2) or type(r.get('winner')) is not int
+     or r.get('score')!=[None,None] or r.get('periodScores')!=[[],[]]):return False
+ return r['winner']==(3-proof['sourceWinner'] if proof['reversed'] else proof['sourceWinner'])
+
 def regular_game_eligible(r):
  return r.get('status')=='completed' and not r.get('sourceConflicts') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|awarded|default',str(r.get('statusDetail') or ''),re.I)
 def valid_games(r):
@@ -201,7 +213,9 @@ def calendar_proof(r,now):
  return p
 def column_gaps(rows,generated_at):
  now=timestamp(generated_at);active=[r for r in rows if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
- played=[r for r in rows if r.get('status') in ('live','completed') and not r.get('sourceConflicts')]
+ # An explicitly awarded walkover has a winner but no points played.
+ awarded=[r for r in rows if explicit_walkover(r)]
+ played=[r for r in rows if r.get('status') in ('live','completed') and not r.get('sourceConflicts') and not explicit_walkover(r)]
  finished=[r for r in rows if regular_game_eligible(r)]
  def text(v):return isinstance(v,str) and bool(v.strip()) and v.strip().casefold() not in ('unknown','n/a','-','tbd','tba','ไม่ระบุ','ไม่มีข้อมูล','null','none')
  def calendar_text(r,k):
@@ -269,7 +283,7 @@ def column_gaps(rows,generated_at):
  ('participantB',rows,lambda r:text(r.get('b')),['Scores24','SportsAPI','BWF']),
  ('status',rows,lambda r:r.get('status') in ('scheduled','live','completed','postponed','cancelled'),['Scores24','SportsAPI','Betapilive']),
  ('score',played,pair,['Scores24','SportsAPI','Badminton API']),
- ('winner',finished,confirmed_winner,['Scores24','SportsAPI','Badminton API']),
+ ('winner',finished+awarded,lambda r:confirmed_winner(r) or explicit_walkover(r),['Scores24','SportsAPI','Badminton API']),
  ('gameScores',finished,valid_games,['Scores24','SportsAPI','Badminton API']),
  ('game1',finished,lambda r:game_cell(r,0),['Scores24','SportsAPI','Badminton API']),
  ('game2',finished,lambda r:game_cell(r,1),['Scores24','SportsAPI','Badminton API']),

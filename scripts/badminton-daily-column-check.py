@@ -35,7 +35,7 @@ def dated_board_health(board,day,now):
             unverified.add(p);continue
         stamp=Q['timestamp'](r.get('checkedAt'))
         if not stamp or stamp>now:unverified.add(p);continue
-        if now-stamp<=dt.timedelta(minutes=90):fresh.add(p)
+        if now-stamp<=dt.timedelta(minutes=60):fresh.add(p)
         else:stale.add(p)
     return dict(status='fresh_dated_board' if fresh else 'no_verified_fresh_dated_board',
         freshProviders=sorted(fresh),staleProviders=sorted(stale-fresh),unverifiedProviders=sorted(unverified-fresh-stale),
@@ -103,6 +103,10 @@ def audit(board,sidecar,day,now,*,visible=False):
             side='A' if i==0 else 'B'
             reason_counts[(side,cause)]+=1
             provider_reasons[primary(row)][(side,cause)]+=1
+        profiles=entry.get('profiles') if reason is None else None
+        row['bwfProfiles']=R['verified_profile_sides'](row,profiles,now.astimezone(BKK).date())
+        if visible and raw.get('bwfProfiles')!=row['bwfProfiles']:
+            raise ValueError('profile_projection_mismatch')
         rows.append(row)
     def reasons(counts):
         return {side:{cause:n for (s,cause),n in sorted(counts.items()) if s==side} for side in ('A','B')}
@@ -119,7 +123,7 @@ def audit(board,sidecar,day,now,*,visible=False):
                 result.append(dict(column=name,eligible=len(eligible),
                                    missing=sum(not test(r) for r in eligible),sources=sources))
             for i,side in enumerate('AB'):
-                metric('profile'+side,items,lambda r:bool(R['profile_links'](r,i)),['BWF'])
+                metric('profile'+side,items,lambda r:bool(R['profile_links'](r,i,now.astimezone(BKK).date())),['BWF'])
             for c in result:
                 if c['column']=='freshVerifiedWinner':c['missing']=sum(not r['verifiedFresh'] for r in active)
             metric('dailyPair',items,Q['priced'],['Scores24','MoviOdds'])
@@ -280,7 +284,9 @@ def self_test():
     assert dated_board_health(dict(sourceHealth=[fresh]),day,now)['freshProviders']==['Scores24']
     for change in ({'retainedObservation':True},{'status':'partial'},{'status':'failed'},{'checkedAt':None},{'date':'2026-12-07'},{'scope':'exact_fixture_detail'},{'checkedAt':(now+dt.timedelta(minutes=1)).isoformat()}):
         assert dated_board_health(dict(sourceHealth=[dict(fresh,**change)]),day,now)['status']=='no_verified_fresh_dated_board'
-    assert dated_board_health(dict(sourceHealth=[dict(fresh,checkedAt=(now-dt.timedelta(hours=2)).isoformat())]),day,now)['staleProviders']==['Scores24']
+    for seconds,state in ((3600,'freshProviders'),(3600.001,'staleProviders'),(7200,'staleProviders')):
+        evidence=dict(fresh,checkedAt=(now-dt.timedelta(seconds=seconds)).isoformat())
+        assert dated_board_health(dict(sourceHealth=[evidence]),day,now)[state]==['Scores24']
     baseline=dict(report,columns=[dict(column='x',eligible=10,available=5),dict(column='y',eligible=0,available=0)])
     updated=dict(report,columns=[dict(column='x',eligible=20,available=8),dict(column='y',eligible=1,available=1)])
     changes=compare(baseline,updated)['columns']

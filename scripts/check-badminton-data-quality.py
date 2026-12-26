@@ -274,3 +274,16 @@ for field in ('tournamentLevel','tournamentSeries'):
  assert next(x for x in Q['column_gaps']([with_calendar],now) if x['column']==field)['missing']==1
  assert next(x for x in Q['column_gaps']([dict(level_row,sourceConflicts=True)],now) if x['column']==field)['missing']==1
 print('PASS: independent verified tournament level and series coverage')
+
+# Count only independently confirmed walkover winners. No game was played.
+walk=dict(base,id='scores24-badminton-44',provider='Scores24',statusDetail='walkover',winner=1,
+          score=[None,None],periodScores=[[],[]],source='https://scores24.live/en/badminton/m-test')
+walk['resultEvidence']=dict(sourceMatchId=walk['id'],source=walk['source'],historySource=walk['source'],
+    provider='Scores24',basis='native_explicit_walkover',sourceWinner=2,reversed=True,sourceStatusCode='91')
+assert Q['explicit_walkover'](walk)
+for patch in (dict(winner=2),dict(sourceConflicts=True),dict(score=[2,0]),dict(id='other')):
+ assert not Q['explicit_walkover'](dict(walk,**patch))
+audit={x['column']:x for x in Q['column_gaps']([walk,base],now)}
+assert audit['winner']['eligible']==2 and audit['winner']['missing']==0
+assert audit['score']['eligible']==audit['gameScores']['eligible']==1
+print('PASS: a confirmed walkover has one winner and no eligible played-score cells')

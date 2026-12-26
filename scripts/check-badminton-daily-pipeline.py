@@ -113,3 +113,73 @@ with tempfile.TemporaryDirectory() as temp:
     assert send([], 12)['status'] == 'empty_retained' and A['read'](path_op)['matches'] == retained
     assert path.read_bytes() == original
 print('PASS: partial day, BWF receipts, partner order, duplicates, review, independent failures, retained clocks and browser publication')
+
+# Replay the saved Scores24 query schema, moving one example to the precise
+# UTC/Bangkok date boundary. No fixture is created from calendar ranges.
+S = runpy.run_path(str(HERE / 'scores24-sports.py'))
+query = json.loads((HERE.parent / 'data/scores24-fixtures/badminton.json').read_text())
+group = query['state']['data']['data'][0]
+kept = group['matches'][0]
+source_day = '2026-12-25'
+source_url = 'https://scores24.live/en/badminton/' + source_day
+moved = dict(kept, id=76543, matchDate=source_day+'T17:00:00Z', status={'name': 'scheduled'},
+             isFinished=False, resultScore=None, resultScores=[], winner=None)
+header = dict(query['queryKey'][0], query={'date_between[]': [source_day+' 00:00:00', source_day+' 23:59:59']})
+
+
+def dated(*boards):
+    queries = [dict(queryKey=[header], state={'data': {'data': groups}}) for groups in boards]
+    body = 'window.__REACT_QUERY_STATE__=JSON.parse('+json.dumps(json.dumps(dict(queries=queries)))+')'
+    return S['parse_daily_board'](body, 'badminton', source_day, stamp, source_url)
+
+
+rows, source = dated([], [dict(group, matches=[moved])], [dict(group, matches=[moved])])
+assert len(rows) == 1 and source['received'] == 2 and source['identicalDuplicates'] == 1
+assert rows[0]['date'] == day and rows[0]['time'] == '00:00'
+A['record_crossings'](rows, source)
+direct = dict(provider='Scores24', date=day, status='ok', matches=0, checkedAt=stamp,
+              source='https://scores24.live/en/badminton/'+day)
+projected = A['primary'](day, [direct, source], rows, rows, now)[0]
+assert projected['boardStatus'] == 'empty' and projected['status'] == 'partial'
+assert projected['movedIn'] == projected['received'] == projected['validated'] == 1
+assert A['primary'](day, [source], rows, rows, now)[0]['received'] == 1
+assert A['primary'](source_day, [source], rows, [], now)[0]['movedOut'] == 1
+
+
+def recover(r, receipt):
+    return H['merge_day']('badminton', day, now, dict(prior, matches=[]),
+                          dict(candidate, matches=[r]), dict(meta, sources=[direct, receipt]), history)
+
+
+published = recover(rows[0], source)[0]
+assert published['connectionStatus'] == 'partial' and published['matches'] == rows
+assert published['sourceHealth'][0] == direct and published['sourceHealth'][1]['sourceDate'] == source_day
+assert published['sourceHealth'][1]['scope'] == 'adjacent_fixture'
+for row, origin in [(dict(rows[0], **change), source) for change in (
+        dict(aId='unknown'), dict(round='Another'), dict(start=day+'T07:00:00+07:00'),
+        dict(sourceBoardDate=day), dict(score=['2','0']), dict(sourceConflicts=[{}]))] + [
+        (rows[0], dict(source, **change)) for change in (
+            dict(source=source_url+'/other'), dict(retainedObservation=True),
+            dict(checkedAt='2026-12-25T01:00:00+07:00'), dict(matches=0))]:
+    try:
+        recover(row, origin)
+    except ValueError as error:
+        assert str(error) == 'no_verified_source_for_day'
+    else:
+        raise AssertionError('A changed or stale cross-date fixture was accepted')
+assert A['reconcile_crossings']([*rows, dict(rows[0], date=source_day)], [source]) == []
+assert source['status'] == 'partial' and source['crossingReview'] == [rows[0]['id']]
+bad = dict(moved, teams=[moved['teams'][0]]*2)
+isolated, rejected = dated([dict(group, matches=[moved, bad, dict(moved,id=76544)])])
+assert [x['id'] for x in isolated] == ['scores24-badminton-76544'] and rejected['status'] == 'partial'
+_, incomplete = dated([dict(group, matches=[moved, moved, dict(bad,id=76544)])])
+assert incomplete['identicalDuplicates']==1 and incomplete['conflictingIds']==0
+try:
+    dated([dict(league=group['league'])])
+except ValueError:
+    pass
+else:
+    raise AssertionError('Missing fixture array was reported as an empty board')
+assert A['primary']('2026-12-27', [dict(provider='AiScore', status='failed')], [], [], now)[2]['status'] == 'unknown'
+assert A['supplement']('OddsPapi', dict(status='empty_retained', checkedAt=stamp), day, now)['status'] == 'unknown'
+print('PASS: dated parser replay, duplicate quarantine, retained UTC provenance and Bangkok midnight publication')

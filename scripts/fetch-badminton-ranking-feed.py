@@ -31,7 +31,7 @@ def read_document(path):
 
 
 def approved_rows(payload, today):
-    if (not isinstance(payload, dict) or payload.get('schema') != 1
+    if (not isinstance(payload, dict) or type(payload.get('schema')) is not int or payload.get('schema') != 1
             or payload.get('authorized') is not True or not isinstance(payload.get('rows'), list)
             or not payload['rows']):
         raise ValueError('invalid_export')
@@ -69,7 +69,16 @@ def stage(url, approved, *, inbox=RANKING['EXPORTS'], archive=RANKING['STORE'],
             raw = response.read(LIMIT + 1)
         if len(raw) > LIMIT:
             raise ValueError('response_too_large')
-        rows = approved_rows(json.loads(raw.decode('utf-8-sig')), today)
+        payload = json.loads(raw.decode('utf-8-sig'))
+        if (isinstance(payload, dict) and type(payload.get('schema')) is int and payload.get('schema') == 1
+                and payload.get('authorized') is True and isinstance(payload.get('rows'), list)):
+            outcome['received'] = len(payload['rows'])
+            if not outcome['received']:
+                outcome.update(status='empty', validated=0, deduplicated=0)
+                write_document(state, outcome)
+                return {k: v for k, v in outcome.items() if k != 'feedFingerprint'}
+        rows = approved_rows(payload, today)
+        outcome.update(validated=outcome['received'], deduplicated=outcome['received'] - len(rows))
         dates = {row['publishedDate'] for row in rows}
         if len(dates) != 1:
             raise ValueError('single_publication_required')

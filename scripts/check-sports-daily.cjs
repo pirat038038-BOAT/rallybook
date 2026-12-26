@@ -139,13 +139,27 @@ assert(verifiedCell.includes('https://bwfbadminton.com/player/12345'));
 assert.deepEqual(S.badmintonProfileLinks({...bm,bwfRanks:[null,null]},0),[]);
 {
  const pair={...bm,gender:'mixed',discipline:'doubles',aId:'first',bId:'second'};
- const lookup=(a,b)=>S.verifiedDailyRanks(pair,{...rd,matches:{[pair.id]:{binding:pair,ranks:[a,b]}}},pair.date,new Date('2026-11-30T00:00:00+07:00'));
+ const pairBinding=Object.fromEntries(Object.keys(binding).map(k=>[k,pair[k]]));
+ const lookup=(a,b)=>S.verifiedDailyRanks(pair,{...rd,matches:{[pair.id]:{binding:pairBinding,ranks:[a,b]}}},pair.date,new Date('2026-11-30T00:00:00+07:00'));
  const left={...br,bwfId:'11+2'},right={...br,bwfId:'3+4'};
  const ranks=lookup(left,right);
  assert.deepEqual(S.badmintonProfileLinks({...pair,bwfRanks:ranks},0),['https://bwfbadminton.com/player/2','https://bwfbadminton.com/player/11']);
  for(const id of ['1','1+1','1+0','1+2+3','2+<img>','01+2'])assert.equal(lookup({...left,bwfId:id},right)[0],null);
  assert.deepEqual(lookup(left,{...right,bwfId:'4+11'}),[null,null]);
  assert.deepEqual(lookup(left,{...right,publishedDate:'2026-11-24'}),[null,null]);
+ const earlier={bwfId:'11+2',publishedDate:'2026-10-01',participantKey:'Scores24|badminton|mixed|doubles|first',source:br.source};
+ const project=(profiles,bound=pairBinding,ranks=[null,null])=>S.badmintonDailyBoard({board:{...rd,matches:[pair]},date:pair.date,
+  ranks:{...rd,matches:{[pair.id]:{binding:bound,ranks,profiles}}},now:Date.parse('2026-11-30T10:00:00+07:00')}).rows[0];
+ const old=project([earlier,null]);
+ assert.deepEqual(old.bwfRanks,[null,null]);
+ assert.equal(S.badmintonProfileLinks(old,0).length,2);
+ assert.match(S.table([old],'badminton'),/ยังไม่ยืนยันอันดับ/);
+ for(const change of [{bwfId:'11'},{participantKey:earlier.participantKey+'x'},{source:'https://example.com/'},{publishedDate:pair.date},{publishedDate:'2026-02-30'}]){
+  assert.deepEqual(project([{...earlier,...change},null]).bwfProfiles,[null,null]);
+ }
+ assert.deepEqual(project([earlier,null],{...pairBinding,start:'other'}).bwfProfiles,[null,null]);
+ assert.deepEqual(project([earlier,null],pairBinding,[null,{...right,bwfId:'2+3'}]).bwfProfiles,[null,null]);
+ assert.deepEqual(project([earlier,{...earlier,participantKey:'Scores24|badminton|mixed|doubles|second'}]).bwfProfiles,[null,null]);
  const native={...pair,provider:'BWF import',source:'https://bwf.tournamentsoftware.com/tournament/event',category:'XD',id:'bwf-badminton-event-match',sourceEventId:'event',sourceMatchId:'match',aId:'101+202',bId:'303+404'};
  assert.equal(S.badmintonProfileLinks(native,1).length,2);
  for(const patch of [{aId:'101+303'},{sourceConflicts:true},{provider:'Scores24'},{source:'https://bwf.tournamentsoftware.com.evil.invalid/tournament/event'}])assert.deepEqual(S.badmintonProfileLinks({...native,...patch},1),[]);

@@ -83,6 +83,87 @@ class Finals(unittest.TestCase):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 R['detail'](dict(self.raw, **patch), AT, C['S']['normalize'])
 
+    def test_explicit_walkover(self):
+        raw = dict(self.raw, status=dict(code='91', name='walkover'), winner=2,
+                   resultScores=[], resultScore=None, teams=self.raw['teams'][::-1])
+        parse = lambda m: R['detail'](m, AT, C['S']['normalize'])
+        event = parse(raw)
+        update = R['verified'](self.row, event, NOW)
+        self.assertEqual((update['status'], update['statusDetail'], update['winner']), ('completed', 'walkover', 1))
+        self.assertEqual(update['score'], [None, None])
+        self.assertEqual(update['periodScores'], [[], []])
+        self.assertEqual(update['resultEvidence']['sourceWinner'], 2)
+        self.assertEqual(update['resultEvidence']['basis'], 'native_explicit_walkover')
+        self.assertFalse(R['VALID'](update))
+        self.assertFalse(R['pending'](update, DAY, NOW))
+        prior = dict(self.row, status='unconfirmed', statusDetail='walkover')
+        self.assertEqual(R['verified'](prior, event, NOW)['winner'], 1)
+        with self.assertRaises(ValueError):
+            R['verified'](prior, self.event, NOW)
+        self.assertFalse(R['pending'](dict(prior, statusDetail='retired'), DAY, NOW))
+        for patch in (dict(winner=True), dict(winner=0), dict(winner=None), dict(isLive=True),
+                      dict(status=dict(code='92', name='retired')), dict(status=dict(code='91', name='ended')),
+                      dict(resultScore='2:0'), dict(resultScores=[dict(type='1', value='21:0')])):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                parse(dict(raw, **patch))
+        for patch in (dict(status='live'), dict(score=['0', '0']), dict(start=DAY+'T02:55:00Z', time='09:55')):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                R['verified'](dict(self.row, **patch), event, NOW)
+        with self.assertRaises(ValueError):
+            R['detail'](raw, AT, C['S']['normalize'], history_source=self.row['source'])
+
+    def test_team_history_reuses_page_without_second_request(self):
+        other = dict(self.raw, id='456', slug='10-12-2026-a-c', matchDate=DAY+'T04:00:00Z',
+                     teams=[self.raw['teams'][0], dict(id='53', name='Five / Six')])
+        candidate = R['detail'](other, AT, C['S']['normalize'])
+        next_row = dict(self.row, **{k:candidate[k] for k in ('sourceContexts','source','id','b','bId','start','time')})
+        def replay(events, team='home', main=None):
+            calls = []
+            def fetch(url, ttl):
+                calls.append(url)
+                if url != self.row['source']:
+                    raise TimeoutError()
+                return page(main or self.raw), AT
+            def queries(body):
+                key = dict(_id='matchesTeamMatches', path=dict(sportSlug='badminton', matchSlug=SLUG),
+                           query=dict(teamType=team, status='finished'))
+                result = dict(edges=[dict(node=m) for m in events])
+                return C['queries'](body)+[dict(queryKey=[key], state=dict(data=dict(data=result)))]
+            docs = {PATH:encode(dict(sport='badminton', date=DAY, matches=[self.row,next_row])),
+                    R['HISTORY']:encode(dict(matches=dict(badminton={})))}
+            def read(path):
+                if path not in docs:
+                    raise FileNotFoundError(path)
+                return docs[path]
+            assets = R['refresh'](read, NOW, dict(C, fetch=fetch, queries=queries), clock=lambda:NOW)
+            self.assertLessEqual(len(calls), 2)
+            rows = json.loads(gzip.decompress(assets.get(PATH,docs[PATH])))['matches']
+            return rows, calls
+        rows, calls = replay([other,other])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([r['winner'] for r in rows], [1,1])
+        self.assertEqual(rows[1]['resultEvidence']['historySource'], self.row['source'])
+        self.assertEqual(rows[1]['source'], next_row['source'])
+        conflict = dict(other, resultScores=[dict(type='1',value='21:18'), *other['resultScores'][1:]])
+        self.assertEqual(replay([other,conflict])[0][1], next_row)
+        self.assertEqual(replay([other],team='away')[0][1], next_row)
+        self.assertEqual(replay([other],main=dict(self.raw,id='789'))[0][1], next_row)
+        self.assertEqual(replay([dict(other,matchDate=DAY+'T05:20:00Z')])[0][1], next_row)
+
+    def test_older_archive_does_not_expand_request_window(self):
+        now = NOW + dt.timedelta(days=26)
+        docs = {PATH:encode(dict(sport='badminton', date=DAY, matches=[self.row])),
+                R['HISTORY']:encode(dict(matches=dict(badminton={})))}
+        def read(path):
+            if path not in docs:
+                raise FileNotFoundError(path)
+            return docs[path]
+        def replay():
+            return R['refresh'](read, now, dict(C, fetch=self.fail), clock=lambda:now)
+        self.assertNotIn(PATH,replay())
+        docs[R['HISTORY']] = encode(dict(matches=dict(badminton={self.row['id']:self.event})))
+        self.assertIn(PATH,replay())
+
     def test_december_archive(self):
         # Later hourly checks can fill more rows. Every accepted final must
         # remain tied to its native match, observation time and complete games.

@@ -65,5 +65,11 @@ with tempfile.TemporaryDirectory() as temp:
     changed = {**rows[0], 'points': 3}
     assert check(3, [changed])['status'] == 'retained_previous'
     assert check(4, rows)['status'] == 'unchanged'
+    empty = check(5, [])
+    assert empty['status'] == 'empty' and empty['received'] == empty['validated'] == 0
+    duplicate = check(6, [rows[0], rows[0]])
+    assert duplicate['status'] == 'unchanged'
+    assert duplicate['received'] == duplicate['validated'] == 2 and duplicate['deduplicated'] == 1
+    assert check(7, [dict(rows[0], source='https://other.invalid')])['status'] == 'retained_previous'
     assert feed_file.read_bytes() == before and URL.encode() not in state.read_bytes()
 print('PASS: one approved fetch per Bangkok day, five Top 200 groups, incremental fill, and retained archive on conflict')

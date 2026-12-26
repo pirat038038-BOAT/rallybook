@@ -149,6 +149,22 @@ with tempfile.TemporaryDirectory() as tmp:
  missing=B['hourly_assets'](read,scoped,now,root)
  assert set(missing)=={'dist/badminton-ranking/source-health.json'}
  assert json.loads(next(iter(missing.values())))['status']=='not_configured'
+ state='data/badminton-ranking-feed-status.json'
+ receipt=dict(checkedDay=day,checkedAt='2026-12-10T01:00:00+00:00',status='empty',
+              feedFingerprint='a'*64,received=0,validated=0,deduplicated=0,endpoint='private-url')
+ (root/state).write_text(json.dumps(receipt))
+ attempt=B['hourly_assets'](read,scoped,now,root)
+ public=json.loads(attempt['dist/badminton-ranking/source-health.json'])
+ assert public['status']=='partial' and public['feed']['status']=='empty'
+ assert public['feed']['checkedAt']==receipt['checkedAt'] and public['feed']['received']==0
+ assert 'feedFingerprint' not in public['feed'] and 'private-url' not in str(attempt)
+ assert json.loads(attempt[state])['feedFingerprint']==receipt['feedFingerprint']
+ assert not B['feed_receipt'](dict(receipt,checkedAt='2026-12-10T03:00:00Z'),now,now.date())
+ assert not B['feed_receipt'](dict(receipt,status='not-an-outcome'),now,now.date())
+ (root/state).write_text(json.dumps(dict(receipt,status='http_error',httpStatus=503)))
+ failed=B['hourly_assets'](read,scoped,now,root)
+ assert json.loads(failed['dist/badminton-ranking/source-health.json'])['status']=='failed'
+ (root/state).write_text(json.dumps(dict(receipt,status='staged',publishedDate='2026-12-08',received=1,validated=1)))
  for i,pub in enumerate(['2026-12-01','2026-12-08']):
   data=[dict(base,publishedDate=pub,source='https://bwfbadminton.com/rankings/',rank=12-i,
              points=200,participantKey='Test|badminton|men|singles|101')]
@@ -161,6 +177,15 @@ with tempfile.TemporaryDirectory() as tmp:
  assert json.loads(gzip.decompress(assets['dist/badminton-ranking/MS/2026-12-08.json.gz']))['weeklyDate']=='2026-12-01'
  committed.update(assets)
  assert sidecar not in B['hourly_assets'](read,scoped,now,root)
+ # A later runner only has the authorized archive and the persisted
+ # receipt. Absence of the prior runner's inbox is not a failed fetch.
+ next_root=root/'runner'
+ (next_root/'data').mkdir(parents=True)
+ (next_root/state).write_bytes(assets[state])
+ repeated=B['hourly_assets'](read,scoped,now+dt.timedelta(hours=1),next_root)
+ retained=json.loads(repeated['dist/badminton-ranking/source-health.json'])
+ assert retained['status']=='ok' and retained['feed']['checkedAt']==receipt['checkedAt']
+ assert retained['storedObservations']==2 and sidecar not in repeated
  # A lost board or a temporarily incomplete binding cannot remove a
  # previously published projection, even with a nonempty ranking archive.
  empty={board:gzip.compress(json.dumps(dict(sport='badminton',date=day,matches=[])).encode())}
@@ -168,6 +193,7 @@ with tempfile.TemporaryDirectory() as tmp:
  disputed={board:gzip.compress(json.dumps(dict(sport='badminton',date=day,matches=[fixture,dict(fixture,aId='conflict')])).encode())}
  review=B['hourly_assets'](read,disputed,now,root)
  assert json.loads(gzip.decompress(review[sidecar]))['matches']['m1']['ranks']==[None,None]
+ assert 'profiles' not in json.loads(gzip.decompress(review[sidecar]))['matches']['m1']
  existing=json.loads(gzip.decompress(assets[sidecar]))
  first=existing['matches']['m1']
  partial={'m2':dict(first,binding=dict(first['binding'],aId='303'))}
@@ -182,6 +208,8 @@ with tempfile.TemporaryDirectory() as tmp:
  projected=B['hourly_assets'](read,scoped,now,root)
  updated=json.loads(gzip.decompress(projected[sidecar]))['matches']['m1']
  assert updated['ranks']==[None,None] and updated['previousRanks']==first['ranks']
+ assert updated['profiles']==first['profiles'] and updated['profiles'][0]['publishedDate']=='2026-12-08'
+ assert not any(k in updated['profiles'][0] for k in ('rank','points'))
  # A failed archive cannot clear the last dated projection.
  committed['data/badminton-ranking-snapshots.json']=b'{broken'
  committed.pop('data/badminton-ranking-snapshots-backup.json')

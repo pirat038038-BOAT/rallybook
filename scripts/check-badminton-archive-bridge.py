@@ -86,3 +86,28 @@ conflict=dict(saved,sides=[dict(saved['sides'][0],price=1.9),saved['sides'][1]])
 assert M['stored_pair'](empty_with(saved,conflict),now) is None
 assert M['stored_pair'](dict(empty_with(saved),sourceConflicts=[{}]),now) is None
 print('PASS: fresh canonical quote recovery without archive, accurate provider attribution, no restamping or unbound pair')
+
+# A former start is supported only by a separate, exact, earlier native board.
+schedule=runpy.run_path(str(root/'scripts/badminton-archive-schedule.py'))
+def schedule_case(patch=None, current=None):
+ day='2026-12-10'
+ before=dict(id='scores24-badminton-42',provider='Scores24',date=day,aId='1',bId='2',a='A',b='B',
+             competition='Cup',source='https://scores24.live/en/badminton/m-10-12-2026-a-b',round='Final',
+             status='scheduled',checkedAt=day+'T01:00:00Z',start=day+'T04:00:00Z')
+ after=dict(before,status='completed',statusDetail='ended',checkedAt=day+'T08:00:00Z',start=day+'T05:00:00Z')
+ after.update(current or {})
+ binding={k:before[k] for k in ('id','aId','bId','start')}
+ before.update(patch or {})
+ board=dict(sport='badminton',date=day,matches=[after])
+ record=dict(market='moneyline',matchId=before['id'],provider='MoviOdds',dailyBinding=binding)
+ args=(board,dict(board,matches=[before]),dict(board,records=[record]),'f'*40,dt.date(2026,12,11))
+ count=schedule['retain'](*args)
+ assert not schedule['retain'](*args)
+ assert 'priceInfo' not in after and 'prices' not in after
+ return count
+assert schedule_case()==1
+for change in (dict(status='live'),dict(competition='Other'),dict(round='SF'),dict(bId='3'),dict(a='Other'),
+               dict(sourceConflicts=True),dict(checkedAt='2026-12-10T05:00:00Z')):
+ assert schedule_case(change)==0
+assert schedule_case(current=dict(start='2026-12-10T05:00:01Z'))==0
+print('PASS: historical schedule binds the earlier native fixture once without creating any price')

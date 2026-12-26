@@ -106,3 +106,51 @@ const panel=S.badmintonSourcePanel({sourceHealth:[{provider:'A',date:op.date,sta
  {provider:'B',status:'failed'},{provider:'C',status:'not_configured'},{provider:'D',status:'ok',matches:0,checkedAt:m.start}]},null,op.date,partial,now);
 for(const message of ['ต้นทางตอบ 0 คู่','ดึงไม่สำเร็จ','ยังไม่ได้ตั้งค่า','ข้อมูลเก่า'])assert(panel.includes(message));
 console.log('PASS: partial dates, swapped teams and members, original timestamps, price boundaries and observation states');
+
+// Dated Scores24 markets require a verified ordered binding on both legs.
+// The earlier kickoff is evidence for display only, never a live price.
+{
+ const source='https://scores24.live/en/badminton/odds?date='+date;
+ const fixture={...m,statusDetail:'ended',checkedAt:date+'T15:00:00+07:00'};
+ const binding={id:m.id,aId:m.aId,bId:m.bId,start:date+'T12:45:00+07:00',provider:m.provider};
+ const previous={...m,start:binding.start,status:'scheduled',checkedAt:date+'T09:30:00+07:00',revision:'f'.repeat(40)};
+ const row={...fixture,previousSchedule:previous};
+ const legs=[a,b].map(q=>({...q,bookmaker:'Thunderpick',source,dailyBinding:binding}));
+ const price=recover(legs,[row]).get(m.id);
+ assert.equal(price.previousStart,binding.start);
+ assert.equal(price.checkedAt,a.checkedAt);
+ const displayed={...row,badmintonArchivePair:price};
+ assert.equal(S.value(displayed,'priceB'),b.price);
+ assert.match(S.table([displayed],'badminton'),/กำหนดเดิม/);
+ assert.equal(S.badmintonFreshPair(displayed,now),false);
+ assert.equal(recover(legs,[fixture]).size,0);
+ for(const change of [{aId:'wrong'},{a:'wrong'},{category:'XD'},{round:'final'},{revision:'x'},
+   {discipline:'doubles'},{start:m.start},{checkedAt:m.start},{sourceConflicts:true},{status:'completed'}]){
+  assert.equal(recover(legs,[{...row,previousSchedule:{...previous,...change}}]).size,0,JSON.stringify(change));
+ }
+ for(const change of [{source:m.source},{source:source+'0'},{dailyBinding:null},{dailyBinding:{...binding,bId:'3'}},
+   {dailyBinding:{...binding,start:m.start}},{checkedAt:binding.start},{bookmaker:'Unibet'},{identityVerified:false},
+   {sourceMarketGroupId:'other'},{sourceMatchId:'22'},{inPlay:true},{phase:'live'}]){
+  assert.equal(recover([legs[0],{...legs[1],...change}],[row]).size,0,JSON.stringify(change));
+ }
+ for(const start of [date+'T11:55:00+07:00',date+'T12:30:00+07:00']){
+  const q=legs.map(x=>({...x,dailyBinding:{...binding,start}}));
+  assert.equal(recover(q,[{...row,previousSchedule:{...previous,start}}]).size,0);
+ }
+ const walkover={...m,statusDetail:'walkover',score:[null,null],winner:1};
+ const render=S.table([walkover],'badminton');
+ assert.match(render,/data-export-outcome="A ชนะผ่าน \(W\/O\)"/);
+ assert.match(render,/<b>—<\/b>/);
+ assert.equal(recover([a,b],[walkover]).size,0);
+}
+console.log('PASS: exact historical schedules, source and bookmaker isolation, walkover outcome and blank scores');
+{
+ const walk={...m,statusDetail:'walkover',winner:1,score:[null,null],periodScores:[[],[]],resultEvidence:{
+  provider:'Scores24',basis:'native_explicit_walkover',sourceStatusCode:'91',sourceWinner:2,reversed:true,
+  sourceMatchId:m.id,source:m.source,historySource:m.source}};
+ const metrics=Object.fromEntries(S.dailyMissingColumns([walk],'badminton',now).map(x=>[x.name,x]));
+ assert.equal(metrics['ผู้ชนะ'].eligible,1);
+ assert.equal(metrics['ผู้ชนะ'].missing,0);
+ assert.equal(metrics['คะแนน'].eligible,0);
+ assert.equal(metrics['คะแนนรายเกม'].eligible,0);
+}

@@ -502,3 +502,45 @@ for bad in ('https://bwf.sport:444/', 'https://bwfbadminton.com.evil.invalid/', 
  assert not R['official_url'](bad)
  assert R['verified_rank_sides'](p_row,[dict(prior,source=bad),None])==[None,None]
 print('PASS: latest publication per discipline, native BWF profiles without stale rank, and sidecar ID validation')
+
+# A stable, explicitly bound BWF identity survives ranking gaps. It cannot
+# leak a stale rank or points, or create an identity from a provider ID.
+profile_day=dt.date(2026,12,10)
+daily=dict(p_row,date=profile_day.isoformat(),start='2026-12-10T13:00:00+07:00')
+a='Scores24|badminton|men|singles|1'
+b='Scores24|badminton|men|singles|2'
+def project_profiles(row,observations,as_of=profile_day):
+ canonical={a:a,b:b}
+ idx=R['canonical_rank_index'](observations,canonical,as_of)
+ return R['daily_projection']([row],idx,canonical,as_of,native_index=R['native_rank_index'](observations,as_of))
+older=native_observation('MS','989',1,'2026-10-01',a)
+latest=native_observation('MS','565',11,'2026-12-08',b)
+entry=project_profiles(daily,[older,latest])[daily['date']][daily['id']]
+assert entry['ranks'][0] is None and entry['ranks'][1]['rank']==11
+profiles=entry['profiles']
+assert profiles[0]=={k:older[k] for k in ('bwfId','publishedDate','source','participantKey')}
+assert all('rank' not in p and 'points' not in p and 'name' not in p for p in profiles)
+verify=R['verified_profile_sides']
+with_ranks=dict(daily,bwfRanks=entry['ranks'])
+assert verify(with_ranks,profiles,profile_day)==profiles
+assert R['profile_links'](dict(with_ranks,bwfProfiles=profiles),0)==['https://bwfbadminton.com/player/989']
+assert not project_profiles(daily,[dict(older,publishedDate=daily['date'])])
+assert not project_profiles(daily,[dict(older,participantKey='')])
+for invalid in ({'source':'https://bwfbadminton.com.evil.invalid/'},{'source':'https://bwf.sport/?key=x'},
+                {'participantKey':b},{'participantKey':'Test|badminton|men|singles|1'},
+                {'publishedDate':daily['date']},{'publishedDate':'2026-02-30'},{'bwfId':'11+12'},{'bwfId':'001'}):
+ assert verify(daily,[dict(profiles[0],**invalid),None],profile_day)==[None,None]
+assert verify(with_ranks,[dict(profiles[0],bwfId='565'),None],profile_day)==[None,None]
+assert verify(with_ranks,[None,dict(profiles[1],bwfId='345')],profile_day)==[None,None]
+assert verify(daily,[None,profiles[1]],dt.date(2026,12,7))==[None,None]
+assert verify(dict(daily,aId='2',bId='1'),profiles,profile_day)==[None,None]
+for patch in ({'sourceConflicts':True},{'supplemental':True},{'category':'MD'}):
+ assert verify(dict(daily,**patch),profiles,profile_day)==[None,None]
+md=dict(daily,discipline='doubles')
+partners=[dict(p,bwfId=bid,participantKey=p['participantKey'].replace('singles','doubles'))
+          for p,bid in zip(profiles,('301+10','203+22'))]
+assert verify(md,partners,profile_day)==partners
+assert R['profile_links'](dict(md,bwfProfiles=partners),0)==['https://bwfbadminton.com/player/10','https://bwfbadminton.com/player/301']
+assert verify(md,[partners[0],dict(partners[1],bwfId='203+10')],profile_day)==[None,None]
+assert verify(md,[None,dict(partners[1],bwfId='22+22')],profile_day)==[None,None]
+print('PASS: independent verified BWF profiles through stale weeks, exact sides, publication bounds, member collisions and no ranking leakage')
