@@ -4,6 +4,34 @@ assert.deepEqual(JSON.parse(JSON.stringify(M.summary([base,reverse,draw,pending,
 const mixed=[{id:'1',start:'2026-11-15T23:30:00Z'},{id:'2',start:'2026-11-16T05:30:00+07:00'}];assert.equal(M.sort(mixed,'start','desc')[0].id,'1');assert(S.table([base],'football').includes('sports-match.html?sport=football'));
 const table={key:'league',leagueName:'League',checkedAt:'2026-11-16T00:00:00Z',rows:[{name:'Alpha',teamKey:'A',rank:1,scope:'Group A',season:'2026',views:{overall:{rank:1,played:2,wins:1,draws:0,losses:1,points:3},home:{rank:null,played:1,wins:1,draws:0,losses:0}}},{name:'<unsafe>',teamKey:'B',scope:'Group A',views:{overall:{rank:null}}}]};const html=M.leagueTable(table,{aKey:'A',bKey:'B',history:[{...base,tableKeys:['league']}]});assert(html.includes('team-focus'));assert(html.includes('&lt;unsafe&gt;'));assert(html.includes('form-pill W'));const home=M.leagueTable(table,{split:'home'});assert(home.includes('match-unknown'));assert(!home.includes('<td>3</td>'));assert(M.leagueTable(null).includes('น็อกเอาต์'));
 assert(M.historyTable([{...base,a:'<script>'}],'A','football').includes('&lt;script&gt;'));assert(M.historyTable([reverse],'A','football').includes('form-pill L'));
+{
+ const points=[{result:'W',own:{rank:4,scope:'A'},opp:{rank:6,scope:'A'},rankGap:2,price:1.5}];
+ function checkColumns(markup,count,showDraws){
+  assert.equal(markup.includes('เสมอ'),showDraws);
+  assert.equal(markup.match(/<th>/g).length,count);
+  for(const [,row] of markup.matchAll(/<tr[^>]*>(<td>.*?)<\/tr>/g))assert.equal(row.match(/<td>/g).length,count);
+ }
+ for(const sport of ['basketball','football','volleyball','badminton']){
+  const showDraws=sport!=='basketball',columns=showDraws?10:9;
+  for(const split of ['overall','home','away']){
+   const markup=M.leagueTable(table,{sport,split});
+   checkColumns(markup,columns,showDraws);
+   assert(markup.includes('colspan="'+columns+'"'));
+   if(!showDraws)assert(markup.includes('<th>ชนะ W</th><th>แพ้ L</th>'));
+  }
+  checkColumns(M.teamRankPerformanceHtml(points,'own',sport),showDraws?8:7,showDraws);
+  checkColumns(M.teamRankBandSummaryHtml(points,'price',sport),showDraws?6:5,showDraws);
+  assert.equal(M.teamRankGapPriceMatrixHtml(points,'price',sport).includes('เสมอ'),showDraws);
+  assert.equal(M.teamRankGapOddsHtml(points,sport).includes('เสมอ'),showDraws);
+ }
+ const ft={matches:1,wins:1,losses:0,draws:0,periods:{Q1:{observedMatches:1,wins:0,losses:0,draws:1}}};
+ const history={teams:[{overall:{10:ft}},{}]};
+ const rendered=M.basketballHistoryHtml(history,base);
+ assert(!rendered.includes('<th scope="row">เสมอ</th>')&&rendered.includes('Q1 · จำนวนข้อมูล'));
+ assert(M.basketballAnalysisCsv(history,base,'overall','10').includes('"Q1",1,1,0,0,1,'));
+ assert.equal(table.rows[0].views.overall.draws,0);
+ console.log('PASS: basketball W/L league and history columns, preserved quarter ties and other sports');
+}
 const detail={...base,id:'espn-football-42',provider:'ESPN',aId:'11',bId:'12',matchMetadata:{provider:'ESPN',eventId:'42',teamIds:['11','12'],start:base.start,homeAwayVerified:true,venue:{name:'<Field>',capacity:20000},attendance:0,neutralSite:false,officials:[{name:'Referee',role:'Main'}]}};
 assert(M.footballMatchMetadataHtml(detail).includes('&lt;Field&gt;'));
 assert(M.footballMatchMetadataHtml(detail).includes('Referee'));

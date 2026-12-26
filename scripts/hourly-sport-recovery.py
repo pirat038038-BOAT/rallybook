@@ -42,6 +42,9 @@ FIXTURE_HOSTS = {
 }
 BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
 BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
+BASKETBALL_PREVIOUS = runpy.run_path(str(ROOT/'scripts/basketball-previous-season.py'))
+BASKETBALL_SCORES24 = runpy.run_path(str(ROOT/'scripts/basketball-scores24-tables.py'))
+PREVIOUS_FILE = 'data/previous-league-tables.json.gz'
 SPORT_CONTEXT = runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 FOOTBALL_RULES = runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
@@ -811,6 +814,31 @@ def prior_tables(row, previous, cutoff):
     return tables
 
 
+def pending_basketball_form(row, history, previous, now):
+    """A completed prior season is independent of a provisional tip-off time."""
+    if not BASKETBALL_WINDOW['pending_time'](row):
+        return None
+    ctx = BASKETBALL_RECORDS['context'](row, allow_pending=True)
+    if not ctx or history.get('lookup', {}).get(row['id']) != row['id']:
+        return None
+    key = ctx['tableKey']
+    table = previous.get(key)
+    day = dt.datetime.fromisoformat(row['date']).replace(tzinfo=TZ)
+    if (not table or not BASKETBALL_PREVIOUS['valid_table'](key, table, now)
+            or instant(table['end']) >= min(day, now)
+            or any(p.get('mappingConflict') for p in row.get('alsoReportedBy', []) if isinstance(p, dict))):
+        return None
+    archive = [m for m in history.get('matches', []) if m.get('id') == row['id']]
+    keys = [native_key('basketball', row, side) for side in 'ab']
+    if (len(archive) != 1 or archive[0].get('sourceConflicts') or archive[0].get('supplemental')
+            or [archive[0].get('aKey'), archive[0].get('bKey')] != keys
+            or any(archive[0].get(k) != row.get(k) for k in
+                   ('provider','date','start','a','b','aId','bId','gender','competition','source'))):
+        return None
+    return dict(ids=ctx['teamIds'], start=row['start'], keys=keys, records=[None, None],
+                previous=[None, None], basis='closed_season_only_pending_tipoff', cutoffDate=row['date'])
+
+
 def recover_form(sport, doc, prior, history, previous, now):
     """Only fill absent sides. Archive W/D/L is separate from season standings."""
     matches = dict(prior['matches'])
@@ -819,10 +847,18 @@ def recover_form(sport, doc, prior, history, previous, now):
     for row in doc['matches']:
         mid = row['id']
         candidate = candidates.get(mid)
+        if not candidate and sport == 'basketball' and row.get('date') == doc['date']:
+            candidate = pending_basketball_form(row, history, previous, now)
         if not candidate:
             continue
         ids = candidate['ids']
-        base = matches.get(mid, {**candidate, 'records': [None,None], 'hourlyFormEvidence': {}})
+        empty = {**candidate, 'records': [None,None], 'hourlyFormEvidence': {}}
+        base = matches.get(mid, empty)
+        # Rebind a closed-season-only entry once the same fixture has a confirmed time.
+        if (sport == 'basketball' and base.get('basis') == 'closed_season_only_pending_tipoff'
+                and row.get('kickoffConfirmed') is True and base.get('records') == [None, None]
+                and base.get('ids') == ids and base.get('keys') == candidate['keys']):
+            base = empty
         if (any(base.get(f) != candidate[f] for f in ('ids','start','keys'))
                 or any(not isinstance(base.get(f),list) or len(base[f]) != 2 for f in ('records','previous'))):
             continue
@@ -849,7 +885,7 @@ def recover_form(sport, doc, prior, history, previous, now):
     return {**prior, 'matches': matches}, stats
 
 
-def bundle(read_old, read_new, now, outage, previous=None, order=None):
+def bundle(read_old, read_new, now, outage, previous=None, order=None, basketball_tables=None):
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
     sampled = None
@@ -889,6 +925,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None):
 
                 if sport == 'basketball' and day == str(today):
                     new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'])
+                if sport == 'basketball' and basketball_tables:
+                    outcome['scores24UpdatedSides'] = BASKETBALL_SCORES24['apply'](doc['matches'], basketball_tables, now)
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
@@ -1080,6 +1118,24 @@ def archive_recovery_proof(mode, attempt, report, now):
                                     if isinstance(r, dict) and isinstance(r.get('kind'), str)})}
 
 
+def basketball_tables_for_window(read_new, previous, now, context):
+    """Collect each table once per release and reuse it across all Bangkok dates."""
+    rows = []
+    for n in range(BASKETBALL_WINDOW['HORIZON'] + 1):
+        day = str(now.astimezone(TZ).date() + dt.timedelta(days=n))
+        try:
+            doc = load(read_new(f'sports-daily/basketball/{day}.json.gz'), True)
+            if PLAN['recent'](doc.get('attemptedAt'), now):
+                rows.extend(board_rows(doc, 'basketball', day).values())
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError):
+            continue
+    def fetch(url):
+        return load(context['fetch'](url, 0)[0])
+    additions = (BASKETBALL_PREVIOUS['update'](previous, rows, now, fetch)
+                 if isinstance(previous, dict) else {})
+    return additions, BASKETBALL_SCORES24['refresh'](rows, now, context)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true')
@@ -1107,14 +1163,26 @@ def main():
     def read_new(path):
         return (ROOT / 'dist' / path).read_bytes()
     try:
-        previous = optional(read_committed, 'data/previous-league-tables.json.gz', True)
+        previous = optional(read_committed, PREVIOUS_FILE, True)
     except (OSError, ValueError, EOFError):
         previous = None
+    additions, tables = {}, {}
+    if args.apply and args.tennis_archive_only:
+        try:
+            context = runpy.run_path(str(ROOT / 'scripts/refresh-sports-context.py'))
+            additions, tables = basketball_tables_for_window(read_new, previous, now, context)
+            if additions:
+                previous = {**previous, **additions}
+            now = dt.datetime.now(TZ)
+        except (ImportError, OSError, KeyError, IndexError, TypeError, ValueError, AttributeError, EOFError) as error:
+            print('::warning::Retaining prior basketball standings due to', type(error).__name__)
     order, _ = ORDER['load'](ROOT/'data/badminton-order-of-play.json', now)
-    assets, status = bundle(read_old, read_new, now, outage, previous, {r['id']: r for r in order})
+    assets, status = bundle(read_old, read_new, now, outage, previous, {r['id']: r for r in order}, tables)
     print(json.dumps(status, ensure_ascii=False))
     refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
+    if additions and any(p.startswith('sports-daily/basketball/') for p in assets):
+        scoped[PREVIOUS_FILE] = gzip.compress(encoded(previous), mtime=0)
     # An unsuccessful refresh must still be distinguishable from a provider
     # zero. Keep diagnostics separate from the last confirmed public board.
     receipts = {}
