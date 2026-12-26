@@ -236,6 +236,8 @@ def main():
  public=OUT/'public';public.mkdir(parents=True)
  for name,src in files.items():
   dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
+ if 'center/hourly.js' in files:
+  subprocess.run(['node',str(ROOT/'scripts/build-center-finals.cjs'),str(public)],cwd=ROOT,check=True,timeout=90)
  stage_profile(public)
  master=stage_tournament_master(public,len(files)+3<=20000)
  master_ready=master['status'] in ('ready','partial')
@@ -282,6 +284,7 @@ def main():
  status['archiveFormRecovery']=stage_prior_forms(public,(today,tomorrow))
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
+ names.update(n for n in ('sports-center.html','center-data.js','center/hourly.js','center/data/catalog/FB.json.gz','center/data/catalog/BB.json.gz','center/data/catalog/VB.json.gz') if n in files)
  names.update(live_sidecars)
  names.update(n for n in files if n in {'tennis-net/'+today+'.json.gz','tennis-net/'+tomorrow+'.json.gz'})
  if 'daily/entry-ranks.json.gz' in files:names.add('daily/entry-ranks.json.gz')

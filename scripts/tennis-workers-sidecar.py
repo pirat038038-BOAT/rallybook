@@ -1,4 +1,5 @@
 """Validate, pace and persist the quota-bounded LiveTennisAPI supplement."""
+from collections import Counter
 import datetime as dt
 import gzip
 import hashlib
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -106,8 +108,18 @@ def retain_observation(row):
     return saved
 
 
+FORWARD_FIELDS = {'id','date','start','time','a','b','competition','provider','gender','surface',
+                  'status','checkedAt','isQualifying','roundLabel','roundCode','contestKind','matchFields'}
+MOVE_FIELDS = {'originalStart','originalStartCheckedAt'}
+STOPPED = {'cancelled','postponed'}
+INVALID = (ValueError,KeyError,TypeError,AttributeError,OSError,EOFError,OverflowError)
+
+
 def validate(raw, day):
-    doc = json.loads(gzip.decompress(raw))
+    return validate_document(json.loads(gzip.decompress(raw)), day)
+
+
+def validate_document(doc, day):
     if doc.get('schema') != 1 or doc.get('date') != day or doc.get('provider') != 'LiveTennisAPI' or doc.get('sport') != 'tennis':
         raise ValueError('Invalid LiveTennisAPI source identity')
     stamp = clock(doc['checkedAt'])
@@ -138,10 +150,18 @@ def validate(raw, day):
     for row in rows:
         if 'contestKind' in row and (row['contestKind']!='team' or 'matchFields' in row):
             raise ValueError('Invalid team competition evidence')
-        if offset>1 and (row.get('status')!='scheduled' or not row.get('start') or
-                         {'matchEndpoint','retained','matchFields','liveSnapshot','finalResult'} & row.keys()):
-            raise ValueError('Future board must contain only timed scheduled fixtures')
         seen_at=clock(row['checkedAt'])
+        if offset>1:
+            active='unconfirmed' if row.get('retained') else 'scheduled'
+            if (not row.get('start') or row.get('status') not in STOPPED|{active}
+                    or set(row)-FORWARD_FIELDS-MOVE_FIELDS-{'retained'}
+                    or ('matchFields' in row and (row.get('status')!=active or
+                        (target-seen_at.astimezone(TZ).date()).days>7))):
+                raise ValueError('Invalid forward fixture or supplement')
+        if MOVE_FIELDS & row.keys():
+            if (clock(row['originalStart']).astimezone(TZ).date()!=target or
+                    clock(row['originalStartCheckedAt'])>=seen_at):
+                raise ValueError('Invalid original schedule evidence')
         if 'retained' in row and row['retained'] is not True:
             raise ValueError('Invalid retained evidence flag')
         if row.get('retained') is True:
@@ -241,40 +261,142 @@ def verified_changes(pairs, now):
         for row in doc['matches']:
             if row.get('retained') and (row['id'] not in previous or row!=retain_observation(previous[row['id']])):
                 raise ValueError('Retained row differs from committed evidence')
+            if MOVE_FIELDS & row.keys() and not row.get('retained'):
+                prior=previous.get(row['id'])
+                candidate={k:v for k,v in row.items() if k not in MOVE_FIELDS}
+                if not prior or not prior.get('start') or not row.get('start') or forward_update(candidate,prior)!=row:
+                    raise ValueError('Unverified original schedule')
         changed[day] = doc
     if sum(map(len,boards))!=len(set().union(*boards)):
         raise ValueError('Conflicting fixture IDs across Bangkok dates')
     return changed
 
 
+def pack_snapshot(doc):
+    return gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode(),mtime=0)
+
+
+def contest_key(row):
+    # An exclusion key only. Never join records by names or reverse the sides.
+    normal=lambda name: ' '.join(row[name].casefold().split())
+    return normal('competition'),frozenset((normal('a'),normal('b')))
+
+
+def forward_update(row, previous):
+    """Only the worker can introduce retention and schedule history fields."""
+    if previous is None:
+        if row['status'] in STOPPED and row['id'].startswith('lta-tennis-fixture-'):
+            return None
+        return row
+    if any(row.get(k)!=previous.get(k) for k in ('a','b','gender','competition','contestKind')):
+        return None
+    if any(k in previous and k in row and row[k]!=previous[k] for k in ('isQualifying','roundCode','roundLabel')):
+        return None
+    if previous['status'] in STOPPED and row['status']!=previous['status']:
+        return None
+    moved=clock(row['start'])!=clock(previous['start'])
+    if moved and row['status'] in STOPPED:
+        return None
+    if 'matchFields' in previous and 'matchFields' in row:
+        # The native binding includes ordered player IDs, draw and start.
+        old,new=previous['matchFields'],row['matchFields']
+        # A changed digest alone cannot distinguish a move from changed IDs.
+        if moved or old['draw']!=new['draw'] or old['binding']!=new['binding']:
+            return None
+        if clock(new['observedAt'])<clock(old['observedAt']):
+            return None
+    if moved or 'originalStart' in previous:
+        # Separate from firstStart which is used to associate old price offers.
+        return dict(row,originalStart=previous.get('originalStart',previous['start']),
+                    originalStartCheckedAt=previous.get('originalStartCheckedAt',previous['checkedAt']))
+    return row
+
+
 def safe_outlook(pairs, extra, now):
-    # A conflicting future slate must not block today's validated refresh.
-    # Keep prior archives untouched if any fixture disappears or changes sides.
     changed=verified_changes(pairs,now)
-    known={r['id'] for day,old,new in pairs if (new or old)
-           for r in validate(new or old,day)['matches']}
-    prior={}
-    for day,old,_ in extra:
-        if old:
-            prior[day]={r['id']:r for r in validate(old,day)['matches']}
-            known.update(prior[day])
+    if not changed:return changed
+    source=next(iter(changed.values()))
+    known={r['id'] for day,old,new in pairs for raw in (old,new) if raw
+           for r in validate(raw,day)['matches']}
+    pending={}
+    seen=Counter()
     for day,old,new in extra:
-        if not new or old==new:continue
         try:
-            doc=verified_changes([(day,old,new)],now)[day]
-            before=prior.get(day,{})
-            rows={r['id']:r for r in doc['matches']}
-            if (not changed or doc['checkedAt']!=next(iter(changed.values()))['checkedAt'] or
-                    doc['scope']!=next(iter(changed.values()))['scope'] or
-                    not before.keys()<=rows.keys() or (rows.keys()-before.keys()) & known or
-                    any(any(rows[mid].get(k)!=r.get(k) for k in ('a','b','gender','competition','start'))
-                        for mid,r in before.items())):
-                raise ValueError('Missing or conflicting forward schedule')
-            changed[day]=doc
-            known.update(rows)
-        except (ValueError,KeyError,TypeError,OSError):
+            prior=validate(old,day) if old else None
+            before={r['id']:r for r in prior['matches']} if prior else {}
+            known.update(before)
+            if not new or old==new:continue
+            doc=json.loads(gzip.decompress(new))
+            if (doc['checkedAt']!=source['checkedAt'] or doc['scope']!=source['scope']
+                    or prior and clock(prior['checkedAt'])>=clock(doc['checkedAt'])
+                    or not 2<=(dt.date.fromisoformat(day)-now.astimezone(TZ).date()).days<=MAX_OUTLOOK_DAYS
+                    or not isinstance(doc['matches'],list) or len(doc['matches'])>doc['scope']['rowsReturned']):
+                raise ValueError('Unverified forward batch')
+            pending[day]=(old,doc,before)
+            seen.update(r['id'] for r in doc['matches'] if isinstance(r,dict) and isinstance(r.get('id'),str))
+        except INVALID:
             print('::warning::Retained prior schedule after failed future validation',day)
+    for day,(old,doc,before) in pending.items():
+        accepted={}
+        candidates=[]
+        for row in doc['matches']:
+            try:
+                if not isinstance(row,dict) or set(row)-FORWARD_FIELDS:continue
+                validate_document(dict(doc,matches=[row]),day)
+                key=contest_key(row)
+                if len(key[1])!=2 or row['competition']=='ยังไม่ระบุรายการ':continue
+                candidates.append((key,row))
+            except INVALID:
+                continue
+        # Reject ambiguous IDs on all affected dates independently of input order.
+        counts=Counter(key for key,_ in candidates)
+        prior_keys={contest_key(r) for r in before.values()}
+        for key,row in candidates:
+            mid=row['id']
+            if (seen[mid]!=1 or counts[key]!=1 or
+                    mid not in before and (mid in known or key in prior_keys)):
+                continue
+            updated=forward_update(row,before.get(mid))
+            if updated:accepted[mid]=updated
+        rejected=len(doc['matches'])-len(accepted)
+        if rejected:print('::warning::Quarantined forward observations',day,rejected)
+        if not accepted:continue  # Never advance the day clock on retained evidence alone.
+        saved=[retain_observation(r) for mid,r in before.items() if mid not in accepted]
+        scope=dict(doc['scope'])
+        if saved:
+            scope['retainedRowsByDate']={**scope.get('retainedRowsByDate',{}),day:len(saved)}
+        rows=sorted([*accepted.values(),*saved],key=lambda r:(r['time'],r['competition'],r['a'],r['id']))
+        merged=dict(doc,scope=scope,matches=rows)
+        try:
+            changed[day]=verified_changes([(day,old,pack_snapshot(merged))],now)[day]
+        except INVALID:
+            print('::warning::Retained prior schedule after failed future reconciliation',day)
     return changed
+
+
+def persist_outlook(folder,extra,changed):
+    """Replace raw candidate files with exactly the boards authorized for staging."""
+    for day,old,new in extra:
+        if old==new:continue
+        if day in changed:
+            raw=pack_snapshot(changed[day])
+            if validate(raw,day)!=changed[day]:raise ValueError('Snapshot round-trip failed')
+        elif old is not None:
+            # A rejected tracked file left dirty blocks push-verified-main.py,
+            # including the otherwise valid boards for today and tomorrow.
+            raw=old
+        else:
+            continue  # No prior file. An untracked rejection is never staged.
+        path=folder/(day+'.json.gz')
+        if path.read_bytes()!=new:
+            raise RuntimeError('Forward schedule changed during verification')
+        if raw==new:continue
+        with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+            tmp.write(raw)
+        try:
+            os.replace(tmp.name,path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
 
 
 def checked_no_daily_rows(report,day,now):
@@ -353,7 +475,11 @@ def run(mode):
             return
         raise SystemExit('No new verified non-empty supplement; keep last published data')
     to_stage = ['dist/' + PREFIX + date + '.json.gz' for date in changed]
+    persist_outlook(ROOT/'dist'/PREFIX,extras,changed)
     git('add', '--', *to_stage)
+    for date,path in zip(changed,to_stage):
+        if validate(git('show',':'+path).stdout,date)!=changed[date]:
+            raise RuntimeError('Staged tennis data differs from validated board')
     staged = git('diff', '--cached', '--name-only').stdout.decode().splitlines()
     if sorted(staged) != sorted(to_stage):
         raise RuntimeError('Commit must affect only the LiveTennisAPI sidecar')
@@ -390,6 +516,72 @@ def self_test():
         assert (target in safe_outlook(main,[(target,None,raw)],t))==(offset<=90)
     for patch in [dict(status='live'),dict(contestKind='singles'),dict(id=row['id']),dict(time='01:15')]:
         assert list(safe_outlook(main,[(later,None,forward(**patch))],t))==[day]
+    # A bad update cannot withdraw the other fixtures from the same Thai day.
+    before=(t-dt.timedelta(hours=2)).isoformat()
+    def event(n,**kw):
+        base=dict(future_row,id=f'lta-tennis-{n}',a=f'A{n}',b=f'B{n}',gender='women')
+        return dict(base,**kw)
+    old_rows=[event(n,checkedAt=before) for n in range(31,39)]
+    old_board=pack(dict(doc,date=later,checkedAt=before,matches=old_rows))
+    def slate(*rows):return pack(dict(doc,date=later,matches=list(rows)))
+    def recover(*rows):
+        return safe_outlook(main,[(later,old_board,slate(*rows))],t).get(later)
+    assert not recover(event(31,gender='men'))
+    updated=recover(event(31,start=later+'T09:00:00Z',time='16:00'),
+                    event(32,a='B32',b='A32'),event(33,competition='Another Cup'),
+                    event(34,status='cancelled'),event(35,status='postponed'),
+                    event(36),event(36),event(37),event(39),event(40,time='11:30'),
+                    event(41,prices=[1.25,1.25]),event(42,status='cancelled'),
+                    event(43,originalStart=later+'T02:00:00Z'),event(44,a='B38',b='A38'),
+                    event(45,a='A46',b='B46'),event(46),event(47,status='postponed',id='lta-tennis-fixture-47'))
+    by_id={r['id']:r for r in updated['matches']}
+    assert set(by_id)=={event(n)['id'] for n in [*range(31,40),42]}
+    moved=by_id[event(31)['id']]
+    assert moved['originalStart']==future_row['start'] and moved['originalStartCheckedAt']==before
+    assert moved['time']=='16:00' and 'firstStart' not in moved and 'prices' not in moved
+    assert by_id[event(34)['id']]['status']=='cancelled' and by_id[event(35)['id']]['status']=='postponed'
+    assert updated['scope']['retainedRowsByDate']=={later:4}
+    for n in (32,33,36,38):
+        assert by_id[event(n)['id']]==retain_observation(event(n,checkedAt=before))
+    assert by_id[event(37)['id']]==event(37)
+    assert by_id[event(39)['id']]==event(39)
+    with tempfile.TemporaryDirectory() as folder:
+        target=Path(folder)/(later+'.json.gz')
+        bad=slate(event(32,a='wrong'))
+        target.write_bytes(bad)
+        persist_outlook(Path(folder),[(later,old_board,bad)],{})
+        assert target.read_bytes()==old_board
+        target.write_bytes(bad)
+        persist_outlook(Path(folder),[(later,old_board,bad)],{later:updated})
+        assert validate(target.read_bytes(),later)==updated
+    # Preserve first evidence across multiple changes; don't revive cancellations.
+    tick=(t+dt.timedelta(minutes=30)).isoformat()
+    def ticked(*rows):
+        return pack(dict(doc,date=rows[0]['date'],checkedAt=tick,matches=[dict(r,checkedAt=tick) for r in rows]))
+    again=safe_outlook([(day,pack(doc),ticked(row))],
+                       [(later,pack(updated),ticked(event(31,start=later+'T10:00:00Z',time='17:00'),event(34)))],
+                       clock(tick))[later]
+    again_rows={r['id']:r for r in again['matches']}
+    assert again_rows[event(31)['id']]['originalStart']==moved['originalStart']
+    assert again_rows[event(34)['id']]['status']=='cancelled' and again_rows[event(34)['id']]['retained']
+    # Reject a second date for the same provider ID in either order.
+    other='2026-12-21'
+    crossing=pack(dict(doc,date=other,matches=[event(39,date=other,start=other+'T06:05:00Z')]))
+    proposals=[(later,None,slate(event(39),event(48))),(other,None,crossing)]
+    for order in (proposals,proposals[::-1]):
+        merged=safe_outlook(main,order,t)
+        assert other not in merged and merged[later]['matches']==[event(48)]
+    # Only the existing /fixtures match ID can carry verified upcoming fields.
+    proof=dict(draw='singles',observedAt=row['checkedAt'],binding='a'*64)
+    previous=event(39,matchFields=proof)
+    assert forward_update(event(39,matchFields=dict(proof,binding='b'*64)),previous) is None
+    assert forward_update(event(39,matchFields=proof,start=later+'T06:30:00Z',time='13:30'),previous) is None
+    assert forward_update(event(39,matchFields=dict(proof,binding='b'*64),
+                                start=later+'T06:30:00Z',time='13:30'),previous) is None
+    ranked=recover(event(39,matchFields=proof),event(40,matchFields=proof,contestKind='team'),
+                   event(41,matchFields=proof,status='cancelled'),event(42,matchFields=proof,id='lta-tennis-fixture-42'))
+    assert [r['id'] for r in ranked['matches'] if not r.get('retained')]==[event(39)['id']]
+    print('PASS forward reconciliation, retention, rescheduling, conflicts, timed cancellations and snapshot write')
     dated={**row,'id':'lta-tennis-fixture-1','start':None,'time':None,'status':'unconfirmed','dateBasis':'provider_event_date'}
     assert valid_match_fields(dated,clock(row['checkedAt']))
     assert not valid_match_fields({**dated,'matchFields':{'draw':'singles','binding':'a'*64,'observedAt':row['checkedAt']}},clock(row['checkedAt']))
