@@ -1,6 +1,6 @@
 import {serveVolleyDay,queueVolleyDay} from './volleyday/serve.mjs';
 export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
-// Public board stays read-only. VolleyDay history, quality reports and match statistics require owner access.
+// Public board stays read-only. VolleyDay history, quality reports and verified set scores require owner access.
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export function assetPath(path){
  let p;try{p=decodeURIComponent(path)}catch{return null}
