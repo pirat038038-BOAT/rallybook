@@ -107,7 +107,7 @@ def self_test():
     board=dict(sport='badminton',date=day.isoformat(),matches=[row])
     registry=dict(profile='reviewed-bstats-side-registry-v1',bindings=[dict(provider='Scores24',
         discipline='MS',sideId='a',sourceMemberIds=['101'],approved=True,reviewedAt=now.isoformat(),evidence='synthetic review')])
-    rank=dict(rank=9,points=50,publishedDate='2026-12-09',source='https://example.invalid/ranking')
+    rank=dict(bwfId='12345',rank=9,points=50,publishedDate='2026-12-09',source='https://bwf.sport/rankings/')
     sidecar=dict(sport='badminton',date=day.isoformat(),matches={'fixture':dict(binding={k:row[k] for k in Q['FIELDS']},ranks=[None,rank])})
     html='<table><tr><th>Players</th><th>Rk</th><th>Category</th><th>Points</th></tr><tr><td><a href="/Player?playerid=101">Test Alpha</a></td><td>1</td><td>MS</td><td>0</td></tr></table>'
     with tempfile.TemporaryDirectory() as td:
@@ -117,6 +117,11 @@ def self_test():
         report,rows=display(db,board,sidecar,registry,day,now)
         r=rows[0]
         assert r['officialRankA'] is None and r['officialRankB']==9
+        for invalid in (dict(rank,bwfId=''),dict(rank,source='https://example.invalid/ranking')):
+            bad=dict(sidecar,matches={'fixture':dict(sidecar['matches']['fixture'],ranks=[None,invalid])})
+            check,unverified=display(db,board,bad,registry,day,now)
+            assert unverified[0]['officialRankB'] is None and unverified[0]['referenceRankA']==1
+            assert check['columns']['officialRankB']['additionalTo90']==1
         assert r['referenceRankA']==1 and r['referencePointsA']==0 and r['referenceRankB'] is None
         assert report['columns']['officialRankA']['available']==0
         coverage=report['rankingCoverage']
