@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import os
 from pathlib import Path
+import re
 from zoneinfo import ZoneInfo
 
 UTC=dt.timezone.utc
@@ -11,6 +12,8 @@ BANGKOK=ZoneInfo("Asia/Bangkok")
 # With 20-minute trigger spacing, 40 minutes leaves a nominal 60-minute maximum.
 # Queue and collection delays remain outside this bound.
 FRESH_MINUTES=40
+INDEPENDENT_INTERVAL=dt.timedelta(minutes=50)
+FOOTBALL_RETRY_INTERVAL=dt.timedelta(minutes=15)
 
 def stamp(value):
     if not isinstance(value,str):
@@ -140,6 +143,81 @@ def trigger_plan(event,requested_scope,index,attempt,receipt,report,now):
         return True,"code_push_source_refresh_required","hourly"
     return True,"manual_or_code_trigger",requested_scope
 
+def football_source_count(report, today, checked):
+    """Count only observations bound to this football day, not a detail or retained page."""
+    day=today.isoformat()
+    if (not isinstance(report,dict) or report.get("date")!=day
+            or report.get("status") not in ("ok","partial") or report.get("retainedObservation")
+            or report.get("scope","board")!="board" or report.get("checkedAt",checked)!=checked):
+        return None
+    provider=report.get("provider")
+    count=report.get("accepted" if provider=="ESPN" else "matches")
+    if type(count) is not int or count<0 or (count==0 and report["status"]!="ok"):
+        return None
+    if provider=="ESPN":
+        # An early Bangkok kickoff may be on the previous ESPN scoreboard.
+        origin=report.get("sourceBoardDate",day)
+        starts=report.get("eventStarts")
+        if (origin not in (day,(today-dt.timedelta(days=1)).isoformat())
+                or report.get("feed")!="soccer/all" or report.get("checkedAt")!=checked
+                or report.get("source")!="https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
+                    "?dates="+origin.replace("-","")+"&limit=1000"
+                or not isinstance(starts,dict) or len(starts)!=count):
+            return None
+        if not count:
+            return 0 if origin==day else None
+        try:
+            same_day=sum(stamp(start).astimezone(BANGKOK).date()==today for mid,start in starts.items()
+                         if re.fullmatch(r"espn-football-[1-9][0-9]*",mid))
+            # The direct scoreboard can also include tomorrow. A spillover
+            # receipt has already been filtered to the target date.
+            if same_day and (origin==day or same_day==count):
+                return same_day
+        except (TypeError,ValueError,OverflowError):
+            pass
+    elif "sourceBoardDate" not in report:
+        if provider=="Scores24" and report.get("source")=="https://scores24.live/en/soccer/"+day:
+            return count
+        if provider=="Betapilive" and report.get("source")=="https://stats.betapilive.com/football/"+day:
+            return count
+    return None
+
+
+def football_attempt(board,health,recorded,now):
+    """The shared recovery receipt is also written when only another sport advances."""
+    today=now.astimezone(BANGKOK).date()
+    day=today.isoformat()
+    try:
+        outcome=health.get("sports",{}).get("football",{}).get(day,{})
+        meta=board.get("sports",{}).get("football",{})
+        entry=meta.get("dates",{}).get(day,{})
+        # Recovery may finish after midnight with the previous day's collector
+        # stamp. Its stale-board rejection has no observedAt of its own.
+        observed=stamp(outcome.get("observedAt") or meta.get("lastAttemptAt") or entry.get("checkedAt"))
+        if observed.astimezone(BANGKOK).date()<today:
+            if recorded.astimezone(BANGKOK).hour==0 and (
+                    outcome.get("observedAt") or not outcome or outcome.get("reason")=="inconsistent_or_stale_board"):
+                return "rollover"
+            return "unverified"
+        checked=entry["checkedAt"]
+        count,added,updated,retained=(outcome[k] for k in ("matches","added","updated","retained"))
+        if (outcome.get("observedAt")!=checked or observed>recorded or now-observed>=INDEPENDENT_INTERVAL
+                or entry.get("connectionStatus") not in ("ok","partial")
+                or any(type(n) is not int or n<0 for n in (entry["matches"],count,added,updated,retained))
+                or count!=entry["matches"] or count!=added+updated+retained):
+            return "unverified"
+        counts=[football_source_count(r,today,checked) for r in meta["sources"]]
+        if count==0 and outcome.get("state")=="verified_empty" and 0 in counts and not any(counts):
+            return "verified_empty"
+        # Multiple feeds may list the same game. Their total is an upper
+        # bound on fresh rows, not a claim that every fixture was observed.
+        if outcome.get("state")=="recovered" and 0<added+updated<=sum(n for n in counts if n):
+            return "recovered"
+    except (KeyError,AttributeError,ValueError,TypeError,OverflowError):
+        pass
+    return "unverified"
+
+
 def archive_only_plan(event, requested_scope, board, health, now):
     """The retired tennis clock can no longer trigger other sport requests."""
     states=board_freshness(board,now)
@@ -151,7 +229,17 @@ def archive_only_plan(event, requested_scope, board, health, now):
         if (health.get("mode")=="independent_hourly_recovery"
             and health.get("tennis",{}).get("state")=="retired_archive_only"
             and recorded.astimezone(BANGKOK).date()==now.astimezone(BANGKOK).date()
-            and dt.timedelta(0)<=now-recorded<dt.timedelta(minutes=50)):
+            and dt.timedelta(0)<=now-recorded<INDEPENDENT_INTERVAL):
+            # Only scheduled triggers can shorten the interval. Code pushes
+            # must not turn an upstream outage into repeated provider calls.
+            if event in ("schedule","workflow_run"):
+                proof=football_attempt(board,health,recorded,now)
+                if proof=="rollover":
+                    return True,"football_bangkok_day_rollover","hourly",states
+                if proof=="unverified":
+                    if now-recorded<FOOTBALL_RETRY_INTERVAL:
+                        return False,"football_retry_cooldown","hourly",states
+                    return True,"football_today_retry_due","hourly",states
             return False,"recent_independent_four_sport_attempt","hourly",states
     except (KeyError,AttributeError,ValueError,TypeError,OverflowError):
         pass
@@ -169,8 +257,54 @@ def self_test():
                 "connectionStatus":"ok"}},"sources":[{"date":"2027-01-02","status":"ok"}]}}}
     both=archive_only_plan("schedule","hourly",next_board,prior,midnight)[3]
     assert both['football_tomorrow']=='recent_check' and both['football']=='missing_or_invalid_evidence'
-    assert not archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=49))[0]
-    assert archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=50))[0]
+    day=now.date().isoformat()
+    at=now.isoformat()
+    source=dict(date=day,provider="Scores24",status="ok",matches=1,source="https://scores24.live/en/soccer/"+day)
+    entry=dict(matches=4,checkedAt=at,connectionStatus="partial")
+    outcome=dict(state="recovered",matches=4,updated=1,added=0,retained=3,observedAt=at)
+
+    def check_football(minutes, *, event="schedule", result=outcome, index=entry, sources=(source,)):
+        health=dict(receipt,sports={"football":{day:result}})
+        data={"sports":{"football":{"dates":{day:index},"sources":list(sources)}}}
+        return archive_only_plan(event,"hourly",data,health,now+dt.timedelta(minutes=minutes))[:2]
+
+    # Only today's football proof controls early retries. An absent tomorrow,
+    # partial recovery, and absent unrelated sports keep the normal interval.
+    assert not check_football(49)[0] and check_football(50)[0]
+    empty=dict(outcome,state="verified_empty",matches=0,updated=0,retained=0)
+    assert not check_football(49,result=empty,index=dict(entry,matches=0),sources=[dict(source,matches=0)])[0]
+    assert check_football(15,result=empty,index=dict(entry,matches=0))[0]
+    for event in ("schedule","workflow_run"):
+        for bad in (dict(result={}),dict(result={"state":"retained"}),dict(result=dict(outcome,updated=0,retained=4)),
+                    dict(result=dict(outcome,added=True)),dict(result=dict(outcome,updated=2,retained=2)),
+                    dict(index={}),dict(index=dict(entry,matches=5)),
+                    dict(index=dict(entry,checkedAt="2026-12-14T23:59:00+07:00")),
+                    dict(index=dict(entry,connectionStatus="failed")),dict(sources=[]),
+                    dict(sources=[dict(source,status="failed")]),dict(sources=[dict(source,date="2026-12-14")]),
+                    dict(sources=[dict(source,source=source["source"]+"/detail")]),
+                    dict(sources=[dict(source,retainedObservation=True)])):
+            assert check_football(14,event=event,**bad)==(False,"football_retry_cooldown"),bad
+            assert check_football(15,event=event,**bad)==(True,"football_today_retry_due"),bad
+    assert not check_football(49,event="push",result={})[0]
+    assert archive_only_plan("schedule","hourly",{},receipt,now+dt.timedelta(minutes=15))[0]
+    # An ESPN spillover requires a matching event on the Bangkok date.
+    spill=dict(date=day,provider="ESPN",feed="soccer/all",status="partial",accepted=1,checkedAt=at,
+               sourceBoardDate="2026-12-14",eventStarts={"espn-football-1":"2026-12-14T17:00Z"},
+               source="https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=20261214&limit=1000")
+    assert not check_football(20,sources=[spill])[0]
+    assert check_football(20,sources=[dict(spill,eventStarts={"espn-football-1":"2026-12-14T16:59Z"})])[0]
+    assert check_football(20,sources=[dict(spill,accepted=2)])[0]
+    direct=dict(spill,accepted=2,source=spill["source"].replace("20261214","20261215"),
+                eventStarts={"espn-football-1":"2026-12-15T16:59Z","espn-football-2":"2026-12-15T17:00Z"})
+    del direct["sourceBoardDate"]
+    assert not check_football(20,sources=[direct])[0]
+    assert check_football(20,sources=[direct],result=dict(outcome,updated=2,retained=2))[0]
+    crossed=dict(receipt,checkedAt=midnight.isoformat(),sports={"football":{"2027-01-01":{
+        "state":"retained","reason":"inconsistent_or_stale_board"}}})
+    yesterday={"sports":{"football":{"lastAttemptAt":prior["checkedAt"]}}}
+    assert archive_only_plan("schedule","hourly",yesterday,crossed,midnight)[:2]==(True,"football_bangkok_day_rollover")
+    assert archive_only_plan("workflow_run","hourly",yesterday,dict(crossed,sports={}),midnight)[0]
+    assert not archive_only_plan("push","hourly",yesterday,crossed,midnight)[0]
     assert archive_only_plan("workflow_run","hourly",{},receipt,now-dt.timedelta(seconds=1))[0]
     assert archive_only_plan("workflow_dispatch","publish_only",{},receipt,now)[2]=="publish_only"
 

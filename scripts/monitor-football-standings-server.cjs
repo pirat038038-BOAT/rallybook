@@ -51,6 +51,11 @@ function assess(input,now){
   add('daily_contract',daily.sport==='football'&&daily.date===today&&valid?'pass':'fail','sport/date/participant identity and duplicate check',{matches:matches?.length??null});
   add('daily_count',day&&matches&&day.matches===matches.length?'pass':'fail','index vs public snapshot count',{index:day?.matches??null,snapshot:matches?.length??null});
   checkTime('daily_attempt_age',daily.attemptedAt,'daily collection attempt (not source success)');
+  // A freshly checked tomorrow file is still a forecast until Bangkok midnight.
+  const observed=stamp(daily.attemptedAt),indexed=stamp(day?.checkedAt);
+  const sameDay=observed!==null&&observed===indexed&&observed<=now&&thaiDay(observed)===today;
+  add('football_today_observed',sameDay?'pass':'fail','matching index and board observation on this Bangkok day',
+   {date:today,index:day?.checkedAt??null,board:daily.attemptedAt??null});
   const status=daily.connectionStatus;
   add('daily_connection',status==='ok'?'pass':status==='partial'?'warn':'fail','reported connection state',{state:status??null});
  }
@@ -119,6 +124,15 @@ function selfTest(){
   noWeek:check({...base,weekly:wrap({...base.weekly.value,weeks:[]})},'weekly_index_contract','fail'),
   noReceipt:check({...base,index:wrap({sports:{football:{...base.index.value.sports.football,sources:[]}}})},'source_receipts','fail')
  };
+ const afterMidnight=Date.parse('2026-12-15T17:07:00Z');
+ const checkOpening=(boardAt,indexAt)=>assess({...base,
+  daily:wrap({...base.daily.value,attemptedAt:boardAt}),
+  index:wrap({sports:{football:{dates:{[date]:{matches:1,checkedAt:indexAt}}}}})
+ },afterMidnight).checks.find(c=>c.id==='football_today_observed').status;
+ const old='2026-12-15T16:59:00Z',fresh='2026-12-15T17:01:00Z';
+ tests.yesterdayForecast=checkOpening(old,old)==='fail';
+ tests.staleIndex=checkOpening(fresh,old)==='fail';
+ tests.freshDay=checkOpening(fresh,'2026-12-16T00:01:00+07:00')==='pass';
  const release=wrap({site:ORIGIN,engine:'github-actions',status:'served',sportFreshnessDate:date,
   sportFreshness:Object.fromEntries(['tennis','football','basketball','volleyball','badminton'].map(sport=>
    [sport,{state:'recent_check_with_ok_source',stale:sport==='tennis',checkedAt:at,matches:12}]))});
