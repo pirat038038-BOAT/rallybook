@@ -110,7 +110,7 @@ def valid_game_points(r,hi,lo):
  if r.get('gamePointTarget')==15:
   return (r.get('provider')=='AiScore' and r.get('bestOf')==3 and r.get('statusDetail')=='FT'
           and str(r.get('competition')).startswith('China Badminton Super League, ')
-          and hi==15 and lo<=13)
+          and ((hi==15 and lo<=13) or (15<hi<=20 and hi-lo==2)))
  return (hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))
 def valid_games(r):
  if not regular_game_eligible(r) or type(r.get('winner')) is not int or r.get('winner')not in (1,2) or r.get('periodScoreConflict'):return False

@@ -117,7 +117,7 @@ def badminton_aiscore_result(row,match,link):
   if max(wins)>=max(scores) or a==b:return
   wins[int(a<b)]+=1
   hi,lo=max(a,b),min(a,b)
-  if not (hi==15 and lo<=13):targets.discard(15)
+  if not (max(scores)==2 and ((hi==15 and lo<=13) or (15<hi<=20 and hi-lo==2))):targets.discard(15)
   if not (hi==21 and lo<=19 or 21<hi<30 and hi-lo==2 or hi==30 and lo in (28,29)):targets.discard(21)
  if not targets or wins!=scores:return
  row.update(status='completed',score=list(map(str,scores)),winner=winner,periodScores=[list(x) for x in zip(*games)],
@@ -215,6 +215,10 @@ def badminton_aiscore_board(payload,doc,checked):
     rejected.append(dict(id=row['id'].split('-')[-1],error='Conflicting member or pair ID across board'))
    else:kept.append(row)
   rows=kept
+ if any(not row['gender'] and row['competition'].startswith('China Badminton Super League, ') for row in rows):
+  club=runpy.run_path(str(ROOT/'scripts/badminton-club-results.py'))
+  stages=club['stage_index'](dt.datetime.now(TZ))
+  for row in rows:club['apply_stage'](row,stages)
  report=dict(provider='AiScore',sourceSportId=24,status='partial' if rejected or ties else 'ok',
              events=len(rows),matches=len(rows),received=len(matches),receivedByDay=counts,validated=len(rows),
              listedMatches=len(matches),rejected=rejected,teamTies=ties,identicalDuplicates=0,

@@ -556,6 +556,8 @@ def integrate(old, new, sport=None):
         old_score, new_score = score_pair(old.get('score')), score_pair(new.get('score'))
         if new_score is not None and (old_score is None or all(a <= b for a, b in zip(old_score, new_score))):
             result['score'] = new['score']
+            if sport == 'badminton' and new['provider'] == 'AiScore' and new.get('statusDetail'):
+                result['statusDetail'] = new['statusDetail']
     elif (sport == 'football' and old_status in ('scheduled','unconfirmed')
           and new_status in ('postponed','cancelled')):
         if (old.get('source') != new.get('source') or old.get('supplemental') or new.get('supplemental')
@@ -697,6 +699,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                 base = dict(base, discipline='teams')
             result = integrate(base, row, sport)
             if result is None:
+                if (sport == 'badminton' and row['provider'] == 'AiScore'
+                        and prev.get('start') != row.get('start')):
+                    review.append(dict(id=mid, against=mid, provider='AiScore', reason='conflicting_kickoff',
+                                       retainedStart=prev.get('start'), observedStart=row['start'],
+                                       retainedCheckedAt=prev.get('checkedAt'), checkedAt=row['checkedAt']))
                 withheld += 1
                 continue
             if (sport == 'basketball' and prev.get('source') == row.get('source')

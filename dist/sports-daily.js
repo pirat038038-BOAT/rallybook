@@ -1887,7 +1887,7 @@ function badmintonColumnGaps(rows,now=Date.now()){
  const score=r=>Array.isArray(r.score)&&r.score.length===2&&r.score.every(v=>/^[012]$/.test(String(v)));
  const present=v=>typeof v==='string'&&!['','unknown','n/a','-','tbd','tba','ไม่ระบุ','ไม่มีข้อมูล','null','none'].includes(v.trim().toLowerCase());
  const gamePoints=(r,hi,lo)=>r.gamePointTarget===15
-  ? r.provider==='AiScore'&&r.bestOf===3&&r.statusDetail==='FT'&&String(r.competition).startsWith('China Badminton Super League, ')&&hi===15&&lo<=13
+  ? r.provider==='AiScore'&&r.bestOf===3&&r.statusDetail==='FT'&&String(r.competition).startsWith('China Badminton Super League, ')&&((hi===15&&lo<=13)||(hi>15&&hi<=20&&hi-lo===2))
   : (hi===21&&lo<=19)||(hi>21&&hi<30&&hi-lo===2)||(hi===30&&[28,29].includes(lo));
  const games=r=>{const p=r.periodScores;if(!Array.isArray(p)||p.length!==2||!p.every(Array.isArray)||![2,3].includes(p[0].length)||p[0].length!==p[1].length||r.periodScoreConflict)return false;let wins=[0,0];for(let i=0;i<p[0].length;i++){const v=[p[0][i],p[1][i]];if(!v.every(x=>/^\d+$/.test(String(x)))||wins.includes(2))return false;const [a,b]=v.map(Number),hi=Math.max(a,b),lo=Math.min(a,b);if(!gamePoints(r,hi,lo))return false;wins[Number(b>a)]++;}return wins[r.winner-1]===2&&r.score?.length===2&&wins.every((v,i)=>String(v)===String(r.score[i]))};
  const winner=r=>Number.isInteger(r.winner)&&[1,2].includes(r.winner)&&score(r)&&String(r.score[r.winner-1])==='2'&&['0','1'].includes(String(r.score[2-r.winner]));
