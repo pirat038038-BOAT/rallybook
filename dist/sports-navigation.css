@@ -22,3 +22,7 @@
 #rb-nav-results a{border-bottom:1px solid #e1eee7}
 #rb-nav-results small{display:block;font-size:12px;color:#52675e;font-weight:400}
 @media(max-width:650px){#rb-nav-search{max-width:none}#rb-nav-results{position:static;width:100%}}
+
+#rb-global-nav nav>a.rb-league-shortcut,#rb-sidebar a.rb-league-shortcut{background:#076951;border:1px solid #076951;color:#fff;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+#rb-global-nav nav>a.rb-league-shortcut:hover,#rb-sidebar a.rb-league-shortcut:hover{background:#104d40;text-decoration:underline;text-underline-offset:3px}
+#rb-global-nav .rb-nav-menu:has(a[href^="sports-center.html"]){max-height:62vh;overflow:auto;overscroll-behavior:contain}

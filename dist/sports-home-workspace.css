@@ -81,3 +81,15 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
 #home-badminton ul{padding-inline-start:18px;max-height:145px;overflow:auto}
 #games-list li .bm-checked,#games-list li .bm-price,#games-list li .bm-profile{white-space:normal;line-height:1.45;margin:4px 0 0;font-size:12px}
 #games-list li .bm-price{font-size:13px;color:var(--accent);font-weight:650}
+
+#home-dashboard{scroll-margin-top:12px}
+.sports-home .league-quick,#main-sports a[data-league],#home-dashboard a.league-row-link{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#08674f;border-radius:9px;color:white;text-decoration:none;font-weight:700;padding:12px 14px}
+.sports-home .league-quick{font-size:14px;margin-bottom:12px}
+.sports-home .league-quick:after{content:'→';font-size:18px;line-height:1}
+#dashboard-quick{font-size:16px;padding:14px 18px;background:linear-gradient(100deg,#123b40,#066c56)}
+#home-dashboard a.league-row-link{padding:7px 10px;background:#daf7e8;color:#0b5a48;white-space:nowrap}
+.sports-home .league-quick:hover,#main-sports a[data-league]:hover,#home-dashboard a.league-row-link:hover{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:600px){
+ .sports-home .league-quick,#dashboard-quick{font-size:13px;padding:10px}
+ #home-dashboard th:has(.league-row-link){padding-inline:5px}
+}

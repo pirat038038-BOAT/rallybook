@@ -4,6 +4,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const tabs = new Map([...document.querySelectorAll('#sport-picker [data-game]')].map(a=>[a.dataset.game,a]));
+  const shortcuts = [$('league-quick'),$('dashboard-quick')].filter(Boolean);
+  const centers = new Map();
+  for(const a of document.querySelectorAll('#main-sports [data-league]')){
+    a.hash='overview';
+    centers.set(a.dataset.league,a.href);
+  }
   const frame = $('research-frame'), gamesDay = $('games-day'), day = $('home-date');
   const games = $('games-list'), message = $('games-state'), standalone = $('open-research');
   const query = new URL(location.href).searchParams;
@@ -137,6 +143,12 @@
     const title=tabs.get(sport).querySelector('strong').textContent;
     $('tools-sport').textContent='· '+title;
     $('games-heading').textContent='การแข่งขัน'+title;
+    for(const quick of shortcuts){
+      quick.hidden=!centers.has(sport);
+      if(quick.hidden){quick.removeAttribute('href');quick.textContent='';continue;}
+      quick.href=centers.get(sport);
+      quick.textContent='ศูนย์ลีก'+title+' · ตารางคะแนนและ H2H';
+    }
     standalone.href='sports-research.html?sport='+sport;
     if(updateAddress){
       const url=new URL(location.href);

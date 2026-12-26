@@ -3,12 +3,36 @@ const sports=[['football','ฟุตบอล'],['tennis','เทนนิส'],
 const file=location.pathname.split('/').pop()||'index.html',q=new URLSearchParams(location.search);
 const daily=id=>id==='tennis'?'index.html?section=daily':'sports.html?sport='+id;
 const center=id=>id==='basketball'?'basketball-center.html':'sport-center.html?sport='+id;
-const sport=['index.html','players.html','player.html','doubles.html','ranking-summary.html','tennis-profile-audit.html'].includes(file)?'tennis':['football.html','football-standings.html','football-leagues.html'].includes(file)?'football':file==='sports.html'?(sports.some(([id])=>id===q.get('sport')&&id!=='chess'&&id!=='tennis')?q.get('sport'):'football'):file==='basketball-center.html'?'basketball':file==='badminton-league-center.html'?'badminton':q.get('sport');
+const sport=['index.html','players.html','player.html','doubles.html','ranking-summary.html','tennis-profile-audit.html'].includes(file)?'tennis':['football.html','football-standings.html','football-leagues.html'].includes(file)?'football':file==='sports.html'?(sports.some(([id])=>id===q.get('sport')&&id!=='chess'&&id!=='tennis')?q.get('sport'):'football'):file==='basketball-center.html'?'basketball':file==='badminton-league-center.html'?'badminton':file==='volleyball-league-center.html'?'volleyball':q.get('sport');
+// Keep the existing sport centers alongside the league and team workspace.
+const leagues=new Map([['football','FB'],['basketball','BB'],['volleyball','VB']]);
+const leaguePath=id=>'sports-center.html?sport='+leagues.get(id);
+const leaguePages=[
+ ['#overview','ภาพรวมลีกและทีม','overview'],['','ผลรายวัน','scores'],
+ ['#catalog','ประเทศ ลีก และถ้วย','country league cup'],['#league','ตารางคะแนน','standings'],
+ ['#league?view=past','ผลย้อนหลัง','results'],['#league?view=next','โปรแกรมล่วงหน้า','fixtures'],
+ ['#team','ประวัติทีม','team'],['#h2h','สถิติการพบกัน H2H','head to head'],
+ ['#players','ผู้เล่น','players'],['#odds','อัตราต่อรอง','odds'],
+ ['#saved','ราคาที่บันทึกไว้','bookmarks'],['#quality','ความครบถ้วนของข้อมูล','coverage']
+];
+const leagueSports=sports.filter(([id])=>leagues.has(id));
+const activeLeague=leagues.has(sport)&&file!=='sports-home.html';
 const together='sports-home.html'+(sports.slice(0,5).some(([id])=>id===sport)?'?sport='+sport:'');
 const groups=[['กีฬาหลัก',sports.slice(0,5).map(([id,name])=>[center(id),name])],['กีฬาเพิ่มเติม',sports.slice(5).map(([id,name])=>[center(id),name])],['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],['วิเคราะห์และวิจัย',[[together,'การแข่งขันและ Sport Research'],['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['sports-research.html','Sports Research'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],['ข้อมูลและระบบ',[['coverage.html','ความครบถ้วนข้อมูล'],['daily-overview.html#quality-panel','Data Quality'],['api-management.html','API Management'],['hub.html?view=status','สถานะอัปเดต'],['rallybook-systems.html','ศูนย์รวมระบบ']]]];
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n};
 function link(url,label){const n=el('a',label);n.href=url;const target=new URL(url,location.href);if(target.pathname===location.pathname&&target.search===location.search&&target.hash===location.hash)n.setAttribute('aria-current','page');return n}
-function mount(){if(document.getElementById('rb-global-nav'))return;const header=document.querySelector('body > header');if(!header)return;const shell=el('div');shell.id='rb-global-nav';const nav=el('nav');nav.setAttribute('aria-label','เมนูกลาง Rallybook Sports');nav.append(link('sports-home.html','หน้าแรกกีฬา'));const match=sports.find(([id])=>id===sport);if(match){const [id,name]=match;const items=[[center(id),'หน้าแรก'+name]];if(id!=='chess')items.push([daily(id),'การแข่งขัน / ผล / ส่งออก'],['daily-overview.html?view=tournaments&sports='+id+'#tournament-center','ลีก / ทัวร์นาเมนต์']);if(id==='tennis')items.push(['index.html?section=tournaments','ปฏิทินทัวร์นาเมนต์'],['players.html?tour=men','อันดับชาย'],['players.html?tour=women','อันดับหญิง'],['players.html?view=unranked','นักเทนนิสไม่มีอันดับ'],['players.html?view=dropouts','นักเทนนิสหลุดอันดับรายสัปดาห์'],['ranking-summary.html','สรุปอันดับทั้ง 5 ประเภท'],['tennis-profile-audit.html','ตรวจสอบความครบถ้วนประวัติ'],['index.html?section=history','ประวัติ / เปรียบเทียบ'],['doubles.html','ประเภทคู่']);if(id==='football')items.push(['football-leagues.html','League Center V13 · ประเทศ / ลีก'],['football-standings.html','ตารางคะแนนฟุตบอลแต่ละลีก'],['football.html','ศูนย์ข้อมูลฟุตบอล']);if(id==='badminton')items.push(['badminton-league-center.html','ประเทศ / ลีก / ฤดูกาล'],['sports.html?sport=badminton&section=ranking','อันดับโลก BWF']);groups.unshift(['เมนู'+name,items]);}for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),menu=el('div');menu.className='rb-nav-menu';for(const [url,label] of items)menu.append(link(url,label));d.append(summary,menu);nav.append(d);d.addEventListener('toggle',()=>{if(d.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==d)other.open=false})}shell.append(nav);
+function leagueShortcut(){
+ const name=leagueSports.find(([id])=>id===sport)[1];
+ const a=link(leaguePath(sport)+'#overview','ศูนย์ลีก'+name+' →');
+ a.className='rb-league-shortcut';
+ return a;
+}
+function mount(){if(document.getElementById('rb-global-nav'))return;const header=document.querySelector('body > header');if(!header)return;const shell=el('div');shell.id='rb-global-nav';const nav=el('nav');nav.setAttribute('aria-label','เมนูกลาง Rallybook Sports');nav.append(link('sports-home.html','หน้าแรกกีฬา'));const match=sports.find(([id])=>id===sport);if(match){const [id,name]=match;const items=[[center(id),'หน้าแรก'+name]];if(id!=='chess')items.push([daily(id),'การแข่งขัน / ผล / ส่งออก'],['daily-overview.html?view=tournaments&sports='+id+'#tournament-center','ลีก / ทัวร์นาเมนต์']);if(id==='tennis')items.push(['index.html?section=tournaments','ปฏิทินทัวร์นาเมนต์'],['players.html?tour=men','อันดับชาย'],['players.html?tour=women','อันดับหญิง'],['players.html?view=unranked','นักเทนนิสไม่มีอันดับ'],['players.html?view=dropouts','นักเทนนิสหลุดอันดับรายสัปดาห์'],['ranking-summary.html','สรุปอันดับทั้ง 5 ประเภท'],['tennis-profile-audit.html','ตรวจสอบความครบถ้วนประวัติ'],['index.html?section=history','ประวัติ / เปรียบเทียบ'],['doubles.html','ประเภทคู่']);if(id==='football')items.push(['football-leagues.html','League Center V13 · ประเทศ / ลีก'],['football-standings.html','ตารางคะแนนฟุตบอลแต่ละลีก'],['football.html','ศูนย์ข้อมูลฟุตบอล']);if(id==='badminton')items.push(['badminton-league-center.html','ประเทศ / ลีก / ฤดูกาล'],['sports.html?sport=badminton&section=ranking','อันดับโลก BWF']);groups.unshift(['เมนู'+name,items]);}
+if(activeLeague){
+ nav.append(leagueShortcut());
+ groups.splice(1,0,['ลีกและสถิติ'+match[1],leaguePages.slice(1).map(([route,label])=>[leaguePath(sport)+route,label])]);
+}
+for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),menu=el('div');menu.className='rb-nav-menu';for(const [url,label] of items)menu.append(link(url,label));d.append(summary,menu);nav.append(d);d.addEventListener('toggle',()=>{if(d.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==d)other.open=false})}shell.append(nav);
 const search=el('section');search.className='rb-global-search';search.setAttribute('aria-label','ค้นหาเมนูเว็บไซต์');
 const label=el('label','ค้นหากีฬา / เมนู');label.htmlFor='rb-nav-search';
 const input=el('input');input.id='rb-nav-search';input.type='search';input.placeholder='เช่น Tennis, อันดับ, API';input.autocomplete='off';input.setAttribute('aria-controls','rb-nav-results');
@@ -18,6 +42,8 @@ const entries=new Map();
 function add(url,name,group,keywords=''){const prior=entries.get(url);if(prior){prior.keywords+=' '+name+' '+group+' '+keywords;return}entries.set(url,{url,name,group,keywords})}
 const english=['Football','Tennis','Basketball','Volleyball','Badminton','Beach Volleyball','Futsal','Baseball','Ice Hockey','American Football','Snooker','Table Tennis','Chess'];
 sports.forEach(([id,name],i)=>{add(center(id),'หน้าแรก '+name,'Sport Center',id+' '+english[i]);if(id!=='chess')add(daily(id),name+' · การแข่งขันประจำวัน','Match Center',id+' '+english[i]+' daily fixtures ผล ราคา export')});
+for(const [id,name] of leagueSports)if(!activeLeague||id===sport)for(const [route,label,terms] of leaguePages)
+ add(leaguePath(id)+route,name+' · '+label,'Rallybook · '+name,id+' '+terms);
 for(const [group,items] of groups)for(const [url,name] of items)add(url,name,group);
 add('players.html?tour=men','เทนนิส · อันดับชาย ATP','Ranking Center','tennis ranking player');
 add('players.html?tour=women','เทนนิส · อันดับหญิง WTA','Ranking Center','tennis ranking player');
@@ -44,6 +70,7 @@ const main=document.querySelector('body > main');
 if(main){
  const toggle=el('button','☰ เมนูด้านข้าง');toggle.type='button';toggle.className='rb-side-toggle';toggle.setAttribute('aria-controls','rb-sidebar');
  const aside=el('aside');aside.id='rb-sidebar';const side=el('nav');side.setAttribute('aria-label','เมนูด้านข้าง');side.append(link('sports-home.html','หน้าแรกกีฬา'));
+ if(activeLeague)side.append(leagueShortcut());
  for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),list=el('div');for(const [url,label] of items)list.append(link(url,label));d.append(summary,list);d.open=name.startsWith('เมนู')||!!list.querySelector('[aria-current="page"]');side.append(d)}
  aside.append(side);main.before(aside);shell.append(toggle);
  const compact=file==='sports-home.html'||(file==='sports-research.html'&&window.self!==window.top);
