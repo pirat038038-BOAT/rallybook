@@ -91,6 +91,90 @@ class RoundTest(unittest.TestCase):
         for patch in (dict(Eid='9999', ErnInf='18'), dict(Esd=20261226200000)):
             self.check(doc=dict(self.doc, Stages=[dict(self.stage, Events=[self.event,{**self.event, **patch}])]))
 
+    def thai_fixture(self):
+        mid = '6a8bcf9e7762417de83abc58'
+        self.row = dict(id='betapilive-football-'+mid, provider='Betapilive', country='Thailand',
+                        source='https://stats.betapilive.com/football/match/prachuap-ayutthaya-united-'+mid,
+                        a='Prachuap', b='Ayutthaya United', aId='5ab78da0494765f3ca6f99b2',
+                        bId='5b110574494765f3ca644aca', competition='Thailand. Thai Premier League',
+                        status='scheduled', statusDetail='scheduled', discipline='teams', countryBasis='league',
+                        date=self.day, time='18:30', start='2026-12-26T18:30:00+07:00',
+                        checkedAt='2026-12-26T12:01:00+07:00', score=[None,None], prices=[1.6,4.3])
+        self.event.update(Eid='1847127', Esd=20261226183000, ErnInf='15',
+                          T1=[dict(ID='10430',Nm='Prachuap FC')], T2=[dict(ID='10274',Nm='Ayutthaya United FC')])
+        self.stage.update(Cnm='Thailand', Snm='Thai League', Sid='25937')
+        del self.stage['CompId']
+
+    def test_native_beta_clock_and_team_variants(self):
+        self.thai_fixture()
+        original = copy.deepcopy(self.row)
+        self.check(1)
+        proof = self.row['fieldEvidence']['round']
+        self.assertEqual(self.row['round'], 'Matchweek 15')
+        self.assertEqual(proof['kickoffBasis'], 'native_startsAt_and_livescore_Esd')
+        self.assertEqual(proof['teamNameBasis'], 'reviewed_provider_team_ids')
+        self.assertEqual({k:v for k,v in self.row.items() if k not in ('round', 'roundBasis', 'fieldEvidence')}, original)
+        self.check()
+        RULES['clean_evidence'](self.row)
+        self.assertEqual(self.row['fieldEvidence']['round'], proof)
+        for key in ('teamNameBasis', 'kickoffBasis'):
+            modified = dict(proof)
+            del modified[key]
+            self.assertFalse(WEEK['valid_evidence'](self.row, modified))
+        self.assertFalse(WEEK['valid_evidence'](self.row, dict(proof, sourceTeamIds=['10430','999'])))
+
+    def test_reject_invalid_beta_clock_and_identity(self):
+        self.thai_fixture()
+        for patch in (dict(kickoffConfirmed=False), dict(kickoffConfirmed=None), dict(countryBasis='venue'),
+                      dict(start='2026-12-26T11:30Z'), dict(checkedAt='2026-12-25T00:00Z'),
+                      dict(fieldEvidence={'time': {'source':'recovered'}}), dict(statusDetail='postponed'),
+                      dict(discipline=None), dict(source='https://example.com'), dict(source=self.row['source']+'0'),
+                      dict(aId='5ab78da0494765f3ca6f99b7'), dict(a='Prachuap United'), dict(virtual=True)):
+            with self.subTest(patch=patch):
+                self.check(rows=[{**self.row, **patch}])
+        for patch in (dict(ID='12345'), dict(Nm='Prachuap AFC')):
+            changed = dict(self.event, T1=[dict(self.event['T1'][0], **patch)])
+            self.check(doc=dict(self.doc, Stages=[dict(self.stage, Events=[changed])]))
+
+    def test_alias_collision_and_simultaneous_appearances(self):
+        self.thai_fixture()
+        other = dict(self.row, id='other', a='Prachuap FC', b='Ayutthaya United FC', round='Round 16')
+        self.check(rows=[self.row, other])
+        self.check(rows=[self.row, dict(other, a='Prachuap', b='Other', bId='999')])
+        for team in (dict(ID='10430', Nm='Another team'), dict(ID='12345', Nm='Prachuap FC')):
+            conflict = dict(self.event, Eid='999', T1=[team], T2=[dict(ID='321',Nm='Ayutthaya United FC')])
+            self.check(doc=dict(self.doc, Stages=[dict(self.stage, Events=[self.event, conflict])]))
+
+    def test_exact_non_espn_team_names(self):
+        self.thai_fixture()
+        self.row.update(a='Prachuap FC', b='Ayutthaya United FC')
+        self.check(1)
+        self.assertNotIn('teamNameBasis', self.row['fieldEvidence']['round'])
+
+    def test_espn_variant_requires_reviewed_ids_and_exact_league(self):
+        self.row.update(b='Brighton & Hove Albion', bId='331')
+        self.row['matchMetadata']['teamIds'][1] = '331'
+        self.event.update(T2=[dict(ID='2918', Nm='Brighton')])
+        self.check(rows=[dict(self.row, competition='Premier League')])
+        self.check(doc=dict(self.doc, Stages=[dict(self.stage, Events=[dict(self.event,
+                              T2=[dict(ID='2919',Nm='Brighton')])])]))
+        self.check(1)
+        self.assertEqual(self.row['fieldEvidence']['round']['teamNameBasis'], 'reviewed_provider_team_ids')
+
+    def test_separate_womens_league_requires_both_team_ids(self):
+        ids = ['20280','20285']
+        self.row.update(a='Melbourne City', b='Sydney FC ', aId=ids[0], bId=ids[1],
+                        country='Australia', competition='A-League Women', gender='women')
+        self.row['matchMetadata']['teamIds'] = ids
+        self.stage.update(Cnm='Australia', Snm='A-League Women', CompId='566')
+        self.event.update(T1=[dict(ID='3629', Nm='Melbourne City FC W')], T2=[dict(ID='4302', Nm='Sydney FC W')])
+        for gender in ('men', '', None):
+            self.check(rows=[dict(self.row, gender=gender)])
+        self.check(doc=dict(self.doc, Stages=[dict(self.stage, CompId='128')]))
+        self.check(doc=dict(self.doc, Stages=[dict(self.stage, Snm='A-League')]))
+        self.check(rows=[dict(self.row, bId='333', matchMetadata=dict(self.row['matchMetadata'], teamIds=[ids[0],'333']))])
+        self.check(1)
+
     def test_cleanup_keeps_only_bound_round(self):
         prior = copy.deepcopy(self.row)
         self.check(1)

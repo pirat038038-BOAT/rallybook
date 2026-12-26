@@ -6,7 +6,8 @@ import runpy
 import unittest
 
 HERE = Path(__file__).parent
-apply = runpy.run_path(str(HERE / "football-week-standings.py"))["apply"]
+W = runpy.run_path(str(HERE / "football-week-standings.py"))
+apply = W["apply"]
 metadata = runpy.run_path(str(HERE / "football-v109-hourly-metadata.py"))["apply"]
 measure = runpy.run_path(str(HERE / "football-v913-column-audit.py"))["measure"]
 
@@ -134,6 +135,54 @@ class Standings(unittest.TestCase):
             self.rejected(doc=dict(self.doc, tables=[dict(self.table, rows=[a, b, extra])]))
         b["rank"] = b["views"]["overall"]["rank"] = 1
         self.rejected()
+
+
+    def scope(self, code, competition, title, country, gender):
+        self.row.update(competition=competition, country=country, gender=gender)
+        self.table.update(key=f"ESPN|soccer/{code}|2026", leagueName=title,
+                          source=self.table["source"].replace("eng.2", code))
+        for r in self.table["rows"]:
+            r.update(scope="Regular Season", season="2026-27 " + title)
+
+    def test_womens_table_and_explicit_competition(self):
+        self.scope("aus.w.1", "A-League Women", "Australian A-League Women", "Australia", "women")
+        for patch in (dict(gender="men"), dict(gender=""), dict(competition="A-League Men"),
+                      dict(country="England"), dict(competition="A-League Women Cup")):
+            self.rejected(row={**self.row, **patch})
+        result = apply([self.row], self.doc, self.day, self.now)
+        self.assertEqual(result["byLeague"], {"aus.w.1": 1})
+        self.assertEqual(self.row["sourceContexts"][0]["leagueSlug"], "aus.w.1")
+        self.assertEqual(self.row["gender"], "women")
+
+    def test_short_titles_need_country_and_full_pair(self):
+        self.scope("fra.1", "Ligue 1", "French Ligue 1", "France", "")
+        for patch in (dict(country="Algeria"), dict(gender="women"), dict(a="Alpha U19")):
+            self.rejected(row={**self.row, **patch})
+        self.assertEqual(apply([self.row], self.doc, self.day, self.now)["fixtures"], 1)
+
+    def test_cross_provider_requires_unique_native_counterpart(self):
+        self.scope("eng.5", "National League", "English National League", "England", "men")
+        self.row["b"] = self.table["rows"][0]["name"] = "AFC Fylde"
+        self.assertEqual(apply([self.row], self.doc, self.day, self.now)["fixtures"], 1)
+        sid = "a"*24
+        beta = dict(provider="Betapilive", id="betapilive-football-" + sid, country="England",
+                    competition="England. National League", countryBasis="league", discipline="teams",
+                    aId="b"*24, bId="c"*24, a="Alpha", b="Fylde", status="scheduled",
+                    start="2027-01-01T00:30:00+07:00", time="00:30", date=self.day,
+                    source="https://stats.betapilive.com/football/match/alpha-fylde-" + sid,
+                    checkedAt=self.now.isoformat())
+        bridge = W["fill_same_fixture"]
+        for patch in (dict(country="Other"), dict(a="Fylde", b="Alpha"), dict(source="https://other"),
+                      dict(time="00:31"), dict(competition="England. National League North"),
+                      dict(kickoffConfirmed=False), dict(standings=[{},None]), dict(gender="women")):
+            self.assertEqual(bridge([self.row, {**beta, **patch}], self.day, self.now), 0)
+        self.assertEqual(bridge([self.row, self.row, beta], self.day, self.now), 0)
+        self.assertEqual(bridge([dict(self.row, standings=self.row["standings"][::-1]), beta], self.day, self.now), 0)
+        self.assertEqual(bridge([self.row, beta], self.day, self.now), 1)
+        self.assertEqual(beta["standings"][1]["teamId"], "22")
+        self.assertEqual(beta["bId"], "c"*24)
+        self.assertNotIn("sourceContexts", beta)
+        self.assertEqual(bridge([self.row, beta], self.day, self.now), 0)
 
 
 if __name__ == "__main__":
