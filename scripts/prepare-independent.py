@@ -308,7 +308,7 @@ def main():
  names.add('sports-daily/priority-odds-health.json')
  for offset in range(8):
   day=(dt.date.fromisoformat(today)+dt.timedelta(days=offset)).isoformat()
-  for folder in ('sports-daily/football','sports-detail/football/form'):
+  for folder in ('sports-daily/football','sports-detail/football/form','moviodds-daily/football'):
    name=f'{folder}/{day}.json.gz'
    if name in files:names.add(name)
  names.update(f'sports-daily/{sport}/{tomorrow}.json.gz' for sport in priority_sports)

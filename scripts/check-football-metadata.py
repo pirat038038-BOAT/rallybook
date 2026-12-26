@@ -175,6 +175,16 @@ row={'id':'espn-football-42','provider':'ESPN','date':'2026-12-06','start':'2026
 normal={**row,'id':'espn-football-43','date':'2026-12-02','start':'2026-12-02T12:00:00Z'}
 valid,extra=M['football_future_rows']([normal,row],base_days,day,{})
 assert valid==[normal,row] and extra=={selected}
+for state in ('postponed','cancelled'):
+ changed=dict(row,status=state,score=[None,None])
+ known={row['id']:{row['date']}}
+ assert M['football_future_rows']([changed],base_days,day,known)==([changed],{selected})
+ assert M['football_future_rows']([changed],base_days,day,{})==([],set())
+ assert M['football_future_rows']([dict(changed,score=[0,0])],base_days,day,known)==([],set())
+completed=dict(row,status='completed',score=['0','0'],winner='draw')
+assert M['football_final_proofs']([completed])[row['id']]['score']==['0','0']
+assert not M['football_final_proofs']([row,completed])
+assert not M['football_final_proofs']([dict(completed,sourceConflicts=['ambiguous'])])
 for offset in (14,30):
  far=day+dt.timedelta(days=offset)
  check={**row,'date':far.isoformat(),'start':far.isoformat()+'T12:00:00Z'}

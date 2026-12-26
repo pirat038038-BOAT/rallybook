@@ -124,5 +124,31 @@ class Week(unittest.TestCase):
         self.assertEqual(saved,self.board.read_bytes())
 
 
+    def test_previous_rank_requires_consistent_native_ids_and_prior_time(self):
+        sample = STANDINGS['Standings']()
+        sample.setUp()
+        sample.scope("aus.w.1", "A-League Women", "Australian A-League Women", "Australia", "women")
+        table, row = sample.table, sample.row
+        prev = dict(source=table["source"].replace("season=2026","season=2025"),
+                    season="2025-26 Australian A-League Women", end="2026-07-01",
+                    checkedAt="2026-08-11T00:00:00Z", currentSeason=False,
+                    teams={"11":[[2,"Regular Season"]],"22":[[1,"Regular Season"]]})
+        prior = W["verified_previous"]({table["key"]:prev},self.now)
+        self.assertTrue(prior)
+        for patch in (dict(currentSeason=True), dict(end="2026-08-11"),
+                      dict(source=prev["source"].replace("aus.w.1","aus.1"))):
+            self.assertFalse(W["verified_previous"]({table["key"]:{**prev,**patch}},self.now))
+        W["TABLES"]["apply"]([row],sample.doc,self.day,self.now)
+        row["sourceContexts"] = []
+        places = W["closed_ranks"](row,prior,self.now)
+        self.assertEqual([r["rank"] for r in places], [2,1])
+        self.assertFalse(row["sourceContexts"])
+        for patch in (dict(aId="33"), dict(competition="A-League Men"),
+                      dict(standings=row["standings"][::-1]),dict(gender="men")):
+            self.assertEqual(W["closed_ranks"]({**row,**patch},prior,self.now), [None,None])
+        prior[table["key"]]["checkedAt"] = row["start"]
+        self.assertEqual(W["closed_ranks"](row,prior,self.now), [None,None])
+
+
 if __name__ == '__main__':
     unittest.main()
