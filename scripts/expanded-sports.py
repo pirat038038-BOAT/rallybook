@@ -254,6 +254,9 @@ def aiscore_fetch(sport):
  url=AI+'/en/today-matches/'+sport;body,checked=request(url);rows,report=aiscore_extract(body,sport,checked);report['sourceHash']=hashlib.sha256(body).hexdigest()
  if sport=='badminton':
   report['matches']=len(rows)
+  if url not in SOURCE_ERRORS:
+   try:report['leaguePages']=runpy.run_path(str(ROOT/'scripts/badminton-club-pages.py'))['discover'](body)
+   except ValueError:report['leaguePages']=[]
   if url in SOURCE_ERRORS:
    report['status']='partial';report['retainedObservation']=True
    report['error']=SOURCE_ERRORS[url]
