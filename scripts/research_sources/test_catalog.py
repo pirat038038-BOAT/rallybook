@@ -50,6 +50,7 @@ class Catalog(unittest.TestCase):
                     self.assertTrue(all(r[5:7]==[None,None] or (0<=r[5]<=r[3] and 0<=r[6]<=r[4]) for r in rows))
                 else:
                     self.assertEqual(len({r[5] for r in rows}),len(rows))
+                    self.assertLessEqual({r[3] for r in rows},set(open_data.SERIES[item['sport']].values()))
                     self.assertTrue(all((not r[1] or r[1]>=r[0]) and r[5].startswith('Q') for r in rows))
         self.assertEqual(sports,set(open_data.SERIES))
         self.assertEqual({f.name for f in directory.iterdir()},detailed|{'sources.json'})
