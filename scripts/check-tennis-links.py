@@ -50,6 +50,13 @@ with tempfile.TemporaryDirectory() as temp:
     assert second['fixtures'][day+'|'+live['id']]['ids'] == ['maiko','victoria']
     assert len(profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']['maiko']) == 2
     assert build(root,day,stage=True) == second
+    tie=dict(live,contestKind='team',time='11:30',status='scheduled',id='lta-tennis-fixture-3')
+    stopped=dict(live,status='cancelled')
+    put('live-tennis-daily/tennis/'+day,dict(date=day,matches=[tie,stopped]))
+    summary=build(root,day)
+    panel=summary['liveDays'][day]
+    assert summary['outlookDays']==90 and panel['teamTies']==panel['interrupted']==panel['scheduled']==1
+    assert day+'|'+tie['id'] not in summary['fixtures']
     prev = dict(men={'john': {'rank': 9}}, events=[{'id': 33}])
     def unavailable(_):
         raise OSError('no connection')
