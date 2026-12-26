@@ -81,7 +81,10 @@ def collect(meta, boards, state, now, *, rolling, retry_after=0, get=read_public
     captures, rows, reports = [], [], []
     result = rows, reports, captures, diag
     cutoff = timestamp((meta.get('publicAiScoreCooldown') or {}).get('retryAt'))
-    if cutoff and cutoff > now or retry_after > now.timestamp():
+    local_pause = timestamp(state.get('pauseUntil'))
+    if local_pause and local_pause > now:
+        diag['pauseUntil'] = local_pause.isoformat()
+    if (cutoff and cutoff > now) or 'pauseUntil' in diag or retry_after > now.timestamp():
         diag['reason'] = 'provider_pause'
         return result
     urls = linked_leagues(meta, boards, now)
@@ -122,13 +125,13 @@ def collect(meta, boards, state, now, *, rolling, retry_after=0, get=read_public
                 denied = dt.datetime.now(TZ) if get is read_public else now
                 if exc.code in (401, 403):
                     until = denied + dt.timedelta(hours=6)
-                    diag['retryAfter'] = until.timestamp()
+                    diag['pauseUntil'] = until.isoformat()
                     if exc.code == 403:
                         diag['cooldown'] = dict(reason='http_403', deniedAt=denied.isoformat(),
                                                 retryAt=until.isoformat())
                 if exc.code == 429 or (exc.headers or {}).get('Retry-After'):
                     diag['retryAfter'] = EXPANDED['public_retry_deadline'](
-                        (exc.headers or {}).get('Retry-After'), denied.timestamp(), diag.get('retryAfter', retry_after))
+                        (exc.headers or {}).get('Retry-After'), denied.timestamp(), retry_after)
             return None
         except (OSError, ValueError, TypeError, OverflowError):
             diag['failed'] += 1

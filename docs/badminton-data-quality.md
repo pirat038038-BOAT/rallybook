@@ -276,3 +276,13 @@ For each disputed calendar edition, the existing daily rebuild now searches alre
 ### Edition evidence review dashboard
 
 Display the V5.7 review counts and exact candidate fixture links in the existing quality dashboard. Validate that the four review outcomes sum to the disputed-row count, which must match the calendar audit, and that no automatic corrections occurred. Legacy reports remain explicitly unmeasured; zero eligible rows show a dash. This does not edit fixtures or call providers. The retained daily index observation at 20:56:57 ICT on 8 Dec 2026 still reported 63 fixtures, 21 calendar associations and 42 edition conflicts; BWF import was not configured and the report predated the new review fields.
+
+## Automatic Bangkok board checks
+
+The main hourly workflow is scheduled at minute 17 UTC every hour. GitHub may queue it. The badminton job runs after the shared refresh, including when that refresh fails or is skipped. A cancelled run or a publish-only request makes no new provider calls. A Bangkok date change opens a new check even inside the usual 50-minute suppression window.
+
+The worker reuses recent receipts, checks missing Betapilive and Scores24 slots for today and tomorrow, and looks for delayed results on dated boards. The oldest Scores24 slot rotates through days three to six. A fresh rolling AiScore board can supply individual rows and links to the five supported Chinese Super League disciplines. A recent link is only a discovery hint. League and schedule data must be fetched again. Doubles also require verified members on both sides. The collector checks robots rules, uses at most 16 requests and two leagues per run, and stops on access denials or rate limits. No account or odds key is used by this job.
+
+Inspect the latest run under `badminton_auto`, the per-source counters in `data/badminton-fixture-receipts.json`, and the rotation, pauses, and before/after counts in `data/badminton-auto-state.json`. Empty or failed responses leave match clocks and confirmed data untouched. Updated daily boards, index and detail history are committed together after a concurrent-change check. The deployment job reads the latest main tree. A missing schedule remains possible until the providers release usable evidence.
+
+Run `python3 scripts/check-badminton-autofetch.py` for a network-free replay. The collector itself performs real public reads and reserves provider quota even without publication. Only the main workflow uses `--apply`.

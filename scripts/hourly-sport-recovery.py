@@ -1054,7 +1054,6 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 days.extend(day for day in week if football_reports(meta, day, stamp))
                 if sampled and sampled not in days:
                     days.append(sampled)
-        yesterday = (today - dt.timedelta(days=1)).isoformat()
         if sport == 'badminton':
             # Reuse exact boards already collected by the hourly worker.
             # A date range, a stale page or an empty result cannot open a new day.

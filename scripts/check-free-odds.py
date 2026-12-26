@@ -463,7 +463,7 @@ assert 'python scripts/free-odds-supplement.py --reserve' not in refresh
 reserve='python scripts/free-odds-supplement.py --reserve'
 collect='python scripts/free-odds-supplement.py --collect'
 assert odds.count(reserve)==odds.count(collect)==1 and odds.index(reserve)<odds.index(collect)
-assert 'needs: [schedule_gate, refresh]' in odds and "outputs.scope != 'publish_only'" in odds
+assert 'needs: [schedule_gate, refresh, badminton_auto]' in odds and 'always() && !cancelled()' in odds and "outputs.scope != 'publish_only'" in odds
 assert 'MOVIODDS_FREE_AND_PUBLICATION_APPROVED' in odds and 'dist/moviodds-daily dist/odds-history dist/sports-daily' in odds
 assert odds.index(collect)<odds.index('python scripts/project-priority-daily-odds.py')<odds.index('git add -A')
 assert 'python scripts/api-football-supplement.py --reserve' not in workflow
