@@ -290,3 +290,270 @@ assert(c.researchCsv(['a'],[['=cmd']]).includes("\"'=cmd\""));
 assert.equal(c.competitionInventory([{...native,historyIdentityReview:true}],compCalendar).used,0);
 console.log('PASS monthly event-day coverage and native competition inventory, strict grouping and safe exports');
 }
+
+// Country > evidence-based level > series > edition navigation.
+const navRows=[
+ {...e,id:'n1',series:'s1',name:'2026 Example Super 300'},
+ {...e,id:'n2',series:'s1',name:'2026 Example Super 300',from:'2026-06-01'},
+ {...e,id:'n3',series:'s1',name:'2026 Example Super 500'},
+ {...e,id:'n4',country:'JPN',series:'s1'},
+ {...e,id:'n5',country:'',level:''},
+ {...e,id:'n6',series:'',name:'Unclassified'},
+];
+const nav=c.navigationTree([...navRows,navRows[0],null]);
+assert.equal(nav.reduce((n,x)=>n+x.count,0),6);
+assert.equal(nav.at(-1).code,'unknown');
+const thaiNav=nav.find(x=>x.code==='THA');
+assert.equal(thaiNav.count,4);
+assert.deepEqual(thaiNav.groups.map(x=>x.key),['tier:Super 500','tier:Super 300','level:senior']);
+assert.deepEqual(thaiNav.groups[1].series[0].events.map(x=>x.id),['n1','n2']);
+assert.equal(nav.find(x=>x.code==='JPN').groups[0].key,'level:senior');
+assert.equal(c.navigationGroup({name:'Malaysia Open'}).key,'unknown');
+assert.equal(c.navigationGroup({name:'Malaysia Open',level:'senior'}).key,'level:senior');
+console.log('PASS country / level / series navigation');
+
+{
+ const day='2026-05-02',event2={...e,id:'second',country:'JPN'},event3={...e,id:'later',from:'2026-06-01',to:'2026-06-02'};
+ const scheduled={...final,id:'scheduled',status:'scheduled',time:'09:15'};
+ const live={...final,id:'live',status:'live',time:'17:30',tournamentCalendar:{...m.tournamentCalendar,id:event2.id}};
+ const dup={...final,id:'duplicate'};
+ const board={sport:'badminton',date:day,connectionStatus:'partial',matches:[{...final,time:'13:00'},scheduled,live,{...final,id:'unconfirmed',time:'00:00',kickoffConfirmed:false},{...final,id:'unlinked',tournamentCalendar:null},dup,dup]};
+ const d=c.dailyLeagueDashboard([e,event2,event3],board,day);
+ assert.equal(d.rows.length,2);assert.equal(d.unlinked,1);assert.equal(d.duplicatesOrMissing,2);
+ assert.equal(d.rows[0].total,3);assert.equal(d.rows[0].verified,2);assert.equal(d.rows[0].scheduled,1);
+ assert.equal(d.rows[0].first,'09:15');assert.equal(d.rows[0].last,'13:00');
+ assert.equal(d.rows[1].live,1);assert.equal(d.status,'partial');
+ assert.equal(c.dailyCountryTotals(d.rows)[0].code,'THA');
+ assert.equal(c.dailyLeagueDashboard([e],{...board,date:'2026-05-03'},day),null);
+ assert.equal(c.dailyLeagueDashboard([e],{...board,matches:[]},day).rows[0].total,0);
+ assert(c.dailyLeagueCsv(d.rows,day,'2026',d.status).includes('"partial"'));
+ console.log('PASS daily country and league dashboard');
+}
+
+{
+ const day='2026-05-02',stamp='2026-05-02T09:00:00Z',now=Date.parse('2026-05-02T10:00:00Z');
+ const other={...e,id:'other-event',country:'JPN'};
+ const rows=[{...final,id:'r1',time:'13:00',checkedAt:stamp},{...final,id:'r2',status:'live',time:'09:00',checkedAt:'2026-05-02T08:00:00Z',discipline:'WS'},{...final,id:'r3',status:'scheduled',time:'00:00',kickoffConfirmed:false},{...final,id:'r4',status:'live',time:'11:00',tournamentCalendar:{...m.tournamentCalendar,id:other.id}}];
+ const d=c.dailyLeagueDashboard([e,other],{sport:'badminton',date:day,matches:rows},day);
+ const all=c.leagueMatchRows(d.rows,{},now);
+ assert.deepEqual(all.map(r=>r.match.id),['r2','r4','r1','r3']);
+ assert.equal(all[0].freshness.status,'stale');assert.equal(all[2].freshness.status,'fresh');assert.equal(all[3].time,null);
+ assert.equal(c.leagueMatchRows(d.rows,{status:'live',categories:['WS','XD']},now).length,1);
+ assert.equal(c.leagueMatchRows(d.rows,{event:other.id,status:'live'},now).length,1);
+ assert.equal(c.leagueMatchRows(d.rows,{q:'alice'},now).length,4);
+ assert.equal(c.leagueMatchRows(d.rows,{q:'notfound'},now).length,0);
+ assert.equal(all[2].winner,1);assert.equal(all[0].winner,null);
+ assert.equal(c.leagueMatchTime({time:'25:00'}),null);
+ assert(!c.leagueMatchCsv(all).includes('"00:00"'));
+ assert(c.leagueMatchCsv(all).includes('"stale"'));
+ console.log('PASS daily and live match filters, freshness and safe CSV');
+}
+
+{
+ const qf={...final,id:'path-qf',round:'Quarterfinal',date:'2026-05-01',time:'14:00'};
+ const sf={...final,id:'path-sf',round:'Semifinal',date:'2026-05-02',time:'15:00',aId:'c1',a:'Carol',bId:'a1',b:'Alice',winner:2,score:[0,2]};
+ const ff={...final,id:'path-f',round:'Final',date:'2026-05-03',time:'16:00',status:'scheduled',score:null,winner:null};
+ const rows=c.observedProgression([qf,sf,ff]);
+ assert.deepEqual(rows.map(r=>r.status),['observed-next','observed-next']);
+ assert.equal(rows[0].next.id,sf.id);assert.equal(rows[1].next.id,ff.id);
+ assert.equal(c.observedProgression([qf,{...sf,provider:'Other'}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,time:'13:00'}])[0].status,'time-unconfirmed');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,time:'15:00'}])[0].status,'observed-next');
+ assert.equal(c.observedProgression([qf,{...sf,date:qf.date,kickoffConfirmed:false}])[0].status,'time-unconfirmed');
+ assert.equal(c.observedProgression([qf,sf,{...sf,id:'second-sf'}])[0].status,'ambiguous');
+ assert.equal(c.observedProgression([qf,qf,sf]).length,1);
+ assert.equal(c.observedProgression([qf,{...sf,sourceConflicts:['x']}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([qf,{...ff,status:'completed',winner:1,score:[2,0]}])[0].status,'missing-next');
+ assert.equal(c.observedProgression([{...qf,round:'Group A'}]).length,0);
+ assert.equal(c.knockoutStage('Round of 8'),70);assert.equal(c.knockoutStage('Round of 128'),30);
+ assert.equal(c.knockoutStage('Third place'),null);
+ assert(c.progressionCsv(rows).includes('"path-sf"'));
+ const clean=c.archivedGroups({sport:'badminton',tables:[{...table,leagueName:'World Tour Finals 2025'}]});
+ assert.equal(c.standingsAudit(clean)[0].missingPoints,1);
+ assert.equal(c.standingsAudit(clean)[0].missingPlayed,1);
+ assert.equal(c.standingsAudit([...clean,...clean])[0].ambiguous,true);
+ assert(c.groupStandingsCsv([...clean,...clean]).includes('"multiple-source-records"'));
+ assert(c.groupStandingsCsv(groups).includes('"season-conflict"'));
+ console.log('PASS source standings audit and evidence-based knockout progression');
+}
+
+{
+ const day='2026-05-02',other={...e,id:'timeline-other',country:'JPN'};
+ const ms=(id,time,status,extra={})=>({...final,id,time,status,...extra});
+ const matches=[ms('t0','00:00','scheduled'),ms('t1','09:00','live'),ms('t2','09:59','completed'),ms('t3','10:00','completed'),ms('t4','23:59','scheduled'),ms('t5','00:00','scheduled',{kickoffConfirmed:false}),ms('t6','24:00','scheduled'),ms('t7','13:00','cancelled',{tournamentCalendar:{...m.tournamentCalendar,id:other.id}})];
+ const d=c.dailyLeagueDashboard([e,other],{sport:'badminton',date:day,connectionStatus:'partial',matches},day);
+ const base=c.leagueMatchRows(d.rows),timeline=c.tournamentTimeline(base),th=timeline.find(r=>r.event.id===e.id);
+ assert.equal(timeline.length,2);assert.equal(th.total,7);assert.equal(th.first,'00:00');assert.equal(th.last,'23:59');
+ assert.equal(th.firstMinute,0);assert.equal(th.lastMinute,1439);assert.equal(th.hours.length,24);
+ assert.equal(th.hours[9].total,2);assert.equal(th.hours[9].live,1);assert.equal(th.hours[9].completed,1);
+ assert.equal(th.hours[10].total,1);assert.equal(th.unknown.total,2);assert.equal(th.hours.reduce((n,b)=>n+b.total,0)+th.unknown.total,th.total);
+ assert.deepEqual(c.timelineHourRows(base,'09').map(r=>r.match.id),['t1','t2']);
+ assert.deepEqual(c.timelineHourRows(base,'unknown').map(r=>r.match.id),['t5','t6']);
+ assert.equal(c.timelineHourRows(base,'24').length,0);assert.equal(c.timelineHourRows(base,'').length,8);
+ assert.equal(c.timelineMinute('9:00'),null);assert.equal(c.timelineMinute('24:00'),null);
+ const onlyUnknown=c.tournamentTimeline(c.timelineHourRows(base,'unknown'))[0];assert.equal(onlyUnknown.firstMinute,null);assert.equal(onlyUnknown.last,null);
+ assert.equal(c.tournamentTimeline([]).length,0);
+ const live=c.tournamentTimeline(c.leagueMatchRows(d.rows,{status:'live',categories:['MS']}));assert.equal(live[0].total,1);
+ const csv=c.tournamentTimelineCsv(timeline,day,'partial');assert(csv.includes('"hour_23_live"'));assert(csv.includes('"unknown_time_total"'));assert(csv.includes('"partial"'));
+ console.log('PASS 24-hour tournament timeline, hourly drilldown and unknown-time handling');
+}
+
+{
+ const a={...final,id:'profile-a',date:'2026-05-01',a:'Alice'};
+ const b={...final,id:'profile-b',date:'2026-05-02',a:'Alice New',winner:2,score:[0,2]};
+ const future={...final,id:'profile-future',date:'2026-05-03',status:'scheduled'};
+ const other={...final,id:'profile-other',provider:'Other'};
+ const bad={...final,id:'profile-bad',sourceConflicts:['x']};
+ const dup={...final,id:'profile-dup'};
+ const roster=c.playerRoster([a,b,future,other,bad,dup,dup]);
+ assert.equal(roster.length,4);
+ const p=roster.find(r=>r.id==='a1'&&r.provider==='Scores24');
+ assert.equal(p.observed,3);assert.equal(p.played,2);assert.equal(p.wins,1);assert.equal(p.losses,1);assert.equal(p.scheduled,1);assert.equal(p.winRate,50);
+ assert.deepEqual(p.aliases,['Alice','Alice New']);
+ const f=c.playerProfile([a,b,future,other,bad,dup,dup],p,'2026-05-01',10);
+ assert.equal(f.total,1);assert.equal(f.wins,1);assert.equal(f.rows[0].match.id,a.id);
+ assert.equal(c.playerProfile([a,b],p,'2026-05-02',10).winRate,50);
+ assert.equal(c.playerProfile([a,b],p,'2026-04-30',10).winRate,null);
+ assert.equal(c.playerProfile([a],p,'2026-02-30',10),null);
+ assert(c.playerProfileCsv(p,f.rows,'event','2026-05-01').includes('"profile-a"'));
+ const archive={schema:1,discipline:'MS',dates:['2025-12-23','2025-12-30','2026-04-28','2026-05-05','2026-05-12'],participants:{'123':[['2025-12-23',5,100],['2025-12-30',6,100],['2026-04-28',3,120],['2026-05-12',1,200]]}};
+ const rank=c.profileRankSummary(archive,'MS','123','2026-05-05');
+ assert.equal(rank.latest,null);assert.equal(rank.latestDate,'2026-05-05');assert.equal(rank.lastObserved.rank,3);assert.equal(rank.best.rank,3);assert.equal(rank.yearEnd.rank,6);assert.equal(rank.count,3);
+ assert.equal(c.profileRankSummary(archive,'WS','123','2026-05-05'),null);
+ assert.equal(c.profileRankSummary({...archive,participants:{'123':[...archive.participants['123'],['2026-04-28',4,120]]}},'MS','123','2026-05-05').status,'conflict');
+ console.log('PASS player and pair roster, scoped profile and archived ranking snapshots');
+}
+
+{
+ const d='MS',dates=[{date:'2026-05-05',count:3},{date:'2026-04-28',count:3},{date:'2026-04-07',count:2},{date:'2025-12-30',count:1}];
+ const idx={schema:1,categories:{MS:{dates}}};
+ assert.equal(c.rankingDates(idx,d).length,4);assert.equal(c.rankingDates(idx,'WS').length,0);
+ assert.equal(c.rankingReference(dates,'2026-05-05','week'),'2026-04-28');assert.equal(c.rankingReference(dates,'2026-05-05','month'),'2026-04-07');assert.equal(c.rankingReference(dates,'2026-05-05','year'),'2025-12-30');
+ assert.equal(c.rankingReference(dates,'2026-04-07','week'),null);
+ const row=(id,rank,points)=>({bwfId:id,rank,points,name:'Player '+id,country:'THA'});
+ const snap=(date,rows)=>({schema:1,discipline:d,date,rows});
+ const a=snap('2026-05-05',[row('1',2,200),row('2',5,150),row('3',10,100)]),b=snap('2026-04-28',[row('1',4,180),row('2',3,180),row('4',7,120)]);
+ const r=c.compareRankingSnapshots(a,b,d,dates);
+ assert.equal(r.rows.length,4);assert.equal(r.rows.find(x=>x.id==='1').change,2);assert.equal(r.rows.find(x=>x.id==='2').pointsChange,-30);
+ assert.equal(r.rows.find(x=>x.id==='3').status,'new-observation');assert.equal(r.rows.find(x=>x.id==='4').status,'missing-observation');
+ assert.equal(r.rows.find(x=>x.id==='4').rank,null);assert.equal(r.rows.find(x=>x.id==='3').change,null);
+ assert.deepEqual(c.rankingComparisonRows(r,{status:'up',top:10}).map(x=>x.id),['1']);
+ assert.equal(c.rankingComparisonRows(r,{q:'Player 4'}).length,1);assert.equal(c.rankingComparisonRows(r,{country:'JPN'}).length,0);
+ assert.equal(c.compareRankingSnapshots({...a,rows:[a.rows[0],a.rows[0],a.rows[2]]},b,d,dates),null);
+ assert.equal(c.compareRankingSnapshots({...a,rows:a.rows.slice(1)},b,d,dates),null);
+ assert.equal(c.compareRankingSnapshots(b,a,d,dates),null);
+ assert.equal(c.rankingSnapshot({...a,discipline:'MD'},'MD',a.date,3),null);
+ assert(c.rankingComparisonCsv(r,r.rows).includes('"missing-observation"'));
+ console.log('PASS dated ranking comparison, reference windows, missing observations and snapshot validation');
+}
+
+{
+ const day='2026-05-02',now=Date.parse(day+'T05:00:00Z'),stamp=day+'T04:30:00Z';
+ const q={market:'match_winner',source:'https://example.com/odds',identityVerified:true,phase:'prematch',checkedAt:stamp,sides:[{price:1.4,bookmaker:'Book'},{price:2.8,bookmaker:'Book'}]};
+ const base={...final,id:'cov1',date:day,time:'12:30',start:day+'T05:30:00Z',status:'scheduled',competition:e.name,country:'THA',round:'Round of 32',checkedAt:stamp,source:'https://example.com/match',prices:[1.4,2.8],priceInfo:q};
+ const finished={...base,id:'cov2',status:'completed',periodScores:[[21,18,21],[18,21,19]]};
+ const unlinked={...base,id:'cov3',tournamentCalendar:null,priceInfo:{...q,sides:[q.sides[0],{...q.sides[1],bookmaker:'Other'}]}};
+ const conflict={...base,id:'cov4',sourceConflicts:['x']};
+ const duplicate={...base,id:'cov5'};
+ const board={sport:'badminton',date:day,connectionStatus:'partial',matches:[base,finished,unlinked,conflict,duplicate,duplicate,{...base,id:'cov6',date:'2026-05-03'}]};
+ const r=c.dailyColumnCoverage(board,[e],day,now),col=k=>r.columns.find(x=>x.key===k);
+ assert.equal(r.matches,4);assert.equal(r.duplicateOrMissing,2);assert.equal(r.wrongDate,1);assert.equal(r.unlinked,2);assert.equal(r.conflicts,1);
+ assert.equal(col('date').valid,4);assert.equal(col('time').valid,3);assert.equal(col('event').valid,2);assert.equal(col('priceA').eligible,3);assert.equal(col('priceA').valid,1);
+ assert.equal(col('priceA').need,2);assert.equal(col('game3').eligible,1);assert.equal(col('game3').valid,1);
+ assert.equal(c.coverageQuote(base,now),'fresh');assert.equal(c.coverageQuote({...base,priceInfo:{...q,checkedAt:day+'T03:00:00Z'}},now),'stale');assert.equal(c.coverageQuote(unlinked,now),'unverified');
+ assert.equal(c.coverageQuote({...base,status:'live'},now),'unverified');assert.equal(c.coverageKickoff({...base,time:'00:00'}),false);
+ assert.equal(c.coverageGroups(r,'category','priceA')[0].eligible,3);assert.equal(c.coverageGapRows(r,'priceA').length,2);
+ assert(c.coverageCsv(r).includes('"needed_for_90"'));assert(c.coverageGapCsv(r,c.coverageGapRows(r,'priceA')).includes('"cov3"'));
+ const filtered=c.dailyColumnCoverage(board,[e],day,now,new Set([e.id]));assert.equal(filtered.matches,2);assert.equal(filtered.scope,'linked-filtered');
+ const empty=c.dailyColumnCoverage({...board,matches:[]},[e],day,now);assert.equal(empty.rate,null);assert.equal(empty.pass,0);assert.equal(empty.noSample,c.coverageColumns.length);
+ assert.equal(c.dailyColumnCoverage({...board,sport:'tennis'},[e],day,now),null);
+ const two={...finished,id:'cov7',score:[2,0],periodScores:[[21,21],[18,19]]};assert.equal(c.coverageChecks(two,e,day,now).game3,null);
+ console.log('PASS daily column coverage target, eligibility, conflict quarantine, verified quote and gap export');
+}
+
+{
+ const day='2026-05-02',now=Date.parse(day+'T05:00:00Z');
+ const row={...final,id:'rec1',date:day,start:day+'T06:00:00Z',time:'13:00',gender:'men',discipline:'singles',status:'scheduled'};
+ const binding=Object.fromEntries(['provider','aId','bId','start','gender','discipline'].map(k=>[k,row[k]]));
+ const rank={rank:12,points:1000,publishedDate:'2026-04-28',ageDays:4,bwfId:'1234',source:'https://bwfbadminton.com/rankings/'};
+ const sidecar={sport:'badminton',date:day,matches:{rec1:{binding,ranks:[rank,{...rank,bwfId:'2345',rank:20}]}}};
+ const board={sport:'badminton',date:day,matches:[row],connectionStatus:'partial'};
+ const before=JSON.stringify(board),p=c.projectDailyRanks(board,sidecar,day,now);
+ assert.equal(p.status,'observed');assert.equal(p.board.matches[0].bwfRanks[0].rank,12);assert.equal(p.reasons['A:verified'],1);assert.equal(JSON.stringify(board),before);
+ assert.equal(c.projectDailyRanks(board,null,day,now).reasons['A:unavailable'],1);
+ assert.equal(c.projectDailyRanks(board,{...sidecar,date:'2026-05-03'},day,now).status,'invalid-scope');
+ const wrong={...sidecar,matches:{rec1:{binding:{...binding,aId:'other'},ranks:[rank,null]}}};
+ assert.equal(c.projectDailyRanks(board,wrong,day,now).reasons['A:binding-mismatch'],1);
+ assert.equal(c.projectDailyRanks({...board,matches:[row,row]},sidecar,day,now).reasons['A:invalid-row'],2);
+ const same={...sidecar,matches:{rec1:{binding,ranks:[rank,rank]}}};
+ assert.deepEqual(c.projectDailyRanks(board,same,day,now).board.matches[0].bwfRanks,[null,null]);
+ const report=c.dailyColumnCoverage(p.board,[e],day,now),queue=c.recoveryQueue(report);
+ assert.equal(queue.find(r=>r.family==='ranking').missing,0);assert.equal(queue.reduce((n,r)=>n+r.needed,0),report.columns.reduce((n,r)=>n+r.need,0));
+ const h=c.recoverySourceHealth({...board,sourceHealth:[{provider:'Scores24',date:day,scope:'board',status:'ok',matches:0,checkedAt:day+'T04:30:00Z'},{provider:'Scores24',date:day,status:'ok',matches:1,checkedAt:day+'T04:30:00Z',retainedObservation:true},{provider:'SportsAPI',date:day,scope:'exact_fixture_detail',status:'ok',matches:1,checkedAt:day+'T04:30:00Z'},{provider:'Scores24',date:'2026-05-03',status:'ok'}]},day,now);
+ assert.deepEqual(h.map(r=>r.evidence),['fresh','retained','unverified']);
+ const col={beforeAvailable:0,beforeEligible:1,afterAvailable:1,afterEligible:1,netAvailableChange:1};
+ const result={status:'observed_snapshot_comparison',causalRecoveryAttribution:false,rankingScope:'private_archive_not_measured',beforeRows:1,afterRows:1,matchedFixtureRows:1,newFixtureIds:0,removedFixtureIds:0,changedOrIncompleteIdentityRows:0,columns:{round:col,rankA:col,bad:{...col,netAvailableChange:4}},matchedFixtureColumns:{round:col}};
+ const comp=c.recoveryComparison({...board,columnRecoveryResult:result});
+ assert.equal(comp.same[0].delta,1);assert.equal(comp.all.length,1);assert(c.recoveryCsv(day,comp).includes('"same_fixture"'));
+ assert.equal(c.recoveryComparison({...board,columnRecoveryResult:{...result,afterRows:2}}),null);
+ console.log('PASS exact daily rank sidecar projection, recovery routing, source health and snapshot comparison');
+}
+
+{
+ const a={...e,id:'a',series:'s1'},b={...e,id:'b',country:'JPN',series:'s2',name:'Japan Open'},d={...e,id:'d',series:'s1',name:'Second edition'};
+ const nodes=c.menuNodes([a,b,d],'2026'),flat=c.menuFlat(nodes),thai=flat.find(n=>n.kind==='country'&&n.path[0]==='THA'),edition=flat.find(n=>n.event?.id==='a');
+ const raw={version:1,overrides:[{path:thai.path,label:'ไทย (โปรด)',order:-10,hidden:false},{path:edition.path,label:'Open A',order:1,hidden:true}],folders:[{id:'f1',label:'Priority A',order:0,hidden:false,links:[{year:'2026',id:'a'},{year:'2025',id:'a'},{year:'2026',id:'missing'}]}]};
+ const config=c.validateMenuConfig(raw);assert(config);assert.deepEqual(config,raw);
+ const original=JSON.stringify(nodes),visible=c.applyMenuConfig(nodes,config);
+ assert.equal(visible[0].display,'ไทย (โปรด)');assert.equal(visible[0].count,1);assert(!c.menuFlat(visible).some(n=>n.event?.id==='a'));assert.equal(JSON.stringify(nodes),original);
+ const preview=c.applyMenuConfig(nodes,config,true);assert.equal(c.menuFlat(preview).find(n=>n.event?.id==='a').hidden,true);
+ assert.equal(c.menuFlat(preview).find(n=>n.event?.id==='a').display,'Open A');
+ const hidden=c.validateMenuConfig({...raw,overrides:[{path:thai.path,label:'',order:0,hidden:true}]});
+ assert.equal(c.applyMenuConfig(nodes,hidden).length,1);assert(c.menuFlat(c.applyMenuConfig(nodes,hidden,true)).find(n=>n.event?.id==='d').hidden);
+ assert.equal(c.menuFolders(config,[a,b,d],'2026')[0].events.length,1);assert.equal(c.menuFolders(config,[b],'2026')[0].events.length,0);
+ assert.equal(c.menuFolders(config,[a],'2025')[0].events[0].id,'a');
+ assert.equal(c.menuFolders({...config,folders:[{...config.folders[0],hidden:true}]},[a],'2026').length,0);
+ assert.equal(c.validateMenuConfig({...raw,version:2}),null);assert.equal(c.validateMenuConfig({...raw,overrides:[raw.overrides[0],raw.overrides[0]]}),null);
+ assert.equal(c.validateMenuConfig({...raw,folders:[{...raw.folders[0],links:[raw.folders[0].links[0],raw.folders[0].links[0]]}]}),null);
+ assert.equal(c.validateMenuConfig({...raw,overrides:[{...raw.overrides[0],order:1000}]}),null);
+ assert.equal(c.validateMenuConfig({...raw,folders:[{...raw.folders[0],label:'\u0000bad'}]}),null);
+ assert.equal(c.menuFlat(c.applyMenuConfig(c.menuNodes([a],'2025'),config)).find(n=>n.event?.id==='a').hidden,false);
+ assert.deepEqual(c.validateMenuConfig(c.menuDefaults()),c.menuDefaults());
+ console.log('PASS local dynamic menu, scoped labels, hidden descendants, stable sorting, custom shortcuts and strict import validation');
+}
+
+{
+ const a={...e,id:'master-a',series:'s1',status:'finished'},b={...a,id:'master-b'},d={...a,id:'master-d',country:'JPN',series:'missing'},z={...a,id:'master-z',name:'Other',series:'s1'};
+ const cal={seasons:{2026:{events:[a,b,d,z,z,null]},2025:{events:[{...d,from:'2025-05-01',to:'2025-05-03'}]}},catalogs:{countries:{entries:[{id:'THA',name:'Thailand'},{id:'JPN',name:'Japan'},{id:'JPN',name:'Japan duplicate'}]},series:{entries:[{id:'s1',name:'Open'}]}}};
+ const m=c.tournamentMaster(cal,{'2026-05-02':{}}),find=id=>m.rows.find(r=>r.year==='2026'&&r.event.id===id);
+ assert.equal(m.rawRows,7);assert.equal(m.invalid,1);assert.equal(m.rows.length,5);
+ assert(find('master-a').issues.includes('same-title-review'));assert(find('master-a').openable);
+ assert(find('master-z').issues.includes('duplicate-id-in-season'));assert.equal(find('master-z').openable,false);
+ assert(find('master-d').issues.includes('id-reused-across-seasons'));assert(find('master-d').issues.includes('country-master-duplicate'));assert(find('master-d').issues.includes('series-master-missing'));
+ assert.equal(find('master-a').indexedDays,1);assert.equal(c.masterDimension(m,'season')[0].editions,4);assert.equal(c.masterDimension(m,'country').find(g=>g.key==='JPN').records,2);
+ const priorities=c.validateMasterPriorities({version:1,entries:[{year:'2026',id:'master-a',priority:'A',note:'review'}]});
+ assert.equal(c.masterFilter(m,{priority:'A'},priorities).length,1);assert.equal(c.masterFilter(m,{year:'2025',priority:'A'},priorities).length,0);
+ assert.equal(c.validateMasterPriorities({version:1,entries:[{year:'2026',id:'master-a',priority:'D',note:''}]}),null);
+ const match={...final,id:'master-match',date:'2026-05-02',competition:a.name,tournamentCalendar:{...final.tournamentCalendar,id:a.id,from:a.from,to:a.to}};
+ const ambiguous={...match,id:'master-ambiguous',tournamentCalendar:{...match.tournamentCalendar,id:z.id}};
+ const map=c.masterMappings(m,[match,ambiguous,{...match,id:'dup'},{...match,id:'dup'}]);
+ assert.equal(map.linkedRows,1);assert.equal(map.unlinked,1);assert.equal(map.excluded,2);assert.equal(map.groups[0].eventId,a.id);
+ assert(c.masterCsv(c.masterFilter(m,{},priorities)).includes('"local_priority"'));assert(c.masterMappingCsv(map.groups).includes('"master-a"'));
+ console.log('PASS tournament master, raw duplicate audit, registry integrity, scoped priority and exact provider evidence');
+}
+
+{
+ const a={...e,id:'perf-a',series:'s1'},b={...e,id:'perf-b',series:'s1',from:'2025-12-29',to:'2026-01-03'};
+ const cal={seasons:{2026:{events:[a]},2025:{events:[b]}}},master=c.tournamentMaster(cal);
+ const make=(id,event,date,extra={})=>({...final,id,date,competition:event.name,time:'12:30',start:date+'T05:30:00Z',source:'https://example.com/match',periodScores:[[21,18,21],[18,21,19]],tournamentCalendar:{...final.tournamentCalendar,id:event.id,from:event.from,to:event.to},...extra});
+ const x=make('perf1',a,'2026-05-02'),y=make('perf2',a,'2026-05-03',{score:[2,0],periodScores:[[21,21],[18,19]]}),z=make('perf3',b,'2026-01-01',{status:'scheduled',score:null,winner:null,periodScores:null}),u=make('perf4',a,'2026-05-02',{tournamentCalendar:null});
+ const d=c.performanceIndex(master,[x,y,z,u,{...x,id:'dup'},{...x,id:'dup'},{...x,id:'conflict',sourceConflicts:['x']}]);
+ assert.equal(d.entries.length,3);assert.equal(d.unlinked,1);assert.equal(d.excluded,3);
+ const s=c.performanceSummary(d.entries);assert.equal(s.observed,3);assert.equal(s.completed,2);assert.equal(s.verified,2);assert.equal(s.straight,1);assert.equal(s.decider,1);assert.equal(s.game1,2);assert.equal(s.game2,2);assert.equal(s.game3,1);assert.equal(s.gameCount,5);assert.equal(s.scheduled,1);assert.equal(s.columns.find(x=>x.key==='game3').eligible,1);
+ assert.equal(c.performancePeriod('2026-01-01','week'),'2025-12-29');assert.equal(c.performancePeriod('2026-02-30','week'),null);
+ assert.equal(c.performanceGroups(d.entries,'season')[0].key,'2025');assert.equal(c.performanceGroups(d.entries,'year').length,1);assert.equal(c.performanceGroups(d.entries,'series').length,1);
+ assert.equal(c.performanceFilter(d,{year:'2025'}).length,1);assert.equal(c.performanceFilter(d,{from:'2026-05-03',to:'2026-05-02'}),null);assert.equal(c.performanceFilter(d,{edition:c.masterKey('2026',a.id),from:'2026-05-03'}).length,1);
+ const empty=c.performanceSummary([]);assert.equal(empty.coverage,null);assert.equal(empty.noSample,c.performanceFields.length);assert.equal(empty.avgGamePoints,null);
+ const groups=c.performanceGroups(d.entries,'month');assert(c.performanceCsv(groups,'month').includes('"historical_coverage_pct"'));assert(c.performanceCoverageCsv(groups,'month').includes('"needed_for_90"'));
+ console.log('PASS league performance archive scope, period grouping, verified games, coverage denominators and exports');
+}
