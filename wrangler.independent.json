@@ -22,6 +22,10 @@
       {
         "name": "FEEDS",
         "class_name": "LeagueFeed"
+      },
+      {
+        "name": "SPORT_CENTER",
+        "class_name": "SportCenter"
       }
     ]
   },
@@ -32,11 +36,18 @@
         "ScheduleStore",
         "LeagueFeed"
       ]
+    },
+    {
+      "tag": "rallybook-sports-v2",
+      "new_sqlite_classes": [
+        "SportCenter"
+      ]
     }
   ],
   "triggers": {
     "crons": [
-      "5 17 * * *"
+      "5 17 * * *",
+      "42 * * * *"
     ]
   }
 }

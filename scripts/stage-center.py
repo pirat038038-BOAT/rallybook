@@ -107,7 +107,8 @@ def stage_packets(public, additions, odds, capacity):
                 details_file = dest/'details'/(key+'.json.gz')
                 details = {'games':{},'books':{}} if extra else read(details_file)
                 season_new = 0
-                season['timed'] = 0
+                season.update(timed=0, rosters=0, stats=0, ranked=0, priced=0, timelines=0)
+                season['profiles'] = len(fixture.get('clubs') or {})
                 stats['seasons'] += 1
                 for match in fixture['rows']:
                     if match['id'] in seen or match['code'] != code or match['season'] != y:
@@ -122,6 +123,11 @@ def stage_packets(public, additions, odds, capacity):
                     season_new += added
                     stats['linkedMatches'] += int(added > 0)
                     detail = details['games'].get(match['id']) or {}
+                    season['rosters'] += int(any(detail.get('lineups') or []))
+                    season['stats'] += int(bool(detail.get('stats')))
+                    season['ranked'] += int(all(match.get('rank') or [None]))
+                    season['priced'] += int(bool(detail.get('priceTrail') or detail.get('odds') or detail.get('prices')))
+                    season['timelines'] += int(bool(detail.get('events')))
                     if any(x.get('at') for x in detail.get('priceTrail',[])) or any((detail.get('priceTimes') or {}).values()):
                         stats['timedMatches'] += 1
                         season['timed'] += 1

@@ -23,7 +23,15 @@
  })[k]
  const dateFormat=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})
  const timeFormat=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
- const stamp=t=>typeof t==='string'&&t.includes('T')&&Number.isFinite(Date.parse(t))?Date.parse(t):null
+ const stamp=t=>{
+   if(typeof t!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(t))return null
+   if(+t.slice(8,10)>28&&new Date(t.slice(0,10)+'T00:00Z').getUTCDate()!==+t.slice(8,10))return null
+   const ms=Date.parse(t)
+   if(!Number.isFinite(ms))return null
+   // A source may supply microseconds. Do not round a later quote down to a cutoff.
+   const tail=/\.\d{3}(\d+)/.exec(t)?.[1]
+   return tail&&/[1-9]/.test(tail)?ms+Math.max(.00025,Math.min(.99975,Number('0.'+tail))):ms
+ }
  const date=t=>t&&Number.isFinite(Date.parse(t))?dateFormat.format(new Date(t)):'—'
  const moment=t=>stamp(t)==null?'ไม่มีเวลาบันทึก':date(t)+' · '+timeFormat.format(new Date(t))
  const price=v=>Number.isFinite(v)&&v>1
@@ -40,7 +48,7 @@
    const d=details||g,records=[]
    function add(p,at,quotes,past=false) {
      p=String(p)
-     if(!Object.hasOwn(phases,p)||p==='1'&&!g.ft)return
+     if(!Object.hasOwn(phases,p)||p==='1'&&!g.ft||stamp(at)>Date.now())return
      for(const [b,v] of Object.entries(quotes||{})){
        if(Array.isArray(v)||Array.isArray(v?.dc))records.push({p,at:stamp(at)==null?null:at,b,v,past})
      }
@@ -49,7 +57,7 @@
    for(const [phase,sheet] of Object.entries(data))add(phase,d.priceTimes?.[phase],sheet)
    for(const r of d.priceTrail||[])add(r.phase,r.at,r.quotes,true)
    const seen=new Set()
-   return {g:publicGame(g),records:records.filter(r=>{
+   return {g:publicGame(!g.sport&&d.sport?{...g,sport:d.sport}:g),records:records.filter(r=>{
     const key=JSON.stringify([r.p,stamp(r.at),r.b,r.v])
     if(seen.has(key))return false
     seen.add(key);return true
@@ -76,10 +84,11 @@
  }
  const available=d=>markets(d.g.sport).filter(k=>d.records.some(r=>values(r,k,d.g.sport)))
  const phaseRank=(p,done)=>(done?['1','pre','0','now','live']:['live','now','pre','0']).indexOf(p)
- function pick(d,k,b='',phase=''){
+ function pick(d,k,b='',phase='',wantedLine){
    let chosen=null
    for(const r of d.records){
      if((b&&b!==r.b)||(phase&&phase!==r.p)||!values(r,k,d.g.sport))continue
+     if(wantedLine!=null&&values(r,k,d.g.sport).line!==wantedLine)continue
      if(!chosen){chosen=r;continue}
      const seq=phaseRank(r.p,d.g.ft)-phaseRank(chosen.p,d.g.ft)
      if(seq<0||seq===0&&(stamp(r.at)||0)>(stamp(chosen.at)||0))chosen=r
@@ -102,8 +111,8 @@
      const score=n==null?null:delta[i],status=result(score)
      const cls=status?(score===.25?'rm-win rm-half':score===-.25?'rm-lose rm-half':score>0?'rm-win':score<0?'rm-lose':'rm-push'):''
      const marker=focus&&k!=='ou'&&k!=='dc'&&focus===(i===0?g.home:i===v.length-1?g.away:'')?' rm-focus':''
-     const mid=i===1&&line!=null?'<span class="rm-line">'+(k==='ah'?signed(line):line)+'</span>':''
-     return mid+'<span class="rm-quote '+cls+marker+'" title="'+status+'"><span>'+labels[i]+'</span>'+(n==null?'—':decimal(n))+(Math.abs(score)===.25?'½':'')+'<span class="rm-sr">'+status+'</span></span>'
+     const mid=i===1&&k==='ou'&&line!=null?'<span class="rm-line">'+(line)+'</span>':''
+     return mid+'<span class="rm-quote '+cls+marker+'" title="'+status+'"><span>'+labels[i]+(k==='ah'?' '+signed(i?-line:line):'')+'</span>'+(n==null?'—':decimal(n))+(Math.abs(score)===.25?'½':'')+'<span class="rm-sr">'+status+'</span></span>'
    }).join('')+'</span>'
  }
  const legend='<div class="rm-legend"><span class="rm-win">ชนะราคา</span><span class="rm-lose">แพ้ราคา</span><span class="rm-push">เสมอ / คืนทุน</span><span>½ ได้หรือเสียครึ่ง</span></div>'
@@ -176,7 +185,7 @@
      const delta=Number((last-first).toFixed(4))
      const direction=delta>0?'↑ +':delta<0?'↓ ':''
      const count=new Set(points.map(x=>stamp(x.at))).size
-     data.push(`<tr><th>${label}${line==='–'?'':' '+signed(line)}</th><td>${decimal(first)}</td><td>${decimal(Math.min(...nums))}</td><td>${decimal(Math.max(...nums))}</td><td>${decimal(last)}</td><td>${count<2?'—':direction+delta.toFixed(2)}</td></tr>`)
+     data.push(`<tr><th>${label}${line==='–'?'':' '+(k==='ah'?signed(i?-line:line):line)}</th><td>${decimal(first)}</td><td>${decimal(Math.min(...nums))}</td><td>${decimal(Math.max(...nums))}</td><td>${decimal(last)}</td><td>${count<2?'—':direction+decimal(delta)}</td></tr>`)
     }
    }
    if(!data.length)return ''
@@ -186,40 +195,155 @@
     <tbody>${data.join('')}</tbody></table></div></div>`
  }
 
+
  const panelModels=new WeakMap()
- function detail(d,k,b=''){
-   const options=available(d)
-   if(!options.length)return ''
-   if(!options.includes(k))k=options[0]
-   const {g,records}=d
-   const pool=records.filter(r=>values(r,k,g.sport))
-   const keys=bookList(pool)
-   if(!keys.some(([v])=>v===b))b=''
-   const groups=new Map()
-   for(const r of pool.sort(sortByTime)){
-     if(b&&r.b!==b)continue
-     if(!groups.has(r.b))groups.set(r.b,[])
-     groups.get(r.b).push(r)
-   }
-   const grouped=[...groups.values()].sort((x,y)=>y.filter(r=>r.at).length-x.filter(r=>r.at).length)
-   return `<div class="rm-controls">${select('market','ตลาด',options.map(m=>[m,titles(m,g.sport)]),k)}${select('book','แหล่งราคา',keys,b)}</div>
-     <p class="rm-muted">${note(k,g)}</p>${legend}
-     ${chart(g,grouped[0],k)}
-     <div class="rm-tools"><span>เวลาที่ระบบบันทึก (ไทย)</span>${exportsUI()}</div>
-     ${grouped.map(rs=>`<section class="rm-group"><h4>${escape(book(rs[0].b))} <small>${rs.length} ชุด</small></h4>
-       ${movements(g,k,rs)}
-       ${rs.map(r=>`<div class="rm-row"><div>${phases[r.p]}${r.past?' · เก็บย้อนหลัง':''}<small>${moment(r.at)}</small></div>${chips(g,k,r)}${pin(g,k,r)}</div>`).join('')}</section>`).join('')}
-     <p class="rm-muted">ราคาแรกที่มีอาจต่างจากราคาเปิดจริง เวลาบันทึกอาจต่างจากเวลาที่แหล่งราคาเผยแพร่</p><span class="rm-status" role="status"></span>`
+ const cutoffs=[[10080,'7 วัน'],[4320,'72 ชม.'],[2880,'48 ชม.'],[1440,'24 ชม.'],[720,'12 ชม.'],[360,'6 ชม.'],[60,'1 ชม.'],[30,'30 นาที'],[5,'5 นาที'],[0,'เริ่มแข่ง']]
+ const lineFor=(line,k,i)=>k==='ah'&&i===1?-line:line
+ const lineName=(k,line,g)=>k==='ah'?heads(k,g).map((h,i)=>h+' '+signed(lineFor(line,k,i))).join(' / '):String(line)
+ const lineKey=(r,k,g)=>String(values(r,k,g.sport).line??'')
+ const asISO=t=>new Date(Math.floor(t)).toISOString()
+ const duration=ms=>{
+   const m=Math.floor(ms/60000)
+   if(ms===0)return 'ตรงเวลา'
+   if(m===0)return ms<1000?'< 1 วินาที':Math.floor(ms/1000)+' วินาที'
+   return (m>=1440?Math.floor(m/1440)+' วัน ':'')+(m>=60?Math.floor(m%1440/60)+' ชม. ':'')+(m%60?m%60+' นาที':'')
  }
- function panel(d,k,b=''){
-   const content=detail(d,k,b)
+ const signedDelta=n=>n===0?'0.00':(n>0?'↑ +':'↓ ')+decimal(n)
+ const timedPre=(r,kick,now)=>r.p!=='live'&&kick!=null&&r.at!=null&&stamp(r.at)!=null&&stamp(r.at)<=Math.min(kick,now)
+ // Never merge different providers, lines, market periods or observation times.
+ function selection(d,k,b='',line=''){
+   const {g,records}=d,options=available(d)
+   if(!options.includes(k))k=options[0]
+   const kick=stamp(g.utc),now=Date.now(),groups=new Map()
+   for(const r of records){
+     if(!values(r,k,g.sport))continue
+     if(!groups.has(r.b))groups.set(r.b,new Map())
+     const byLine=groups.get(r.b),id=lineKey(r,k,g)
+     if(!byLine.has(id))byLine.set(id,{b:r.b,line:id,rows:[],times:new Set(),dated:0})
+     const item=byLine.get(id)
+     item.rows.push(r)
+     if(timedPre(r,kick,now))item.times.add(stamp(r.at))
+     if(r.at)item.dated++
+   }
+   const compare=(a,b)=>b.times.size-a.times.size||b.dated-a.dated||b.rows.length-a.rows.length
+   const choices=[...groups.values()].flatMap(x=>[...x.values()]).sort(compare)
+   if(!choices.length)return
+   if(!groups.has(b))b=choices[0].b
+   const lines=choices.filter(c=>c.b===b)
+   const selected=lines.find(c=>c.line===line)||lines[0]
+   const rows=selected.rows.sort(sortByTime)
+   const books=[...groups.keys()].map(id=>[id,book(id)])
+   return {g,k,b,options,books,lines,line:selected.line,rows,kick,now}
+ }
+ function timeline(rows,k,g){
+   const observed=[]
+   for(const r of rows){
+     const at=stamp(r.at),prev=observed.at(-1),v=values(r,k,g.sport).v
+     if(prev?.at===at){
+       if(v.some((n,i)=>n!==prev.v[i]))prev.conflict=true
+     }else observed.push({r,at,v})
+   }
+   return observed
+ }
+ function checkpoints({g,k,rows,kick,now}){
+   if(kick==null)return []
+   const observed=timeline(rows.filter(r=>timedPre(r,kick,now)),k,g)
+   let index=0,prior
+   return cutoffs.map(([minutes,label])=>{
+     const target=kick-minutes*60000
+     if(target>now)return {target,label,reason:'ยังไม่ถึงเวลา'}
+     while(index<observed.length&&observed[index].at<=target)index++
+     const src=observed[index-1]
+     if(!src||src.conflict){
+       prior=null
+       return {target,label,reason:src?'ข้อมูลขัดแย้ง':'ไม่มีราคาก่อนเวลานี้'}
+     }
+     const delta=src.v.map((v,i)=>price(v)&&price(prior?.v[i])?Number((v-prior.v[i]).toFixed(4)):null)
+     const same=src===prior
+     prior=src
+     return {label,target,...src,age:target-src.at,same,delta}
+   })
+ }
+ function checkpointTable(ctx){
+   const {g,k,kick,line}=ctx
+   if(kick==null)return '<p class="rm-empty">ยังไม่มีเวลาเริ่มแข่งที่ยืนยันได้ จึงเทียบราคาตามช่วงเวลาไม่ได้</p>'
+   const labels=heads(k,g),ticks=checkpoints(ctx),graded=grades(g,k,line===''?undefined:Number(line))
+   const header=labels.map((l,i)=>'<th scope="col">'+l+(k==='ah'?' '+signed(lineFor(Number(line),k,i)):'')+'</th>').join('')
+   const rows=ticks.map(t=>{
+     const start='<tr><th scope="row">'+t.label+'<small>'+moment(asISO(t.target))+'</small></th>'
+     if(t.reason)return start+'<td colspan="'+(labels.length+1)+'" class="rm-absent">'+t.reason+'</td></tr>'
+     const cells=t.v.map((n,i)=>{
+       const delta=t.delta[i]
+       const score=price(n)?graded[i]:null,status=result(score)
+       const cls=status?score>0?'rm-win':score<0?'rm-lose':'rm-push':''
+       const amount=price(n)?'<span class="rm-point '+cls+'" title="'+status+'">'+decimal(n)+(Math.abs(score)===.25?'½':'')+'<span class="rm-sr">'+status+'</span></span>':'—'
+       return '<td>'+amount+(delta==null||t.same?'':'<small class="'+(delta>0?'rm-up':delta<0?'rm-down':'')+'">'+signedDelta(delta)+'</small>')+'</td>'
+     }).join('')
+     return start+cells+'<td><time datetime="'+escape(t.r.at)+'">'+moment(t.r.at)+'</time><small class="'+(t.age>=3600000?'rm-stale':'')+'">'+(t.same?'ชุดเดิม · ':'')+(t.age>0?'ก่อนจุดเทียบ ':'')+escape(duration(t.age))+'</small></td></tr>'
+   }).join('')
+   return '<p class="rm-muted">เวลาไทย · ใช้ราคาล่าสุดที่บันทึกไว้ไม่เกินแต่ละจุดเทียบ ลูกศรแสดงส่วนต่างจากแถวก่อนหน้า</p>'+
+     '<div class="rm-scroll" role="region" tabindex="0" aria-label="ตารางเปรียบเทียบราคาก่อนแข่ง"><table class="rm-checks"><thead><tr><th scope="col">ก่อนแข่ง</th>'+header+'<th scope="col">บันทึกจริง · เวลาไทย</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+     '<p class="rm-muted">ชุดเดิมใช้บันทึกเดียวกับแถวก่อนหน้า ราคาจริงอาจเปลี่ยนไปแล้ว · สีส้มหมายถึงบันทึกก่อนจุดเทียบอย่างน้อย 1 ชั่วโมง</p>'
+ }
+ function checkpointFile(ctx,format){
+   const {g,k,b,line}=ctx
+   const data=[['กีฬา','รายการ','ฤดูกาล','ทีมแรก','ทีมที่สอง','เริ่มแข่ง ISO','ตลาด','แหล่งราคา','ก่อนเริ่มแข่ง','จุดเทียบ (ไทย)','จุดเทียบ ISO','ช่วงราคา','บันทึก (ไทย)','เวลาบันทึก ISO','อายุราคา (วินาที)','ตัวเลือก','เส้นของตัวเลือก','ราคา','ส่วนต่างจากจุดก่อนหน้า','หมายเหตุ']]
+   for(const t of checkpoints(ctx)){
+     heads(k,g).forEach((label,i)=>{
+       const n=t.v?.[i]
+       data.push([g.sport,g.code,g.season,g.home,g.away,g.utc,titles(k,g.sport),book(b),t.label,moment(asISO(t.target)),asISO(t.target),t.r?phases[t.r.p]:'',t.r?moment(t.r.at):'',t.r?.at||'',t.age==null?'':Number((t.age/1000).toFixed(6)),label,line===''?'':lineFor(Number(line),k,i),n??'',t.same?'':t.delta?.[i]??'',t.reason||(!price(n)?'ไม่มีราคาฝั่งนี้':t.same?'ชุดเดิม':'')])
+     })
+   }
+   if(data.length>1)window.saveRows('Rallybook-before-'+g.sport,data,format)
+ }
+ function detail(d,k,b='',line='',mode='',page=0){
+   const ctx=selection(d,k,b,line)
+   if(!ctx)return ''
+   const {g,options,books,lines,rows,kick}=ctx
+   ;({k,b,line}=ctx)
+   const timed=rows.filter(r=>r.at&&stamp(r.at)<=ctx.now)
+   const before=timed.filter(r=>timedPre(r,kick,ctx.now))
+   const live=timed.filter(r=>r.p==='live'&&(kick==null||stamp(r.at)>=kick))
+   const views=[['check','เทียบก่อนแข่ง'],['graph','กราฟก่อนแข่ง'],...(live.length?[['inplay','ราคาสด']]:[]),['history','ประวัติราคา']]
+   if(!views.some(([key])=>key===mode))mode=before.length?'check':'history'
+   const controls=select('market','ตลาด',options.map(m=>[m,titles(m,g.sport)]),k)+select('book','แหล่งราคา',books,b)+
+     (line!==''?select('line','เส้นราคา',lines.map(l=>[l.line,lineName(k,Number(l.line),g)]),line):'')
+   const tabs=views.map(([key,name])=>'<button type="button" data-rm-do="view" data-rm-view="'+key+'" aria-pressed="'+(key===mode)+'">'+name+'</button>').join('')
+   let content='',info='',files=exportsUI()
+   if(mode==='check'){
+     content=checkpointTable(ctx)
+     info=kick==null?'ไม่มีเวลาเริ่มแข่ง':'เริ่มแข่ง '+moment(g.utc)+' น.'
+     if(kick==null)files=''
+   }else if(mode==='history'){
+     const ordered=[...timed].reverse().concat(rows.filter(r=>!r.at)),size=20
+     const pages=Math.max(1,Math.ceil(ordered.length/size))
+     page=Math.max(0,Math.min(page,pages-1))
+     info=ordered.length+' ชุด · ล่าสุดก่อน · เวลาไทย'
+     const pager=pages===1?'':'<div class="rm-nav">'+(page?button('prev','ก่อนหน้า'):'')+'<span>หน้า '+(page+1)+' / '+pages+'</span>'+(page+1<pages?button('next','ถัดไป'):'')+'</div>'
+     content='<section class="rm-group"><h4>'+escape(book(b))+' <small>'+titles(k,g.sport)+'</small></h4>'+
+       ordered.slice(page*size,(page+1)*size).map(r=>'<div class="rm-row"><div>'+phases[r.p]+'<small>'+moment(r.at)+'</small></div>'+chips(g,k,r)+pin(g,k,r)+'</div>').join('')+'</section>'+pager
+   }else{
+     const points=timeline(mode==='graph'?before:live,k,g).filter(t=>!t.conflict).map(t=>t.r)
+     info=points.length+' ชุด · เวลาไทย'
+     content=points.length?chart(g,points,k)+movements(g,k,points):'<p class="rm-empty">ยังไม่มีบันทึกพร้อมเวลาในช่วงนี้</p>'
+     if(!points.length)files=''
+   }
+   const latest=mode==='history'?null:timeline(mode==='inplay'?live:before,k,g).at(-1)
+   const highlight=latest&&!latest.conflict?'<div class="rm-row rm-latest"><div>'+(mode==='inplay'?'ล่าสุดระหว่างแข่ง':'ล่าสุดก่อนแข่ง')+'<small>'+moment(latest.r.at)+'</small></div>'+chips(g,k,latest.r)+pin(g,k,latest.r)+'</div>':''
+   return '<div class="rm-controls">'+controls+'</div><p class="rm-muted">'+note(k,g)+'</p>'+
+     '<div class="rm-tabs" role="group" aria-label="มุมมองราคา" data-rm-index="'+page+'">'+tabs+'</div>'+highlight+
+     '<div class="rm-tools"><span>'+info+'</span>'+files+'</div>'+content+(g.ft?legend:'')+
+     '<p class="rm-muted">เวลาเป็นเวลาที่ตรวจพบราคา ราคาแรกที่บันทึกได้อาจต่างจากราคาเปิดจริง</p><span class="rm-status" role="status"></span>'
+ }
+ function panel(d,k,b='',line=''){
+   const content=detail(d,k,b,line)
    return content?`<section class="rm rm-panel" data-rm-model="${attr(d)}"><h3>อัตราต่อรอง</h3><div class="rm-content">${content}</div></section>`:''
  }
  function preview(d,k,r,focus){
    const g=d.g
    return `<div class="rm rm-preview"><div class="rm-strip"><div><strong>${titles(k,g.sport)} · ${escape(book(r.b))}</strong>
      <small>${phases[r.p]} · ${moment(r.at)}</small></div>${chips(g,k,r,focus)}${pin(g,k,r)}
-     <button type="button" data-rm-open="${attr([d,k,r.b])}" aria-expanded="false">เทียบราคา</button></div><span class="rm-status" role="status"></span><div class="rm-inset"></div></div>`
+     <button type="button" data-rm-open="${attr([d,k,r.b,lineKey(r,k,g)])}" aria-expanded="false">เทียบราคา</button></div><span class="rm-status" role="status"></span><div class="rm-inset"></div></div>`
  }
  function history(g,details,focusTeam){
    const d=single(g,details),k=available(d)[0]
@@ -227,13 +351,13 @@
  }
 
  function download(items,format){
-   const rows=[['กีฬา','รายการ','ฤดูกาล','วันที่แข่ง (ไทย)','ทีมแรก','ทีมที่สอง','ผลทีมแรก','ผลทีมที่สอง','ตลาด','แหล่งราคา','ช่วงราคา','เวลาบันทึก (ไทย)','เส้นราคา','ตัวเลือก','ราคาทศนิยม','ผลตามราคา','บันทึกในอุปกรณ์ (ไทย)']]
+   const rows=[['กีฬา','รายการ','ฤดูกาล','วันที่แข่ง (ไทย)','ทีมแรก','ทีมที่สอง','ผลทีมแรก','ผลทีมที่สอง','ตลาด','แหล่งราคา','ช่วงราคา','เวลาบันทึก (ไทย)','เส้นราคา','ตัวเลือก','ราคาทศนิยม','ผลตามราคา','บันทึกในอุปกรณ์ (ไทย)','เริ่มแข่ง ISO','เวลาบันทึก ISO','บันทึกในอุปกรณ์ ISO']]
    for(const {g,k,r,when} of items){
      const {v,line}=values(r,k,g.sport),statuses=grades(g,k,line)
      v.forEach((price,i)=>{
        if(price==null)return
        rows.push([g.sport,g.code,g.season,g.date,g.home,g.away,g.ft?.[0],g.ft?.[1],titles(k,g.sport),book(r.b),
-         phases[r.p],moment(r.at),line,heads(k,g)[i],price,result(statuses[i]),when?moment(when):''])
+         phases[r.p],r.at?moment(r.at):'',lineFor(line,k,i),heads(k,g)[i],price,result(statuses[i]),when?moment(when):'',g.utc||'',r.at||'',when||''])
      })
    }
    if(rows.length>1)window.saveRows('Rallybook-prices-'+items[0].g.sport,rows,format)
@@ -249,14 +373,14 @@
  function savedItem(p,match){
    const {g,k,r,when}=p
    const current=match&&match.g.home===g.home&&match.g.away===g.away&&match.g.date===g.date?match:null
-   const updated=current&&pick(current,k,r.b)
+   const updated=current&&pick(current,k,r.b,'',values(r,k,g.sport).line)
    const changed=updated&&keyOf(g,k,r)!==keyOf(g,k,updated)
    const info=g.ft?g:current?.g||g
    return listing(info,`<div class="rm-strip"><div><strong>${titles(k,g.sport)} · ${escape(book(r.b))}</strong>
        <small>${phases[r.p]} · ${moment(r.at)}</small><small>เก็บไว้เมื่อ ${moment(when)}</small></div>
        ${chips(info,k,r)}${pin(g,k,r)}</div>
      ${changed?`<div class="rm-strip"><div>ราคาล่าสุดในชุดข้อมูล<small>${phases[updated.p]} · ${moment(updated.at)}</small></div>${chips(info,k,updated)}</div>`:''}
-     ${updated?`<details class="rm-saved-expand"><summary>ดูประวัติราคานัดนี้</summary>${panel(current,k,r.b)}</details>`:''}`)
+     ${updated?`<details class="rm-saved-expand"><summary>ดูประวัติราคานัดนี้</summary>${panel(current,k,r.b,lineKey(r,k,g))}</details>`:''}`)
  }
  function page(container,games=[],detailsMap={},mode=''){
    const favorites=mode==='saved',s=games?.[0]?sportOf(games[0]):activeSport()
@@ -300,8 +424,9 @@
          const byBook=new Map()
          for(const r of observations(d)){
            if(!r.at)continue
-           if(!byBook.has(r.b))byBook.set(r.b,new Set())
-           byBook.get(r.b).add(stamp(r.at))
+           const series=JSON.stringify([r.b,lineKey(r,k,d.g),r.p==='live'])
+           if(!byBook.has(series))byBook.set(series,new Set())
+           byBook.get(series).add(stamp(r.at))
          }
          return [...byBook.values()].some(group=>group.size>=(field('volume')==='moves'?2:1))
        })
@@ -321,16 +446,22 @@
    if(!panelModels.has(box))panelModels.set(box,JSON.parse(box.dataset.rmModel))
    return panelModels.get(box)
  }
+
+ const panelField=(box,k)=>box.querySelector('[data-rm-field="'+k+'"]')?.value||''
+ const panelMode=box=>box.querySelector('[data-rm-view][aria-pressed="true"]')?.dataset.rmView
+ function redraw(box,mode,page=0,field=''){
+   const k=panelField(box,'market'),b=panelField(box,'book'),line=field==='market'?'':panelField(box,'line')
+   box.querySelector('.rm-content').innerHTML=detail(stateOf(box),k,b,line,mode,page)
+   const next=field?'[data-rm-field="'+field+'"]':'[data-rm-view][aria-pressed="true"]'
+   box.querySelector(next)?.focus({preventScroll:true})
+ }
  function controlsChanged(e){
    const input=e.target
    if(!input.matches?.('[data-rm-field]'))return
    if(input.type==='search'?e.type!=='input':e.type!=='change')return
    const box=input.closest('.rm-panel')
    if(!box)return pages.get(input.closest('.rm-page'))?.render(true)
-   const d=stateOf(box),k=box.querySelector('[data-rm-field="market"]').value
-   const b=box.querySelector('[data-rm-field="book"]').value
-   box.querySelector('.rm-content').innerHTML=detail(d,k,b)
-   box.querySelector('[data-rm-field="'+input.dataset.rmField+'"]').focus({preventScroll:true})
+   redraw(box,panelMode(box),0,input.dataset.rmField)
  }
  function message(button,text){
    const el=button.closest('.rm-panel,.rm-page,.rm-preview')?.querySelector('.rm-status')
@@ -366,12 +497,12 @@
    if(!btn)return
    if(btn.dataset.rmPin)return toggle(btn)
    if(btn.dataset.rmOpen){
-     const [d,k,b]=JSON.parse(btn.dataset.rmOpen)
+     const [d,k,b,line]=JSON.parse(btn.dataset.rmOpen)
      const inset=btn.closest('.rm-preview').querySelector('.rm-inset')
      const opened=btn.getAttribute('aria-expanded')==='true'
      btn.setAttribute('aria-expanded',String(!opened))
      btn.textContent=opened?'เทียบราคา':'ซ่อนราคา'
-     inset.innerHTML=opened?'':panel(d,k,b)
+     inset.innerHTML=opened?'':panel(d,k,b,line)
      return
    }
    const action=btn.dataset.rmDo,controller=pages.get(btn.closest('.rm-page'))
@@ -379,13 +510,21 @@
    if(action==='timeline'){
     try{return download(controller.allData(),'csv')}catch{return message(btn,'ส่งออกไม่ได้ โปรดลองเลือกช่วงหรือทีมที่ต้องการ')}
    }
-   if(action!=='csv'&&action!=='xlsx')return
    const box=btn.closest('.rm-panel')
+   if(action==='view')return redraw(box,btn.dataset.rmView)
+   if(action==='prev'||action==='next'){
+     const page=Number(box.querySelector('.rm-tabs').dataset.rmIndex)
+     redraw(box,panelMode(box),page+(action==='next'?1:-1))
+     box.querySelector('.rm-tools')?.scrollIntoView?.({block:'nearest'})
+     return
+   }
+   if(action!=='csv'&&action!=='xlsx')return
    try{
      if(!box)return download(controller.exported(),action)
-     const {g,records}=stateOf(box),k=box.querySelector('[data-rm-field="market"]').value
-     const b=box.querySelector('[data-rm-field="book"]').value
-     const list=records.filter(r=>(!b||r.b===b)&&values(r,k,g.sport)).sort(sortByTime)
+     const mode=panelMode(box),ctx=selection(stateOf(box),panelField(box,'market'),panelField(box,'book'),panelField(box,'line'))
+     if(mode==='check')return checkpointFile(ctx,action)
+     const {g,k,rows,kick,now}=ctx
+     const list=mode==='history'?rows:timeline(rows.filter(r=>mode==='inplay'?r.at&&r.p==='live'&&(kick==null||stamp(r.at)>=kick):timedPre(r,kick,now)),k,g).filter(t=>!t.conflict).map(t=>t.r)
      download(list.map(r=>({g,k,r})),action)
    }catch{message(btn,'สร้างไฟล์ไม่สำเร็จ กรุณาลองใหม่')}
  })

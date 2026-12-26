@@ -1,0 +1,48 @@
+/* Collapsed season summary. Styles stay local to the team panel. */
+.rc-season{margin:14px 0;min-width:0;color:#143e35;font-variant-numeric:tabular-nums}
+.rc-season summary,.rc-season .rc-club,.rc-season .rc-player,.rc-season .rc-quick button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rc-season summary{list-style:none;padding:14px 18px;cursor:pointer}
+.rc-season summary::-webkit-details-marker{display:none}
+.rc-season summary:hover{background:#f1f8f5}
+.rc-season .rc-club{justify-content:flex-start;min-width:0;overflow-wrap:anywhere}
+.rc-season .rc-club strong{font-size:16px}
+.rc-season .rc-club img{width:34px;height:34px;object-fit:contain;flex:none}
+.rc-season small{display:block;font-size:12px;font-weight:450;color:#4d685f;line-height:1.6}
+.rc-season .rc-toggle{flex:none;font-size:13px;color:#006459;font-weight:650}
+.rc-season .rc-toggle:after{display:inline-block;content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:14px}
+.rc-season[open] .rc-toggle:after{transform:translateY(2px) rotate(225deg)}
+.rc-season .rc-body{border-top:1px solid var(--line);padding:15px 18px}
+.rc-season .rc-quick,.rc-season .rc-columns{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-bottom:5px}
+.rc-season .rc-columns{grid-template-columns:1.15fr 1fr;margin:16px 0;gap:24px}
+.rc-season .rc-columns>*{min-width:0}
+.rc-season button,.rc-season .rc-quick>div,.rc-season .rc-links a{background:#edf7f2;border:1px solid #c2ded1;color:#075847;padding:10px 12px;line-height:1.55;border-radius:10px;text-align:left;font:inherit;font-size:14px}
+.rc-season button{cursor:pointer}
+.rc-season :is(button,.rc-player,.rc-links a):hover{background:#daf0e7;color:#004632;text-decoration:none}
+.rc-season .rc-quick button span{overflow-wrap:anywhere}
+.rc-season .rc-quick button b{white-space:nowrap;font-size:16px}
+.rc-season .rc-quick>div{color:#556b64;background:#f7faf9}
+.rc-season h4{font-size:15px;margin:0 0 2px}
+.rc-season .rc-scroll{overflow:auto;margin:9px 0}
+.rc-season table{border-collapse:collapse;min-width:0;width:100%;font-size:13px;white-space:nowrap}
+.rc-season table :is(th,td){font-size:13px;padding:8px 6px;border-bottom:1px solid #e5ede9;text-align:right}
+.rc-season table th:first-child{text-align:left}
+.rc-season thead th{font-size:12px;background:#f1f7f4}
+.rc-season .rc-player{padding:8px 4px;border-bottom:1px solid #e5ede9;color:#075847;font-size:14px;overflow-wrap:anywhere}
+.rc-season .rc-player b{font-size:13px;white-space:nowrap}
+.rc-season [data-rc-venue]{width:100%;overflow-wrap:anywhere}
+.rc-season .rc-leaders p{color:#506961;font-size:14px}
+.rc-season .rc-links{display:flex;flex-wrap:wrap;gap:7px;border-top:1px solid var(--line);padding-top:14px}
+.rc-season .rc-links a{font-weight:650;font-size:13px;padding:7px 11px;overflow-wrap:anywhere}
+.rc-season :focus-visible{outline:3px solid #228572;outline-offset:-3px}
+@media(max-width:850px){
+ .rc-season .rc-columns{grid-template-columns:minmax(0,1fr);gap:15px}
+}
+@media(max-width:560px){
+ .rc-season .rc-club{gap:7px}
+ .rc-season .rc-club img{width:26px;height:26px}
+ .rc-season .rc-club strong{font-size:15px}
+ .rc-season .rc-toggle{font-size:12px}
+ .rc-season .rc-toggle:after{margin-left:8px}
+ .rc-season .rc-body,.rc-season summary{padding:12px}
+ .rc-season table :is(th,td){font-size:12px;padding:8px 4px}
+}

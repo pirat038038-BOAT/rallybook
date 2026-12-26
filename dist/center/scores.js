@@ -65,20 +65,7 @@ function details(id){
  const m=rows.find(r=>r.id===id);if(m)showGame(m,leagues[m.code])
 }
 function showGame(m,l){
- const k=encodeURIComponent(m.code),s=encodeURIComponent(m.season||m.id.split('/')[1]||'latest'),a=encodeURIComponent(m.home),b=encodeURIComponent(m.away)
- let ps=m.periods||[]
- if(sport==='FB'&&m.ht&&m.ft&&m.ht.every((v,i)=>v<=m.ft[i]))ps=[m.ht,m.ft.map((n,i)=>n-m.ht[i])]
- const name=i=>sport==='VB'?'เซต '+(i+1):sport==='FB'?['ครึ่งแรก','ครึ่งหลัง'][i]||'ต่อเวลา':i<4?'Q'+(i+1):'OT'+(i-3)
- modal.innerHTML=`<button class="close" aria-label="ปิด">×</button><h2>${esc(l.name)}</h2><p>${fmt(m.date||day,{month:'long',year:'numeric',day:'numeric'})} · ${time(m.utc)} · ${labels[classify(m)]} ${esc(m.clock)}</p><div class="duel"><span>${center.badge(m.home,m.code)}${esc(m.home)}</span><span class="score">${digits(m.ft||m.live)}</span><span>${center.badge(m.away,m.code)}${esc(m.away)}</span></div>
- ${ps.length?`<table><tr><th>ช่วง</th><th>ฝั่งแรก</th><th>ฝั่งที่สอง</th></tr>${ps.map((p,i)=>`<tr><td>${name(i)}</td><td>${esc(p[0])}</td><td>${esc(p[1])}</td></tr>`).join('')}</table>`:m.ht&&sport==='FB'?'<p>ครึ่งแรก '+digits(m.ht)+'</p>':''}
- <p>${sport==='FB'?'ผลในเวลาปกติเมื่อมีข้อมูล':sport==='BB'?'ผลรวมช่วงต่อเวลา':'ผลรวมเป็นจำนวนเซตที่ชนะ'}</p><p class="context">${esc([m.stage,m.group&&'กลุ่ม '+m.group,m.neutral&&'สนามกลาง'].filter(Boolean).join(' · '))}</p>
- ${m.rank?.some(Boolean)?`<p>${m.rankSource?'อันดับที่บันทึกไว้ก่อนแข่ง':m.ft?'อันดับก่อนแข่งโดยประมาณ':'อันดับจากผลที่มี'} &nbsp; ${m.rank.map(v=>Number(v)||'–').join(' / ')}</p>`:''}
- ${m.rankSource?.map((r,i)=>r?`<p class="rb-witness">${esc(i?m.away:m.home)} · #${Number(m.rank[i])} · ${esc(r.provider)} · ${esc(r.scope)} · ${fmt(r.checkedAt,{day:'numeric',month:'short',year:'numeric'})} ${time(r.checkedAt)} น.</p>`:'').join('')||''}
- <div class="jump"><a href="#league/${k}/${s}">ดูรายการ</a><a href="#h2h/${k}/${s}/${a}/${b}">H2H</a><a href="#team/${k}/${s}/${a}">${esc(m.home)}</a><a href="#team/${k}/${s}/${b}">${esc(m.away)}</a></div>
- <button class="copy">แชร์คู่นี้</button><div id="advancedMatch"><p>กำลังโหลดข้อมูลการแข่งขัน…</p></div>`
- if(!modal.open){modal.showModal();modal.scrollTop=0}
- center.enhance(m,modal.querySelector("#advancedMatch"))
- modal.dataset.id=m.id;modal.dataset.day=m.date||day
+ window.rbMatch.open(m,l)
 }
 async function load(refresh=false){
  const v=++serial
@@ -89,7 +76,8 @@ async function load(refresh=false){
   if(v!==serial)return
   showDailyTotal(data);rows=data.rows;leagues=data.leagues;render()
   $('#sync').textContent=(data.checked?'ตรวจล่าสุด ':'ชุดข้อมูล ')+fmt(data.checked||data.asOf,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' น.'
-  if(pending){details(pending);pending=''}else if(modal.open&&modal.scrollTop===0&&!modal.querySelector('details[open]'))details(modal.dataset.id)
+  if(data.pollTime)$('#sync').textContent+=' · ตรวจฟีด '+time(data.pollTime)+' น.'
+  if(pending){details(pending);pending=''}else if(modal.open)window.rbMatch.refresh(rows)
  }catch{if(v===serial){$('#sync').textContent='โหลดข้อมูลไม่สำเร็จ';if(!refresh)$('#board').innerHTML='<div class="empty"><button id="retry">ลองใหม่</button></div>'}}
 }
 async function share(id){

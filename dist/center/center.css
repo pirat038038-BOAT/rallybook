@@ -70,3 +70,10 @@ dialog .jump{grid-template-columns:repeat(4,minmax(0,1fr))}dialog button.copy{ma
  .hero .summary div{max-width:none}.meta{gap:6px}
  .selectors select,.rm select,.ri select{padding-right:24px;background-position:right 6px center}
 }
+.rb-audit .qa-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}
+.rb-audit .qa-totals>div{font-size:13px;background:#edf7f2;color:#105d4d;padding:12px;border-radius:10px}
+.rb-audit .qa-totals strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.rb-audit .qa-totals .qa-review{background:#fff3d9;color:#794e09}
+.rb-audit article{border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere;font-size:14px}
+.rb-audit summary{cursor:pointer;font-weight:bold;color:var(--purple);padding:6px 0}
+.rb-audit a{text-decoration:underline;text-underline-offset:3px}

@@ -1,0 +1,60 @@
+.rb-lab{--rl-border:#d5e5df;--rl-green:#006354;color:#173c33;font-variant-numeric:tabular-nums;line-height:1.55;min-width:0}
+.rb-lab *{box-sizing:border-box}
+.rb-lab :is(.rl-filters,.rl-split,.rl-more,.rl-games,.rl-kpis div){background:white;border:1px solid var(--rl-border);padding:16px;border-radius:15px;min-width:0}
+.rb-lab :is(.rl-title,.rl-heading){display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.rb-lab :is(h3,h4,p,dl,dd){margin:0}
+.rb-lab :is(p,dt,small,details,.rl-heading span,.rl-label){color:#506961;font-size:13px}
+.rb-lab p{margin:7px 0}
+.rb-lab h3{display:flex;align-items:center;gap:8px;font-size:18px;overflow-wrap:anywhere}
+.rb-lab h3 img{width:30px;height:30px;object-fit:contain}
+.rb-lab h4{font-size:15px}
+.rb-lab button{background:#eef8f4;color:var(--rl-green);border:1px solid #add5c4;border-radius:9px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.rb-lab button:hover,.rb-lab [data-rl-export="xlsx"]{background:var(--rl-green);color:white}
+.rb-lab :focus-visible{outline:3px solid #248b79;outline-offset:2px}
+.rb-lab .rl-fields,.rb-lab .rl-kpis,.rb-lab .rl-grid,.rb-lab .rl-more dl,.rb-lab .rl-range{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0 0}
+.rb-lab .rl-fields label{font-size:13px;font-weight:650;display:grid;grid-template-rows:1fr auto;min-width:0;gap:4px}
+.rb-lab .rl-fields :is(select,input){min-width:0;width:100%;height:41px;appearance:auto;border:1px solid #bcd4ca;border-radius:8px;font:inherit;font-weight:400;padding:0 7px;background:white;color:#173c33}
+.rb-lab .rl-range,.rb-lab .rl-more dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rb-lab .rl-range{margin:0}
+.rb-lab details{padding:12px 4px}
+.rb-lab summary{cursor:pointer;color:var(--rl-green);font-weight:600}
+.rb-lab .rl-kpis div:first-child{background:#006354}
+.rb-lab .rl-kpis div:first-child :is(dt,dd){color:white}
+.rb-lab dd{font-weight:750;color:var(--rl-green);font-size:19px}
+.rb-lab .rl-warning{padding:8px 12px;border-radius:8px;color:#765315;background:#fff6e0}
+.rb-lab .rl-grid{grid-template-columns:1.45fr 1fr}
+.rb-lab .rl-band{display:grid;grid-template-columns:1fr 2fr 1.1fr .7fr;gap:8px;text-align:right;font-size:13px;align-items:center;padding:9px 0;border-bottom:1px solid #eef3f1}
+.rb-lab .rl-band span:first-child{text-align:left}
+.rb-lab small{display:block;font-size:11px;font-weight:400}
+.rb-lab svg{display:block;width:100%;height:12px;overflow:hidden;border-radius:5px}
+.rb-lab .rl-c0{--dot:#00856d}
+.rb-lab .rl-c1{--dot:#e5b034}
+.rb-lab .rl-c2{--dot:#d26078}
+.rb-lab rect{fill:var(--dot)}
+.rb-lab .rl-legend{font-size:12px}
+.rb-lab .rl-legend span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dot);margin:0 4px 0 8px}
+.rb-lab .rl-games{margin-top:12px}
+.rb-lab .rl-scroll{max-width:100%;overflow:auto}
+.rb-lab table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:13px}
+.rb-lab table :is(td,th){text-align:center;border-bottom:1px solid #e6efeb;padding:10px}
+.rb-lab table th[scope=row]{text-align:left}
+.rb-lab thead{background:#eff7f4}
+.rb-lab tbody tr:hover{background:#f6fbf8}
+.rb-lab a{color:var(--rl-green);text-decoration:underline;text-underline-offset:3px}
+.rb-lab td span{padding:3px 10px;border-radius:7px;font-weight:bold}
+.rb-lab .rl-W{color:#006350;background:#d9f7eb}
+.rb-lab .rl-D{color:#7d5710;background:#fff1c2}
+.rb-lab .rl-L{color:#a12a48;background:#ffe7ec}
+.rb-lab [data-rl-next]{display:block;margin:14px auto 0}
+@media(max-width:1100px){
+ .rb-lab .rl-fields,.rb-lab .rl-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .rb-lab .rl-grid{grid-template-columns:1fr}
+}
+@media(max-width:660px){
+ .rb-lab .rl-fields,.rb-lab .rl-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .rb-lab .rl-kpis div:first-child{grid-column:1/-1}
+ .rb-lab :is(.rl-filters,.rl-split,.rl-more,.rl-games,.rl-kpis div){padding:11px}
+ .rb-lab dd{font-size:16px}
+ .rb-lab .rl-band{gap:5px;font-size:11px;grid-template-columns:1fr 1.3fr 1fr .7fr}
+ .rb-lab .rl-fields :is(select,input){padding:0 3px}
+}

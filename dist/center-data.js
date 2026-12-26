@@ -34,25 +34,66 @@
   if(!entry||entry.league.code!==k||entry.league.season!==y)throw Error('Unknown season')
   return entry[kind]
  }
+ async function changes(s,key){
+  try{
+   const res=await fetch('/api/center-state/'+s+'/'+key,{cache:'no-store',signal:AbortSignal.timeout(4500)})
+   if(res.ok)return await res.json()
+  }catch{}
+  return null
+ }
+ async function overlay(s,base,update){
+  if(!Array.isArray(update?.rows)||update.offline)return base
+  const byId=new Map(base.rows.map(m=>[m.id,m])),leagues=base.leagues?{...base.leagues}:null
+  for(const patch of update.rows){
+   const {updatedAt,...row}=patch
+   const prev=byId.get(row.id)
+   if(prev){
+    if(['home','away','date','code','season'].some(field=>row[field]!==prev[field]))continue
+   }else{
+    if(base.code&&base.code!==row.code||base.season&&base.season!==row.season)continue
+    if([...byId.values()].some(m=>m.code===row.code&&(row.eventRef&&m.eventRef===row.eventRef||m.date===row.date&&m.home===row.home&&m.away===row.away)))continue
+    const meta=(await catalog(s)).leagues[row.code]
+    if(!meta?.seasons?.[row.season])continue
+    if(leagues&&!leagues[row.code])leagues[row.code]=meta
+   }
+   const next={...prev}
+   if(row.live&&Date.now()-updatedAt>600000){row.live=null;delete row.clock}
+   if(!prev||!prev.ft&&(row.ft||!prev.live||row.live&&updatedAt>=Date.parse(base.checked||base.asOf)))Object.assign(next,row)
+   if(prev?.rank){next.rank=prev.rank;next.rankSource=prev.rankSource}
+   if(next.ft){next.live=null;delete next.clock}
+   if(row.observed){
+    const old=prev?.observed||{},fresh=row.observed
+    const quotes=[...new Map([...(old.quotes||[]),...(fresh.quotes||[])].map(q=>[JSON.stringify(q),q])).values()]
+    next.observed=prev?.ft?{...fresh,...old,quotes}:{...old,...fresh,quotes}
+    if(fresh.stats||old.stats)next.observed.stats=prev?.ft?{...fresh.stats,...old.stats}:{...old.stats,...fresh.stats}
+   }
+   byId.set(row.id,next)
+  }
+  const rows=[...byId.values()]
+  rows.sort((a,b)=>Number(!!b.live)-Number(!!a.live)||a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))
+  return {...base,rows,...(leagues?{leagues}:{}),pollTime:update.attempted,changed:update.changed}
+ }
  async function seasonal(k,y,currentSport){
   if(!valid(k,y))throw Error('Invalid competition')
   const cat=await catalog(currentSport),l=cat.leagues[k]
   if(!l?.seasons?.[y])throw Error('Invalid season')
-  const data=await dataset('league',k,y,currentSport)
+  const update=l.partial?null:changes(currentSport,k+'/'+y)
+  let data=await dataset('league',k,y,currentSport)
   if(window.hourly?.league){
-   try{return await window.hourly.league(k,y,structuredClone(data),l)||data}catch{/* offline */}
+   try{data=await window.hourly.league(k,y,structuredClone(data),l)||data}catch{/* offline */}
   }
-  return data
+  return overlay(currentSport,data,await update)
  }
  async function daily(s,d){
   if(!/^(FB|BB|VB)$/.test(s)||!/^20\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
+  const update=changes(s,d)
   const key=d.slice(0,7)
   const month=await cached(months,key,()=>read('data/months/'+key,true),2)
-  const data=month?.[d]?.[s]||{asOf:(await catalog(s)).asOf,leagues:{},rows:[],checked:null}
+  let data=month?.[d]?.[s]||{asOf:(await catalog(s)).asOf,leagues:{},rows:[],checked:null}
   if(window.hourly?.day){
-   try{return await window.hourly.day(s,d,structuredClone(data))||data}catch{/* offline */}
+   try{data=await window.hourly.day(s,d,structuredClone(data))||data}catch{/* offline */}
   }
-  return data
+  return overlay(s,data,await update)
  }
  const pictures=async(name,pack)=>{
   if(!/^m\d{3,5}$/.test(pack))throw Error('Unknown logo')

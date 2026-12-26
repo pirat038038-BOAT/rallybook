@@ -122,7 +122,7 @@
      previous=until
     }
     const r=[ranks.get(m.home)||null,ranks.get(m.away)||null]
-    if(r.some(Boolean))m.rank=r
+    if(r.some(Boolean))m.rank=r.map((v,i)=>m.rankSource?.[i]?m.rank?.[i]:v)
    }
   }
  }

@@ -180,19 +180,67 @@ const pick=(id,title,opts,value='')=>`<label>${title}<select data-ri="${id}">${o
 const save=()=>typeof window.saveRows==='function'?'<div class="ri-save"><button data-ri-file="csv">CSV</button><button data-ri-file="xlsx">Excel</button></div>':''
 const linkPlayer=p=>'#players/'+[p.code,p.year,p.club].map(enc).join('/')+'?player='+enc(p.name)
 const detailUrl=(m,s)=>'/sports-center.html?'+new URLSearchParams({sport:s,day:m.date,game:m.id})
-function page(container,games,detailsMap,focusTeam){
+// The match snapshot is the only source of pregame rank. The opponent
+// is on the opposite side even at a neutral site or in a reversed game log.
+const rankTime=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+function opponentRank(r){
+ const side=1-r.side,n=num(r.m.rank?.[side]),proof=r.m.rankSource?.[side]
+ const missing={n:null,kind:'ไม่มีข้อมูล',proof:null}
+ if(!Number.isInteger(n)||n<1)return missing
+ if(!proof)return {n,kind:'คำนวณจากผลที่มี',proof:null}
+ if(proof.checkedAt){
+  const at=Date.parse(proof.checkedAt),kick=Date.parse(r.m.utc)
+  if(!Number.isFinite(at)||Number.isFinite(kick)&&at>=kick)return missing
+ }
+ return {n,kind:'บันทึกก่อนแข่ง',proof}
+}
+function rankTag(r){
+ const {n,kind,proof}=opponentRank(r)
+ const source=[proof?.provider,proof?.scope,proof?.checkedAt?rankTime.format(new Date(proof.checkedAt))+' น. ไทย':''].filter(Boolean).join(' · ')
+ return '<small class="ri-opponent">อันดับคู่แข่งก่อนแข่ง <span class="'+(proof?'ri-observed':'ri-estimate')+'">'+(n?'#'+n+' · ':'')+kind+'</span>'+(source?' · '+h(source):'')+'</small>'
+}
+function rankFields(r){
+ const {n,kind,proof}=opponentRank(r)
+ return [n,kind,proof?.provider||'',proof?.scope||'',proof?.checkedAt||'']
+}
+const xAt=(i,count)=>600*(i+.5)/count
+function performanceChart(points,key){
+ const nums=points.map(p=>p.value).filter(Number.isFinite)
+ const total=points.length
+ if(!nums.length)return note('ยังไม่มีข้อมูล'+label[key]+'จากนัดที่ลงเล่นในช่วงนี้')
+ const avg=sum(nums)/nums.length,max=Math.max(...nums,1)
+ const y=n=>84-77*n/max
+ const width=Math.min(39,415/total)
+ const bars=points.map(({value,desc},i)=>{
+  const x=xAt(i,total)
+  const shape=value==null?'<path class="ri-gap" d="M'+(x-3)+' 77l6 6m-6 0l6 -6"/>':
+   value===0?'<rect class="ri-zero" x="'+(x-width/2)+'" y="81" width="'+width+'" height="3" rx="1"/>':
+   '<rect x="'+(x-width/2)+'" y="'+y(value)+'" width="'+width+'" height="'+(84-y(value))+'" rx="2"/>'
+  return '<g><title>'+h(desc)+'</title>'+shape+'</g>'
+ }).join('')
+ const caption=label[key]+'รายนัด · เฉลี่ย '+fmt(avg)+' · สูงสุด '+fmt(Math.max(...nums))
+ const selected=points[total-1]
+ return '<figure class="ri-trend"><figcaption><strong>'+caption+'</strong> <small>มีสถิติ '+nums.length+' จาก '+total+' นัดที่มีชื่อ</small></figcaption>'+
+  '<svg role="img" aria-label="'+h(caption)+' เรียงจากนัดเก่าไปใหม่" viewBox="0 0 600 90" preserveAspectRatio="none">'+
+  '<path class="ri-base" d="M0 84H600 M0 45H600 M0 7H600"/>'+bars+
+  '<path class="ri-avg" d="M0 '+y(avg)+'H600"/><line class="ri-cursor" x1="'+xAt(total-1,total)+'" x2="'+xAt(total-1,total)+'" y1="0" y2="89"/></svg>'+
+  (total>1?'<input data-ri="scrub" aria-label="เลื่อนดู'+label[key]+'รายนัด จากเก่าไปใหม่" aria-valuetext="'+h(selected.desc)+'" type="range" min="0" max="'+(total-1)+'" step="1" value="'+(total-1)+'">':'')+
+  '<div class="ri-axis"><small>'+h(date(points[0].day))+'</small><small>เส้นประ = ค่าเฉลี่ย'+(total>nums.length?' · × ไม่มีสถิติหรือไม่ได้ลง':'')+'</small>'+(total>1?'<small>'+h(date(selected.day))+'</small>':'')+'</div>'+
+  '<output data-ri="reading">'+h(selected.desc)+'</output></figure>'
+}
+function page(container,games,detailsMap,focusTeam,local=null){
  const s=gameSport(games[0]||{}),{all,covered,finished}=compile(games,detailsMap,s)
  const top=statKeys[s][0]
  const cols={apps:'ลงเล่น',starts:'ตัวจริง',bench:'สำรอง',...Object.fromEntries(statKeys[s].map(k=>[k,label[k]])),[top+'Avg']:label[top]+' / นัด'}
  const columns=Object.keys(cols)
  const original=location.hash.split('?')[0]
- const requested=new URLSearchParams(location.hash.split('?').slice(1).join('?')).get('player')
+ const requested=local?local.name:new URLSearchParams(location.hash.split('?').slice(1).join('?')).get('player')
  const teamsList=[...new Set(all.map(p=>p.club))].sort((a,b)=>a.localeCompare(b,'th'))
  const base=focusTeam||''
  const box=document.createElement('div')
  box.className='ri ri-page'
  container.replaceChildren(box)
- let q='',sort=top,club=base,limit=30,roster=[],exportRows=[],profile=null
+ let q='',sort=top,club=base,limit=30,roster=[],exportRows=[],profile=null,trend=[]
  const get=key=>box.querySelector(`[data-ri="${key}"]`)
  const msg=s==='FB'?'นับประตูและแอสซิสต์ตามเหตุการณ์ที่บันทึก รวมต่อเวลา ไม่รวมการดวลจุดโทษ':'ค่าเฉลี่ยคิดเฉพาะนัดที่ลงเล่นและมีสถิติ'
  const title=()=>`<div class="ri-head"><span aria-live="polite">${fmt(roster.length)} รายชื่อ</span>${roster.length?save():''}</div>`
@@ -217,23 +265,42 @@ function page(container,games,detailsMap,focusTeam){
    </div>${note('มีรายชื่อผู้เล่น '+fmt(covered)+' จาก '+fmt(finished)+' นัดที่จบแล้วในฤดูกาลนี้')}</section><div data-ri="directory"></div>`
   table()
  }
+ function inspectPoint(i){
+  if(!trend[i]||!get('reading'))return
+  const x=xAt(i,trend.length),cursor=box.querySelector('.ri-cursor')
+  cursor.setAttribute('x1',x)
+  cursor.setAttribute('x2',x)
+  get('reading').textContent=trend[i].desc
+  if(get('scrub')){
+   get('scrub').value=i
+   get('scrub').setAttribute('aria-valuetext',trend[i].desc)
+  }
+ }
  function profileData(){
   const p=profile,venue=get('place').value,n=+get('count').value
   const chosen=p.rows.filter(r=>!venue||place(r)===venue).slice(0,n||undefined)
   const agg=totals(chosen,s)
   const tiles=[['มีชื่อ',chosen.length],['ตัวจริง',agg.starts],['สำรอง',agg.bench],['ลงเล่น',agg.apps],...[...statKeys[s],top+'Avg'].map(k=>[cols[k],agg[k]])]
   const opp=r=>teams(r.m)[1-r.side]
+  const metric=get('metric').value
+  trend=chosen.slice().reverse().map(r=>{
+   const metricValue=num(r.values[metric])
+   const value=played(r.p)&&Number.isFinite(metricValue)&&metricValue>=0?metricValue:null
+   const detail=value==null?(played(r.p)?'ไม่มีสถิติ':role(r.p)):fmt(value)
+   return {value,day:r.m.date,desc:[date(r.m.date),place(r)+' · '+opp(r),label[metric]+' '+detail].join(' · ')}
+  })
   const result=r=>r.side?[...r.m.ft].reverse():r.m.ft
-  exportRows=[['รายการ','ฤดูกาล','ทีม','ผู้เล่น','เบอร์','วันที่ไทย','คู่แข่ง','สนาม','ผลทีมผู้เล่น','ผลคู่แข่ง','สถานะ','เข้า (นาที)','ออก (นาที)',...statKeys[s].map(k=>cols[k])],
-   ...chosen.map(r=>[p.code,seasonLabel(p),p.club,p.name,r.p.number,r.m.date,opp(r),place(r),...result(r),role(r.p),r.p.in,r.p.out,...statKeys[s].map(k=>r.values[k])])]
+  exportRows=[['รายการ','ฤดูกาล','ทีม','ผู้เล่น','เบอร์','วันที่ไทย','คู่แข่ง','อันดับคู่แข่งก่อนแข่ง','ที่มาอันดับ','ผู้ให้ข้อมูลอันดับ','ขอบเขตอันดับ','เวลาบันทึกอันดับ ISO','สนาม','ผลทีมผู้เล่น','ผลคู่แข่ง','สถานะ','เข้า (นาที)','ออก (นาที)',...statKeys[s].map(k=>cols[k])],
+   ...chosen.map(r=>[p.code,seasonLabel(p),p.club,p.name,r.p.number,r.m.date,opp(r),...rankFields(r),place(r),...result(r),role(r.p),r.p.in,r.p.out,...statKeys[s].map(k=>played(r.p)?r.values[k]:null)])]
   get('log').innerHTML=chosen.length?`<dl class="ri-tiles">${tiles.map(([t,v])=>`<div><dt>${t}</dt><dd>${fmt(v)}</dd></div>`).join('')}</dl>
-   ${note('มีข้อมูล'+label[top]+' '+agg[top+'Count']+' จาก '+agg.apps+' นัดที่ลงเล่น · '+msg)}
+   ${performanceChart(trend,metric)}
+   ${note('มีข้อมูล'+label[metric]+' '+agg[metric+'Count']+' จาก '+agg.apps+' นัดที่ลงเล่น · '+msg)}
    <div class="ri-head"><span>สกอร์ทีมผู้เล่นขึ้นก่อน${s==='FB'?' · 90 นาที':''}</span>${save()}</div>
    <div class="ri-log">${chosen.map(r=>{
-    const line=[role(r.p),performance(r.p,r.values,s)].filter(Boolean).join(' · ')
+    const line=[role(r.p),played(r.p)?performance(r.p,r.values,s):''].filter(Boolean).join(' · ')
     const [a,b]=result(r)
     return `<a href="${h(detailUrl(r.m,s))}"><span>${h(date(r.m.date))}<small>${place(r)}</small></span>
-     <span><strong>${h(opp(r))}</strong><small>${h(line)}</small></span>
+     <span><strong>${h(opp(r))}</strong>${rankTag(r)}<small>${h(line)}</small></span>
      <b class="ri-${a>b?'win':a<b?'loss':'draw'}">${score([a,b])}</b></a>`
    }).join('')}</div>`:note('ไม่พบนัดที่มีรายชื่อตามตัวกรองนี้')
  }
@@ -242,19 +309,28 @@ function page(container,games,detailsMap,focusTeam){
   box.innerHTML=`<button data-ri="back">‹ กลับไปรายชื่อผู้เล่น</button><section class="ri-box">
    <div class="ri-person"><b>${h(p.number??'–')}</b><div><h3 tabindex="-1">${h(p.name)}</h3><small>${h([p.club,p.pos,seasonLabel(p)].filter(Boolean).join(' · '))}</small></div></div>
    <div class="ri-tools">${pick('place','สนาม',[['','ทุกสนาม'],['เหย้า','เหย้า'],['เยือน','เยือน'],['สนามกลาง','สนามกลาง']])}
-   ${pick('count','นัดที่มีชื่อ',[5,10,15,20,25,0].map(n=>[n,n?n+' นัดล่าสุด':'ทุกนัด']),10)}</div>
+   ${pick('count','นัดที่มีชื่อ',[5,10,15,20,25,0].map(n=>[n,n?n+' นัดล่าสุด':'ทุกนัด']),10)}
+   ${pick('metric','กราฟผลงาน',statKeys[s].map(k=>[k,label[k]]),top)}</div>
    <div data-ri="log" aria-live="polite"></div></section>`
   profileData()
  }
- box.addEventListener('input',e=>{if(e.target.dataset.ri==='search'){q=e.target.value;limit=30;table()}})
+ box.addEventListener('input',e=>{if(e.target.dataset.ri==='scrub')return inspectPoint(+e.target.value)
+  if(e.target.dataset.ri==='search'){q=e.target.value;limit=30;table()}})
  box.addEventListener('change',e=>{
   const key=e.target.dataset.ri
+  if(key==='scrub')return inspectPoint(+e.target.value)
   if(profile){profileData();return}
   if(key==='club')club=e.target.value
   if(key==='sort')sort=e.target.value
   limit=30;table()
  })
  box.addEventListener('click',e=>{
+  const chart=e.target.closest('.ri-trend svg')
+  if(chart&&trend.length){
+   const rect=chart.getBoundingClientRect()
+   if(rect.width)inspectPoint(Math.max(0,Math.min(trend.length-1,Math.floor((e.clientX-rect.left)*trend.length/rect.width))))
+   return
+  }
   const b=e.target.closest('button,[data-person]')
   if(!b)return
   if(b.dataset.riFile)return window.saveRows(['Rallybook',s,games[0]?.code,season(games[0]||{}),profile?.name||'players'].join('-'),exportRows,b.dataset.riFile)
@@ -264,7 +340,7 @@ function page(container,games,detailsMap,focusTeam){
   }
   if(b.dataset.ri==='back'){
    const before=profile
-   history.replaceState(null,'',original||'#players')
+   if(!local)history.replaceState(null,'',original||'#players')
    directory()
    const row=box.querySelector(`[data-person="${before.index}"]`)
    ;(row||get('search')).focus()
@@ -272,7 +348,8 @@ function page(container,games,detailsMap,focusTeam){
   if(b.dataset.person!=null&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
    e.preventDefault()
    const p=all[+b.dataset.person]
-   history.replaceState(null,'',linkPlayer(p));open(p)
+   if(!local)history.replaceState(null,'',linkPlayer(p))
+   open(p)
    box.querySelector('h3').focus()
   }
  })
@@ -284,5 +361,16 @@ function page(container,games,detailsMap,focusTeam){
  if(person)open(person)
  else directory()
 }
-window.insights={match,page}
+function sections(m,s){
+ const people=[0,1].map(i=>lineup(m,i,s)).join('')
+ const data=stats(m,m.stats)
+ const extra=stats(m,m.extraStats)
+ return {
+  venue:metadata(m),
+  stats:data+(extra?block('สถิติรวมช่วงต่อเวลา',extra):''),
+  timeline:timeline(m)+split(m,s),
+  people:people?'<div class="ri-lineups">'+people+'</div>'+(s==='VB'?note('ตัวจริงอิงจากโรเตชันแรกของเซตแรก'):''):''
+ }
+}
+window.insights={match,page,sections,compile}
 })()

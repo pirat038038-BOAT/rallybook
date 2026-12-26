@@ -1,0 +1,67 @@
+.rah{background:#fff;border:1px solid var(--line,#d3e3db);border-radius:14px;overflow:hidden;color:#153d33;font-size:14px}
+.rah>p,.rah-box{padding:17px 20px}
+.rah .rah-intro,.rah .rah-tabs,.rah .rah-controls,.rah .rah-note,.rah .rah-bar,.rah .rah-pages,.rah .rah-report{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.rah .rah-intro{justify-content:space-between;padding:17px 20px 9px;color:#506961}
+.rah .rah-intro h2{font-size:19px;line-height:1.4;color:#133c32;margin:0}
+.rah .rah-tabs{gap:6px;padding:0 18px 15px;border-bottom:1px solid #d3e3db}
+.rah button{line-height:1.45;padding:8px 12px;background:#edf5f1;color:#175143;border-radius:8px;border:0;font-weight:600;min-height:36px}
+.rah button:hover:not(:disabled){background:#d3ecdf;color:#035b4c}
+.rah .rah-tabs button[aria-pressed=true],.rah button.rah-export{background:#006e60;color:white}
+.rah button.rah-export:hover:not(:disabled){background:#00534a;color:#fff}
+.rah button:disabled{opacity:.48;cursor:default}
+.rah .rah-note{justify-content:space-between;gap:4px;font-size:14px;font-weight:650}
+.rah .rah-explain,.rah .rah-credit{font-size:13px;line-height:1.65;color:#49655c;overflow-wrap:anywhere}
+.rah .rah-explain{margin:4px 0 13px}
+.rah .rah-controls{align-items:flex-end;margin-top:10px}
+.rah .rah-controls label{display:flex;flex-direction:column;gap:4px;flex:1 1 102px;min-width:0;color:#43635b;font-size:13px;font-weight:550}
+.rah .rah-controls .rah-wide{flex:2 1 200px}
+.rah input,.rah select{background:#fff;font:inherit;font-size:14px;color:#17372e;line-height:1.3;height:40px;border:1px solid #bfd5cc;border-radius:8px;padding:6px 10px;min-width:0;text-overflow:ellipsis}
+.rah .rah-controls button{height:40px}
+.rah .rah-controls [data-k=swap]{font-size:20px;font-weight:400}
+.rah :is(input,select):focus-visible{outline:3px solid #b6e7d5;border-color:#087562}
+.rah .rah-report:not(:empty){background:#eef7f3;border-radius:8px;padding:11px 13px;margin:15px 0 4px;color:#254f42;gap:8px 15px;font-size:13px;overflow-wrap:anywhere}
+.rah .rah-report span{font-weight:650;color:#15664b}
+.rah .rah-report span:last-child{color:#983450}
+.rah .rah-bar{margin:15px 0 11px}
+.rah [data-k=size]{font-size:17px;font-weight:720;margin-right:auto}
+.rah .rah-game,.rah .rah-event{display:grid;gap:9px;align-items:center;border-top:1px solid #dae7e0;padding:10px 3px;overflow-wrap:anywhere}
+.rah .rah-game{grid-template-columns:1.3fr 1fr minmax(86px,auto) 1fr 55px}
+.rah .rah-game:hover,.rah .rah-event:hover{background:#f6faf8}
+.rah :is(.rah-game,.rah-event) small{display:block;color:#546f66;font-weight:450;font-size:12px}
+.rah .rah-game time{font-size:13px;font-weight:600}
+.rah .rah-game strong{font-size:16px;text-align:center;white-space:nowrap;color:#113d34;font-variant-numeric:tabular-nums}
+.rah button[data-side],.rah button[data-winner]{display:block;background:transparent;color:#25453d;font-size:14px;font-weight:520;text-align:left;padding:3px 2px;overflow-wrap:anywhere}
+.rah button[data-side="1"]{text-align:right}
+.rah button.rah-won,.rah button[data-winner]{color:#006758;font-weight:710}
+.rah button[data-pair]{padding:6px;font-size:13px}
+.rah .rah-event{grid-template-columns:1fr 2fr 1.5fr 1fr}
+.rah .rah-head{font-size:13px;font-weight:600;background:#eef5f1;color:#41665a;padding:9px 5px}
+.rah .rah-pages{border-top:1px solid #d3e3db;padding-top:14px;justify-content:center;gap:14px;font-size:13px}
+.rah .rah-empty{text-align:center;color:#526c63;padding:30px 12px}
+.rah .rah-credit{border-top:1px solid #dbe8e1;margin-top:18px;padding-top:12px}
+.rah .rah-credit summary{cursor:pointer;color:#046556;font-weight:600;margin-top:6px}
+.rah .rah-credit a,.rah .rah-event a{color:#00665b;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:720px){
+.rah .rah-intro{display:block;padding:14px}
+.rah .rah-tabs{padding:0 12px 12px}
+.rah .rah-tabs button{padding:8px;font-size:13px}
+.rah-box{padding:13px}
+.rah .rah-controls{gap:7px}
+.rah .rah-controls .rah-wide{flex:1 1 78%}
+.rah .rah-controls input,.rah .rah-controls select{font-size:16px;width:100%}
+.rah .rah-controls [data-k=clear]{flex:1;white-space:nowrap}
+.rah .rah-game{grid-template-columns:1fr 76px 1fr;gap:3px 5px}
+.rah .rah-game .rah-match{grid-column:1/4;grid-row:1;display:flex;align-items:center;gap:7px;padding-right:49px;min-height:34px}
+.rah .rah-game time{flex-shrink:0}
+.rah .rah-game button[data-pair]{grid-column:3;grid-row:1;justify-self:end}
+.rah .rah-game strong{font-size:15px}
+.rah .rah-game button[data-side]{font-size:13px}
+.rah .rah-event{grid-template-columns:1fr 1.7fr;gap:7px}
+.rah .rah-event>a{grid-column:1;grid-row:2}
+.rah .rah-head{display:none}
+.rah button[data-winner]:before{content:'แชมป์ · ';font-weight:500}
+.rah .rah-bar{gap:6px}
+.rah .rah-bar button,.rah .rah-bar select{font-size:13px;padding:6px}
+.rah .rah-pages{gap:6px}
+.rah [data-k=size]{font-size:15px}
+}

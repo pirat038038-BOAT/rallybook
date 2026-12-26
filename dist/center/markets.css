@@ -81,3 +81,41 @@
 .rm-range th:first-child{text-align:left!important}
 .rm-win.rm-half{background:#ebf7ff;color:#125195}
 .rm-lose.rm-half{background:#fff0f6;color:#a21e54}
+.rm-panel .rm-tabs,.rm-panel .rm-nav{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px;border-radius:11px;background:#eff3f7}
+.rm-panel .rm-tabs button,.game .rm-panel .rm-tabs button{flex:1 1 auto;min-height:36px;white-space:nowrap;color:#47526b;border:1px solid transparent;background:none;cursor:pointer}
+.rm-panel .rm-tabs button[aria-pressed=true],.game .rm-panel .rm-tabs button[aria-pressed=true]{background:white;color:#006455;border-color:#c8e0da;box-shadow:0 1px 3px #183d3112}
+.rm-panel .rm-tabs button:hover{color:#006455}
+.rm-panel .rm-nav{justify-content:center;gap:12px;font-size:12px}
+.rm-panel .rm-scroll{max-width:100%;overflow:auto;border-radius:10px;border:1px solid var(--line)}
+.rm-panel .rm-scroll:focus-visible,.rm-panel button:focus-visible{outline:2px solid #0b7963;outline-offset:2px}
+.rm-panel .rm-checks{width:100%;min-width:0;font-size:13px;white-space:nowrap;table-layout:auto;border-collapse:collapse}
+.rm-panel .rm-checks :is(th,td){padding:7px 10px;text-align:right;line-height:1.45;border-bottom:1px solid #e2e9ef;font-weight:650;color:#20344a;background:#fff;font-variant-numeric:tabular-nums}
+.rm-panel .rm-checks thead th{background:#edf5f2;color:#155b50;font-size:12px}
+.rm-panel .rm-checks th:first-child{text-align:left}
+.rm-panel .rm-checks tr:last-child td,.rm-panel .rm-checks tbody tr:last-child th{border-bottom:0}
+.rm-panel .rm-checks tbody tr:hover :is(th,td){background:#f7fafc}
+.rm-panel .rm-checks tbody td:last-child{font-size:12px;font-weight:500;text-align:right}
+.rm-panel .rm-checks td.rm-absent{color:#65748a;background:#fafbfe}
+.rm-panel .rm-checks small{display:block;color:#596780;white-space:nowrap;font-size:11px}
+.rm-panel .rm-checks .rm-stale{color:#a55100}
+.rm-panel .rm-checks .rm-up{color:#06705b}
+.rm-panel .rm-checks .rm-down{color:#984468}
+.rm-panel .rm-tabs+.rm-tools span{color:#3d526a;font-size:12px}
+.rm-panel .rm-tools button{min-height:32px}
+.rm-panel .rm-chart svg{height:auto;max-height:170px}
+.rm-panel .rm-quote>span:first-child{font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .rm-panel .rm-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rm-panel .rm-tabs button:last-child:nth-child(3){grid-column:1/-1}
+ .rm-panel .rm-controls label:nth-child(3){grid-column:1/-1}
+ .rm-panel .rm-checks :is(th,td){padding:7px 5px;font-size:12px}
+ .rm-panel .rm-checks thead th,.rm-panel .rm-checks tbody td:last-child{font-size:11px}
+ .rm-panel .rm-checks small{font-size:10px}
+ .rm-panel .rm-checks th:first-child small,.rm-panel .rm-checks td:last-child time,.rm-panel .rm-checks td:last-child small{display:block;max-width:108px;white-space:normal;overflow-wrap:normal}
+ .rm-panel .rm-checks :is(th,td):first-child{text-align:left}
+ .rm-panel .rm-tools span{flex:1 1 145px}
+}
+.rm-panel .rm-latest{margin:10px 0;border:1px solid #dce5eb;border-radius:10px;font-size:13px;font-weight:600}
+.rm-panel .rm-point{display:inline-block;border-radius:5px;padding:2px 5px;min-width:38px;text-align:center}
+.rm-panel .rm-point .rm-sr{position:absolute}
+@media(max-width:600px){.rm-panel .rm-point{padding-inline:2px;min-width:31px}}

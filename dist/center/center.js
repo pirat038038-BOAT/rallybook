@@ -17,7 +17,7 @@ const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[k]
 const sections=[
  ['การแข่งขัน',[['overview','ภาพรวม','grid'],['day','ผลรายวัน / สด','day'],['all','รายวันทุกลีก','stats'],['upcoming','โปรแกรมล่วงหน้า','clock'],['results','ผลย้อนหลัง','stats']]],
  ['ลีกและสถิติ',[['catalog','ลีกและทัวร์นาเมนต์','cup'],['league','ตารางคะแนน','rank'],['team','ทีมและสโมสร','team'],['players','ผู้เล่น','player'],['h2h','เปรียบเทียบ H2H','h2h']]],
- ['วิเคราะห์',[['odds','อัตราต่อรอง','trend'],['saved','ราคาที่บันทึก','saved'],['quality','ตรวจสอบข้อมูล','check']]]
+ ['วิเคราะห์',[['database','ฐานข้อมูล','grid'],['research','วิเคราะห์ย้อนหลัง','stats'],['archive','คลังประวัติทั่วโลก','clock'],['odds','อัตราต่อรอง','trend'],['saved','ราคาที่บันทึก','saved'],['quality','ตรวจสอบข้อมูล','check']]]
 ]
 function toggle(active){
  document.body.classList.toggle('drawer',active)
@@ -43,10 +43,10 @@ function nav(route,code,season,a,b,round){
  const href=view=>{
   if(view==='all')return '#tool/all'
   if(view==='day')return '#'
-  if(['overview','catalog','saved'].includes(view))return '#'+view
+  if(['overview','catalog','database','saved','archive'].includes(view))return '#'+view
   if(['results','upcoming'].includes(view))return '#league'+base+'?view='+(view==='results'?'past':'next')
   let extra=''
-  if(['team','h2h'].includes(view)&&a)extra='/'+encodeURIComponent(a)+(view==='h2h'&&b?'/'+encodeURIComponent(b):'')
+  if(['team','h2h','research','players'].includes(view)&&a)extra='/'+encodeURIComponent(a)+(view==='h2h'&&b?'/'+encodeURIComponent(b):'')
   return '#'+view+base+extra
  }
  const current=location.hash==='#tool/all'?'all':route==='league'&&round!=='table'?(round==='past'?'results':'upcoming'):route
@@ -145,11 +145,12 @@ async function history(scope,list,focus){
   }
  }
 }
-function coverage(c){
+function coverage(c,k){
+ const path="/sports-center.html?sport="+k+"&day="+day
  const n=v=>Number(v||0).toLocaleString('en')
- return `<section class="rb-stats"><a href="#catalog"><small>รายการที่มีข้อมูลแข่ง</small><strong>${n(c.leagues)}</strong><span>ค้นหาลีกและประเทศ ›</span></a>
- <a href="#league?view=past"><small>ผลจบการแข่งขัน</small><strong>${n(c.finished)}</strong><span>จาก ${n(c.matches)} นัดในคลัง</span></a>
- <a href="#odds"><small>นัดที่มีเวลาบันทึกราคา</small><strong>${n(c.timedMatches)}</strong><span>ดูประวัติราคา ›</span></a></section>`
+ return `<section class="rb-stats"><a href="${path}#catalog"><small>${sports[k]} · รายการที่มีข้อมูลแข่ง</small><strong>${n(c.leagues)}</strong><span>ค้นหาลีกและประเทศ ›</span></a>
+ <a href="${path}#league?view=past"><small>ผลจบการแข่งขัน</small><strong>${n(c.finished)}</strong><span>จาก ${n(c.matches)} นัดในคลัง</span></a>
+ <a href="${path}#odds"><small>นัดที่มีเวลาบันทึกราคา</small><strong>${n(c.timedMatches)}</strong><span>ดูประวัติราคา ›</span></a></section>`
 }
 function overview(container,reports){
  const date=fmt(day,{day:'numeric',month:'long',year:'numeric',weekday:'long'})
@@ -161,23 +162,119 @@ function overview(container,reports){
  <a class="total-link" href="${url}">ดูผลและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
  <div class="quick-topics"><a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
  <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
- <a href="#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
+ <a href="${url}#database">ฐานข้อมูล</a><a href="${url}#archive">คลังประวัติทั่วโลก</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a><a href="${url}#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
- ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage):'').join('')}
+ ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage,k):'').join('')}
  <h2 class="topic">คู่แข่งขันในศูนย์ลีก</h2>
  ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<a class="mini-game" href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><small>${time(m.utc)}</small><span>${esc(m.home)}</span><b>${digits(m.ft||m.live)}</b><span>${esc(m.away)}</span></a>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
 }
 function quality(node,games,map,l,info){
- const n=games.length,items=games.map(m=>join(m,map[m.id])||m)
+ const n=games.length,items=games.map(m=>{
+  const d=map?.[m.id]
+  if(!d||['date','home','away','code','season'].some(k=>d[k]!=null&&m[k]!=null&&d[k]!==m[k]))return m
+  return {...d,...m}
+ })
+ const fmtN=v=>v.toLocaleString('en')
+ const pair=p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isSafeInteger(v)&&v>=0)
+ const validDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d
+ const stamp=s=>typeof s==='string'&&validDay(s.slice(0,10))&&/T.*(?:Z|[+-]\d\d:\d\d)$/.test(s)?Date.parse(s):NaN
+ const thai=t=>new Date(t+25200000).toISOString().slice(0,10)
+ const latest=Math.max(...[stamp(info.checked),stamp(info.asOf),0].filter(Number.isFinite))
+ const issues=[],evidence=[],counts={duplicate:0,score:0,time:0,rank:0},seen=new Set(),sources=new Map()
+ const kinds={duplicate:'อาจซ้ำ',score:'สกอร์',time:'ลำดับเวลา',rank:'ที่มาอันดับ'}
+ const rankStats={recorded:0,estimate:0,missing:0,rejected:0,both:0,verified:0}
+ const norm=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+ let lastDay='',lastTime=0,finished=0
+ // Read-only audit. Preserve order to catch misplaced rows and expose possible
+ // duplicates rather than silently discarding them from coverage denominators.
+ for(const m of items){
+  const problems=new Map()
+  const warn=(k,msg)=>{if(!problems.has(k))problems.set(k,new Set());problems.get(k).add(msg)}
+  const start=stamp(m.utc),known=Number.isFinite(start),dayOK=validDay(m.date)
+  const fixture=dayOK&&m.home&&m.away&&[m.date,known?start:null,...[norm(m.home),norm(m.away)].sort()]
+  const keys=[m.id&&['id',m.id],m.eventRef&&['ref',m.eventRef],m.nativeId&&['native',m.nativeId],fixture].filter(Boolean).map(x=>JSON.stringify(x))
+  if(keys.some(k=>seen.has(k)))warn('duplicate','รหัสซ้ำ หรือคู่ทีมและเวลาแข่งตรงกัน')
+  for(const key of keys)seen.add(key)
+  if(!dayOK||m.utc&&!known)warn('time','รูปแบบวันหรือเวลาไม่ถูกต้อง')
+  if(known&&dayOK&&thai(start)!==m.date)warn('time','วันแข่งไม่ตรงเวลาไทย')
+  if(dayOK){
+   if(m.date<lastDay||m.date===lastDay&&known&&start<lastTime)warn('time','วันเวลาแข่งย้อนลำดับ')
+   if(m.date!==lastDay)lastTime=0
+   lastDay=m.date
+   if(known)lastTime=start
+  }
+  if((m.ft!=null||m.live!=null)&&latest&&(known?start>latest:dayOK&&m.date>thai(latest)))warn('time','พบสกอร์ก่อนเวลาแข่งในชุดข้อมูล')
+  if(m.ft!=null&&m.live!=null)warn('score','มีทั้งสกอร์สดและผลจบเกม')
+  if([m.ft,m.live,m.ht,m.et,m.pen].some(p=>p!=null&&!pair(p)))warn('score','สกอร์ต้องเป็นจำนวนเต็มไม่ติดลบทั้งสองทีม')
+  const final=pair(m.ft),ps=m.periods??[]
+  if(final){
+   ++finished
+   if(pair(m.ht)&&m.ht.some((v,i)=>v>m.ft[i]))warn('score','สกอร์ครึ่งแรกเกินผลจบเกม')
+   if(sport==='FB'&&pair(m.et)&&m.et.some((v,i)=>v<m.ft[i]))warn('score','สกอร์รวมต่อเวลาต่ำกว่าในเวลา')
+   if(sport==='BB'&&m.ft[0]===m.ft[1])warn('score','ผลบาสเกตบอลเสมอ โปรดตรวจรูปแบบรายการ')
+   if(sport==='VB'&&(Math.max(...m.ft)!==3||Math.min(...m.ft)>=3))warn('score','ผลเซตต่างจากระบบชนะ 3 เซต')
+  }
+  if(!Array.isArray(ps)||!ps.every(pair))warn('score','สกอร์รายช่วงไม่สมบูรณ์')
+  else if(final&&ps.length){
+   const periodSum=[0,1].map(i=>ps.reduce((sum,p)=>sum+(sport==='VB'?Number(p[i]>p[1-i]):p[i]),0))
+   if(sport==='VB'&&ps.some(p=>p[0]===p[1]))warn('score','พบเซตที่จบเสมอ')
+   if((sport!=='FB'||ps.length===2)&&periodSum.some((v,i)=>v!==m.ft[i]))warn('score','ผลรายช่วงรวมไม่ตรง หรือบันทึกไม่ครบ')
+  }
+  const provenance=[0,1].map(i=>{
+   const r=m.rank?.[i],proof=m.rankSource?.[i],side=i?'ทีมเยือน':'ทีมเหย้า'
+   if(r==null&&!proof)return 'missing'
+   if(!Number.isInteger(r)||r<=0||r>=10000){warn('rank',side+' · อันดับไม่ถูกต้อง');return 'rejected'}
+   if(!proof)return 'estimate'
+   const recorded=stamp(proof.checkedAt)
+   if(!known||!Number.isFinite(recorded)||![proof.provider,proof.scope].every(v=>typeof v==='string'&&v.trim())){
+    warn('rank',side+' · ข้อมูลแหล่งที่มาหรือเวลาไม่ครบ');return 'rejected'
+   }
+   if(recorded>=start){warn('rank',side+' · บันทึกอันดับเมื่อเริ่มแข่งหรือหลังจากนั้น');return 'rejected'}
+   if(final){
+    const label=proof.provider+' · '+proof.scope
+    sources.set(label,(sources.get(label)||0)+1)
+    evidence.push([label,r,side,m.date,m.home,m.away,m.id,proof.checkedAt,m.utc])
+   }
+   return 'recorded'
+  })
+  if(final){
+   for(const k of provenance)rankStats[k]++
+   if(provenance.every(k=>k==='recorded'||k==='estimate'))rankStats.both++
+   if(provenance.every(k=>k==='recorded'))rankStats.verified++
+  }
+  if(problems.size){
+   for(const k of problems.keys())counts[k]++
+   issues.push({m,notes:Array.from(problems.values(),v=>[...v].join(' · ')).join(' · ')})
+  }
+ }
  const odds=x=>!!(x.priceTrail?.length||x.odds?.some(b=>b&&Object.keys(b).length)||x.currentOdds&&Object.keys(x.currentOdds).length||x.markets&&Object.keys(x.markets).length)
- const checks=[['ผลจบการแข่งขัน',m=>m.ft],['เวลาเริ่มแข่ง',m=>m.utc],['อันดับก่อนแข่งทั้งคู่ในนัดที่จบ',m=>m.ft&&m.rank?.every(Boolean)],['คะแนนรายช่วง',m=>m.ht||m.periods?.length],['สถิติการแข่งขัน',m=>Object.keys(m.stats||{}).length||Object.keys(m.extraStats||{}).length],['รายชื่อผู้เล่น',m=>m.lineups?.some(arr=>arr?.length)],['เหตุการณ์',m=>m.events?.length],['สนาม',m=>m.stadium],['กรรมการ',m=>m.ref],['อัตราต่อรอง',odds],['เวลาบันทึกราคา',m=>odds(m)&&(m.priceTrail?.length||Object.keys(m.priceTimes||{}).length)]]
- const totals=checks.map(([name,f])=>[name,items.filter(f).length])
- node.innerHTML=`<div class="meta"><strong>ความครบถ้วน · ${n} นัดในฤดูกาล</strong><div class="exports"><button data-quality="csv">CSV</button><button data-quality="xlsx">Excel</button></div></div><section class="card quality">${totals.map(([key,value])=>`<div><span>${key}</span><progress value="${value}" max="${n||1}"></progress><b>${value.toLocaleString('en')} / ${n.toLocaleString('en')}</b></div>`).join('')}</section>
+ const checks=[['ผลจบการแข่งขัน',m=>pair(m.ft)],['เวลาเริ่มแข่ง',m=>Number.isFinite(stamp(m.utc))],['คะแนนรายช่วง',m=>pair(m.ht)||Array.isArray(m.periods)&&m.periods.some(pair)],['สถิติการแข่งขัน',m=>Object.keys(m.stats||{}).length||Object.keys(m.extraStats||{}).length],['รายชื่อผู้เล่น',m=>m.lineups?.some(arr=>arr?.length)],['เหตุการณ์',m=>m.events?.length],['สนาม',m=>m.stadium],['กรรมการ',m=>m.ref],['อัตราต่อรอง',odds],['เวลาบันทึกราคา',m=>odds(m)&&(m.priceTrail?.length||Object.keys(m.priceTimes||{}).length)]]
+ const totals=checks.map(([name,f])=>[name,items.filter(f).length,n,'นัด'])
+ const ranks=[['มีอันดับทั้งคู่ รวมค่าประมาณ',rankStats.both,finished,'นัด'],['บันทึกก่อนแข่งทั้งคู่',rankStats.verified,finished,'นัด'],
+  ...[['บันทึกก่อนแข่ง',rankStats.recorded],['คำนวณโดยประมาณ',rankStats.estimate],['ไม่มีอันดับ',rankStats.missing],['อันดับที่ยืนยันไม่ได้',rankStats.rejected]].map(([k,v])=>[k,v,finished*2,'ฝั่ง'])]
+ const bars=list=>`<section class="card quality">${list.map(([key,value,total,unit])=>`<div><span>${key}</span><progress aria-label="${key}" value="${value}" max="${total||1}"></progress><b>${fmtN(value)} / ${fmtN(total)} ${unit}</b></div>`).join('')}</section>`
+ const problems=Object.entries(kinds).map(([k,label])=>[label,counts[k],n,'แถว'])
+ const link=m=>'/sports-center.html?'+new URLSearchParams({sport,day:m.date,game:m.id})
+ node.innerHTML=`<div class="meta"><strong>ตรวจสอบข้อมูล · ${fmtN(n)} นัดในฤดูกาล</strong><div class="exports"><button data-quality="csv">CSV</button><button data-quality="xlsx">Excel</button></div></div>
+ <section class="card aboutdata rb-audit"><h3>${!n?'ยังไม่มีนัดให้ตรวจ':issues.length?'พบ '+fmtN(issues.length)+' แถวที่ควรตรวจสอบ':'ไม่พบข้อสังเกตจากการตรวจอัตโนมัติ'}</h3>
+ <div class="qa-totals">${problems.map(([label,v])=>`<div class="${v?'qa-review':''}">${label}<strong>${fmtN(v)}</strong></div>`).join('')}</div>
+ <p>ตรวจรหัสหรือคู่ทีมที่เวลาเดียวกัน สกอร์รวมและรายช่วง วันเวลาไทย และเวลาที่บันทึกอันดับ แต่ละแถวอาจพบหลายข้อ ระบบคงข้อมูลต้นฉบับทุกแถว</p>
+ ${issues.length?`<details><summary>ดูรายการที่ควรตรวจสอบ${issues.length>30?' 30 แถวแรก · ดาวน์โหลดเพื่อดูทั้งหมด':''}</summary>
+ ${issues.slice(0,30).map(({m,notes})=>`<article><b>${esc(m.date)} · ${esc(m.home)} – ${esc(m.away)}</b>${m.id&&validDay(m.date)?` <a href="${esc(link(m))}">ดูนัดนี้ ›</a>`:''}<p>${esc(notes)}</p></article>`).join('')}</details>`:''}</section>
+ <h3 class="topic">อันดับก่อนแข่ง · เฉพาะนัดที่จบแล้ว</h3>${bars(ranks)}
+ <section class="card aboutdata"><p>หนึ่งนัดมี 2 ฝั่ง นับเป็นอันดับที่บันทึกก่อนแข่งเมื่อมีผู้ให้ข้อมูล ขอบเขตตาราง และเวลาบันทึกก่อนเริ่มแข่งเท่านั้น ส่วนอันดับคำนวณจากผลในคลังอาจต่างจากผู้จัด บางรายการไม่มีตารางอันดับ</p>
+ ${evidence.length?'<p>ดาวน์โหลด CSV หรือ Excel เพื่อดูบันทึกอันดับรายทีมและเวลาก่อนแข่ง</p>':''}
+ ${[...sources].map(([name,v])=>`<p>${esc(name)} · ${fmtN(v)} ฝั่ง</p>`).join('')}</section>
+ <h3 class="topic">ความครบถ้วนทุกนัด</h3>${bars(totals)}
  <section class="card aboutdata"><h3>แหล่งข้อมูลและการอัปเดต</h3><p>ชุดข้อมูลฤดูกาล ณ ${fmt(info.asOf,{year:'numeric',month:'long',day:'numeric'})} เวลา ${time(info.asOf)} น.</p><p>ใช้รอบอัปเดตรายชั่วโมงของ Rallybook บน Cloudflare แสดงเฉพาะข้อมูลที่จับคู่ได้ โปรแกรมและผลจากแหล่งฟรีอาจล่าช้า</p>
- <p>รายชื่อผู้เล่นและประวัติราคาในคลังจัดเก็บแยกตามฤดูกาล ข้อมูลเสริมบางส่วนอาจมีเฉพาะวันที่และรายการที่มีหลักฐานจากแหล่งข้อมูล เวลาเก็บราคาคือเวลาที่ระบบบันทึก ซึ่งอาจต่างจากเวลาที่ผู้ให้ราคาปรับจริง</p>
- <p>อันดับคำนวณจากผลก่อนเริ่มแข่งที่มีในฐานข้อมูล อาจต่างจากผู้จัด บางรายการใช้กติกาเฉพาะและไม่มีตารางลีก</p></section>`
- node.querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>window.saveRows('Rallybook-quality',[['รายการ','ฤดูกาล','หัวข้อ','นัดที่มีข้อมูล','นัดทั้งหมด'],...totals.map(([key,v])=>[l.name,info.label,key,v,n])],b.dataset.quality))
+ <p>รายชื่อผู้เล่นและประวัติราคาในคลังจัดเก็บแยกตามฤดูกาล ข้อมูลเสริมบางส่วนอาจมีเฉพาะวันที่และรายการที่มีหลักฐานจากแหล่งข้อมูล เวลาเก็บราคาคือเวลาที่ระบบบันทึก ซึ่งอาจต่างจากเวลาที่ผู้ให้ราคาปรับจริง</p></section>`
+ node.querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>window.saveRows('Rallybook-quality',[
+  ['รายการ','ฤดูกาล','หัวข้อ','จำนวน','ทั้งหมด','หน่วย','วันที่','ทีมเหย้า','ทีมเยือน','รหัสนัด','เวลาบันทึกอันดับ','เวลาเริ่มแข่ง'],
+  ...[...totals,...ranks,...problems,...[...sources].map(([k,v])=>[k,v,finished*2,'ฝั่ง'])].map(row=>[l.name,info.label,...row]),
+  ...issues.map(({m,notes})=>[l.name,info.label,notes,'','','',m.date,m.home,m.away,m.id]),
+  ...evidence.map(([label,r,side,...fields])=>[l.name,info.label,label,'#'+r,'',side,...fields])
+ ],b.dataset.quality))
 }
 window.center={hasMark:k=>typeof media.badges?.[sport]?.[k]==='string',nav,archive,enhance,history,overview,quality,badge,photo,loadMedia,join}
 document.addEventListener('error',e=>{if(e.target?.classList?.contains('clubmark'))e.target.hidden=true},true)

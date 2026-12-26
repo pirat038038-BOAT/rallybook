@@ -1,3 +1,5 @@
+import {sportAPI,refreshSports} from './center/database.mjs';
+export {SportCenter} from './center/database.mjs';
 import {serveVolleyDay,queueVolleyDay} from './volleyday/serve.mjs';
 export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
 // Public board stays read-only. VolleyDay history, quality reports and verified set scores require owner access.
@@ -24,11 +26,15 @@ export function freshnessStatus(release, now=Date.now()){
  return {sportFreshness,sportFreshnessDate:currentDay,stale:coreSports.some(sport=>sportFreshness[sport].stale)};
 }
 export default {
- async scheduled(_event,env,ctx){ctx.waitUntil(queueVolleyDay(env))},
+ async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='42 * * * *'?refreshSports(env):queueVolleyDay(env))},
  async fetch(request,env){try{
  const u=new URL(request.url);
  if(u.pathname.startsWith('/api/volleyday/'))return await serveVolleyDay(request,env);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
+ if(/^\/api\/(center-state|catalog|league|details|day)\//.test(u.pathname)){
+  const data=await sportAPI(request,env);
+  return request.method==='HEAD'?new Response(null,{status:data.status,headers:data.headers}):data;
+ }
  if(u.pathname==='/api/updates/status'){
   const r=await env.ASSETS.fetch(new Request(new URL('/release-status.json',u)));
   if(!r.ok)return reply({status:'awaiting-first-deployment'},503);
