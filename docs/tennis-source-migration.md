@@ -52,3 +52,34 @@ the existing free usage check before each of at most two data requests.
 Readback and browser verification still run on the actual Workers output.
 If GitHub delays all qualifying schedules, this is not a separate scheduler and
 cannot guarantee a 60-minute interval.
+
+## Daily schedule and future source checks
+
+Daily ingestion uses the same free fixture response for today, tomorrow and
+timed schedules through day 90 in Bangkok. A missing day is unknown. The
+published count excludes price-only offers and includes separately flagged
+team ties. A tie cannot supply individual rankings. Longer-range schedules
+can move, so verify start times again closer to play.
+
+A prospective feed can be evaluated offline after its sample is authorized
+for local use. Run `python scripts/tennis-source-preview.py /path/to/sample.json`
+outside the public directory. Use one source per file. The JSON object must
+have `schema` equal to `tennis-preview-v1` and an array called `fixtures`.
+
+| Field | Constraint |
+| --- | --- |
+| sourceId | Unique source event ID as a string |
+| observedAt, start | ISO timestamps with offset |
+| date | Start date in Bangkok, YYYY-MM-DD |
+| title | Exact Rallybook tournament edition title |
+| gender | men, women or mixed |
+| ids | Verified Rallybook profile slugs in A,B or A1,A2,B1,B2 order |
+
+Use reviewed identity mappings only. Leave unknown members null to record a
+rejection. Keep keys, URLs and original provider payloads out of this file.
+The command reads the local Daily build and prints aggregate counts only.
+Exact overlap measures comparable records. Missing references require review
+and cannot be counted as new matches. The preview has no network client,
+publication path or switch to enable a provider. Future activation requires
+separate cost approval, collection and publication rights, quota policy,
+a verified native adapter and a review of identity mappings.

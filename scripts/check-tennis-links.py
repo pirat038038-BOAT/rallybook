@@ -190,3 +190,28 @@ def upcoming_test():
     assert len(requests)==1
 upcoming_test()
 print('PASS tomorrow and rotating CET schedule request budgets, cooldown and denial')
+
+# An offline sample cannot add a match or change an identity, even on exact overlap.
+preview = runpy.run_path('scripts/tennis-source-preview.py')['preview']
+sample_row = dict(sourceId='1', observedAt=now.isoformat(), start='2026-12-24T11:30:00+07:00',
+                  date=day, title=live['competition'], gender='women', ids=['maiko','victoria'])
+sample = dict(schema='tennis-preview-v1', fixtures=[sample_row])
+unchanged = json.dumps(second, sort_keys=True)
+assert preview(second, sample, now)['decisions'] == {'exactOverlap': 1}
+for change, reason in [
+        (dict(gender='men'), 'scopeTimeOrSideReview'),
+        (dict(ids=['victoria','maiko']), 'scopeTimeOrSideReview'),
+        (dict(title='Another Cup'), 'scopeTimeOrSideReview'),
+        (dict(ids=['maiko','other']), 'noVerifiedReference'),
+        (dict(start='2026-12-23T10:15:00Z'), 'invalid'),
+        (dict(start='2026-12-24T11:30:00'), 'invalid'),
+        (dict(observedAt='2026-12-28T09:00:00Z'), 'invalid'),
+        (dict(ids=[None, 'victoria']), 'invalid'),
+        (dict(ids=['victoria','victoria']), 'invalid')]:
+    result = preview(second, dict(sample,fixtures=[dict(sample_row, **change)]), now)
+    assert result['decisions'] == {reason:1}, result
+for other, reason in [('1','duplicateSourceId'), ('2','duplicateFixture')]:
+    result = preview(second,dict(sample,fixtures=[sample_row,dict(sample_row,sourceId=other)]),now)
+    assert result['decisions']=={reason:2}
+assert unchanged == json.dumps(second, sort_keys=True)
+print('PASS read-only future source preview, local identities, duplicates and conflicts')
