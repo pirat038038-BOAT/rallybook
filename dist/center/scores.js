@@ -76,7 +76,9 @@ async function load(refresh=false){
   if(v!==serial)return
   showDailyTotal(data);rows=data.rows;leagues=data.leagues;render()
   $('#sync').textContent=(data.checked?'ตรวจล่าสุด ':'ชุดข้อมูล ')+fmt(data.checked||data.asOf,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' น.'
-  if(data.pollTime)$('#sync').textContent+=' · ตรวจฟีด '+time(data.pollTime)+' น.'
+  if(data.feedReport?.received)$('#sync').textContent+=' · ได้รับข้อมูลจากแหล่งสด '+time(data.feedReport.at)+' น.'
+  else if(data.feedReport?.status==='feed_unavailable'||data.feedReport?.status==='archive_unavailable')$('#sync').textContent+=' · ใช้ข้อมูลที่บันทึกล่าสุด'
+  else if(data.pollTime&&!data.feedReport)$('#sync').textContent+=' · อยู่ระหว่างตรวจแหล่งสด'
   if(pending){details(pending);pending=''}else if(modal.open)window.rbMatch.refresh(rows)
  }catch{if(v===serial){$('#sync').textContent='โหลดข้อมูลไม่สำเร็จ';if(!refresh)$('#board').innerHTML='<div class="empty"><button id="retry">ลองใหม่</button></div>'}}
 }

@@ -55,9 +55,16 @@ try{
  assert.equal((await call('day/FB/'+date,'POST')).status,405)
  assert.equal((await call('center-state/BB/E0/2627')).status,404)
  const key='center-state/FB/'+date
- await get(key);await Promise.all(tasks)
+ const started=await worker.fetch(new Request('https://example.test/api/'+key),env,{waitUntil:t=>tasks.push(t)})
+ assert.equal(started.status,200)
+ assert.equal(tasks.length,1)
+ await Promise.all(tasks)
  const delta=await get(key)
  assert.equal(delta.rows.length,1)
+ assert.equal(delta.check.status,'updated')
+ assert.equal(delta.check.updated,1)
+ assert.equal(delta.check.received,hits)
+ assert.equal((await call(key,'POST')).status,405)
  assert.equal(delta.rows[0].id,scheduled.id)
  assert(hits>0&&hits<=12)
  const first=hits

@@ -27,12 +27,12 @@ export function freshnessStatus(release, now=Date.now()){
 }
 export default {
  async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='42 * * * *'?refreshSports(env):queueVolleyDay(env))},
- async fetch(request,env){try{
+ async fetch(request,env,ctx){try{
  const u=new URL(request.url);
  if(u.pathname.startsWith('/api/volleyday/'))return await serveVolleyDay(request,env);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
  if(/^\/api\/(center-state|catalog|league|details|day)\//.test(u.pathname)){
-  const data=await sportAPI(request,env);
+  const data=await sportAPI(request,env,ctx);
   return request.method==='HEAD'?new Response(null,{status:data.status,headers:data.headers}):data;
  }
  if(u.pathname==='/api/updates/status'){
