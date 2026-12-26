@@ -90,6 +90,11 @@
       $('all-games').hidden=true;
       return;
     }
+    for(const quick of shortcuts)if(!quick.hidden&&centers.has(sport)){
+      const href=new URL(centers.get(sport));
+      href.searchParams.set('day',date);
+      quick.href=href.href;
+    }
     $('all-games').hidden=false;
     $('all-games').href=sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date;
     $('sport-center').href='sport-center.html?sport='+sport+'&date='+date;

@@ -6,7 +6,7 @@ const center=id=>id==='basketball'?'basketball-center.html':'sport-center.html?s
 const sport=['index.html','players.html','player.html','doubles.html','ranking-summary.html','tennis-profile-audit.html'].includes(file)?'tennis':['football.html','football-standings.html','football-leagues.html'].includes(file)?'football':file==='sports.html'?(sports.some(([id])=>id===q.get('sport')&&id!=='chess'&&id!=='tennis')?q.get('sport'):'football'):file==='basketball-center.html'?'basketball':file==='badminton-league-center.html'?'badminton':file==='volleyball-league-center.html'?'volleyball':q.get('sport');
 // Keep the existing sport centers alongside the league and team workspace.
 const leagues=new Map([['football','FB'],['basketball','BB'],['volleyball','VB']]);
-const leaguePath=id=>'sports-center.html?sport='+leagues.get(id);
+const leaguePath=id=>'sports-center.html?sport='+leagues.get(id)+(/^20\d\d-\d\d-\d\d$/.test(q.get('date'))?'&day='+q.get('date'):'');
 const leaguePages=[
  ['#overview','ภาพรวมลีกและทีม','overview'],['','ผลรายวัน','scores'],
  ['#catalog','ประเทศ ลีก และถ้วย','country league cup'],['#league','ตารางคะแนน','standings'],

@@ -73,7 +73,7 @@ async function feed(s,d){
  if(doc?.sport!==folders[s]||doc.date!==d||!Array.isArray(doc.matches))return null
  let boxes
  if(s==='BB'&&doc.matches.some(x=>x?.status==='completed'&&x.provider==='ESPN')){
-  const raw=await read('/sports-detail/basketball/boxscores/'+d+'.json.gz')
+  const raw=await read('/sports-detail/basketball/boxscores/'+d+'.json.gz').catch(()=>null)
   if(raw?.date===d&&raw.sport==='basketball')boxes=raw.matches
  }
  return {doc,boxes}
@@ -267,7 +267,7 @@ function overlay(s,d,base,feedData,target){
  }
  rows.sort((a,b)=>a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))
  const checked=Math.max(safeStamp(base.checked),safeStamp(doc.attemptedAt),...updates.map(r=>safeStamp(r.checkedAt)))
- return {...base,rows,checked:checked?new Date(checked).toISOString():base.checked}
+ return {...base,rows,...(!target?{dailyCount:doc.matches.length}:{}),checked:checked?new Date(checked).toISOString():base.checked}
 }
 async function day(s,date,base){
  if(!base||!Array.isArray(base.rows)||!validDay(date)||!Object.hasOwn(folders,s))return base

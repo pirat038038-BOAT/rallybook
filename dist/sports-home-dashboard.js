@@ -76,7 +76,7 @@ function draw(){if(!loaded||!validDay(date.value))return;const data=rows(feeds,d
  const league=document.querySelector('#main-sports [data-league="'+r.id+'"]');
  if(league){
   const quick=el('a',r.name+' →');
-  quick.href=league.href.split('#')[0]+'#overview';
+  quick.href=league.href.split('#')[0]+'&day='+date.value+'#overview';
   quick.className='league-row-link';
   quick.setAttribute('aria-label','เปิดศูนย์ลีก'+r.name+' ดูทีมและสถิติ');
   name.replaceChildren(quick);

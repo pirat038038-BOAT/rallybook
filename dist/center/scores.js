@@ -17,6 +17,12 @@ let filter=0,rows=[],leagues={},serial=0,pending=initial.get('game'),modal=$('di
 const classify=m=>m.ft?3:m.live?1:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 const link=(id,d=day)=>location.origin+'/sports-center.html?'+new URLSearchParams({sport,day:d,...(id?{game:id}:{})})
 const btn=(a,v,title,on)=>`<button data-${a}="${esc(v)}" class="${on?'active':''}" aria-pressed="${!!on}">${title}</button>`
+const fullSchedule=()=>'/sports.html?'+new URLSearchParams({sport:({FB:'football',BB:'basketball',VB:'volleyball'})[sport],date:day})
+function showDailyTotal(data){
+ const link=$('#sectionPaths a')
+ link.href=fullSchedule()
+ link.textContent='รายวันทุกลีก'+(Number.isInteger(data?.dailyCount)?' · '+data.dailyCount.toLocaleString('th-TH')+' นัด':'')+' ↗'
+}
 function controls(){
  const type={FB:'football',BB:'basketball',VB:'volleyball'}[sport]
  const home=sport==='BB'?'basketball-center.html':'sport-center.html?sport='+type
@@ -25,8 +31,8 @@ function controls(){
  $('.eyebrow').innerHTML=ball(sport)+' '+sports[sport]+' · RALLYBOOK'
  $('.menutop b').textContent='เมนู'+sports[sport]
  const paths={FB:[['football-leagues.html','ศูนย์ลีก'],['football-standings.html','อันดับรายลีก']],BB:[['basketball-center.html','ศูนย์บาสเกตบอล']],VB:[['volleyball-league-center.html','ศูนย์ลีกวอลเลย์บอล']]}
- $('#sectionPaths').innerHTML=[['sports.html?sport='+type,'การแข่งขัน / ผล / ส่งออก'],...paths[sport],['#overview','ภาพรวม'+sports[sport]],['#quality','ตรวจสอบข้อมูล']].map(([href,t])=>`<a href="${href}">${t}</a>`).join('')
- $('h1').textContent='ผล'+sports[sport]
+ $('#sectionPaths').innerHTML=[[fullSchedule(),'รายวันทุกลีก ↗'],...paths[sport],['#overview','ภาพรวม'+sports[sport]],['#quality','ตรวจสอบข้อมูล']].map(([href,t])=>`<a href="${href}">${t}</a>`).join('')
+ $('h1').textContent='ผล'+sports[sport]+'ในศูนย์ลีก'
  $('#sub').textContent=fmt(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · เวลาไทย'
  $('#month').textContent=fmt(day,{month:'long',year:'numeric'})
  $('#date').value=day
@@ -83,7 +89,7 @@ async function load(refresh=false){
  try{
   const data=await rbArchive.daily(sport,day)
   if(v!==serial)return
-  rows=data.rows;leagues=data.leagues;render()
+  showDailyTotal(data);rows=data.rows;leagues=data.leagues;render()
   $('#sync').textContent=(data.checked?'ตรวจล่าสุด ':'ชุดข้อมูล ')+fmt(data.checked||data.asOf,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' น.'
   if(pending){details(pending);pending=''}else if(modal.open&&modal.scrollTop===0&&!modal.querySelector('details[open]'))details(modal.dataset.id)
  }catch{if(v===serial){$('#sync').textContent='โหลดข้อมูลไม่สำเร็จ';if(!refresh)$('#board').innerHTML='<div class="empty"><button id="retry">ลองใหม่</button></div>'}}

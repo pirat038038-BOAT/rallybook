@@ -180,7 +180,8 @@ async function view(){
    const reports=await Promise.all([sport].map(k=>Promise.all([k,get('/api/day/'+k+'/'+day).catch(()=>null),get('/api/catalog/'+k).catch(()=>null)])))
    if(ticket!==turn)return
    const all=reports.flatMap(([,r])=>r?.rows||[])
-   hero('ภาพรวม'+sports[sport],'สรุปการแข่งขันในวันที่เลือก · เวลาไทย',[[all.length,'ทั้งหมด'],[all.filter(m=>classify(m)===1).length,'กำลังแข่ง'],[all.filter(m=>m.ft).length,'จบแล้ว']])
+   showDailyTotal(reports[0][1])
+   hero('ภาพรวม'+sports[sport],'เฉพาะรายการในศูนย์ลีก · เวลาไทย',[[all.length,'ทั้งหมด'],[all.filter(m=>classify(m)===1).length,'กำลังแข่ง'],[all.filter(m=>m.ft).length,'จบแล้ว']])
    center.overview(root,reports)
    $('#overviewDate').onchange=e=>{if(e.target.value)location.href='/sports-center.html?sport='+sport+'&day='+e.target.value+'#overview'}
    return

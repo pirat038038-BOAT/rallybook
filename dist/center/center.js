@@ -151,15 +151,15 @@ function overview(container,reports){
  const url='/sports-center.html?sport='+k+'&day='+day
  const list=rep?.rows||[],n=list.filter(m=>m.ft).length,live=list.filter(m=>classify(m)===1).length
  return `<article class="card"><h2>${ball(k)} ${sports[k]}</h2>
- <a class="total-link" href="${url}"><b>${rep?list.length:'–'}</b> นัดในวันที่เลือก</a>
+ <a class="total-link" href="${url}"><b>${rep?list.length:'–'}</b> นัดในศูนย์ลีก</a>
  <p>กำลังแข่ง ${live} · จบแล้ว ${n}</p>
- <div class="quick-topics"><a href="${url}#catalog">ลีกและถ้วยที่มีข้อมูล · ${cat?Object.keys(cat.leagues).length:'–'}</a>
+ <div class="quick-topics"><a href="${esc(fullSchedule())}">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''} ↗</a><a href="${url}#catalog">ลีกและถ้วยที่มีข้อมูล · ${cat?Object.keys(cat.leagues).length:'–'}</a>
  <a href="${url}#league">ตารางคะแนน</a>
  <a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
  <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#team">ข้อมูลทีม</a><a href="${url}#players">ผู้เล่น</a><a href="${url}#h2h">H2H</a><a href="${url}#odds">อัตราต่อรอง</a><a href="${url}#saved">ราคาที่บันทึก</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
- <h2 class="topic">คู่แข่งขันในวันที่เลือก</h2>
+ <h2 class="topic">คู่แข่งขันในศูนย์ลีก</h2>
  ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<a class="mini-game" href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><small>${time(m.utc)}</small><span>${esc(m.home)}</span><b>${digits(m.ft||m.live)}</b><span>${esc(m.away)}</span></a>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
 }
 function quality(node,games,map,l,info){
