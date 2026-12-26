@@ -1551,6 +1551,12 @@ async function checkBangkokBoard(){
  assert.deepStrictEqual(offline.calls,['2027-01-01']);
  let release;
  const race=boot('',()=>new Promise(resolve=>{release=resolve}));
+ const slow=boot('',()=>new Promise(resolve=>{release=resolve}));
+ const old=slow.refreshDailyAssets(before-125000);
+ await slow.refreshDailyAssets(after);
+ release({ok:true,json:async()=>board});
+ await old;
+ assert.deepStrictEqual(slow.calls,['2027-01-01']);
  const pending=race.refreshDailyAssets(after);
  await race.selectDailyDate('2027-01-05');
  release({ok:true,json:async()=>board});
@@ -1559,3 +1565,30 @@ async function checkBangkokBoard(){
  console.log('PASS Bangkok midnight, pinned dates, unchanged index retry, outage and manual selection during refresh');
 }
 checkBangkokBoard().catch(err=>{console.error(err);process.exitCode=1});
+
+async function checkDailyRankCatalog(){
+ const paths=[],fields={'section-select':{value:'history'}};
+ const env={window:{addEventListener(){}},document:{getElementById:id=>fields[id]},location:{search:''},
+  URLSearchParams,Intl,Date,TextDecoder,Uint8Array,setInterval(){},fetch:async path=>{
+   paths.push(path);
+   return {ok:true,arrayBuffer:async()=>Buffer.from('{}'),json:async()=>({})};
+  }};
+ const js=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8')
+  .replace("window.addEventListener('rallybook:view'", "window.read=supplementRankReads;window.addEventListener('rallybook:view'");
+ vm.runInNewContext(js,env);
+ const week='2026-12-21',previous='2026-12-14',types=['men-singles','men-doubles','women-singles','women-doubles'];
+ const catalog={publications:Object.fromEntries(types.map(t=>[t,[previous]])),
+  official:{'women-singles':[week],'women-doubles':[]}};
+ const args=[week,'2099-01-01',catalog];
+ const [first,second]=await Promise.all([env.window.read(...args),env.window.read(...args)]);
+ assert.strictEqual(first.older.week,previous);
+ assert.strictEqual(second.publications['men-singles'],null);
+ assert.deepStrictEqual(paths.sort(),['official-ranking-history/'+week+'-women-singles.json.gz',
+  ...types.map(t=>'daily/rankings/'+previous+'-'+t+'.json.gz')].sort());
+ // Reports deployed before the catalog still use the existing exact paths.
+ await env.window.read(week,'2099-01-01',{publications:{}});
+ assert(paths.includes('daily/rankings/index.json'));
+ for(const t of types)assert(paths.includes('daily/rankings/'+week+'-'+t+'.json.gz'));
+ console.log('PASS verified ranking files only, WTA fallback, coalesced reads, older snapshot compatibility');
+}
+checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
