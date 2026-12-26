@@ -23,9 +23,30 @@ def verify(files):
             for stamp in json.loads(raw).values():
                 assert dt.datetime.fromisoformat(stamp).tzinfo
             continue
-        if not re.fullmatch(r'dist/tennis-net/(?:20\d\d-\d\d-\d\d(?:-men-(?:singles|doubles))?|profiles|history-[0-9a-z])\.json\.gz',path):
+        if not re.fullmatch(r'dist/tennis-net/(?:20\d\d-\d\d-\d\d(?:-men-(?:singles|doubles)|-edition-teams)?|profiles|history-[0-9a-z])\.json\.gz',path):
             raise ValueError('Unexpected update path')
         doc=json.loads(gzip.decompress(raw))
+        if path.endswith('-edition-teams.json.gz'):
+            prior=feed['load'](read,path).get('receipts',{})
+            receipts=doc.get('receipts')
+            if (doc.get('schema')!=1 or doc.get('date')!=Path(path).name[:10]
+                    or not isinstance(receipts,dict) or not receipts
+                    or any(receipts.get(mid,{}).get(side)!=proof
+                           for mid,teams in prior.items() for side,proof in teams.items())):
+                raise ValueError('Invalid edition proof or replaced prior evidence')
+            for mid,teams in receipts.items():
+                if (not re.fullmatch(r'lta-tennis-(?:fixture-)?[1-9][0-9]*',mid)
+                        or not isinstance(teams,dict) or not teams or set(teams)-{'a','b'}):
+                    raise ValueError('Invalid doubles fixture')
+                for proof in teams.values():
+                    members=proof.get('memberIds')
+                    if (not re.fullmatch('[0-9a-f]{64}',proof.get('binding',''))
+                            or not isinstance(members,list) or len(members)!=2 or members[0]==members[1]
+                            or not all(re.fullmatch('[a-z0-9-]+',m) for m in members)
+                            or not all(dt.datetime.fromisoformat(proof[k]).tzinfo for k in
+                                       ('checkedAt','liveCheckedAt','boardCheckedAt','priorCheckedAt','entryCheckedAt'))):
+                        raise ValueError('Invalid doubles receipt')
+            continue
         if 'matches' not in doc:
             continue
         rows=doc['matches']
