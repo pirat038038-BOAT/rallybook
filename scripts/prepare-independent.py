@@ -239,6 +239,8 @@ def main():
  if 'center/hourly.js' in files:
   subprocess.run(['node',str(ROOT/'scripts/build-center-finals.cjs'),str(public)],cwd=ROOT,check=True,timeout=90)
  center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,20000-len(files)-3) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
+ if center['sports']:
+  subprocess.run([sys.executable,str(ROOT/'scripts/check-center-links.py'),str(public)],cwd=ROOT,check=True,timeout=180)
  total=len(files)+center['addedFiles']+1  # generated research-recent.json.gz
  stage_profile(public)
  master=stage_tournament_master(public,total+3<=20000)

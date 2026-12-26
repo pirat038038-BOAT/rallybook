@@ -138,6 +138,26 @@ def join(public,s,cat,new,prices,provider_id,stats):
             yield day,rows
         for day,rows in sorted(history.items()):
             yield day,[r for r in rows if (day,r['id']) not in seen]
+    # Providers can report a postponed game in several daily files. Pick a
+    # single destination for its stable ID (including explicit source aliases)
+    # and retain the old date as a link. Never group by the two names alone.
+    preferred={}
+    for day,batch in feed():
+        for r in batch:
+            key=r.get('id')
+            primary=redirect.get(key,key)
+            existing=native.get((day,key)) or native.get((day,primary))
+            if not existing:
+                existing=next((native[day,a] for a in by_primary.get(primary,[]) if (day,a) in native),None)
+            valid=(r.get('a') and r.get('b') and r.get('a')!=r.get('b') and r.get('date')==day)
+            complete=(r.get('status')=='completed' and build['pair'](r.get('score')) and
+                      not r.get('sourceConflicts') and not r.get('conflict') and
+                      r.get('timeValid') is not False and r.get('kickoffConfirmed') is not False)
+            priority=(bool(valid),bool(existing and existing.get('ft')),bool(complete),
+                      bool(existing),str(r.get('checkedAt') or ''),day)
+            if primary not in preferred or preferred[primary]<priority:
+                preferred[primary]=priority
+    relocated=[]
     for day,batch in feed():
         for r in batch:
             stats['dailyRecords']+=1
@@ -154,6 +174,10 @@ def join(public,s,cat,new,prices,provider_id,stats):
                 stats['dailyRejected']+=1
                 continue
             primary=redirect.get(key,key)
+            chosen=preferred[primary][-1]
+            if chosen!=day:
+                relocated.append((day,key,primary,chosen))
+                continue
             m=native.get((day,key)) or native.get((day,primary)) or links_by_id.get((day,primary))
             if not m:
                 hits={native[day,alias]['id']:native[day,alias] for alias in by_primary.get(primary,[]) if (day,alias) in native}
@@ -253,6 +277,16 @@ def join(public,s,cat,new,prices,provider_id,stats):
     for (day,primary),game in links_by_id.items():
         for alias in by_primary.get(primary,[]):
             locators[day].setdefault(alias,game['id'])
+    for day,key,primary,chosen in relocated:
+        target=links_by_id.get((chosen,primary))
+        if target:
+            moved[day][key]=[chosen,target['id']]
+            locators[chosen].setdefault(key,target['id'])
+        else:
+            dest=moved[chosen].get(key) or moved[chosen].get(primary)
+            if not dest:raise ValueError('Missing rescheduled game '+key)
+            moved[day][key]=dest
+        stats['dailyMoved']+=1
     cat['reversedAliases']=sorted(reverse)
     stats['historyLinked']=sum(r['id'] in locators[d] or r['id'] in moved[d] for d,rows in history.items() for r in rows)
     return extra,locators,moved,review

@@ -85,7 +85,8 @@ def check_sport(public, sport, matches, links):
     for old, target in catalog['matchAliases'].items():
         require(refs[old] == [matches[target][0], target], 'Broken old link', sport, old)
     for day, (direct, moved, _) in links.items():
-        for key in direct.values():
+        for source, key in direct.items():
+            require(refs.get(source) == [day, key], 'Conflicting source dates', sport, source, day)
             require(matches[key][0] == day, 'Wrong calendar date', sport, day, key)
         for dest, key in moved.values():
             require(matches[key][0] == dest, 'Broken move', sport, day, key)
