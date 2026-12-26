@@ -583,8 +583,18 @@ jobs:
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Isolate badminton from failed odds or football changes
+        if: ${{ failure() && !cancelled() && steps.odds.outcome == 'failure' }}
+        id: badminton_checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 40
+          path: badminton-retry
       - name: Check free badminton fixture fallback for Bangkok today and tomorrow
         id: fixture_backup
+        if: ${{ always() && !cancelled() && (steps.odds.outcome == 'success' || steps.badminton_checkout.outcome == 'success') }}
+        working-directory: ${{ steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.' }}
         env:
           ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY }}
           ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}

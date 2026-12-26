@@ -51,7 +51,7 @@ def plan(now, state, receipts):
             if recent(entry.get('checkedAt'), now):
                 continue
             if recent(receipts.get('attemptedAt'), now):
-                if offset in (-1, -2) or entry.get('status') in ('failed', 'empty', 'ok', 'partial', 'invalid'):
+                if entry.get('status') in ('failed', 'empty', 'ok', 'partial', 'invalid'):
                     continue
             calls.append((provider, day))
     return calls
@@ -159,8 +159,8 @@ def cycle(root, clock, get=dated, collect=CLUB['collect']):
     # failed rolling request through another route in the same window.
     receipts = {k:[dict(item) for item in v] for k,v in attempts.get('days', {}).items() if k in boards and k >= str(today)}
     last = next((x for x in receipts.get(str(today), []) if x['provider'] == 'AiScore'), {})
-    rolling = not (recent(last.get('checkedAt'), now)
-                   or recent(attempts.get('attemptedAt'), now) and last.get('status') != 'deferred')
+    rolling = not (recent(last.get('checkedAt'), now) or recent(attempts.get('rollingCheckedAt'), now)
+                   or recent(attempts.get('attemptedAt'), now) and last.get('status') in ('failed', 'invalid'))
     retry = saved.get('www.aiscore.com', {}).get('retryAfter', 0)
     if not rolling and last.get('status') in ('failed', 'invalid'):
         retry = max(retry, now.timestamp()+60)

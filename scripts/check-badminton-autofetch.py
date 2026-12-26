@@ -105,11 +105,22 @@ assert ('Scores24', day) in A['plan'](midnight, {'checkedAt':recent}, {'attempte
 shared = dict(attemptedAt=now.isoformat(), days={day:[dict(provider='Scores24', status='failed')]})
 assert ('Scores24', day) not in A['plan'](now, {}, shared)
 assert ('Scores24', tomorrow) in A['plan'](now, {}, shared)
+assert ('Scores24', past) in A['plan'](now, {}, shared)
+shared['days'][past] = [dict(provider='Scores24', status='empty', checkedAt=now.isoformat())]
+assert ('Scores24', past) not in A['plan'](now, {}, shared)
 assert ('Scores24', day) in A['plan'](now+hour, {}, shared)
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     start(root, now, False)
+    put(root, {A['RECEIPTS']:json.dumps(shared).encode()})
+    _, result = A['cycle'](root, lambda:now, unavailable, collector)
+    assert result['club']['requests'] == 2
+    shared['rollingCheckedAt'] = now.isoformat()
+    put(root, {A['RECEIPTS']:json.dumps(shared).encode()})
+    _, result = A['cycle'](root, lambda:now, unavailable, collector)
+    assert result['club']['requests'] == 0
+    put(root, {A['RECEIPTS']:b'{}'})
     assets, report = A['cycle'](root, lambda:now, dated, collector)
     assert report['days'][tomorrow]['after'] == report['days'][past]['after'] == 1, report
     assert report['days'][day]['after'] == 0 and A['PREFIX']+day+'.json.gz' not in assets
@@ -145,4 +156,5 @@ assert 'always() && !cancelled()' in job and "outputs.scope != 'publish_only'" i
 assert 'needs.refresh.result' not in job and 'needs.schedule_gate.outputs.due' not in job
 assert 'python scripts/badminton-autofetch.py --apply' in job and 'secrets.' not in job
 assert 'needs: [refresh, badminton_auto, daily_prices]' in workflow and 'needs.badminton_auto.outputs.commit ||' in workflow
+assert "steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.'" in workflow
 print('PASS automatic badminton rollover, source pauses, partial boards, rotating finals and repeated publication')

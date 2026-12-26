@@ -1370,7 +1370,7 @@ def main():
     # An unsuccessful refresh must still be distinguishable from a provider
     # zero. Keep diagnostics separate from the last confirmed public board.
     receipts = {}
-    for n in (0, 1):
+    for n in range(-6, 2):
         day = (now.date() + dt.timedelta(days=n)).isoformat()
         path = f'sports-daily/badminton/{day}.json.gz'
         try:
@@ -1380,7 +1380,17 @@ def main():
         except (OSError, ValueError, EOFError):
             continue
     if receipts:
-        scoped['data/badminton-fixture-receipts.json'] = encoded(dict(days=receipts, attemptedAt=now.isoformat()))
+        # The undated rolling board may have returned zero. Record the check
+        # separately so it suppresses duplicate reads without claiming a date.
+        capture = dict(days=receipts, attemptedAt=now.isoformat())
+        current = load(read_new(INDEX)).get('sports', {}).get('badminton', {})
+        for report in current.get('sources', []):
+            if (isinstance(report, dict) and report.get('provider') == 'AiScore' and not report.get('date')
+                    and report.get('source') == RECEIPTS['AISCORE_BOARD'] and not report.get('retainedObservation')
+                    and report.get('status') in ('ok', 'partial') and PLAN['recent'](report.get('checkedAt'), now)):
+                capture['rollingCheckedAt'] = report['checkedAt']
+                break
+        scoped['data/badminton-fixture-receipts.json'] = encoded(capture)
     if args.tennis_archive_only and args.apply:
         try:
             # Start from already verified days so a detail check cannot undo
