@@ -41,6 +41,8 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/basketball-daily-window.py"
+      - "scripts/basketball-scoreboard-records.py"
       - "scripts/hourly-sport-recovery.py"
       - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
@@ -339,7 +341,7 @@ jobs:
           set -euo pipefail
           echo "legacy_tennis_retired=true" >> "$GITHUB_OUTPUT"
           echo "::notice::TennisExplorer is archive-only. LiveTennisAPI publishes current tennis fixtures and verified scores separately."
-          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --seconds 80
+          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --basketball-ahead 7 --seconds 80
       - name: Validate saved source evidence for publication-only retry
         if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         env:
@@ -448,6 +450,8 @@ jobs:
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python scripts/check-hourly-sport-recovery.py
+          python scripts/check-basketball-daily-window.py
+          python scripts/check-basketball-scoreboard-records.py
           if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
             python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
           else

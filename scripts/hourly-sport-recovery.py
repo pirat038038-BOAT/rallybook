@@ -27,17 +27,22 @@ FOOTBALL_ARCHIVE = 'sports-detail/football'
 FOOTBALL_MASTER = f'{FOOTBALL_ARCHIVE}/league-master.json.gz'
 TERMINAL = {'completed', 'cancelled', 'postponed', 'abandoned', 'walkover', 'retired'}
 HOSTS = {
+    'AiScore': 'www.aiscore.com',
     'ESPN': 'site.api.espn.com',
     'Scores24': 'scores24.live',
     'Betapilive': 'stats.betapilive.com',
 }
 FIXTURE_HOSTS = {
+    'AiScore': {'www.aiscore.com'},
     'SportsAPI': {'api.sportsapi.app'},
     'Badminton API': {'api.badmintonapi.com'},
     'ESPN': {'www.espn.com', 'espn.com', HOSTS['ESPN']},
     'Scores24': {HOSTS['Scores24']},
     'Betapilive': {HOSTS['Betapilive']},
 }
+BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
+BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
+SPORT_CONTEXT = runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
 PREVIOUS_RANKS = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['previous_ranks']
 RESULTS = runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
@@ -181,6 +186,8 @@ def verified_row(row, sport, day, providers, now):
     provider = row.get('provider')
     url = urlsplit(row['source']) if isinstance(row.get('source'), str) else None
     a, b = native_key(sport, row, 'a'), native_key(sport, row, 'b')
+    if provider == 'AiScore' and sport != 'basketball':
+        return False
     if provider == 'SportsAPI':
         if (sport != 'badminton' or not re.fullmatch('sportsapi-badminton-[1-9][0-9]*', str(row.get('id')))
                 or row.get('source') != 'https://api.sportsapi.app/v2/fixtures/' + row['id'].rsplit('-', 1)[1]):
@@ -189,7 +196,8 @@ def verified_row(row, sport, day, providers, now):
             url.netloc not in FIXTURE_HOSTS[provider] or
             not re.fullmatch('[A-Za-z0-9_-]+', row['id']) or
             not a or not b or a == b or row.get('sourceConflicts') or
-            row.get('kickoffConfirmed') is False or not start or start.astimezone(TZ).date().isoformat() != day or
+            (row.get('kickoffConfirmed') is False and not (sport == 'basketball' and BASKETBALL_WINDOW['pending_time'](row)))
+            or not start or start.astimezone(TZ).date().isoformat() != day or
             not checked or not PLAN['recent'](checked.isoformat(), now)):
         return False
     status = row.get('status')
@@ -262,7 +270,7 @@ def fill_periods(sport, old, new, result):
         return
     # Only provider-confirmed competition formats. An OT period must follow a tie.
     formats = {'basketball/mens-college-basketball':2, 'basketball/womens-college-basketball':4,
-               'basketball/nba':4, 'basketball/wnba':4}
+               'basketball/nba':4, 'basketball/wnba':4, 'basketball/nbl':4, 'basketball/nba-development':4}
     feeds = {c.get('feed') for c in new.get('sourceContexts', []) if isinstance(c, dict)
              and c.get('provider') == new['provider'] == 'ESPN' and c.get('teamIds') == ids
              and c.get('source') == new['source']}
@@ -399,6 +407,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     reports = [r for r in meta.get('sources', []) if isinstance(r, dict) and r.get('date') == day]
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
+    if sport != 'basketball':
+        proven_reports = [r for r in proven_reports if r.get('provider') != 'AiScore']
     providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
     if sport == 'badminton' and order:
         # Revalidate against the authorized input itself. A matching host,
@@ -441,7 +451,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                                     and r['eventProofs'].get(mid) == proof for r in proven_reports):
                 withheld += 1
                 continue
-        if not verified_row(row, sport, day, providers, now):
+        if (not verified_row(row, sport, day, providers, now)
+                or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)):
             withheld += 1
             continue
         prev = old.get(mid)
@@ -463,10 +474,33 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             withheld += 1
             continue
         if prev is not None:
-            result = integrate(prev, row, sport)
+            base = BASKETBALL_WINDOW['confirm_time'](prev, row) if sport == 'basketball' else prev
+            result = integrate(base, row, sport)
             if result is None:
                 withheld += 1
                 continue
+            if (sport == 'basketball' and prev.get('source') == row.get('source')
+                    and not any(r.get('supplemental') or any(p.get('mappingConflict') for p in
+                    r.get('alsoReportedBy', []) if isinstance(p, dict)) for r in (prev, row))):
+                BASKETBALL_WINDOW['merge_standings'](result, row, now, SPORT_CONTEXT)
+                BASKETBALL_RECORDS['merge_records'](result, row)
+                BASKETBALL_WINDOW['update_prices'](result, row, now, SPORT_CONTEXT)
+                if result.get('country') and not prev.get('country'):
+                    result['countryBasis'] = row.get('countryBasis')
+                if result.get('standings') != prev.get('standings'):
+                    recovered['standings'] = recovered.get('standings', 0) + 1
+                if result['status'] == row['status'] == 'live' and result.get('score') == row.get('score'):
+                    result['statusDetail'] = row.get('statusDetail') or result.get('statusDetail')
+                if target and target['id'] == mid and target.get('source') == row.get('source') and (
+                        result.get('standings') != prev.get('standings') or base is not prev):
+                    if (not target.get('sourceConflicts') and not target.get('supplemental')
+                            and all(target.get(k) == prev.get(k) for k in ('date','start','aId','bId','a','b','provider'))
+                            and target.get('standings') == prev.get('standings')):
+                        patch = {'standings': result['standings']} if result.get('standings') else {}
+                        if base is not prev and BASKETBALL_WINDOW['pending_time'](target):
+                            patch.update(start=result['start'], time=result.get('time'), kickoffConfirmed=True)
+                        if patch:
+                            advanced[mid] = {**target, **patch}
             for field in ('time','country','round','season','venue','periodScores','halfScores','winner'):
                 if result.get(field) and result.get(field)!=prev.get(field):
                     recovered[field] = recovered.get(field,0)+1
@@ -475,7 +509,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                     recovered[field] = recovered.get(field,0)+1
             merged[mid] = result
             updated += 1
-        elif target or possible_duplicate(row) in duplicate_keys:
+        elif (target or possible_duplicate(row) in duplicate_keys or
+              sport == 'basketball' and BASKETBALL_WINDOW['same_game'](merged.values(), row)):
             # Do not reinterpret an old ID, bind an alias, or add a second
             # provider copy of a retained fixture during outage recovery.
             withheld += 1
@@ -500,6 +535,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             if (final and not final.get('periodScoreConflict') and not final.get('halfScoreConflict')
                     and any(final.get(f) != target.get(f) for f in
                             ('status', 'winner', 'score', 'periodScores', 'halfScores'))):
+                if mid in advanced and advanced[mid].get('standings'):
+                    final['standings'] = advanced[mid]['standings']
                 advanced[mid] = final
     if not (updated or added or verified_empty):
         raise ValueError('no_verified_fixture_advance')
@@ -520,6 +557,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                         'Verified source observations with retained fixtures during an independent hourly recovery'),
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
+    if sport == 'basketball':
+        doc['sourceHealth'] = candidate.get('sourceHealth', [])
+        doc['errors'] = candidate.get('errors', [])
+        doc['providerCounts'] = {p: sum(r.get('provider') == p for r in merged.values())
+                                 for p in sorted({r['provider'] for r in merged.values()})}
+        doc['matches'].sort(key=lambda r: r.get('time') or '99:99')
     if sport == 'badminton':
         doc['sourceHealth'] = proven_reports
         doc['fixtureReview'] = review[:100]
@@ -621,6 +664,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None):
         history = initial_history = optional(read_old, history_path, True)
         outcomes = status['sports'][sport] = {}
         days = [today.isoformat(), (today + dt.timedelta(days=1)).isoformat()]
+        if sport == 'basketball':
+            days.extend(str(today + dt.timedelta(days=i)) for i in range(2, BASKETBALL_WINDOW['HORIZON'] + 1))
         yesterday = (today - dt.timedelta(days=1)).isoformat()
         if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') == 'Badminton API'
                                        and badminton_board_receipt(r, yesterday, now) for r in meta.get('sources', [])):
@@ -632,6 +677,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None):
                 new = load(read_new(path), True)
                 doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
 
+                if sport == 'basketball' and day == str(today):
+                    new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'])
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome

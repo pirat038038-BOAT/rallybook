@@ -104,7 +104,9 @@ def basketball_readback_names(files,today):
  day=dt.date.fromisoformat(today)
  days=[day.isoformat(),(day+dt.timedelta(days=1)).isoformat(),(day+dt.timedelta(days=2)).isoformat()]
  names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json'}
- names.update(prefix+d+'.json.gz' for prefix in ('sports-daily/basketball/','basketball-api/') for d in days)
+ names.update('basketball-api/'+d+'.json.gz' for d in days)
+ names.update(prefix+str(day+dt.timedelta(days=n))+'.json.gz'
+              for prefix in ('sports-daily/basketball/','sports-detail/basketball/form/') for n in range(8))
  return names.intersection(files)
 
 def prior_form(sport, day, board, history, existing, *, now=None, include_empty=False):
