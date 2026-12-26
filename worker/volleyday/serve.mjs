@@ -191,6 +191,45 @@ function overview(data) {
   return { leagues: [...leagues.values()], columns: Object.fromEntries(columns) };
 }
 
+// worker/details.ts
+function signature(m) {
+  const ids = ["competitionId", "homeCompetitor.id", "awayCompetitor.id"].map((k) => m.raw?.[k]);
+  if (!ids.every((id) => Number.isSafeInteger(id) && id > 0)) return null;
+  return [m.date, ...ids, m.home_score, m.away_score].join("/");
+}
+function toSaved(m) {
+  if (m.source !== "world" || !finished(m)) return null;
+  const sets = completeSets(m), sig = signature(m);
+  if (!sig || !sets.length) return null;
+  return { key: m.key, day: m.date, sig, sets };
+}
+function withSaved(m, saved) {
+  if (m.source !== "world" || !saved.has(m.key) || !finished(m) || completeSets(m).length) return m;
+  const record = saved.get(m.key);
+  if (record.sig !== signature(m)) return m;
+  const updated = { ...m };
+  for (const [i, [h, a]] of record.sets.entries()) {
+    updated["home_set" + (i + 1)] = h;
+    updated["away_set" + (i + 1)] = a;
+  }
+  return completeSets(updated).length ? updated : m;
+}
+async function lookup(get, m) {
+  if (m.source !== "world" || !finished(m) || completeSets(m).length || !/^\d+$/.test(m.id) || !signature(m)) return null;
+  const url = "https://webws.365scores.com/web/game/?gameId=" + m.id + "&langId=1&timezoneName=Asia%2FBangkok";
+  const game = JSON.parse(await get(url)).game;
+  if (String(game?.id) !== String(m.id) || game.statusGroup !== 4 || game.sportId !== 8 || game.competitionId !== m.raw.competitionId || game.homeCompetitor?.id !== m.raw["homeCompetitor.id"] || game.awayCompetitor?.id !== m.raw["awayCompetitor.id"] || game.homeCompetitor.score !== m.home_score || game.awayCompetitor.score !== m.away_score || Date.parse(m.start) !== Date.parse(game.startTime)) return null;
+  const found = { ...m };
+  for (let i = 1; i <= 5; i++) found["home_set" + i] = found["away_set" + i] = null;
+  for (const s of game.stages || []) {
+    const n = s.shortName?.match(/^S([1-5])$/)?.[1];
+    if (!n) continue;
+    found["home_set" + n] = s.homeCompetitorScore;
+    found["away_set" + n] = s.awayCompetitorScore;
+  }
+  return toSaved(found);
+}
+
 // worker/asia.ts
 import { load } from "./slim.mjs";
 var jp = "https://www.svleague.jp";
@@ -2432,8 +2471,12 @@ async function clubTables(items) {
 }
 async function supplement(m) {
   if (m.source !== "world") return { matches: [], ranks: [] };
-  const extra2 = await worldStats(requestCalendar, m);
+  const [extra2, played2] = await Promise.all([
+    worldStats(requestCalendar, m).catch(() => ({ matches: [], ranks: [] })),
+    lookup(requestCalendar, m).catch(() => null)
+  ]);
   return {
+    played: played2,
     matches: extra2.matches.map((row) => normalize(row, "world", timestamp())).filter(finished).map(compact),
     ranks: extra2.ranks.map((r) => ({ ...r, competitionId: m.raw.competitionId }))
   };
@@ -3163,7 +3206,7 @@ $('#search').oninput=e=>{search=e.target.value.toLowerCase().trim(); results();}
 $('#mobFilter').onclick=()=>dialog('กรองการแข่งขัน',\`<div class="gender-filter"><b>ประเภททีม</b><div class="genderMobile">\${genderButtons()}</div></div><div class="mobileLeagues">\${leagueButtons(byDate())}</div><button id="apply" class="primary wide">แสดงผล</button>\`);
 window.addEventListener('resize',()=>{if(data && mode!=='stars') dateRail();});
 
-function detail(m,n=10) {
+function detail(m,n=10,stats=null) {
   const info = [
     ['วันแข่งขัน',fullDay(m.date)], ['เวลาไทย',m.time ? m.time+' น.' : 'ไม่ระบุเวลา · ใช้วันที่ต้นทาง'],
     ['ประเทศ / ภูมิภาค',countries[m.country]||m.country], ['รายการ',m.league+' · '+sex(m.gender)], ['ฤดูกาล',m.season], ['รอบ',m.round],
@@ -3182,7 +3225,7 @@ function detail(m,n=10) {
     <p class="hint">\${m.source.startsWith('kr')?'คะแนนรายเซตของ KOVO อาจอัปเดตช้ากว่ายอดเซตที่ชนะ ':''}ขีดแสดงช่องที่ยังไม่มีข้อมูล</p>
     <div class="origin">\${link(m.url,'ดูหน้าการแข่งขันต้นทาง')}</div>
     <details><summary>ดูข้อมูลทุกคอลัมน์ (\${list.length})</summary><dl class="raw">\${list.map(([k,v])=>\`<dt>\${esc(k)}</dt><dd>\${typeof v==='object' && v!==null ? esc(JSON.stringify(v,null,2)) : esc(v)}</dd>\`).join('')}</dl></details>\`);
-  if(typeof fetch==='function')showStats(m,n);
+  if(typeof fetch==='function')showStats(m,n,stats);
 }
 function sourceDialog() {
   dialog('แหล่งข้อมูล',\`<p class="hint">ตารางจากลีก สหพันธ์ และผู้ให้บริการข้อมูลกีฬา \${dayLabel(data.today)} – \${dayLabel(data.end)} ตามเวลาไทย ช่วงปัจจุบันตรวจทุก 10 นาทีขณะเปิดเว็บไซต์ ช่วงย้อนหลังและล่วงหน้าไกลตรวจทุกวัน</p>
@@ -3359,7 +3402,7 @@ async function audit(){
     if(report.updated!==snapshot.updated){el.textContent='มีข้อมูลใหม่ กรุณาปิดแล้วเปิดรายงานอีกครั้ง';load();return}
     const sorted=report.leagues.sort((a,b)=>b.missing/b.total-a.missing/a.total||b.n-a.n);
     el.innerHTML=\`<b>\${dayLabel(snapshot.today)} – \${dayLabel(snapshot.end)} · \${report.total} คู่ · \${sorted.length} รายการ</b>
-    <p class="hint">ตรวจทุกคู่ในช่วงนี้ รวมทุกตัวกรอง · นับผลเฉพาะคู่ที่เริ่มหรือจบแล้ว และคะแนนรายเซตเฉพาะเซตที่เล่นจบในแมตช์ที่มีผลยืนยัน อันดับเป็นข้อมูลล่าสุดที่ดึงได้</p>
+    <p class="hint">ตรวจทุกคู่ในช่วงนี้ รวมทุกตัวกรอง · เปิดดูคู่ที่จบแล้วจาก 365Scores เพื่อเติมคะแนนรายเซตที่ตรวจสอบได้ · นับผลเฉพาะคู่ที่เริ่มหรือจบแล้ว และคะแนนรายเซตเฉพาะเซตที่เล่นจบในแมตช์ที่มีผลยืนยัน อันดับเป็นข้อมูลล่าสุดที่ดึงได้</p>
     <div class="auditGrid">\${Object.entries(report.columns).map(([k,[n,total]])=>barRow(fieldLabel(k),n,total)).join('')}</div>
     <details><summary>คอลัมน์ต้นฉบับแยกตามแหล่งข้อมูล</summary><p class="hint">จำนวนคู่ที่มีค่าในแต่ละช่อง เทียบกับทุกคู่จากแหล่งนั้น บางช่องใช้กับการแข่งขันบางประเภทเท่านั้น</p>\${allFields(snapshot)}</details>
     <h3>ตรวจรายลีก</h3><p class="hint">เรียงตามสัดส่วนช่องที่ขาด แตะชื่อรายการเพื่อดูคู่แข่งขัน</p>
@@ -3401,16 +3444,29 @@ function comparison(stats){
     \${[a,b].map(t=>t.list.length?\`<details><summary>\${esc(t.name)} · \${t.list.length} นัดก่อนหน้านี้</summary>\${pastGames(t.list)}</details>\`:'').join('')}
     <p class="hint">ใช้ผลที่จบก่อนคู่ที่เลือกจากฐานย้อนหลัง 90 วัน\${stats.more?' และผลเพิ่มเติมจาก 365Scores ซึ่งอาจเก่ากว่า 90 วัน':''} · H2H สูงสุด 20 นัด · สถิติในไฟล์ใช้เฉพาะข้อมูลที่จัดเก็บ</p>\`;
 }
-async function showStats(m,n=10){
+async function showStats(m,n=10,loaded=null){
   const panel=$('#analysis');
   const token=String(n);
   panel.dataset.limit=token;
   panel.innerHTML=\`<div class="analysisTop"><b>ฟอร์มก่อนแข่ง</b><div>\${[5,10,20].map(x=>\`<button data-sample="\${x}" class="\${active(n===x)}" aria-pressed="\${n===x}">\${x} นัด</button>\`).join('')}</div></div><div id="insights" aria-live="polite"><p class="hint">กำลังตรวจผลและอันดับ…</p></div>\`;
   const node=$('#insights');
+  if(loaded){node.innerHTML=comparison(loaded);return}
   try{
     const res=await fetch('/api/volleyday/api/analysis?'+new URLSearchParams({key:m.key,period:String(data.period||0),limit:token}));
     if(!res.ok)throw Error();
-    node.innerHTML=comparison(await res.json());
+    const stats=await res.json();
+    if(!node.isConnected)return;
+    if(stats.sets?.length){
+      for(const [i,[h,a]] of stats.sets.entries()){
+        m['home_set'+(i+1)]=h;
+        m['away_set'+(i+1)]=a;
+      }
+      m.missing_fields=m.missing_fields.filter(k=>!/^((home)|(away))_set[1-5]$/.test(k));
+      results(true);
+      if(!$('#modal details[open]')){detail(m,n,stats);return}
+      $('.detail .scores').innerHTML=scoreRow(m,'home')+scoreRow(m,'away');
+    }
+    node.innerHTML=comparison(stats);
   }catch{node.innerHTML='<p class="hint">โหลดสถิติไม่สำเร็จ เลือกจำนวนนัดเพื่อลองอีกครั้ง</p>'}
 }
 
@@ -3542,8 +3598,9 @@ var LeagueFeed = class {
       if (path === "/asia") return send(await asiaTables(day2));
       if (path === "/rankings") return send(await clubTables(items));
       if (path === "/form") {
-        if (this.cached?.start !== match3.start || Date.now() - this.cached?.at > 18e5)
-          this.cached = { start: match3.start, at: Date.now(), value: await supplement(match3) };
+        const signature2 = [match3.start, match3.status, match3.home_score, match3.away_score, match3.raw["homeCompetitor.id"], match3.raw["awayCompetitor.id"]].join("/");
+        if (this.cached?.signature !== signature2 || Date.now() - this.cached?.at > 18e5)
+          this.cached = { signature: signature2, at: Date.now(), value: await supplement(match3) };
         return send(this.cached.value);
       }
       return send(await download(code, first, last, older));
@@ -3585,6 +3642,21 @@ var ScheduleStore = class {
     this.env = env;
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS records (name TEXT, part INTEGER, data BLOB, PRIMARY KEY(name,part))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS verified_sets (matchkey TEXT PRIMARY KEY, day TEXT, result TEXT)");
+  }
+  verified() {
+    const map = /* @__PURE__ */ new Map();
+    for (const row of this.sql.exec("SELECT matchkey,result FROM verified_sets"))
+      map.set(row.matchkey, JSON.parse(row.result));
+    return map;
+  }
+  remember(results, known) {
+    const first = lastDay(now(), -90);
+    for (const r of results) {
+      if (!r || r.day < first || JSON.stringify(known.get(r.key)) === JSON.stringify(r)) continue;
+      this.sql.exec("INSERT OR REPLACE INTO verified_sets (matchkey,day,result) VALUES (?,?,?)", r.key, r.day, JSON.stringify(r));
+      known.set(r.key, r);
+    }
   }
   exists(name) {
     return this.sql.exec("SELECT 1 FROM records WHERE name=? LIMIT 1", name).toArray().length > 0;
@@ -3712,6 +3784,8 @@ var ScheduleStore = class {
       if (!meta.queue?.length || meta.day !== today) {
         const result = await this.base(before, today, 30);
         await this.store(result);
+        this.sql.exec("DELETE FROM verified_sets WHERE day<?", lastDay(today, -90));
+        this.remember(result.matches.map(toSaved), this.verified());
         const all = meta.day !== today;
         meta.day = today;
         const stale = (p) => !meta.windows[p] || meta.windows[p].errors && Date.now() - meta.windows[p].checked >= 36e5;
@@ -3741,17 +3815,21 @@ var ScheduleStore = class {
   async analyze(m, base2, limit) {
     const rows = await this.archive(base2);
     let more = false;
+    const saved = this.verified();
     if (m.source === "world") {
       try {
-        const extra2 = await this.upstream("form-" + m.id, "form", { match: m });
+        const extra2 = await this.upstream("form-" + m.id, "form", { match: withSaved(m, saved) });
+        this.remember([extra2.played, ...extra2.matches.map(toSaved)], saved);
         rows.records.push(...extra2.matches);
         rows.ranks.push(...extra2.ranks);
         more = extra2.matches.length > 0;
       } catch {
       }
     }
-    const stats = analysis(m, indexRows(rows.records, rows.ranks), limit);
-    return send({ ...stats, limit, more, rankDates: rows.rankDates });
+    const stats = analysis(m, indexRows(rows.records.map((r) => withSaved(r, saved)), rows.ranks), limit);
+    const played2 = withSaved(m, saved);
+    const sets = played2 === m ? null : toSaved(played2)?.sets;
+    return send({ ...stats, limit, more, sets, rankDates: rows.rankDates });
   }
   async fetch(req) {
     const u = new URL(req.url), q = u.searchParams, path = u.pathname;
@@ -3779,7 +3857,8 @@ var ScheduleStore = class {
       await this.queueRefresh(!meta || !!meta?.queue?.length);
       busy = true;
     }
-    const revision = base2.updated + "_" + (meta?.version || 0) + "_" + period;
+    const last = this.sql.exec("SELECT MAX(rowid) AS n FROM verified_sets").one().n || 0;
+    const revision = base2.updated + "_" + (meta?.version || 0) + "_" + period + "_" + last;
     const windows = meta?.windows || {};
     if (path === "/api/schedule" && q.get("since") === revision)
       return send({ unchanged: true, busy, server_date: now(), windows });
@@ -3795,8 +3874,9 @@ var ScheduleStore = class {
     const scope = q.get("scope") || "all", slice2 = subset(data, scope, q);
     if (!slice2) return send({ error: "invalid_scope" }, 400);
     const rows = await this.archive(base2);
-    const idx = indexRows(rows.records, rows.ranks);
-    const matches = slice2.matches.map((m) => enrich(m, idx));
+    const saved = this.verified();
+    const idx = indexRows(rows.records.map((m) => withSaved(m, saved)), rows.ranks);
+    const matches = slice2.matches.map((m) => enrich(withSaved(m, saved), idx));
     const view = { ...slice2, period, rankDates: rows.rankDates, columns: [.../* @__PURE__ */ new Set([...slice2.columns, ...statColumns])], matches };
     if (path === "/api/quality") return send({ ...overview(view), total: matches.length, updated: data.updated, period });
     if (path === "/api/schedule") return send({ ...view, busy, revision, windows, server_date: now() });
