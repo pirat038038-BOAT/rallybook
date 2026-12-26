@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import copy
 import datetime as dt
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
@@ -18,13 +19,14 @@ def script(name):
 
 
 TABLES = script('football-week-standings')
+ROUNDS = script('football-week-rounds')
 FORMS = script('team-match-form')
 RECOVERY = script('recover-football-daily-columns')
 AUDIT = script('football-v913-column-audit')
 ODDS = script('project-priority-daily-odds')
 read, save = ODDS['BRIDGE']['read'], ODDS['BRIDGE']['save']
 TZ = AUDIT['TZ']
-INVALID = (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, EOFError, zlib.error)
+INVALID = (HTTPException, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, EOFError, zlib.error)
 
 
 def requested_tables(boards):
@@ -71,9 +73,10 @@ def fetch_sources(boards, fetch, parse_table, now):
         if time.monotonic() - started >= 60:
             errors['rounds'] = 'deferred'
             break
-        if not any(not r.get('round') and r.get('kickoffConfirmed') is True for r in board['matches']):
+        if not any(not r.get('round') and ROUNDS['daily_key'](r) and ROUNDS['safe'](r)
+                   for r in board['matches']):
             continue
-        url = 'https://prod-public-api.livescore.com/v1/api/app/date/soccer/' + day.replace('-', '') + '/7?MD=1'
+        url = ROUNDS['source_url'](day)
         try:
             raw, _ = fetch(url, 1800)
             data = json.loads(raw)
@@ -89,6 +92,8 @@ def verified_previous(prior, now):
     # Older archive files omit currentSeason. Accept only the directly identified,
     # finished previous edition under the matching current season key.
     out = {}
+    if not isinstance(prior, dict):
+        return out
     for key, table in prior.items():
         m = re.fullmatch(r'ESPN\|soccer/([a-z]{3}\.[1-9])\|([0-9]{4})', key)
         if not m or m[1] not in TABLES['TITLES'] or not isinstance(table, dict):
@@ -99,7 +104,8 @@ def verified_previous(prior, now):
         names = {f'{year-1}-{year % 100:02} {title}' for title in TABLES['TITLES'][m[1]]}
         end, checked = (AUDIT['stamp'](table.get(k)) for k in ('end', 'checkedAt'))
         if (table.get('currentSeason', False) is False and table.get('source') == expected_url
-                and table.get('season') in names and end and checked and end < checked <= now):
+                and isinstance(table.get('season'), str) and table['season'] in names
+                and end and checked and end < checked <= now):
             out[key] = dict(table, currentSeason=False)
     return out
 
@@ -142,9 +148,15 @@ def process(board, form, tables, retained, rounds, history, prior, recent, now):
     rows = board['matches']
     before = AUDIT['measure'](rows, form['matches'], day, now)['columns']
     paired = TABLES['apply'](rows, tables, day, now)
+    # A fresh table that rejects this pair takes precedence over an older
+    # snapshot of the same competition, even when the older names match.
+    keys = {t['key'] for t in tables.get('tables', [])}
+    if keys and isinstance(retained, dict) and isinstance(retained.get('tables'), list):
+        retained = dict(retained, tables=[t for t in retained['tables']
+                                         if isinstance(t,dict) and t.get('key') not in keys])
     archived = TABLES['apply'](rows, retained, day, now)
     metadata = RECOVERY['META']['apply'](rows, day, now)['appliedByField']
-    round_report = script('football-week-rounds')['apply'](rows, rounds, day, now) if rounds else {}
+    round_report = ROUNDS['apply'](rows, rounds, day, now) if rounds else {}
     form_report = fill_form(board, form, history, prior, recent, now)
     after = AUDIT['measure'](rows, form['matches'], day, now)['columns']
     gains = {k:v['available']-before[k]['available'] for k,v in after.items()

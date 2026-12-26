@@ -183,7 +183,7 @@ def football_rotation(meta, saved, today, now):
 def football_future_row(row, reports, stamp):
     """Exclude stale rows carried in an otherwise fresh board and premature results."""
     provider = row.get('provider')
-    if (row.get('status') != 'scheduled' or row.get('winner') is not None
+    if (row.get('status') not in ('scheduled', 'cancelled', 'postponed') or row.get('winner') is not None
             or row.get('score') not in (None, [], [None, None])
             or not row['id'].startswith(provider.lower() + '-football-')):
         return False
@@ -396,13 +396,13 @@ def fill_football_metadata(old, new, result):
             or meta.get('teamIds')!=[str(new['aId']),str(new['bId'])]
             or new['id']!='espn-football-'+str(meta.get('eventId'))):
         return
-    if (old.get('kickoffConfirmed') is None and new.get('kickoffConfirmed') is True
-            and instant(new['start']).astimezone(TZ).strftime('%H:%M') == new.get('time')):
-        result['kickoffConfirmed'] = True
     stored = old.get('matchMetadata') or {}
     if not isinstance(stored,dict) or stored and any(stored.get(k)!=meta.get(k) for k in
             ('eventId','source','teamIds','provider','start','homeAwayVerified')):
         return
+    if (old.get('kickoffConfirmed') is None and new.get('kickoffConfirmed') is True
+            and instant(new['start']) and instant(new['start']).astimezone(TZ).strftime('%H:%M') == new.get('time')):
+        result['kickoffConfirmed'] = True
     merged = dict(stored or {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start','homeAwayVerified')})
     proof = {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start')}
     for field in ('attendance','neutralSite','officials','lineups','events','regulationHalves','venue'):
@@ -527,6 +527,13 @@ def integrate(old, new, sport=None):
         old_score, new_score = score_pair(old.get('score')), score_pair(new.get('score'))
         if new_score is not None and (old_score is None or all(a <= b for a, b in zip(old_score, new_score))):
             result['score'] = new['score']
+    elif (sport == 'football' and old_status in ('scheduled','unconfirmed')
+          and new_status in ('postponed','cancelled')):
+        if (old.get('source') != new.get('source') or old.get('supplemental') or new.get('supplemental')
+                or any(r.get('score') not in (None, [], [None,None]) or r.get('winner') is not None
+                       for r in (old, new))):
+            return None
+        result.update(status=new_status, statusDetail=new.get('statusDetail') or new_status)
     elif old_status == 'unconfirmed' and new_status == 'scheduled':
         result['status'] = 'scheduled'
     return result
@@ -560,6 +567,9 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         reports = football_reports(meta, day, stamp)
         if day > (now.astimezone(TZ).date() + dt.timedelta(days=7)).isoformat():
             reports = [r for r in reports if r['provider'] == 'ESPN']
+    elif sport == 'football' and stamp == meta.get('lastAttemptAt'):
+        # The previous ESPN board sometimes carries all of today's early kickoffs.
+        reports.extend(r for r in football_reports(meta, day, stamp) if r.get('sourceBoardDate'))
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
@@ -602,6 +612,13 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             proof = RESULTS['event_proof'](row)
             if not proof or not any(r['provider'] == 'Badminton API' and r['checkedAt'] == row['checkedAt']
                                     and r['eventProofs'].get(mid) == proof for r in proven_reports):
+                withheld += 1
+                continue
+        if sport == 'football' and not future and row.get('provider') == 'ESPN':
+            receipts = [r for r in proven_reports if r.get('provider') == 'ESPN' and 'eventStarts' in r]
+            if receipts and not any(r.get('checkedAt') == stamp == row.get('checkedAt')
+                                    and isinstance(r['eventStarts'], dict)
+                                    and r['eventStarts'].get(mid) == row.get('start') for r in receipts):
                 withheld += 1
                 continue
         if (not verified_row(row, sport, day, providers, now)

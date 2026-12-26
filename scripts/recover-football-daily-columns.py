@@ -42,13 +42,15 @@ def index_history(h,now):
     seen=collections.Counter(r.get('id') for r in h['matches'] if isinstance(r,dict))
     for r in h['matches']:
         if not isinstance(r,dict) or not isinstance(r.get('id'),str) or seen[r['id']]!=1 or r.get('status')!='completed' or r.get('sourceConflicts') or r.get('supplemental'):continue
+        if (r.get('genderConflict') or r.get('periodScoreConflict') or r.get('kickoffConfirmed') is False
+                or r.get('sourceFinalScoreMissing') or any(p.get('mappingConflict') for p in r.get('alsoReportedBy') or [] if isinstance(p,dict))):continue
         ts=instant(r.get('start'));at=instant(r.get('checkedAt'));w=r.get('winner');sc=r.get('score')
         if not ts or not at or not ts<=at<=now or r.get('date')!=ts.astimezone(TZ).date().isoformat() or not isinstance(r.get('source'),str) or not r['source'].startswith('https://'):continue
         if type(w) is bool or w not in (1,'draw',2) or not isinstance(sc,list) or len(sc)!=2 or not all(type(v) in (int,str) and re.fullmatch(r'[0-9]{1,3}',str(v)) for v in sc):continue
         sa,sb=map(int,sc)
         if (1 if sa>sb else 2 if sb>sa else 'draw')!=w:continue
         a,b=native(r,'a'),native(r,'b')
-        if not a or not b or a==b:continue
+        if not a or not b or a[1]==b[1]:continue
         for k,other,outcome in ((a,b,w),(b,a,2 if w==1 else 1 if w==2 else 'draw')):
             pairs[k].append((ts,r['id'],other,outcome))
     return pairs
@@ -63,7 +65,7 @@ def extend_form(board,form,history,day,now,by_team=None):
         if r.get('genderConflict') or r.get('date')!=day or ids[r['id']]!=1 or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:continue
         kick=instant(r.get('start'))
         a,b=native(r,'a'),native(r,'b')
-        if not kick or kick.astimezone(TZ).date().isoformat()!=day or not a or not b or a==b:continue
+        if not kick or kick.astimezone(TZ).date().isoformat()!=day or not a or not b or a[1]==b[1]:continue
         f=data.get(r['id'])
         if f is not None and (not isinstance(f,dict) or f.get('ids')!=[r['aId'],r['bId']] or f.get('start')!=r['start']):continue
         if f and f.get('footballBoundRecentForm'):continue
@@ -75,7 +77,7 @@ def extend_form(board,form,history,day,now,by_team=None):
             if all(type(overall.get(x,st.get(x))) is int and overall.get(x,st.get(x))>=0 for x in ('wins','draws','losses')):continue
             stored=current[side] if len(current)==2 else None
             if isinstance(stored,list) and len(stored)==3 and all(type(x) is int and x>=0 for x in stored) and sum(stored)>0:continue
-            records=[x for x in by_team.get(k,()) if first<=x[0].astimezone(TZ).date()<kick.astimezone(TZ).date()]
+            records=[x for x in by_team.get(k,()) if x[1]!=r['id'] and first<=x[0].astimezone(TZ).date()<kick.astimezone(TZ).date()]
             duplicate=collections.Counter((p[0],p[2]) for p in records)
             records=sorted((p for p in records if duplicate[(p[0],p[2])]==1),reverse=True)[:10]
             if not records:continue
