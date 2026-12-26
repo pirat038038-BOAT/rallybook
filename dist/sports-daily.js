@@ -1624,6 +1624,24 @@ function badmintonCalendarLine(m,now=Date.now()){
  return calendar+(native?'<small>ระดับ '+esc(native)+' · '+sourceLink(m.source,'Scores24')+'</small>':'');
 }
 function dailySeason(m,sport){
+  if(sport==='basketball'&&!m.supplemental&&!m.seasonConflict&&!m.sourceConflicts?.length&&m.sourceConflicts!==true){
+    const proof=m.fieldEvidence?.season,years=/^(20[0-9]{2})[/-](20[0-9]{2})$/.exec(m.season);
+    if(m.provider==='Betapilive'&&years&&Number(years[2])===Number(years[1])+1&&years.slice(1).includes(m.date?.slice(0,4))&&
+       proof?.basis==='matching_event_and_board_season'&&proof.provider===m.provider&&proof.source===m.source&&proof.season===m.season&&
+       proof.competition===m.competition&&proof.sourceMatchId===m.id&&proof.start===m.start&&proof.sourceTeamIds?.[0]===m.aId&&
+       proof.sourceTeamIds?.[1]===m.bId&&/^[a-f0-9]{24}$/.test(proof.stageId)&&Date.parse(proof.checkedAt)<=Date.now())
+      return 'ฤดูกาล '+m.season;
+    if(m.provider==='Scores24'&&m.standings?.length===2&&m.sourceContexts?.length===1){
+      const ctx=m.sourceContexts[0],season=m.standings[0]?.season;
+      if(ctx?.provider===m.provider&&ctx.source===m.source&&ctx.leagueName===m.competition&&
+         typeof season==='string'&&season.startsWith(m.competition+' ')&&m.standings.every((st,i)=>st?.provider===m.provider&&
+         st.season===season&&st.teamId===ctx.teamIds?.[i]&&st.teamId===(i?m.bId:m.aId)&&st.name===(i?m.b:m.a)&&
+         st.basis==='latest_verified_table'&&st.source===m.standings[0].source)){
+        const label=season.slice(m.competition.length+1);
+        if(/^20[0-9]{2}([/-]20[0-9]{2})?$/.test(label)&&label.includes(m.date?.slice(0,4)))return 'ฤดูกาล '+label;
+      }
+    }
+  }
   if(m.provider!=='ESPN'||m.supplemental||m.seasonConflict||m.sourceConflicts?.length||
      typeof m.id!=='string'||!m.id.startsWith('espn-'+sport+'-')||!m.source||!Array.isArray(m.sourceContexts))return '';
   const key=monitorSeasonEvidence(m,sport);

@@ -414,6 +414,17 @@ def beta_normalize(game,stage,sport,checked):
     row['round']=claims[0];row['roundBasis']='explicit_native_round_fields'
     row.setdefault('fieldEvidence',{})['round']={'provider':'Betapilive','source':row['source'],
       'checkedAt':checked,'sourceMatchId':row['id'],'basis':row['roundBasis']}
+ if sport=='basketball':
+  inner=game.get('stage');season=stage.get('seasonTitle')
+  years=re.fullmatch(r'(20[0-9]{2})[/-](20[0-9]{2})',str(season))
+  if (years and int(years[2])==int(years[1])+1 and str(start.year) in years.groups()
+      and isinstance(inner,dict) and re.fullmatch('[a-f0-9]{24}',str(stage.get('id')))
+      and all(inner.get(k)==stage.get(k) for k in ('id','title','seasonTitle'))
+      and stage.get('title')==league and stage.get('tournament',{}).get('stageId')==stage['id']):
+   row['season']=season
+   row['fieldEvidence']={'season':dict(provider='Betapilive',source=row['source'],sourceMatchId=row['id'],
+       sourceTeamIds=[row['aId'],row['bId']],start=row['start'],checkedAt=checked,competition=league,
+       stageId=stage['id'],season=season,basis='matching_event_and_board_season')}
  if sport=='volleyball' and not row['gender']:
   explicit=beta_volleyball_native_gender(a,b,league)
   if explicit:

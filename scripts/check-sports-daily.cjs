@@ -1119,3 +1119,24 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
   assert.equal(missing({...match,...change}),1);
  console.log('PASS: deuce scores are restricted to verified 15-point club finals');
 }
+
+{
+ const src='https://stats.betapilive.com/basketball/match/alpha-bravo-'+('a'.repeat(24));
+ const b={id:'betapilive-basketball-'+('a'.repeat(24)),source:src,provider:'Betapilive',competition:'Germany. BBL',
+   aId:'11',bId:'12',a:'Alpha',b:'Bravo',date:'2026-12-26',start:'2026-12-26T18:30:00+07:00',season:'2026/2027'};
+ const season={source:b.source,provider:b.provider,season:b.season,competition:b.competition,start:b.start,
+   sourceMatchId:b.id,sourceTeamIds:[b.aId,b.bId],stageId:'1'.repeat(24),checkedAt:'2025-01-01T00:00Z',
+   basis:'matching_event_and_board_season'};
+ const label=(m,proof)=>S.rowCells({...m,fieldEvidence:{season:proof}},'basketball')[1];
+ assert(label(b,season).includes('ฤดูกาล 2026/2027'));
+ assert(!label(b,{...season,sourceTeamIds:['12','11']}).includes('2026/2027'));
+ assert(!label({...b,sourceConflicts:true},season).includes('2026/2027'));
+ const s={...b,provider:'Scores24',competition:'SLB',source:'https://scores24.live/en/basketball/m-test'};
+ s.sourceContexts=[{provider:s.provider,leagueName:s.competition,teamIds:[s.aId,s.bId],source:s.source}];
+ s.standings=['a','b'].map(k=>({provider:s.provider,teamId:s[k+'Id'],name:s[k],season:'SLB 2026-2027',
+  basis:'latest_verified_table',source:'https://scores24.live/en/basketball/l-slb/standings'}));
+ assert(label(s,null).includes('ฤดูกาล 2026-2027'));
+ s.standings[1].season='SLB 2025-2026';
+ assert(!label(s,null).includes('2026-2027'));
+ console.log('PASS verified basketball season labels and ordered source identity');
+}
