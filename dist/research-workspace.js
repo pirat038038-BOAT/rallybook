@@ -134,6 +134,7 @@
       location.hash=link.hash||'research-sport-dashboard-v33';
     });
     const homeLink=()=>{
+      $('db-supplement').href='research-source-center.html?sport='+$('sport').value;
       $('together-link').href='sports-home.html?sport='+$('sport').value;
     };
     document.addEventListener('DOMContentLoaded',homeLink);

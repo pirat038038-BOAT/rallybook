@@ -15,12 +15,50 @@ td,th{text-align:left;border-bottom:1px solid #dfe9e8;padding:10px}
 td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 .actions{margin:10px 0}.scroll{overflow:auto}
 </style>
+<link rel="stylesheet" href="research-catalog.css?v=1">
+<script defer src="/api/data/research-catalog.js?v=1"></script>
 </head>
 <body class="research-workspace">
-<header><strong>◉ Rallybook</strong><a href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
+<header><strong>◉ Rallybook</strong><a id="source-home" href="sports-home.html">กีฬาและวิจัย</a><a href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
 <main>
-<section class="hero"><h1>แหล่งข้อมูลวิจัย</h1>ตรวจไฟล์ย้อนหลังและสถานะที่ระบบรายงานวันนี้ตามเวลาไทย</section>
-<section class="panel">
+<section class="hero" id="sources">
+  <div class="catalog-title"><h1>คลังข้อมูลเสริม</h1><small id="catalog-clock"></small></div>
+  <nav id="catalog-sports" aria-label="เลือกกีฬาในคลังเสริม">
+    <button data-sport="">ทุกกีฬา</button><button data-sport="football">ฟุตบอล</button><button data-sport="tennis">เทนนิส</button>
+    <button data-sport="basketball">บาสเกตบอล</button><button data-sport="volleyball">วอลเลย์บอล</button><button data-sport="badminton">แบดมินตัน</button>
+  </nav>
+  <div id="source-totals"></div>
+</section>
+<section class="panel" id="directory">
+  <div class="catalog-title"><h2>เลือกชุดข้อมูล</h2><a href="#primary">ตรวจคลังหลักและสถานะรายวัน ↓</a></div>
+  <div class="catalog-controls">
+    <label>ค้นหาชุดข้อมูล<input id="source-search" type="search" placeholder="เช่น NBA, ครึ่งแรก, ปฏิทิน"></label>
+    <label>ผู้ให้ข้อมูล<select id="provider"><option value="">ทุกราย</option></select></label>
+    <label>การใช้งาน<select id="source-type"><option value="">ทั้งหมด</option><option value="scores">ผลรายคู่</option><option value="events">ปฏิทินและผู้ชนะ</option><option value="reference">ยอดตรวจจากต้นทาง</option><option value="empty">ไม่มีรายการในช่วงตรวจ</option></select></label>
+  </div>
+  <p id="catalog-status" role="status">กำลังอ่านทะเบียนแหล่งข้อมูล</p>
+  <div id="catalog-list" tabindex="0" aria-label="รายชื่อชุดข้อมูล"></div>
+  <button id="catalog-retry" type="button" hidden>ลองโหลดอีกครั้ง</button>
+  <p class="hint">หนึ่งผู้ให้ข้อมูลอาจมีหลายลีกหรือหลายฤดูกาล รายการจากคนละแหล่งอาจซ้ำกัน ยอดตรวจแสดงเฉพาะจำนวนและช่วงวันที่ที่อ่านได้</p>
+</section>
+<section class="panel" id="reader" tabindex="-1" hidden>
+  <div class="catalog-title"><h2 id="dataset-name"></h2><a href="#directory">เลือกชุดอื่น ↑</a></div>
+  <p id="dataset-note"></p>
+  <nav id="dataset-links" aria-label="ข้อมูลจากต้นทาง"></nav>
+  <div id="data-tools" class="catalog-controls" hidden>
+    <label>ค้นหาในชุดนี้<input id="row-search" type="search" placeholder="ชื่อทีม รายการ หรือปี"></label>
+    <label>ตั้งแต่<input type="date" id="row-from"></label>
+    <label>จนถึง<input type="date" id="row-to"></label>
+    <button id="row-clear">ล้างตัวกรอง</button>
+  </div>
+  <p id="row-status" role="status"></p>
+  <div class="scroll" tabindex="0" id="row-scroll"><table id="data-table"><thead></thead><tbody></tbody></table></div>
+  <div class="actions" id="paging" hidden>
+    <button id="prev-page">← ก่อนหน้า</button><span id="current-page"></span><button id="next-page">ถัดไป →</button>
+  </div>
+  <p id="license" class="hint"></p>
+</section>
+<section class="panel" id="primary">
 <h2>คลังย้อนหลัง</h2>
 <p>อ่านไฟล์จริงจาก Rallybook ตรวจชนิดกีฬา รูปแบบ วันที่ และจำนวนแถว เทนนิสตรวจดัชนีและเปิดย้อนหลังจากวันล่าสุดที่มีรายการ จนพบผลจบหรือครบ 7 ไฟล์</p>
 <div class="actions">
