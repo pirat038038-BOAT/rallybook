@@ -1,0 +1,56 @@
+// Exercise the actual profile renderer with isolated, in-memory receipts.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const scripts = ["career-high-resolver","history-controls","players-directory"].map(file =>
+  new vm.Script(fs.readFileSync(`dist/${file}.js`, "utf8"), {filename:file}));
+const slug = "example-player";
+const query = {source:`rb:${slug}`,tour:"men",day:"2026-12-26",fixture:"lta-tennis-42",side:"b",member:"1"};
+const record = {date:query.day,id:query.fixture,time:"13:00",event:"ITF <Tour>",a:"One / Two",b:"Three / Example A.",
+  side:2,member:1,gender:"men",draw:"doubles",provider:"LiveTennisAPI",status:"completed",winner:2,score:"1-2"};
+const offer = {...record,provider:"MoviOdds",id:"mo-tennis-4321-fcab",draw:"singles",a:"Example A.",b:"Two",side:1,member:0};
+const card = {name:"Example Albert",gender:"men"};
+const offerQuery = {fixture:offer.id,side:"a",member:"0"};
+async function render({params={},extra="",history=[record],offers=[offer],name=card}={}) {
+  const index = {players:{},dailyByAthlete:{[slug]:history},sourceListings:{[slug]:offers},dailyNames:{[slug]:name}};
+  const elements = Object.fromEntries(["player-status","player-profile","player-history","profile-year","profile-recent","profile-matches"]
+    .map(id=>[id,{innerHTML:"",insertAdjacentHTML(position,text){this.innerHTML += text}}]));
+  const url = `https://www.tennisexplorer.com/player/${slug}/`;
+  const context = vm.createContext({URL,URLSearchParams,Intl,location:{search:"?"+new URLSearchParams({...query,...params})+extra},
+    document:{getElementById:id=>elements[id],addEventListener(){}},window:{
+      rallybookArchiveKey:key=>key===query.source?url:key,
+      RallybookRankHistory:{placeholder:()=>""},RallybookCareerMatches:{placeholder:()=>"",mount:async()=>{}},
+      RallybookHubCore:{esc:s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"),
+        get:async path=>path==="careers/index.json.gz"?index:{players:{}}}}});
+  for(const script of scripts)script.runInContext(context);
+  await context.window.RallybookPlayersDirectory.showProfile("men",{
+    players:[{name:"Example A.",url,movement:{kind:"unknown"}}],rankDate:query.day,statsYear:"2026"});
+  return {profile:elements["player-profile"].innerHTML,recent:elements["profile-recent"].innerHTML};
+}
+(async()=>{
+  const panel = /id="player-daily-origin"/;
+  const link = /index\.html\?section=daily&amp;day=2026-12-26&amp;fixture=lta-tennis-42/;
+  const {profile,recent}=await render();
+  assert.match(profile,panel);
+  assert.match(profile,/ITF &lt;Tour&gt;/);
+  assert.match(profile,/Example Albert · ฝั่ง B คนที่ 2/);
+  assert.match(profile,link);
+  assert.match(recent,link);
+  assert.match(recent,/มีผลยืนยัน 1 นัด · ชนะ 1/);
+  assert.match(recent,/id="player-source-listings"/);
+  const market=await render({params:offerQuery,history:[]});
+  assert.match(market.profile,/รายการจากราคาต่อรอง/);
+  assert.match(market.profile,/fixture=mo-tennis-4321-fcab/);
+  assert.doesNotMatch(market.recent,/player-live-records|1-2/);
+  assert.match((await render({history:[{...record,gender:"mixed"}]})).profile,panel);
+  for(const params of [{member:"0"},{member:"01"},{side:"a"},{day:"2026-12-27"},{fixture:"other"},{tour:"women"},{source:"rb:other"}])
+    assert.doesNotMatch((await render({params})).profile,panel);
+  for(const extra of ["&day=2026-12-26","&fixture=lta-tennis-42","&side=b","&member=1","&source=rb:example-player"])
+    assert.doesNotMatch((await render({extra})).profile,panel);
+  for(const history of [[],[record,record],[{...record,gender:"women"}],[{...record,member:undefined}],[{...record,draw:"singles"}]])
+    assert.doesNotMatch((await render({history})).profile,panel);
+  assert.doesNotMatch((await render({params:offerQuery,offers:[{...offer,provider:"other"}]})).profile,panel);
+  for(const name of [{...card,gender:"women"},{...card,name:"Other Albert"},{...card,name:"Example Bert"}])
+    assert.match((await render({name})).profile,/<h1>Example A\.<\/h1>/);
+  console.log("Daily → profile → exact fixture passed for doubles, mixed, price-only, spoofing, duplicate and name safeguards");
+})().catch(error=>{console.error(error);process.exitCode=1});

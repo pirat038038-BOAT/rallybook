@@ -357,7 +357,7 @@ def profile(raw, slug, expected, gender, now):
 
 
 def profile_queue(directory, profiles, today, *, now=None, attempt=None):
-    # Only linked players can enter this queue. A profile checked after the
+    # Prioritize linked players. A profile checked after the
     # match or before its ranking week cannot fill a pre-match A/B gap.
     end=(today+dt.timedelta(days=7)).isoformat()
     targets, aliases = {}, defaultdict(set)
@@ -410,6 +410,18 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
             break
         yield item
         count+=1
+    # Spend at most two unused near-term slots on stored profile URLs
+    # behind unresolved names. Never supply an external name as an alias.
+    checks=0
+    for slug in sorted(directory.get('probes',{})):
+        if checks==2:
+            break
+        if (slug in targets or slug in profiles or not re.fullmatch('[a-z0-9-]+',slug)
+                or directory['byId'].get(slug) not in ('men','women')):
+            continue
+        if attempt is None or attempt('profile:'+slug,24):
+            checks+=1
+            yield slug,set(),''
     yield from eligible(range(2,8))
 
 
@@ -420,7 +432,7 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
     profiles = load(read,path)
     board = staged.get(BASE+day+'.json.gz')
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
-                               extra_board=json.loads(gzip.decompress(board)) if board else None)
+                               extra_board=json.loads(gzip.decompress(board)) if board else None,check_profiles=True)
     # Persist only validated identity receipts. The independent builder
     # replays them against source IDs before every deployment.
     proof_path=BASE+day+'-edition-teams.json.gz'
@@ -434,8 +446,18 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
     for slug, aliases, _ in islice(queue,12):
         try:
             pause(1)
-            record, history = profile(request('/player/'+slug+'/'),slug,dict(directory['cards'][slug],aliases=aliases),
-                                      directory['byId'][slug],now)
+            prior=profiles.get(slug,{})
+            probe=directory.get('probes',{}).get(slug)
+            expected=dict(probe or directory['cards'][slug],aliases=aliases)
+            if prior.get('displayName') and prior.get('name'):
+                # The displayed card is already expanded. Preserve the
+                # abbreviated database key across weekly rechecks.
+                expected.update(name=prior['name'],aliases=[])
+            record, history = profile(request('/player/'+slug+'/'),slug,expected,directory['byId'][slug],now)
+            if prior.get('displayName') and name_key(prior['displayName'])!=name_key(record.get('displayName')):
+                continue
+            if probe and not record.get('displayName'):
+                continue
             # Store separately by initial, so viewing one profile doesn't read the entire history.
             bucket = BASE+'history-'+slug[0]+'.json.gz'
             if bucket not in batches:

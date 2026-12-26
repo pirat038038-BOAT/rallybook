@@ -330,6 +330,24 @@ def test_edition_team():
     net,row=fixture(13,day,'Other/ Team','Kim/ Lane',501,500,[None,None])
     offer=dict(odds,id='mo-tennis-1-ab',a='Other/Team',b='Kim/Lane',competition='W35 Pune WD',
                source='https://moviodds.com/odds?sport=tennis',status='scheduled',checkedAt=net['checkedAt'])
+    def links(prior=old,book=None):
+        boards={previous:{'tennis-net':dict(matches=[prior])},
+                day:{'tennis-net':dict(matches=[net]),'moviodds-daily':dict(matches=book or [
+                    dict(offer,time='11:30',start=net['start'],provider='MoviOdds',supplemental=True,date=day)])}}
+        scope=dict(ann='women',cara='women')
+        bindings={day+'|'+row['id']:dict(title=row['competition'],gender='women',
+                      a=row['a'],b=row['b'],ids=[None,None,'ann','cara'])}
+        return profiles['source_member_links'](boards,bindings,scope,{},
+                                              [(day,row['id'],row['competition'],net)])
+    navigation,sources=links()
+    assert navigation[day+'|'+offer['id']]['ids']==[None,None,'ann','cara']
+    assert sources['cara'][0]['member']==1 and sources['cara'][0]['side']==2
+    assert not {'winner','prices','score','rank'}.intersection(sources['cara'][0])
+    assert not links(dict(old,source=old['source'].replace('p1=500','p1=509')))[0]
+    assert not links(dict(old,a='Lane/ Kim'))[0]
+    assert not links(dict(old,gender='men'))[0]
+    assert not links(book=[offer,offer])[0]
+
     with tempfile.TemporaryDirectory() as temp:
         def store(key, data):
             put(key, data, Path(temp))
@@ -404,7 +422,69 @@ def test_edition_team():
         assert receipt(directory,day,corrupted) is corrupted
         store('tennis-net/'+day+'-edition-teams',corrupted)
         assert 'editionTeams' not in replay(**later)
+    # A qualifier may not have a main-draw singles ID. Require verified
+    # directory evidence, a unique family and three same-team wins.
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp)
+        (root/'sports-country-codes.js').write_text('window.RallybookSportsCountryCodes={"kor":"KR"};')
+        person=dict(people[0],id='verified',country='KR',gender='women')
+        stamp=listing['checkedAt']
+        store('singles-data/women',dict(players=[person,people[2]]))
+        store('ranking-bios',{person['url']:dict(person,tour='women')})
+        store('doubles-data/index',dict(players={'verified':person},sourceUpdatedAt=stamp))
+        qual=dict(entry,main=entry['main'][1:],qual=[['','Ann Kim','KOR']])
+        def roster(evt):
+            return dict(listing,events=[['2026-12-21','itf',evt]])
+        unseeded=roster(qual)
+        only_partner=dict(ids,a='B. Park',playerIds=['park','cara'])
+        store('live-tennis-daily/tennis/'+previous,
+              dict(date=previous,matches=[old_row,dict(ids_row,a='B. Park')]))
+        args=dict(people_ids=only_partner,roster=unseeded)
+        for n in (21,22):
+            assert 'editionTeams' not in replay(**args)
+            date='2026-12-'+str(n)
+            prior,_=fixture(n,date,'Kim/ Lane','Pair/ Opponent'+str(n),500,n,[None,None],1)
+            store('tennis-net/'+date,dict(date=date,matches=[prior]))
+        linked=replay(**args)
+        assert linked['ids']==[None,None,'ann','cara'],linked
+        proof=linked['editionTeams']['b']
+        assert proof['qualifier']['member']=='ann' and len(proof['qualifier']['priorWins'])==2
+        assert proof['singles']==[ids['id']]
+        for change in (dict(qual,qual=[['','Ann Kim','USA']]),dict(qual,withdrawn=qual['qual']),
+                       dict(qual,qual=qual['qual']+[['','Bur Kim','KOR']])):
+            assert 'editionTeams' not in replay(people_ids=only_partner,roster=roster(change))
+        store('singles-data/women',dict(players=people))
+        assert 'editionTeams' not in replay(**args)
+        store('singles-data/women',dict(players=[person,people[2]]))
+        saved=receipt(dict(fixtures={day+'|'+row['id']:linked}),day,{})
+        store('tennis-net/'+day+'-edition-teams',saved)
+        assert replay(**{**args,'game':dict(row,status='live',checkedAt=late)})['editionTeams']['b']==proof
+        store('ranking-bios',{person['url']:dict(person,tour='women',birthDate='1990-01-01')})
+        assert 'editionTeams' not in replay(**args)
+    print('PASS unranked qualifier identity, three distinct wins, nationality, withdrawal, collision, DOB, replay')
     print('PASS durable edition IDs, original timestamps, conflict and tamper rejection')
     print('PASS pre-match draw IDs, prior win, singles paths, unique entry roster, ordered sides and timestamps')
 
 test_edition_team()
+
+
+def test_profile_heading():
+    from collections import defaultdict
+    key=profiles['name_key']
+    def expand(names=None, **patch):
+        people={'one':dict(dict(displayName='Example Rina',name='Example R.',gender='women',
+                       country='JP',birthDate='2000-03-12',source='https://tennisexplorer.net/player/one/',
+                       checkedAt='2026-12-24T00:00:00Z'),**patch)}
+        names=dict(names or {})
+        profiles['expand_profile_names'](people,{'one':'women'},names,{key('Rina Example')},
+            defaultdict(set),{'one':{('example','r')}},{'one':{'2000-03-12'}},{'one':'JP'},'2026-12-24')
+        return names
+    assert expand()=={key('Rina Example'):'one'}
+    assert expand({key('Rina Example'):'another'})=={key('Rina Example'):None}
+    for change in [dict(displayName='Example Nina'),dict(displayName='Rina Else'),
+                   dict(countryConflict=True),dict(country='KR'),dict(gender='men'),dict(birthDate='2000-03-13'),
+                   dict(source='https://tennisexplorer.net/player/two/'),dict(checkedAt='2027-01-01T00:00:00Z')]:
+        assert not expand(**change)
+    print('PASS exact profile URL, full name, collisions, date of birth, country, tour and publication date')
+
+test_profile_heading()

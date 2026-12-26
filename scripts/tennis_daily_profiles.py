@@ -305,12 +305,12 @@ def archive_match(rows, receipts, archive, day, by_id, history):
                 continue
             final = status=='completed' and x[6] in (1,2) and x[7]
             history[slug].append(dict(id=mid,date=day,time=x[1],event=title,a=a,b=b,draw=x[10],
-                gender=x[15],side=1+pos//width,status=status,winner=x[6] if final else None,
+                gender=x[15],side=1+pos//width,member=pos%width,status=status,winner=x[6] if final else None,
                 score=x[7] if final else '',checkedAt=archive.get('updatedAt'),provider='Rallybook'))
     return summary,linked
 
 
-def entry_index(public):
+def entry_index(public, qualifiers=None):
     """Index dated entry ranks from archived and current draws, without guessing players."""
     catalog = {}
     current = optional(public/'daily/entry-ranks.json.gz')
@@ -352,6 +352,8 @@ def entry_index(public):
                 if not isinstance(week,str) or not isinstance(title,str) or not isinstance(players,list):
                     continue
                 key = gender, week, title.casefold()
+                if qualifiers is not None:
+                    qualifiers.pop(key,None)
                 if key in seen:
                     catalog[key] = None
                     continue
@@ -362,6 +364,15 @@ def entry_index(public):
                         continue
                     name, value = name_key(pair[0]), pair[1]
                     entries[name] = value if name and name not in entries and type(value) is int and 0<value<=10000 else None
+                # Unranked qualifiers are identity evidence only, never ranking values.
+                if legacy and qualifiers is not None:
+                    for item in raw.get('qual',[]):
+                        if (isinstance(item,list) and len(item)==3 and item[0]==''
+                                and isinstance(item[1],str) and isinstance(item[2],str)
+                                and re.fullmatch('[A-Z]{3}',item[2])):
+                            member = name_key(item[1])
+                            if member and sum(name_key(n)==member for n,_ in players if isinstance(n,str))==1:
+                                qualifiers.setdefault(key,{})[member] = item[2]
                 catalog[key] = (source, published.isoformat(), checked, entries)
     return catalog
 
@@ -503,7 +514,33 @@ def team_binding(row, raw, prior, board, proof, offset):
     return hashlib.sha256(json.dumps(data,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
-def replay_team(saved, row, raw, earlier, entry, odds, offset, partner, labels, family_ids, participants):
+def qualifier_profiles(public, registry, bios):
+    """Bind only corroborated player records from the same two retained directories."""
+    try:
+        # Shared site country map is a JSON object assigned to a single JS variable.
+        mapping = (public/'sports-country-codes.js').read_text(encoding='utf8')
+        countries = json.loads(mapping.removeprefix('window.RallybookSportsCountryCodes=').rstrip(';\n '))
+        stamp = dt.datetime.fromisoformat(registry['sourceUpdatedAt'])
+        if not stamp.tzinfo or not isinstance(countries,dict):
+            return {}
+    except (KeyError,OSError,ValueError,TypeError):
+        return {}
+    confirmed = {}
+    for key,p in registry.get('players',{}).items():
+        url = p.get('url','')
+        ref = PLAYER.fullmatch(url or '')
+        bio = bios.get(url,{})
+        if (not ref or p.get('id')!=key or key!=bio.get('id') or bio.get('url')!=url
+                or not p.get('birthDate') or p['birthDate']!=bio.get('birthDate')
+                or p.get('gender')!=bio.get('tour') or p.get('gender') not in TOURS
+                or not re.fullmatch('[A-Z]{2}',p.get('country') or '') or p['country']!=bio.get('country')
+                or not name_key(p.get('name')) or name_key(p['name'])!=name_key(bio.get('name'))):
+            continue
+        confirmed[ref[1]] = (name_key(p['name']),p['gender'],p['country'],stamp,countries)
+    return confirmed
+
+
+def replay_team(saved, row, raw, earlier, entry, odds, offset, partner, labels, family_ids, participants, qualifiers=None, profiles=None):
     """Recheck the original pre-start observations against today's exact source identities."""
     if not isinstance(saved,dict) or not entry:
         return
@@ -518,8 +555,10 @@ def replay_team(saved, row, raw, earlier, entry, odds, offset, partner, labels, 
             record, = [r for r in records if r.get('id')==key]
             return record
         board = unique(odds,saved['board'])
-        prior = [unique(earlier,k) for k in [saved['priorMatch'],*saved['singles']]]
-        if (len(prior)!=3 or len(saved['singlesCheckedAt'])!=2
+        wins = saved.get('qualifier',{}).get('priorWins',[])
+        prior = [unique(earlier,k) for k in [saved['priorMatch'],*saved['singles'],*(p[0] for p in wins)]]
+        count = 1 if wins else 2
+        if (len(saved['singles'])!=count or len(saved['singlesCheckedAt'])!=count
                 or saved['binding']!=team_binding(row,raw,prior,board,saved,offset)):
             return
         # Work on copies solely for identity matching. The live status,
@@ -535,24 +574,26 @@ def replay_team(saved, row, raw, earlier, entry, odds, offset, partner, labels, 
         scheduled = dict(at(row,saved['liveCheckedAt']),status='scheduled')
         receipt = dict(at(raw,saved['checkedAt']),final=None,notice=None,liveGames=None)
         offer = dict(at(board,saved['boardCheckedAt']),status='scheduled')
-        refs = [at(item,stamp) for item,stamp in zip(prior,[saved['priorCheckedAt'],*saved['singlesCheckedAt']])]
+        refs = [at(item,stamp) for item,stamp in zip(prior,[saved['priorCheckedAt'],*saved['singlesCheckedAt'],*(p[1] for p in wins)])]
         # Do not discard contradicting evidence from any other source record.
         refs.extend(item for item in earlier if item not in prior)
         equivalent = [offer if item is board else item for item in odds]
         result = edition_team_proof(scheduled,receipt,refs,entry,equivalent,offset,partner,
-                                    labels,family_ids,participants)
-        if result and result[0]==saved['memberIds'] and result[1]['teamId']==saved['teamId']:
+                                    labels,family_ids,participants,qualifiers,profiles)
+        if (result and result[0]==saved['memberIds'] and result[1]['teamId']==saved['teamId']
+                and result[1].get('qualifier')==saved.get('qualifier')):
             return result[0],saved
     except (KeyError,ValueError,TypeError,IndexError,OverflowError,AttributeError):
         return
 
 
-def edition_team_proof(row, raw, earlier, entry, odds, offset, partner, labels, family_ids, participants):
+def edition_team_proof(row, raw, earlier, entry, odds, offset, partner, labels, family_ids, participants, qualifiers=None, profiles=None):
     """Corroborate a missing doubles member without borrowing a singles rank.
 
     Require an independently linked partner, an exact draw with the same team
     ID in a previous win, both singles IDs from that edition and both full
-    names in its entry list. No name-only joins or inferred odds.
+    names in its entry list. An unranked qualifier instead requires a unique
+    global identity, a verified country and three distinct earlier team wins.
     """
     current = draw_receipt(raw)
     if (not current or not entry or raw['draw']!='doubles' or raw['gender']!=row['gender']
@@ -628,10 +669,27 @@ def edition_team_proof(row, raw, earlier, entry, odds, offset, partner, labels, 
                     winners.append((item['id'],item['checkedAt']))
     if not winners or len({key for key,_ in winners})!=len(winners):
         return
+    winners.sort(key=lambda win:win[0])
     ids, refs = [], []
+    qualifier = None
     for i,(surname,) in enumerate(names):
         options = participants & family_ids.get(surname,set())
         entries = [key for key in entry[3] if surname in key.split()]
+        if (not options and not partner[i] and not families_seen[(surname,)]
+                and len(entries)==1 and qualifiers and entries[0] in qualifiers
+                and len(family_ids.get(surname,set()))==1 and len(winners)>=3
+                and len({item['date'] for item in earlier if item.get('id') in dict(winners)})>=3):
+            slug = next(iter(family_ids[surname]))
+            profile = (profiles or {}).get(slug)
+            country = qualifiers[entries[0]]
+            if (not profile or profile[:2]!=(entries[0],row['gender']) or profile[3]>=start
+                    or profile[4].get(country.lower())!=profile[2] or entry[3][entries[0]] is not None
+                    or entries[0] not in labels[slug]):
+                return
+            qualifier=dict(member=slug,country=country,profileCheckedAt=profile[3].isoformat(),
+                           priorWins=[list(v) for v in winners[:-1]])
+            ids.append(slug)
+            continue
         if len(options)!=1 or len(entries)!=1 or not entry[3][entries[0]]:
             return
         slug = next(iter(options))
@@ -649,13 +707,189 @@ def edition_team_proof(row, raw, earlier, entry, odds, offset, partner, labels, 
                         entryDate=entry[1], entrySource=entry[0], entryCheckedAt=entry[2].isoformat(),
                         match=raw['id'], checkedAt=raw['checkedAt'], board=confirmations[0]['id'],
                         boardCheckedAt=confirmations[0]['checkedAt'], liveCheckedAt=row['checkedAt'], memberIds=ids)
+        extra = []
+        if qualifier:
+            proof['qualifier'] = qualifier
+            extra = [key for key,_ in qualifier['priorWins']]
         selected = [next(item for item in earlier if item['id']==ref)
-                    for ref in [proof['priorMatch'], *proof['singles']]]
+                    for ref in [proof['priorMatch'], *proof['singles'],*extra]]
         proof['binding'] = team_binding(row,raw,selected,confirmations[0],proof,offset)
         return ids,proof
 
 
-def build(public, today, *, stage=False, extra_board=None):
+def expand_profile_names(people, by_id, by_name, wanted, labels, short_labels, births, flags, today):
+    """Only index full names verified at the exact URL behind a short label."""
+    for slug, p in people.items():
+        if slug not in by_id or not isinstance(p,dict) or not isinstance(p.get('displayName'),str):
+            continue
+        try:
+            stamp=dt.datetime.fromisoformat(p['checkedAt'])
+            if not stamp.tzinfo or stamp.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()>today:
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
+        short=tokens(p.get('name') or '')
+        full=tokens(p['displayName'])
+        tour=p.get('gender')
+        key=name_key(p['displayName'])
+        if (not key or len(full)!=2 or len(short)!=2 or len(short[1])!=1
+                or tuple(sorted(short)) not in short_labels[slug]
+                or full[0]!=short[0] or full[1][0]!=short[1]
+                or p.get('source')!='https://tennisexplorer.net/player/'+slug+'/'
+                or tour not in TOURS or by_id[slug] not in ('',tour)
+                or p.get('countryConflict') or len(births[slug])>1
+                or (flags.get(slug) and p.get('country') and flags[slug]!=p['country'])
+                or (births[slug] and p.get('birthDate') not in births[slug])
+                or (labels[slug] and key not in labels[slug])):
+            continue
+        by_id[slug]=tour
+        if key in wanted:
+            by_name[key]=slug if by_name.get(key,slug)==slug else None
+
+
+def source_member_links(boards, bindings, by_id, by_name, team_sources):
+    """Navigation only. Never join a bookmaker row to a result, price or rank."""
+    editions,teams,rosters=defaultdict(set),defaultdict(set),defaultdict(set)
+    evidence=defaultdict(list)
+    confirmed_days=defaultdict(set)
+    draws=defaultdict(set)
+    def team(label):
+        return tuple(tokens(x.strip()) for x in label.split('/'))
+    for day,live,event,raw in team_sources:
+        receipt=draw_receipt(raw)
+        if not receipt or raw['draw']!='doubles' or raw['date']!=day or not raw['title'].endswith(' ITF'):
+            continue
+        title=raw['title'][:-4]
+        gender=raw['gender']
+        base=re.sub(r' [1-9][0-9]{0,2}$','',title)
+        if not re.fullmatch(r'[MW][1-9][0-9]* '+re.escape(title),event):
+            continue
+        scope=(dt.date.fromisoformat(day).isocalendar()[:2],gender,event.split(' ',1)[0],base.casefold())
+        editions[scope].add(raw['tournament'])
+        draws[scope[0],gender,raw['tournament']].add(scope)
+        fixture=bindings.get(day+'|'+live,{})
+        slots=fixture.get('ids',[])
+        for i,side in enumerate('ab'):
+            group=team(raw[side])
+            tid=receipt[2][i]
+            key=(scope,group)
+            teams[key].add(tid)
+            rosters[scope,tid].add(group)
+            if (len(slots)==4 and fixture.get('gender')==gender and fixture.get('title')==event
+                    and all(fixture.get(k)==raw[k] for k in 'ab')):
+                evidence[key].append((day,tuple(slots[i*2:i*2+2])))
+    # The same team ID may occur in a draw on a day with no LTA snapshot.
+    # Count the appearance, not a match or a result. Require a separate
+    # complete two-player binding from the registry in that exact edition.
+    for day,docs in boards.items():
+        week=dt.date.fromisoformat(day).isocalendar()[:2]
+        for raw in docs.get('tennis-net',{}).get('matches',[]):
+            receipt=draw_receipt(raw)
+            if not receipt or raw['date']!=day or raw['draw']!='doubles' or raw.get('notice'):
+                continue
+            options=draws.get((week,raw['gender'],raw['tournament']),set())
+            if len(options)!=1:continue
+            scope=next(iter(options))
+            for i,side in enumerate('ab'):
+                group=team(raw[side])
+                tid=receipt[2][i]
+                teams[scope,group].add(tid)
+                rosters[scope,tid].add(group)
+                confirmed_days[scope,group].add(day)
+
+    def pair(scope,group,day):
+        key=(scope,group)
+        if (len(group)==2 and len(set(group))==2 and len(teams[key])==1
+                and len(rosters[scope,next(iter(teams[key]))])==1):
+            prior=[(date,ids) for date,ids in evidence[key] if date<=day]
+            proofs={ids for _,ids in prior if all(ids)}
+            if len(proofs)==1 and len({d for d in confirmed_days[key] if d<=day})>=2:
+                ids=next(iter(proofs))
+                if (all(by_id.get(i)==scope[1] for i in ids)
+                        and all(not i or i==ids[j] for _,v in prior for j,i in enumerate(v))):
+                    return ids
+        return None,None
+    links, listings={},defaultdict(list)
+    for day,docs in boards.items():
+        week=dt.date.fromisoformat(day).isocalendar()[:2]
+        rows=docs.get('moviodds-daily',{}).get('matches',[])
+        seen=defaultdict(int)
+        for m in rows:
+            seen[m.get('id')]+=1
+        for m in rows:
+            mid=m.get('id') or ''
+            if (not re.fullmatch(r'mo-tennis-[1-9][0-9]*-[a-f0-9]+',mid) or seen[mid]!=1
+                    or m.get('provider')!='MoviOdds' or m.get('supplemental') is not True or m.get('date')!=day
+                    or m.get('source')!='https://moviodds.com/odds?sport=tennis'
+                    or not all(isinstance(m.get(k),str) and m[k] for k in ('a','b','competition','start','checkedAt'))):
+                continue
+            try:
+                when=dt.datetime.fromisoformat(m['start'])
+                local=when.astimezone(dt.timezone(dt.timedelta(hours=7)))
+                if (not when.tzinfo or not dt.datetime.fromisoformat(m['checkedAt']).tzinfo
+                        or local.date().isoformat()!=day or local.strftime('%H:%M')!=m.get('time')):
+                    continue
+            except (ValueError,TypeError):
+                continue
+            title=m['competition']
+            tag=re.fullmatch(r'([WM][1-9][0-9]*) (.+) ([WM])D',title)
+            if tag and tag[1][0]==tag[3] and not m.get('isQualifying'):
+                gender='women' if tag[3]=='W' else 'men'
+                scope=(week,gender,tag[1],tag[2].casefold())
+                if len(editions[scope])!=1 or m.get('gender') not in ('',None,gender) or m.get('discipline') not in ('',None,'doubles'):
+                    continue
+                slots=[i for k in 'ab' for i in pair(scope,team(m[k]),day)]
+                draw='doubles'
+            elif '/' not in m['a']+m['b'] and m.get('discipline') in (None,'','singles'):
+                slots=[by_name.get(name_key(m[k])) for k in 'ab']
+                tours={by_id.get(i) for i in slots if i}
+                if len(tours)!=1 or not tours<=set(TOURS):
+                    continue
+                gender=next(iter(tours))
+                if (m.get('gender') not in (None,'',gender)
+                        or gender=='men' and re.search(r'^W\d+ |\bWomen\b| WS$',title)
+                        or gender=='women' and re.search(r'^M\d+ |\bMen\b| MS$',title)):
+                    continue
+                draw='singles'
+            else:
+                continue
+            resolved=[v for v in slots if v]
+            if not resolved or len(resolved)!=len(set(resolved)):
+                continue
+            links[day+'|'+mid]=dict(date=day,start=m['start'],title=title,a=m['a'],b=m['b'],
+                                    ids=slots,gender=gender,draw=draw)
+            width=len(slots)//2
+            for pos,slug in enumerate(slots):
+                if slug:
+                    listings[slug].append(dict(id=mid,date=day,time=m['time'],event=title,a=m['a'],b=m['b'],
+                        side=1+pos//width,member=pos%width,draw=draw,gender=gender,provider='MoviOdds',
+                        checkedAt=m['checkedAt']))
+    return links,dict(listings)
+
+
+
+def profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people):
+    """Private lookup candidates. A probe cannot create a player binding."""
+    target=set()
+    tomorrow=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
+    for day in (today,tomorrow):
+        for match in boards.get(day,{}).get('moviodds-daily',{}).get('matches',[]):
+            if (match.get('provider')!='MoviOdds' or match.get('date')!=day
+                    or not match.get('supplemental') or match.get('source')!='https://moviodds.com/odds?sport=tennis'):
+                continue
+            for side in 'ab':
+                full=tokens(match.get(side) or '')
+                if len(full)==2 and name_key(match[side]) and name_key(match[side]) not in by_name:
+                    target.add((full[1],full[0][0]))
+    result={}
+    for slug,name in short_names.items():
+        if (tokens(name) in target and not labels[slug] and by_id.get(slug) in TOURS
+                and slug not in people and len(births[slug])<=1):
+            result[slug]=dict(name=name,country=flags.get(slug),birthDate=next(iter(births[slug]),None))
+    return result
+
+
+def build(public, today, *, stage=False, extra_board=None, check_profiles=False):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
     wanted = set()
@@ -732,12 +966,15 @@ def build(public, today, *, stage=False, extra_board=None):
             if match := PLAYER.fullmatch(p.get('url') or ''):
                 rank(match[1], 'singles', p.get('rank'), p.get('rankDate') or singles.get('rankDate'),
                      'Rallybook', p.get('points'))
-    for url, p in optional(public / 'ranking-bios.json.gz').items():
+    bios = optional(public / 'ranking-bios.json.gz')
+    for url, p in bios.items():
         add(url, p, p.get('tour'))
     for folder in ('doubles-data', 'careers'):
         registry = optional(public / folder / 'index.json.gz')
         if folder == 'doubles-data':
             pairs = team_archive(registry)
+            profiles = qualifier_profiles(public,registry,bios)
+            del bios
         for p in registry.get('players', {}).values():
             add(p.get('url'), p, p.get('gender') or (p.get('native') or {}).get('gender'))
 
@@ -846,7 +1083,10 @@ def build(public, today, *, stage=False, extra_board=None):
                 families[words[-1]].add(slug)
     cards, bindings, history, days = {}, {}, defaultdict(list), {}
     verified = {}
-    for slug, person in optional(public/'tennis-net/profiles.json.gz').items():
+    team_sources=[]
+    people=optional(public/'tennis-net/profiles.json.gz')
+    expand_profile_names(people,by_id,by_name,wanted,labels,short_labels,births,flags,today)
+    for slug, person in people.items():
         if (person.get('source') == 'https://tennisexplorer.net/player/'+slug+'/'
                 and by_id.get(slug) == person.get('gender')
                 and (name_key(person.get('name')) in labels[slug] or
@@ -857,9 +1097,11 @@ def build(public, today, *, stage=False, extra_board=None):
                 births[slug].add(person['birthDate'])
             if person.get('country'):
                 flags[slug]=person['country']
-    entries = entry_index(public)
+    qualifiers = {}
+    entries = entry_index(public,qualifiers)
     edition = defaultdict(set)
     prior_draws = defaultdict(list)
+    earlier_teams = defaultdict(list)
     for day, docs in sorted(boards.items()):
         live = docs.get('live-tennis-daily', {})
         rows = [r for r in live.get('matches', []) if r.get('date') == day and r.get('provider') == 'LiveTennisAPI']
@@ -876,6 +1118,9 @@ def build(public, today, *, stage=False, extra_board=None):
         draws = {x['id']:net_by_id[x['originId']] for x in receipts if net_by_id.get(x['originId'])
                  and x.get('liveStart')==x.get('start') and x['a']==net_by_id[x['originId']]['a']
                  and x['b']==net_by_id[x['originId']]['b']}
+        team_sources.extend((day,x['id'],x['competition'],net_by_id[x['originId']])
+                            for x in receipts if x.get('draw')=='doubles' and net_by_id.get(x['originId'])
+                            and x['id'].startswith('lta-tennis-'))
         reconcile_listings(rows,receipts)
         old = optional(public/'daily/dates'/(day+'.json.gz')) if receipts else {}
         previous,prior_links = archive_match(rows,receipts,old,day,by_id,history)
@@ -982,8 +1227,23 @@ def build(public, today, *, stage=False, extra_board=None):
                             and sum(bool(x) for x in ids[offset:offset+2])==1):
                         week = dt.date.fromisocalendar(*monday,1).isoformat()
                         entry = entries.get((gender,week,numbered[1].casefold()))
-                        args = (row,draws[mid],prior_draws[monday,gender,event],entry,odds,offset,
-                                ids[offset:offset+2],labels,families,edition[monday,gender,event])
+                        draws_before = prior_draws[monday,gender,event]
+                        # Additional same-draw wins may lack an exact LTA clock. They
+                        # corroborate the provider team ID only. Keep the mandatory
+                        # independent, time-matched prior round as the anchor.
+                        own = draws[mid]
+                        roster = qualifiers.get((gender,week,numbered[1].casefold()))
+                        missing = tokens(members[offset+ids[offset:offset+2].index(None)])
+                        if (len(missing)==1 and roster and any(missing[0] in key.split() for key in roster)
+                                and not families.get(missing[0],set()) & edition[monday,gender,event]):
+                            extra = earlier_teams[monday,gender,own['tournament']]
+                            anchor = [x for x in draws_before if x['tournament']==own['tournament']
+                                      and x.get('final') and row['ab'[offset//2]] in (x['a'],x['b'])]
+                            if anchor:
+                                draws_before = draws_before+[x for x in extra if x not in draws_before]
+                        args = (row,own,draws_before,entry,odds,offset,
+                                ids[offset:offset+2],labels,families,edition[monday,gender,event],
+                                roster,profiles)
                         saved_side = saved_teams.get(mid)
                         if isinstance(saved_side,dict) and ('a' if offset==0 else 'b') in saved_side:
                             corroborated = replay_team(saved_side['a' if offset==0 else 'b'],*args)
@@ -1041,7 +1301,7 @@ def build(public, today, *, stage=False, extra_board=None):
                 if not score and row.get('archivedScore'):
                     winner, score = row['archivedScore']
                 history[slug].append(dict(id=mid,date=day,time=row.get('time'),event=event,
-                    a=row['a'],b=row['b'],side=1+pos//width,draw=draw,gender=gender,
+                    a=row['a'],b=row['b'],side=1+pos//width,member=pos%width,draw=draw,gender=gender,
                     status=row.get('status'),winner=winner,
                     score=score,provider=row.get('resultSource',row.get('provider')),checkedAt=row.get('checkedAt')))
                 # Source ranks are dated observations only. Do not treat them
@@ -1050,6 +1310,9 @@ def build(public, today, *, stage=False, extra_board=None):
                 if width == 1 and len(values) == 2 and values[pos]:
                     v = values[pos]
                     rank(slug, draw, v.get('rank'), (v.get('checkedAt') or '')[:10], 'LiveTennisAPI')
+        for item in net_by_id.values():
+            if item and item.get('draw')=='doubles' and item.get('tournament') and item.get('gender') in TOURS:
+                earlier_teams[monday,item['gender'],item['tournament']].append(item)
         for item in rows:
             raw = draws.get(item['id'])
             if (raw and item.get('provider')=='LiveTennisAPI' and item.get('isQualifying') is False
@@ -1083,6 +1346,9 @@ def build(public, today, *, stage=False, extra_board=None):
             canonical=short_names.get(slug)
         cards[slug] = dict(name=verified.get(slug,{}).get('displayName') or canonical, country=flags.get(slug),
                            birthDate=born, ranks=ranks.get(slug, {}), net=verified.get(slug))
+    if check_profiles:
+        result['probes']=profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people)
+    result['sourceMembers'],listings=source_member_links(boards,bindings,by_id,by_name,team_sources)
     result['sources'] = {day:dict(odds='moviodds-daily' in docs,live='live-tennis-daily' in docs)
                          for day,docs in boards.items()}
     result.update(outlookDays=90, cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
@@ -1092,6 +1358,9 @@ def build(public, today, *, stage=False, extra_board=None):
         target = public / 'careers/index.json.gz'
         careers = read(target)
         careers['dailyByAthlete'] = dict(history)
+        careers['sourceListings'] = listings
+        careers['dailyNames'] = {slug:dict(name=c['name'],gender=by_id.get(slug))
+                                 for slug,c in cards.items() if c.get('name') and (slug in history or slug in listings)}
         careers['netProfiles'] = verified
         careers['latestRanks'] = {slug: info for slug, info in ranks.items()
                                   if any(r['source'] != 'Rallybook' for r in info.values())}

@@ -183,3 +183,14 @@ for replacement in [dict(stored, date='2020-01-01'),dict(stored, receipts={}),
     else:
         raise AssertionError('overwrote an existing identity observation')
 print('PASS edition receipt persistence, date, removal and overwrite guards')
+
+# Probes only claim idle near-term slots. Neither a name nor the probe
+# response itself creates a Daily binding without rechecking the directory.
+directory=dict(fixtures={},cards={},byId={s:'women' for s in ('alpha','bravo','charlie','delta')})
+directory['probes']={s:dict(name='Smith A.') for s in directory['byId']}
+claimed=[]
+q=list(net['profile_queue'](directory,{'alpha':dict(checkedAt=stamp)},today,
+                             attempt=lambda slug,hours:claimed.append((slug,hours)) or True))
+assert q==[('bravo',set(),''),('charlie',set(),'')]
+assert claimed==[('profile:bravo',24),('profile:charlie',24)]
+print('PASS no alias injection, existing candidate exclusion and profile lookup ceiling')
