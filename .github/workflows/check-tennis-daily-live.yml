@@ -4,6 +4,13 @@ on:
     paths:
       - '.github/workflows/check-tennis-daily-live.yml'
       - 'tests/tennis-daily-live.cjs'
+      - 'dist/daily.js'
+      - 'dist/players-directory.js'
+      - 'scripts/tennis_daily_profiles.py'
+      - 'scripts/tennis-net.py'
+      - 'scripts/tennis-net-schedule-test.py'
+      - 'scripts/check-tennis-links.py'
+      - 'scripts/check-tennis-profile-origin.cjs'
   push:
     branches: [main]
     paths:
@@ -27,7 +34,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: tests
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tests/tennis-daily-live.cjs
+            /scripts/
+            /dist/players-directory.js
+            /dist/history-controls.js
+            /dist/career-high-resolver.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-tennis-links.py
+      - run: node scripts/check-tennis-profile-origin.cjs
       - run: node --check tests/tennis-daily-live.cjs
       - run: node tests/tennis-daily-live.cjs --self-test
   browser:

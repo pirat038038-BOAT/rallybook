@@ -293,6 +293,9 @@ def profile(raw, slug, expected, gender, now):
     fields = {}
     for detail in table[0].xpath('.//div[@class="date"]'):
         label, _, val = text(detail).partition(': ')
+        if (label in fields and fields[label]!=val and
+                (label in ('Sex','Country','Age','Plays','Height','Weight') or label.startswith('Current/Highest rank - '))):
+            raise ValueError('Conflicting profile fields')
         fields[label] = val
     if fields.get('Sex') != {'men':'man','women':'woman'}.get(gender):
         raise ValueError('Profile tour mismatch')
@@ -306,7 +309,7 @@ def profile(raw, slug, expected, gender, now):
     age = re.search(r'\((\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\)',fields.get('Age',''))
     if age:
         born = dt.date(int(age[3]),int(age[2]),int(age[1])).isoformat()
-        if expected.get('birthDate') and born != expected['birthDate']:
+        if not '1900-01-01'<=born<=now.date().isoformat() or (expected.get('birthDate') and born != expected['birthDate']):
             raise ValueError('Profile birthday mismatch')
         record['birthDate']=born
     if country and prior and prior != country:
@@ -322,9 +325,11 @@ def profile(raw, slug, expected, gender, now):
     for draw in ('singles','doubles'):
         value=fields.get('Current/Highest rank - '+draw,'')
         v=re.fullmatch(r'(\d{1,4}|-)\.? / (\d{1,4})\.',value)
-        if v and int(v[2])>0:
+        if v:
+            if int(v[2])<=0 or (v[1].isdigit() and int(v[1])<int(v[2])):
+                raise ValueError('Inconsistent current and highest rank')
             record['high'][draw]=int(v[2])
-            if v[1].isdigit() and int(v[1])>0:
+            if v[1].isdigit():
                 record['reported'][draw]=int(v[1])
     history = {}
     for block in doc.xpath('//div[starts-with(@id,"matches-")]'):
@@ -351,9 +356,47 @@ def profile(raw, slug, expected, gender, now):
             if date > now.date() or not text(score[0]):
                 continue
             a,b = [x.get('title') or text(x) for x in sides]
-            history[path]=dict(date=date.isoformat(),draw=draw,event=event,a=a,b=b,score=text(score[0]),
-                               round=row.xpath('string(./td[@class="round"])').strip())
+            match=dict(date=date.isoformat(),draw=draw,event=event,a=a,b=b,score=text(score[0]),
+                       round=row.xpath('string(./td[@class="round"])').strip())
+            if path in history and match!=history[path]:
+                raise ValueError('Duplicate profile match with different evidence')
+            history[path]=match
     return record,history
+
+
+def verified_profile_update(prior, record):
+    """Keep last good receipt on partial responses. Never re-date old ranks."""
+    checked=dt.datetime.fromisoformat(record['checkedAt'])
+    if not checked.tzinfo:
+        raise ValueError('Undated profile')
+    if not prior:
+        return record
+    saved=dt.datetime.fromisoformat(prior['checkedAt'])
+    if not saved.tzinfo or checked<=saved:
+        raise ValueError('Non-increasing profile timestamp')
+    for field in ('source','gender','birthDate','country','hand'):
+        if prior.get(field) and prior[field]!=record.get(field):
+            raise ValueError('Missing or conflicting profile identity')
+    if (name_key(prior['name'])!=name_key(record['name']) or
+            (not name_key(prior['name']) and prior['name']!=record['name']) or
+            (prior.get('displayName') and name_key(prior['displayName'])!=name_key(record.get('displayName')))):
+        raise ValueError('Different profile name')
+    if any(prior.get(k) and not record.get(k) for k in ('heightCm','weightKg')):
+        raise ValueError('Incomplete profile measurements')
+    if prior.get('countryConflict'):
+        record['countryConflict']=True
+    for draw, best in prior['high'].items():
+        if draw not in record['high'] or record['high'][draw]>best:
+            raise ValueError('Missing or conflicting career high')
+    # A dash paired with a verified career high means no current ranking.
+    # Preserve the previous observation separately, outside the current draw.
+    previous=dict(prior.get('lastRanked',{}))
+    for draw, rank in prior['reported'].items():
+        if draw not in record['reported']:
+            previous[draw]=dict(rank=rank,checkedAt=prior['checkedAt'])
+    if previous:
+        record['lastRanked']=previous
+    return record
 
 
 def profile_queue(directory, profiles, today, *, now=None, attempt=None):
@@ -381,6 +424,15 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
             if binding.get('names'):
                 aliases[slug].add(binding['names'][i])
             stored=profiles.get(slug,{}).get('checkedAt','')
+            if now is not None and slug in profiles:
+                # A lost or older scheduler checkpoint must not cause a
+                # duplicate request for a profile we have just verified.
+                try:
+                    stamp=dt.datetime.fromisoformat(stored)
+                    if not stamp.tzinfo or now-stamp<dt.timedelta(hours=168):
+                        continue
+                except (TypeError,ValueError):
+                    continue
             rank=directory['cards'][slug].get('ranks',{}).get(draw) or {}
             ranked=type(rank.get('rank')) is int and 0<rank['rank']<=10000
             current=ranked and monday.isoformat()<=(rank.get('date') or '')<=today.isoformat()
@@ -454,16 +506,21 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
                 # abbreviated database key across weekly rechecks.
                 expected.update(name=prior['name'],aliases=[])
             record, history = profile(request('/player/'+slug+'/'),slug,expected,directory['byId'][slug],now)
-            if prior.get('displayName') and name_key(prior['displayName'])!=name_key(record.get('displayName')):
-                continue
+            record=verified_profile_update(prior,record)
             if probe and not record.get('displayName'):
                 continue
             # Store separately by initial, so viewing one profile doesn't read the entire history.
             bucket = BASE+'history-'+slug[0]+'.json.gz'
-            if bucket not in batches:
-                batches[bucket]=load(read,bucket)
-            retained = batches[bucket].setdefault(slug,{})
-            retained.update(history)
+            batch=batches[bucket] if bucket in batches else load(read,bucket)
+            retained=batch.get(slug,{})
+            if len(retained)<prior.get('history',0):
+                raise ValueError('Incomplete stored profile history')
+            # Never replace an archived outcome or swap its participants
+            # based on a later response for the same match URL.
+            for path_id, match in history.items():
+                retained.setdefault(path_id,match)
+            batch[slug]=retained
+            batches[bucket]=batch
             record['history']=len(retained)
             profiles[slug]=record
         except PermissionError:
