@@ -17,40 +17,55 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
 #sport-picker a:hover{border-color:#acf1c8}
 #sport-picker small{color:inherit;opacity:.84}
 #sport-picker svg{grid-row:span 2;width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
-.workspace-columns{display:grid;grid-template-columns:minmax(315px,29%) minmax(0,1fr);gap:22px}
-.workspace-columns>*{min-width:0}
-.home-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:16px 2px 10px}
+.sports-home #open-research{
+ display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:8px 14px;margin-left:auto;
+ border:1px solid #83bab4;border-radius:9px;background:#19474c;color:#d8fff0;font-weight:650
+}
+.sports-home #open-research:hover,.sports-home #open-research:focus-visible{background:#295e61;text-decoration:none}
+#open-research span{font-size:17px;line-height:1}
+#fixtures{scroll-margin-top:12px}
+.home-heading,.home-heading nav,.games-tools,.day-controls{display:flex;align-items:center;flex-wrap:wrap}
+.home-heading{justify-content:space-between;gap:8px;margin:18px 0 12px}
+.home-heading nav{gap:10px 18px}
 .home-heading h2{margin:0;font-size:21px;letter-spacing:-.025em}
 .home-heading a,#all-games{font-size:14px;font-weight:600;white-space:nowrap}
-.home-heading h2 span{font-weight:500;color:#4e696c;font-size:16px}
+.sports-home .home-heading #league-quick{margin:0;padding:8px 14px}
 .games-card{border:1px solid var(--rule);border-radius:14px;background:white;overflow:hidden}
-.day-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 14px 4px;font-weight:650}
+.games-tools{justify-content:space-between;gap:8px 20px;padding:14px 18px 12px}
+.day-controls{gap:8px;font-weight:650}
 .day-controls small{font-weight:400}
-.day-controls input,.day-controls button{border-radius:8px;border:1px solid #b2c8c7;color:var(--ink);background:white;min-width:0;font:inherit;padding:6px}
+.day-controls input,.day-controls button{border-radius:8px;border:1px solid #b2c8c7;color:var(--ink);background:white;min-width:0;font:inherit;padding:6px 10px;min-height:38px}
 .day-controls input{flex:1}
-.day-controls button{cursor:pointer;font-size:19px;line-height:1.1;width:36px}
-#games-state{padding:5px 14px 12px;margin:0;color:#52696e;font-size:13px}
+.day-controls button{cursor:pointer;font-size:19px;line-height:1.1;width:38px}
+#games-state{margin:0;color:#52696e;font-size:13px}
 #games-state[data-warn]{color:#84491a}
-#games-list{padding:0;margin:0;list-style:none;max-height:540px;overflow:auto;scrollbar-width:thin}
+#games-list{padding:0;margin:0;list-style:none;max-height:clamp(340px,55vh,660px);overflow:auto;scrollbar-width:thin}
 #games-list:focus-visible{outline-offset:-3px}
-#games-list li{border-top:1px solid #e4ecec;padding:10px 15px}
-#games-list li small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;color:#506568}
-#games-list li div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
-#games-list li strong{font-size:14px;font-weight:600;white-space:pre-line}
-#games-list li span{font-size:13px;text-align:right;white-space:pre-line;color:var(--accent);font-weight:650;max-width:106px}
-#all-games{display:block;border-top:1px solid var(--rule);padding:12px 16px}
-#research-frame{width:100%;height:740px;display:block;border:0}
-#workspace-status{padding:20px;background:white;border-radius:14px}
+#games-list li{display:grid;grid-template-columns:minmax(0,26%) minmax(0,1fr) 120px;align-items:center;gap:5px 16px;border-top:1px solid #e4ecec;padding:13px 18px}
+#games-list li:hover{background:#f4faf8}
+#games-list li small{font-size:13px;color:#536d71}
+#games-list li small b{font-weight:650;color:#173c41}
+#games-list li>small:not(:first-child){grid-column:1/-1}
+#games-list li div{display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,auto) minmax(0,1fr);align-items:center;gap:10px}
+#games-list li strong{font-size:15px;font-weight:600}
+#games-list li strong:first-child{text-align:right}
+.game-score{font-size:16px;font-weight:700;white-space:nowrap;color:#096253;text-align:center}
+.game-state{font-size:13px;text-align:right;color:#566c70}
+#games-list [data-state=completed] .game-state{color:#065d50}
+#games-list [data-state=live] .game-state{color:#aa4217;font-weight:700}
+#all-games{display:block;border-top:1px solid var(--rule);padding:12px 18px}
 .sports-home .quick{margin:16px 0}
-@media(max-width:940px){
- .workspace-columns{grid-template-columns:minmax(0,1fr);gap:0}
- #games-list{max-height:188px}
+@media(max-width:1080px){
+ .sports-home>header nav{order:3;width:100%;gap:6px 16px}
  #sport-picker a{gap:0 5px;font-size:14px}
  #sport-picker svg{width:22px;height:22px}
+ #games-list li{grid-template-columns:minmax(0,24%) minmax(0,1fr) 94px;gap:5px 12px}
 }
-@media(max-width:700px){
- .sports-home>header{gap:6px;padding:9px 12px}
- .sports-home>header nav{gap:6px 12px}
+@media(max-width:760px){
+ .sports-home>header{gap:8px 4px;padding:10px 12px}
+ .sports-home h1{font-size:19px}
+ .sports-home #open-research{gap:5px;font-size:13px;padding:7px 9px}
+ .sports-home>header nav{gap:6px 15px}
  .sports-home>header nav a:nth-child(n+4){display:none}
  .sports-home>header nav a{font-size:13px}
  .sports-home #rb-global-nav{padding:5px 12px;flex-wrap:wrap}
@@ -59,16 +74,29 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
  #sport-picker{padding:6px;gap:4px;border-radius:10px}
  #sport-picker a{grid-template-columns:1fr;font-size:clamp(10px,2.95vw,14px);justify-items:center;gap:3px;padding:6px 0;border-radius:6px}
  #sport-picker small{display:none}
- .home-heading{margin:10px 2px 6px}
+ .home-heading{margin:13px 2px 10px}
  .home-heading h2{font-size:18px}
- .home-heading h2 span{font-size:14px}
  .home-heading a,#all-games{font-size:13px}
- .day-controls{padding:9px 10px 4px;font-size:14px}
- #games-list{max-height:150px}
- #games-list li{padding:7px 10px}
- #games-state{padding:4px 10px 8px}
- #all-games{padding:8px 10px}
+ .home-heading nav{gap:10px}
+ .sports-home .home-heading #league-quick{padding:7px 10px}
+ .games-tools{padding:10px 12px}
+ .day-controls{width:100%;font-size:14px}
+ .day-controls input{max-width:190px}
+ #games-list{max-height:58vh}
+ #games-list li{grid-template-columns:minmax(0,1fr) auto;gap:7px 8px;padding:12px}
+ #games-list li div{grid-column:1/-1;grid-row:2;gap:7px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ #games-list li strong:first-child{text-align:left}
+ #games-list li strong{font-size:14px}
+ #games-list li small,.game-state{font-size:12px}
+ .game-score{grid-column:2;grid-row:1/3;max-width:110px;white-space:normal;text-align:right}
+ .game-state{grid-column:2;grid-row:1}
+ #all-games{padding:10px 12px}
  #home-dashboard{padding:12px}
+}
+@media(max-width:350px){
+ .sports-home h1{font-size:17px}
+ #open-research svg{display:none}
+ #sport-picker a{font-size:9px}
 }
 #home-badminton{background:#f0f8f5;border-top:1px solid var(--rule);padding:9px 14px;font-size:13px}
 #home-badminton small{font-size:inherit;display:block}
@@ -93,12 +121,6 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
  .sports-home .league-quick,#dashboard-quick{font-size:13px;padding:10px}
  #home-dashboard th:has(.league-row-link){padding-inline:5px}
 }
-#source-hub{display:grid;gap:2px;margin-top:10px;padding:12px 16px;background:#ddf4eb;border-radius:12px;text-decoration:none}
-#source-hub strong{display:flex;justify-content:space-between}
-#source-hub:hover strong{text-decoration:underline}
-#hub-caption{font-size:13px;color:#355754}
-@media(max-width:940px){#source-hub{padding:8px 12px;margin-top:7px}#hub-caption{display:none}}
-
 #home-badminton [data-badminton-empty],#home-badminton [data-badminton-calendar]{margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--rule)}
 #home-badminton [data-badminton-calendar],#home-badminton [data-badminton-empty] nav{display:flex;flex-wrap:wrap;gap:5px 10px}
 #home-badminton [data-badminton-empty] nav{margin-top:6px}

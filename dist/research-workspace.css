@@ -6,6 +6,14 @@ body.research-workspace{background:var(--paper);color:var(--ink);font:15px/1.55 
 header{align-items:center;padding:11px 22px;background:#103339;font-size:14px;gap:12px 24px}
 header strong{color:#a8efca;font-size:19px;margin-right:12px}
 header a{text-decoration:none}
+.research-header{gap:8px 18px;padding-block:9px}
+.research-header nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px}
+.research-header a{display:inline-flex;align-items:center;min-height:36px}
+.research-header a:focus-visible{outline-color:#acf1c8}
+.research-header .research-shortcuts{margin-left:auto}
+#together-link::before{content:"←";margin-right:6px}
+#db-supplement{padding:5px 12px;background:#dff6e9;color:#07473f;border-radius:8px;font-weight:650}
+.research-catalog-link{display:inline-block;margin-top:13px}
 a{color:var(--teal);text-underline-offset:3px}
 a:hover{text-decoration:underline}
 :focus-visible{outline:3px solid #1575ce;outline-offset:2px}
@@ -96,7 +104,11 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
 }
 @media(max-width:720px){
  header{padding:10px 12px;gap:4px 14px;font-size:13px}
- body:has(.sport-tabs) header a:nth-of-type(2),header a:nth-of-type(3){display:none}
+ .research-header{gap:4px 8px;justify-content:space-between}
+ .research-header strong{margin:0}
+ .research-header nav{gap:8px}
+ .research-header .research-shortcuts{display:none}
+ #db-supplement{padding-inline:8px}
  header strong{font-size:16px}
  #rb-global-nav{flex-wrap:wrap}
  #rb-global-nav>details[open]{flex-basis:100%}
@@ -118,10 +130,14 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
  .research-workspace h2{font-size:19px}
  .row button{white-space:normal}
 }
-/* On the shared home page the parent supplies the header and sport picker. */
-body.within-home>header,body.within-home #rb-global-nav,body.within-home .hero{display:none}
-body.within-home>main{margin:0 auto;padding:0}
-.within-home #research-view-v37{margin-top:0}
-body.within-home.research-sidebar-mounted #rb-sidebar{margin:0 0 10px;width:100%;float:none;position:relative;top:auto;max-height:440px}
-body.within-home.research-sidebar-mounted.rb-sidebar-open>main{margin-left:0!important;max-width:100%!important}
-.within-home .scroll{max-height:510px}
+@media(max-width:440px){
+ .research-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:relative;text-align:center}
+ .research-toolbar>a,#research-options summary{line-height:36px}
+ #research-options{margin-left:0}
+ #research-options>div{right:0;top:100%;text-align:left}
+}
+@media(max-width:359px){
+ .hero{padding-inline:8px}
+ .sport-tabs{gap:2px}
+ .sport-tabs .research-sport-card{padding-inline:0}
+}
