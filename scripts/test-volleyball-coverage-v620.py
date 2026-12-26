@@ -250,4 +250,39 @@ class CoverageTest(unittest.TestCase):
         ambiguous=build_priority({"byCompetition":[group]},duplicate)
         self.assertEqual(ambiguous["candidateLeaguesObserved"],0)
 
+    def test_all_competition_scopes_cannot_hide_behind_global_average(self):
+        from volleyball_coverage_target_v412 import competition_scope_targets
+        def group(name, a, m, na=0):
+            return dict(provider="Example", country="Italy", competition=name, gender="men",
+                        matches=a+m+na, columns={"rankA":dict(available=a,missing=m,notApplicable=na)})
+        big, small = group("Big", 90, 0), group("Small", 0, 10)
+        source = {"matches":100,"byCompetition":[big,small]}
+        columns = {"rankA":{"available":90,"applicable":100,"sourceRoutes":["official table"]}}
+        r = competition_scope_targets(source,columns)
+        self.assertEqual(r["state"],"below_target")
+        self.assertEqual(r["scopeCount"],2)
+        self.assertEqual(r["belowTargetScopes"],1)
+        self.assertEqual(r["additionalFieldsTo90"],9)
+        self.assertEqual(r["scopes"][0]["competition"],"Small")
+        self.assertEqual(r["scopes"][0]["columns"][0]["sourceRoutes"],["official table"])
+        self.assertEqual(r["scopes"][1]["state"],"target_met")
+
+    def test_competition_scope_na_and_reconciliation(self):
+        from volleyball_coverage_target_v412 import competition_scope_targets
+        g = dict(provider="Example",country="Italy",competition="League",gender="women",matches=3,
+                 columns={"score":{"available":0,"missing":0,"notApplicable":3},
+                          "rankA":{"available":2,"missing":1,"notApplicable":0}})
+        cols = {"score":{"available":0,"applicable":0},"rankA":{"available":2,"applicable":3}}
+        source = {"matches":3,"byCompetition":[g]}
+        r = competition_scope_targets(source,cols)
+        self.assertEqual(r["additionalFieldsTo90"],1)
+        score = next(c for c in r["scopes"][0]["columns"] if c["column"]=="score")
+        self.assertIsNone(score["coveragePct"])
+        self.assertEqual(score["state"],"not_applicable")
+        for bad in ({**source,"matches":4},{**source,"byCompetition":[g,g]},
+                    {**source,"byCompetition":[{**g,"columns":{}}]},
+                    {**source,"byCompetition":[{**g,"columns":{**g["columns"],"rankA":{"available":True,"missing":1,"notApplicable":1}}}]}):
+            self.assertEqual(competition_scope_targets(bad,cols)["state"],"unmeasured")
+        self.assertEqual(competition_scope_targets(source,{**cols,"rankA":{"available":1,"applicable":3}})["reason"],"scope_totals_do_not_reconcile")
+
 if __name__=="__main__":unittest.main()
