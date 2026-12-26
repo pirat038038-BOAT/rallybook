@@ -69,7 +69,7 @@ def main():
         raise SystemExit('Run on GitHub Actions main only')
     base=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     now=dt.datetime.now(feed['TH'])
-    files=feed['refresh'](read,now)
+    files=feed['refresh'](read,now,audit_profiles=True)
     verify(files)
     today=feed['BASE']+now.date().isoformat()+'.json.gz'
     state=json.loads(files[feed['STATE']]) if feed['STATE'] in files else feed['load'](read,feed['STATE'])

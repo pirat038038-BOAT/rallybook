@@ -2,6 +2,8 @@
 import datetime as dt
 import gzip
 import json
+import os
+from unittest.mock import patch
 from pathlib import Path
 import runpy
 import tempfile
@@ -139,11 +141,24 @@ def absent(_):
     raise FileNotFoundError()
 def offline(_):
     raise OSError('test outage')
-state=net['refresh'](absent,now,offline,lambda t:None)
-assert list(state)==[net['STATE']]
-def stored(key):
-    return state[key] if key in state else absent(key)
-assert not net['refresh'](stored,now,offline,lambda t:None)
+with tempfile.TemporaryDirectory() as temp:
+    summary = Path(temp)/'summary'
+    with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
+        state=net['refresh'](absent,now,offline,lambda t:None)
+        assert list(state)==[net['STATE']] and not summary.exists()
+        def stored(key):
+            return state[key] if key in state else absent(key)
+        def no_request(_):
+            raise AssertionError('A local audit must not reset the collection cooldown')
+        assert not net['refresh'](stored,now,no_request,lambda t:None)
+        assert not summary.exists()
+        # Both Bangkok dates are still scanned without touching provider state.
+        with patch.dict(net['names'], build=lambda _,day,**kw: profiles['build'](Path(temp),day,**kw)):
+            assert not net['refresh'](stored,now,no_request,lambda t:None,audit_profiles=True)
+        log = summary.read_text()
+        assert log.count('2026-12-24')==log.count('2026-12-25')==1
+        assert log.count('no eligible positions')==2
+print('PASS offline replay isolation and provider-free two-day audit during cooldown')
 print('PASS: court delay, retirement, incorrect date, offline provider and retry window')
 
 with tempfile.TemporaryDirectory() as temp:
