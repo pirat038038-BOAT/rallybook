@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {audit}=require('../scripts/tennis-daily-column-audit.cjs');
+const row=['te-1','10:00','event','a','b','scheduled',null,'',[1.5,null],null,'singles','Thailand','2026-12-12',[10,null],[],'men',{source:'https://example.com',checkedAt:'2026-12-12T03:00:00Z',participantKeys:['a','b']}];
+const doc={date:'2026-12-12',matches:[row],events:{event:{title:'Test',level:'ATP',surface:'HARD'}},players:{a:{name:'A',birthDate:'2000-01-01'},b:{name:'B'}}};
+const report=audit(doc,{resolve:()=>null},{},Date.parse('2026-12-12T03:30:00Z'));
+assert.equal(report.fields.priceBoth.missing,1);
+assert.equal(report.fields.priceA.coverage,100);
+assert.equal(report.fields.winner.eligible,0);
+assert.equal(report.fields.winner.notApplicable,1);
+assert.equal(report.fields.freshActive.coverage,100);
+assert.equal(report.fields.rankB.missing,1);
+assert.equal(report.fields.careerHighConfirmedA.missing,1);
+assert.equal(report.issues.length,0);
+const duplicate=audit({...doc,matches:[row,row]},null,{},Date.parse('2026-12-12T05:00:00Z'));
+assert.equal(duplicate.issues[0].reason,'duplicate ID');
+assert.equal(duplicate.fields.freshActive.coverage,0);
+console.log('Tennis daily audit tests passed');
