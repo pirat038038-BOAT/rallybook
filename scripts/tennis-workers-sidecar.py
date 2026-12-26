@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TZ = ZoneInfo('Asia/Bangkok')
 ORIGIN = 'https://rallybook-sports.pirat038038.workers.dev'
 PREFIX = 'live-tennis-daily/tennis/'
+MAX_OUTLOOK_DAYS = 90
 # The runner wakes every 20 minutes. Leave one slot of headroom instead
 # of deferring a 47-minute-old snapshot to a 67-minute-old refresh.
 COLLECT_AFTER = dt.timedelta(minutes=38)
@@ -113,7 +114,7 @@ def validate(raw, day):
     scope = doc['scope']
     target = dt.date.fromisoformat(day)
     offset=(target-stamp.astimezone(TZ).date()).days
-    if (not 0<=offset<=30 or scope.get('endpoint') != '/fixtures'
+    if (not 0<=offset<=MAX_OUTLOOK_DAYS or scope.get('endpoint') != '/fixtures'
             or scope.get('offset') != 0 or scope.get('limit') != 200):
         raise ValueError('Invalid source day or API scope')
     rows = doc['matches']
@@ -135,6 +136,8 @@ def validate(raw, day):
         raise ValueError('Invalid or empty source rows')
     seen = set()
     for row in rows:
+        if 'contestKind' in row and (row['contestKind']!='team' or 'matchFields' in row):
+            raise ValueError('Invalid team competition evidence')
         if offset>1 and (row.get('status')!='scheduled' or not row.get('start') or
                          {'matchEndpoint','retained','matchFields','liveSnapshot','finalResult'} & row.keys()):
             raise ValueError('Future board must contain only timed scheduled fixtures')
@@ -336,7 +339,7 @@ def run(mode):
         return
     future = ROOT / next_relative
     extras=[]
-    for offset in range(2,31):
+    for offset in range(2,MAX_OUTLOOK_DAYS+1):
         date=(now.date()+dt.timedelta(days=offset)).isoformat()
         rel='dist/'+PREFIX+date+'.json.gz'
         if (ROOT/rel).is_file():
@@ -380,7 +383,12 @@ def self_test():
     def forward(**kw):return pack(dict(doc,date=later,matches=[dict(future_row,**kw)]))
     main=[(day,None,pack(doc))]
     assert list(safe_outlook(main,[(later,None,forward())],t))==[day,later]
-    for patch in [dict(status='live'),dict(id=row['id']),dict(time='01:15')]:
+    for offset in (31,60,90,91):
+        target=(dt.date.fromisoformat(day)+dt.timedelta(days=offset)).isoformat()
+        team=dict(future_row,date=target,start=target+'T06:05:00Z',contestKind='team',id='lta-tennis-fixture-20')
+        raw=pack(dict(doc,date=target,matches=[team]))
+        assert (target in safe_outlook(main,[(target,None,raw)],t))==(offset<=90)
+    for patch in [dict(status='live'),dict(contestKind='singles'),dict(id=row['id']),dict(time='01:15')]:
         assert list(safe_outlook(main,[(later,None,forward(**patch))],t))==[day]
     dated={**row,'id':'lta-tennis-fixture-1','start':None,'time':None,'status':'unconfirmed','dateBasis':'provider_event_date'}
     assert valid_match_fields(dated,clock(row['checkedAt']))

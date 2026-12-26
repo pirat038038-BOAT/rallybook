@@ -148,9 +148,12 @@ def score_fields(score,at):
             'sequence':ident(s.get('sequence')),'usableScoreShape':usable,
             'sourceAssertedWithinHour':bool(usable and ts and 0<=(at-ts).total_seconds()<=3600)}
 
+MAX_OUTLOOK_DAYS = 90
+
+
 def daily_projection(payload,at,day_offset=0):
     """Additive Bangkok-date fixture rows; never mapped to legacy tennis IDs."""
-    if type(day_offset) is not int or not 0<=day_offset<=30:raise ValueError('Invalid fixture horizon')
+    if type(day_offset) is not int or not 0<=day_offset<=MAX_OUTLOOK_DAYS:raise ValueError('Invalid fixture horizon')
     rows,_=unique_rows(payload)
     today=(at.astimezone(TZ).date()+dt.timedelta(days=day_offset)).isoformat()
     checked=at.astimezone(dt.timezone.utc).isoformat()
@@ -193,19 +196,25 @@ def daily_projection(payload,at,day_offset=0):
             code=r.get('round_code')
             if isinstance(code,str) and code in ROUND_CODES-{'Q','Q1','Q2','Q3','Q4'}:
                 draw_info['roundCode']=code
+        # A national tie is not a player fixture. Keep native team receipts
+        # separate from the singles and doubles rubbers of the same event.
+        if r.get('tour') in ('teams_men','teams_women','teams_mixed'):
+            draw_info['contestKind']='team'
         out.append({'id':match_key,'date':today,'start':start.isoformat() if start else None,
                     'time':start.astimezone(TZ).strftime('%H:%M') if start else None,'competition':r.get('tournament') if named(r.get('tournament')) else 'ยังไม่ระบุรายการ',
                     'a':a.strip(),'b':b.strip(),'gender':gender,'surface':r.get('surface') if named(r.get('surface')) else '',
                     'status':status,'provider':'LiveTennisAPI','checkedAt':checked,**({'dateBasis':'provider_event_date'} if not start else {}),**draw_info})
     return sorted(out,key=lambda x:(x['time'] or '99:99',x['competition'],x['a'],x['b']))
 
-def future_schedule(batch,at):
+def future_schedule(batch,at,horizon=30):
+    if type(horizon) is not int or not 2<=horizon<=MAX_OUTLOOK_DAYS:
+        raise ValueError('Invalid forward window')
     # Use only already downloaded fixtures with an explicit start instant.
     # Date-only fixtures cannot be assigned to a future Bangkok day.
     offsets={(start.astimezone(TZ).date()-at.astimezone(TZ).date()).days
              for raw in batch['data'] if isinstance(raw,dict) and (start:=instant(raw.get('start_time')))}
     boards={}
-    for offset in sorted(d for d in offsets if 2<=d<=30):
+    for offset in sorted(d for d in offsets if 2<=d<=horizon):
         rows=[r for r in daily_projection(batch,at,offset) if r['status']=='scheduled'
               and r.get('start') and r['competition']!='ยังไม่ระบุรายการ'
               and exact_title(r['a'])!=exact_title(r['b'])]
@@ -219,6 +228,7 @@ def provider_match_key(row):
 
 
 def fixture_draw(f):
+    if f.get('tour') in ('teams_men','teams_women','teams_mixed'):return None
     # Fixtures normally do not carry a draw field. Require both doubles slots
     # to be named as teams before pursuing doubles score evidence.
     names=[f.get('player1_name'),f.get('player2_name')]
@@ -1178,7 +1188,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             report['dailyMatches']=daily_projection(batch,at)
             report['dailyNextDate']=(at.astimezone(TZ).date()+dt.timedelta(days=1)).isoformat()
             report['dailyNextMatches']=daily_projection(batch,at,day_offset=1)
-            report['futureBoards']=future_schedule(batch,at)
+            report['futureBoards']=future_schedule(batch,at,MAX_OUTLOOK_DAYS)
             retain_daily_fields(batch,report['dailyMatches'],report['dailyDate'])
             retain_daily_fields(batch,report['dailyNextMatches'],report['dailyNextDate'])
             # Optional FREE live slate: same quota window as fixtures. No
@@ -1357,6 +1367,18 @@ def self_test():
         dict(fwd,id=15,match_id=79,start_time=None,event_date='2026-12-05'),
         dict(fwd,id=16,match_id=80,start_time='2026-12-30T17:00:00Z',status='live')]},now)
     assert list(horizon)==['2026-12-03'] and horizon['2026-12-03'][0]['time']=='00:00'
+    team=dict(fwd,tour='teams_men',match_id=None)
+    extended=future_schedule({'data':[
+        dict(team,start_time='2026-12-31T17:00:00Z'),
+        dict(team,id=20,start_time='2027-03-01T16:59:00Z'),
+        dict(team,id=21,start_time='2027-03-01T17:00:00Z'),
+        dict(team,id=22,start_time=None,event_date='2027-01-03'),
+        dict(team,id=23,start_time='2027-02-01T12:30:00Z',status='cancelled')
+    ]},now,MAX_OUTLOOK_DAYS)
+    assert fixture_draw(team) is None
+    assert list(extended)==['2027-01-01','2027-03-01']
+    assert extended['2027-01-01'][0]['contestKind']=='team'
+    assert extended['2027-03-01'][0]['id']=='lta-tennis-fixture-20'
     projection=daily_projection({'data':[{'id':1,'match_id':901,'start_time':'2026-12-01T18:00:00Z','tournament':'Example Open','player1_name':'A One','player2_name':'B Two','gender':'women','surface':'hard'},{'id':2,'match_id':902,'start_time':'2026-12-01T16:59:00Z','tournament':'Previous day','player1_name':'C','player2_name':'D'}]},dt.datetime(2026,12,1,18,tzinfo=dt.timezone.utc))
     assert len(projection)==1 and projection[0]['id']=='lta-tennis-901' and projection[0]['date']=='2026-12-02' and projection[0]['gender']=='women'
     ts=dt.datetime(2026,12,1,18,tzinfo=dt.timezone.utc)

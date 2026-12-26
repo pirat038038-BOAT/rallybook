@@ -1460,5 +1460,17 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(api.priorMeetings(doubles,{old:{...meeting,ids:['three','two','four','one']}},now).length,0);
  const days=api.tennisHorizon({liveDays:{'2026-12-29':{matches:3},'2027-01-30':{matches:1}}},row.date,row.date);
  assert(days.includes('2026-12-27')&&days.includes('2026-12-29')&&!days.includes('2027-01-30'));
+ const outlook=api.tennisHorizon({outlookDays:90,liveDays:{
+  '2027-02-05':{matches:13,teamTies:13,scheduled:13},'2027-03-26':{matches:1,interrupted:1},
+  '2027-03-27':{matches:2},'2027-02-30':{matches:1}}},row.date,'2027-02-05');
+ assert(outlook.includes('05/02/2027')&&outlook.includes('รวมประเภททีม 13')&&outlook.includes('เลื่อน/ยกเลิก 1'));
+ assert(outlook.includes('2027-03-26')&&!outlook.includes('2027-03-27')&&!outlook.includes('2027-02-30'));
+ const tie=api.supplementalTennisRow({id:'lta-tennis-fixture-22',start:'2027-02-05T03:00:00Z',time:'10:00',
+  contestKind:'team',competition:'Cup',a:'A',b:'B',gender:'men',status:'scheduled'},'2027-02-05','LiveTennisAPI');
+ assert(tie.teamTie&&!tie.discipline);
+ assert(api.supplementalTennisCells(tie).includes('ไม่ใช้อันดับบุคคล'));
+ const quality=api.liveDailyFieldCoverage([tie]).rows;
+ assert.equal(quality.find(r=>r.label==='อันดับ A').eligible,0);
+ assert.equal(quality.find(r=>r.label==='วันและเวลาไทย').eligible,1);
  console.log('PASS upcoming dates, paired price phases, timestamps, duplicates, reversed odds and H2H teams');
 }

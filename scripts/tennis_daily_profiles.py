@@ -117,7 +117,8 @@ def net_merge(rows, board, day):
                re.fullmatch('net-[0-9]+', r.get('id','')) and key(r)]
     live, net = defaultdict(list), defaultdict(list)
     for r in rows:
-        live[key(r)].append(r)
+        if r.get('contestKind')!='team':
+            live[key(r)].append(r)
     for r in matches:
         net[key(r)].append(r)
     # A court delay can change the displayed time between provider polls.
@@ -556,7 +557,7 @@ def build(public, today, *, stage=False, extra_board=None):
         linked = prior_links
         for row in sorted(rows, key=lambda r: '/' in r['a'] + r['b']):
             gender, event, mid = row.get('gender'), row['competition'], row['id']
-            if gender not in (*TOURS, 'mixed') or re.search(r'\bteams?\b', event, re.I):
+            if row.get('contestKind')=='team' or gender not in (*TOURS, 'mixed') or re.search(r'\bteams?\b', event, re.I):
                 continue
             sides = [[s.strip() for s in row[k].split('/')] for k in 'ab']
             width = len(sides[0])
@@ -638,7 +639,15 @@ def build(public, today, *, stage=False, extra_board=None):
                     v = values[pos]
                     rank(slug, draw, v.get('rank'), (v.get('checkedAt') or '')[:10], 'LiveTennisAPI')
         if rows:
-            days[day] = dict(matches=len(rows)+len(previous), tournaments=len({r['competition'] for r in rows}|{x[2] for x in previous}),
+            # Summarize the reconciled board once per release. Price-only
+            # offers are not counted as verified scheduled fixtures.
+            schedule=[(r.get('status'),r.get('time'),r.get('contestKind')=='team')
+                      for r in rows]+[(r[5],r[1],False) for r in previous]
+            stopped={'cancelled','postponed','abandoned'}
+            days[day] = dict(teamTies=sum(team for _,_,team in schedule),
+                             interrupted=sum(status in stopped for status,_,_ in schedule),
+                             scheduled=sum(status=='scheduled' and bool(time) for status,time,_ in schedule),
+                             matches=len(rows)+len(previous), tournaments=len({r['competition'] for r in rows}|{x[2] for x in previous}),
                              checkedAt=max(filter(None,(live.get('checkedAt'),board.get('checkedAt'))),key=dt.datetime.fromisoformat,default=None), netCount=len(receipts), linked=linked, connectionStatus='partial')
 
     extra = optional(public / 'daily/tennis-free.json')
@@ -659,7 +668,7 @@ def build(public, today, *, stage=False, extra_board=None):
                            birthDate=born, ranks=ranks.get(slug, {}), net=verified.get(slug))
     result['sources'] = {day:dict(odds='moviodds-daily' in docs,live='live-tennis-daily' in docs)
                          for day,docs in boards.items()}
-    result.update(cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
+    result.update(outlookDays=90, cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
     if stage:
         # Only the deployment copy is enriched. Preserve every original archive
         # row and keep the normalized LiveTennisAPI receipts byte-for-byte intact.
