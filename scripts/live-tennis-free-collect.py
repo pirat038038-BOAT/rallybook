@@ -158,9 +158,19 @@ def daily_projection(payload,at,day_offset=0):
     today=(at.astimezone(TZ).date()+dt.timedelta(days=day_offset)).isoformat()
     checked=at.astimezone(dt.timezone.utc).isoformat()
     counts=Counter(r.get("match_id") for r in rows if ident(r.get("match_id")))
+    # Conflicting fixture IDs for the same pair at one instant are not two
+    # matches. Do not prefer a provisional row or infer a winner by ordering.
+    def pair_key(r):
+        a,b=r.get('player1_id'),r.get('player2_id')
+        start=instant(r.get('start_time'))
+        if start and ident(a) and ident(b):
+            return start,frozenset((a,b))
+    pairs=Counter(pair_key(r) for r in rows)
     out=[]
     for r in rows:
         start=instant(r.get('start_time'))
+        pair=pair_key(r)
+        if pair and (pairs[pair]!=1 or len(pair[1])!=2):continue
         mid=r.get('match_id')
         a=r.get('player1_name');b=r.get('player2_name')
         fixture_id=r.get('id')
@@ -215,11 +225,42 @@ def future_schedule(batch,at,horizon=30):
              for raw in batch['data'] if isinstance(raw,dict) and (start:=instant(raw.get('start_time')))}
     boards={}
     for offset in sorted(d for d in offsets if 2<=d<=horizon):
-        rows=[r for r in daily_projection(batch,at,offset) if r['status']=='scheduled'
-              and r.get('start') and r['competition']!='ยังไม่ระบุรายการ'
-              and exact_title(r['a'])!=exact_title(r['b'])]
+        rows=[]
+        previous=None
+        for row in daily_projection(batch,at,offset):
+            if (row['status'] not in ('scheduled','cancelled','postponed') or not row['start']
+                    or row['competition']=='ยังไม่ระบุรายการ' or exact_title(row['a'])==exact_title(row['b'])):
+                continue
+            if row['status']!='scheduled' and not provider_match_key(row):
+                # A cancelled provisional slot without a native match ID
+                # can only withdraw the exact fixture we already stored.
+                if previous is None:
+                    try:
+                        previous={r['id']:r for r in retained_board(row['date'])}
+                    except (OSError,TypeError,ValueError,KeyError):
+                        previous={}
+                old=previous.get(row['id'])
+                if not old or any(old.get(k)!=row.get(k) for k in (
+                        'date','start','competition','gender','contestKind','a','b')):
+                    continue
+            rows.append(row)
         if rows:boards[rows[0]['date']]=rows
     return boards
+
+
+def forward_field_queue(batch,boards,at):
+    # Only enrich the near schedule from an already requested slate. This
+    # queue does not participate in the decision to make a /matches request.
+    today=at.astimezone(TZ).date()
+    queue=[]
+    for day,rows in boards.items():
+        if not 2<=(dt.date.fromisoformat(day)-today).days<=7:continue
+        eligible=[r for r in rows if r['status']=='scheduled' and provider_match_key(r)
+                  and r.get('contestKind')!='team' and r['gender'] in ('men','women')]
+        if eligible:
+            retain_daily_fields(batch,eligible,day)
+            queue.extend(r for r in eligible if missing_singles_rank(r))
+    return queue
 
 
 def provider_match_key(row):
@@ -257,7 +298,7 @@ def matched_daily_fields(f,m,observed):
     expected=[f.get('player1_id'),f.get('player2_id')]
     if (not start or draw is None or not ident(f.get('match_id')) or m.get('id')!=f['match_id'] or
         not all(ident(x) for x in expected) or expected[0]==expected[1] or
-        [p.get('id') for p in players]!=expected or m.get('draw')!=draw or
+        not all(ident(p.get('id')) for p in players) or [p.get('id') for p in players]!=expected or m.get('draw')!=draw or
         m.get('gender')!=f.get('gender') or exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
         instant(m.get('scheduled_time'))!=start):return None
     result={'draw':draw,'observedAt':observed.isoformat(),'binding':final_binding(f)}
@@ -420,11 +461,10 @@ def native_pair(m):
         return start.astimezone(TZ).date(),frozenset(ids)
 
 
-def recover_match_rows(report,batch,at,call,upcoming=None,live_page=None):
+def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=None):
     """Fill missing slates inside the same four-call ceiling and fixture reserve."""
     days={report['dailyDate']:report['dailyMatches'],report['dailyNextDate']:report['dailyNextMatches']}
     empty=not any(days.values())
-    retained={r['id']:r for day in days for r in retained_board(day)}
     existing={r['id'] for rows in days.values() for r in rows}
     source_ids={r.get('match_id') for r in batch['data'] if isinstance(r,dict) and ident(r.get('match_id'))}
     # This is an exclusion key only. A provisional fixture ID and a native
@@ -513,26 +553,54 @@ def recover_match_rows(report,batch,at,call,upcoming=None,live_page=None):
     finally:
         for rows in days.values():
             rows.sort(key=lambda r:(r['time'] or '99:99',r['competition'],r['a'],r['b']))
-        unresolved={r['id'] for r in retained.values() if provider_match_key(r) in native_ids and r['id'] not in existing}
-        if audit['accepted'] or unresolved:
-            # Keep missing fixtures with their own clocks. The publication
-            # validator compares every retained row to the committed snapshot.
-            retain_observation=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['retain_observation']
-            for day,rows in days.items():
-                if not rows:continue
-                for old in retained.values():
-                    if old['date']!=day or old['id'] in existing:continue
-                    if audit['accepted'] or old['id'] in unresolved:
-                        rows.append(retain_observation(old))
-            report['dailyScope']['retainedRowsByDate']={day:sum(r.get('retained') is True for r in rows) for day,rows in days.items()}
-            report['dailyScope']['matchRowsByDate']={day:sum('matchEndpoint' in r and not r.get('retained') for r in rows) for day,rows in days.items()}
+
+
+def reconcile_daily_rows(report,retained):
+    """A partial /fixtures page is not a withdrawal of an earlier /matches row."""
+    worker=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))
+    days={report['dailyDate']:report['dailyMatches'],report['dailyNextDate']:report['dailyNextMatches']}
+    observed=[r for rows in (*days.values(),*report['futureBoards'].values()) for r in rows]
+    seen={r['id'] for r in observed}
+    contests={worker['contest_key'](r) for r in observed}
+    def possible_alias(row):
+        # Exclusion only. Full-name /matches rows may reappear as a numbered
+        # ITF fixture with shortened names. Never transfer ranks via this key.
+        title=re.sub(r' (?:[1-9][0-9]{0,2}|\([^()]+\))$','',exact_title(row['competition']))
+        def player(value):
+            words=exact_title(value).split()
+            return (words[0][0],words[-1]) if words else None
+        return row['date'],title,frozenset(player(row[k]) for k in 'ab')
+    aliases={possible_alias(r) for r in observed}
+    scope=report['dailyScope']
+    for day,rows in days.items():
+        if not rows:continue  # No new observation. Leave the old file intact.
+        for row in rows:
+            old=retained.get(row['id'])
+            if (not old or not old.get('start') or not row.get('start') or old['date']!=day
+                    or old['status'] not in ('scheduled','unconfirmed') or row['status']!='scheduled'):
+                continue
+            updated=worker['forward_update'](row,old)
+            if updated and 'originalStart' in updated:
+                row.update(updated)
+        for old in retained.values():
+            if (old['date']!=day or old['id'] in seen or worker['contest_key'](old) in contests
+                    or (old.get('matchEndpoint') and possible_alias(old) in aliases)
+                    or not provider_match_key(old) or instant(old['checkedAt'])>=instant(report['dailyCheckedAt'])):
+                continue
+            rows.append(worker['retain_observation'](old))
+            contests.add(worker['contest_key'](old))
+        rows.sort(key=lambda r:(r['time'] or '99:99',r['competition'],r['a'],r['b']))
+    for name,test in [('retainedRowsByDate',lambda r:r.get('retained') is True),
+                      ('matchRowsByDate',lambda r:'matchEndpoint' in r and not r.get('retained'))]:
+        counts={day:sum(test(r) for r in rows) for day,rows in days.items()}
+        if any(counts.values()):scope[name]=counts
 
 
 def upcoming_fields(batch,rows,slate,seen):
-    # One already quota-checked page for both Bangkok days. No name-only joins.
+    # Reuse one quota-checked page across eligible Bangkok days. No name-only joins.
     fixtures,_=unique_rows(batch)
     details,_=unique_rows(slate)
-    matches={r['id']:r for r in details if r.get('status')=='upcoming'}
+    matches={r['id']:r for r in details if r.get('status')=='upcoming' and r.get('outcome') is None}
     counts=Counter(f.get('match_id') for f in fixtures if ident(f.get('match_id')))
     by_id={f['match_id']:f for f in fixtures if ident(f.get('match_id')) and counts[f['match_id']]==1}
     added=0
@@ -1238,6 +1306,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             report['futureBoards']=future_schedule(batch,at,MAX_OUTLOOK_DAYS)
             retain_daily_fields(batch,report['dailyMatches'],report['dailyDate'])
             retain_daily_fields(batch,report['dailyNextMatches'],report['dailyNextDate'])
+            forward=forward_field_queue(batch,report['futureBoards'],at)
             # Optional FREE live slate: same quota window as fixtures. No
             # per-match bursts, retries, or borrowing from the fixture reserve.
             candidates=live_fixture_candidates(batch,report['dailyMatches'])
@@ -1290,12 +1359,17 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                 try:
                     slate=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming',reserve=FIXTURE_RESERVE)
                     if slate is not None:
-                        check.update(state='first_page',published=upcoming_fields(batch,queue,slate,dt.datetime.now(dt.timezone.utc)))
+                        seen=dt.datetime.now(dt.timezone.utc)
+                        check.update(state='first_page',published=upcoming_fields(batch,queue,slate,seen))
+                        if forward:
+                            check.update(forwardCandidates=len(forward),forwardPublished=upcoming_fields(batch,forward,slate,seen))
                 except (OSError,ValueError,TypeError,KeyError):
                     check['state']='unavailable'
+            retained={r['id']:r for d in (report['dailyDate'],report['dailyNextDate']) for r in retained_board(d)}
             if (extras and audit['state'] not in ('unavailable','fixture_quota_reserved')
                     and report.get('upcomingFields',{}).get('state') not in ('unavailable','fixture_quota_reserved')):
-                recover_match_rows(report,batch,at,call,slate,live_page)
+                recover_match_rows(report,batch,at,call,retained,slate,live_page)
+            reconcile_daily_rows(report,retained)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -1473,6 +1547,7 @@ def self_test():
     batch={'data':[future]}
     scheduled=daily_projection(batch,t,1)
     assert upcoming_fields(batch,scheduled,{'data':[pre,pre]},t)==0
+    assert upcoming_fields(batch,scheduled,{'data':[dict(pre,outcome='cancelled')]},t)==0
     assert upcoming_fields(batch,scheduled,{'data':[{**pre,'gender':'men'}]},t)==0
     assert upcoming_fields(batch,scheduled,{'data':[pre]},t)==1 and scheduled[0]['matchFields']['ranks'][0]['rank']==17
     proof=matched_daily_fields(f['data'][0],ranked,t)
@@ -1645,6 +1720,30 @@ def self_test():
     kept=next(r for r in rejected['dailyMatches'] if r['id']==saved['id'])
     assert kept['retained'] and kept['checkedAt']==saved['checkedAt'] and kept['a']==saved['a']
     assert kept['status']=='unconfirmed' and 'liveSnapshot' not in kept
+    # A later page omitting an upcoming row preserves it, even with zero new native matches.
+    omitted=dict(saved,status='scheduled',start=(t+dt.timedelta(minutes=10)).isoformat(),
+                 time=(t+dt.timedelta(minutes=10)).astimezone(TZ).strftime('%H:%M'),matchEndpoint='upcoming')
+    omitted.pop('liveSnapshot',None)
+    partial=reuse_page([],saved=[omitted])
+    assert partial['matchRecovery']['accepted']==0
+    restored=next(r for r in partial['dailyMatches'] if r['id']==omitted['id'])
+    assert restored['retained'] and restored['checkedAt']==omitted['checkedAt'] and restored['status']=='unconfirmed'
+    assert partial['dailyScope']['retainedRowsByDate'][partial['dailyDate']]==1
+    duplicate=dict(omitted,id='lta-tennis-930')
+    duplicate['a'],duplicate['b']=duplicate['b'],duplicate['a']
+    compare=dict(partial,dailyMatches=[duplicate],dailyScope={})
+    reconcile_daily_rows(compare,{omitted['id']:omitted})
+    assert compare['dailyMatches']==[duplicate]
+    alias=dict(duplicate,a='A. Example',b='B. Player',competition='M15 Example 4')
+    compare=dict(partial,dailyMatches=[alias],dailyScope={})
+    full=dict(omitted,a='Alan Example',b='Ben Player',competition='M15 Example (Country)')
+    reconcile_daily_rows(compare,{full['id']:full})
+    assert compare['dailyMatches']==[alias]
+    later=dict(omitted,start=(t+dt.timedelta(minutes=50)).isoformat(),checkedAt=t.isoformat())
+    compare=dict(partial,dailyMatches=[later],dailyScope={})
+    reconcile_daily_rows(compare,{omitted['id']:{k:v for k,v in omitted.items() if k!='matchFields'}})
+    assert later['originalStart']==omitted['start'] and later['originalStartCheckedAt']==omitted['checkedAt']
+    print('PASS omitted native match, reversed duplicate and same-day verified reschedule')
     assert found['matchEndpoint']=='live' and [r['rank'] for r in found['matchFields']['ranks']]==[17,234]
     validate=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['validate']
     doc=dict(schema=1,sport='tennis',provider='LiveTennisAPI',date=recovered['dailyDate'],
@@ -1658,6 +1757,57 @@ def self_test():
     provisional=dict(no_draw,id=920,match_id=None,player1_id=42,player2_id=41)
     assert reuse_page([challenger],[provisional])['matchRecovery']['accepted']==0
     print('PASS shared live page, native Challenger ranks, identity collisions and Workers readback')
+    # Near schedules reuse only an already-requested FREE /matches page.
+    # The day-seven cutoff applies to metadata, not the fixture calendar.
+    def replay_forward(include_near=True):
+        calls=[]
+        # Keep a current fixture so the existing empty-day fallback is not needed.
+        cues=[] if include_near else [dict(future,status='cancelled')]
+        details=[]
+        for offset in (1,2,7,8):
+            if offset==1 and not include_near:continue
+            start=(t+dt.timedelta(days=offset)).isoformat()
+            title='M15 Example' if offset<=2 else 'Example Challenger'
+            cues.append(dict(future,id=100+offset,match_id=1000+offset,start_time=start,
+                             tournament=title,gender='men',player1_id=41,player2_id=42))
+            details.append(dict(challenger,id=1000+offset,status='upcoming',scheduled_time=start,
+                                tournament=title,tier='itf_m15' if offset<=2 else 'challenger_75',score=None))
+        def offline(path,params,key,**kwargs):
+            if path=='/usage':return dict(u,today=dict(calls=0,errors=0,remaining_day=100))
+            calls.append((path,params.get('status')))
+            if path=='/fixtures':return {'data':cues}
+            assert path=='/matches' and params['status']=='upcoming'
+            return {'data':details}
+        with patch.object(dt,'datetime',FixedTime),patch(__name__+'.get',side_effect=offline),patch(__name__+'.retained_board',return_value=[]):
+            report=collect('mock',at=t,daily_only=True,live_extra=True)
+        assert calls==[('/fixtures',None)]+([('/matches','upcoming')] if include_near else [])
+        return report
+    window=replay_forward()
+    assert window['upcomingFields']['forwardPublished']==2 and window['requests']==2
+    for day,rows in window['futureBoards'].items():
+        row=rows[0]
+        if day=='2026-12-09':
+            assert 'matchFields' not in row
+        else:
+            assert [r['rank'] for r in row['matchFields']['ranks']]==[17,234]
+            assert row['matchFields']['tier']==('itf_m15' if day=='2026-12-03' else 'challenger_75')
+        payload=dict(schema=1,sport='tennis',provider='LiveTennisAPI',date=day,matches=rows,
+                     scope=window['dailyScope'],checkedAt=window['dailyCheckedAt'])
+        assert validate(gzip.compress(json.dumps(payload).encode()),day)['matches']==rows
+    assert all('matchFields' not in r for rows in replay_forward(False)['futureBoards'].values() for r in rows)
+    event=dict(fwd,start_time='2026-12-02T17:00:00Z',player1_id=100,player2_id=101)
+    for status in ('cancelled','postponed'):
+        stopped=dict(event,status=status)
+        board=future_schedule({'data':[stopped]},t)
+        assert board['2026-12-03'][0]['status']==status and not forward_field_queue({'data':[stopped]},board,t)
+        assert not future_schedule({'data':[dict(stopped,start_time=None,event_date='2026-12-03')]},t)
+        assert not future_schedule({'data':[event,dict(stopped,id=14,match_id=88,player1_id=101,player2_id=100)]},t)
+        slot=dict(stopped,match_id=None)
+        old=daily_projection({'data':[dict(slot,status='scheduled')]},t,2)[0]
+        with patch(__name__+'.retained_board',return_value=[old]):
+            assert future_schedule({'data':[slot]},t)['2026-12-03'][0]['status']==status
+            assert not future_schedule({'data':[dict(slot,player1_name='Other')]},t)
+    print('PASS timed withdrawals, duplicated opponents, ITF and Challenger A/B through day 7 on one shared page')
     calls=[]
     def mock_get(path,params,key,history_approved=False):
         calls.append(path)
