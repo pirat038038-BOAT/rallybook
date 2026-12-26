@@ -1,3 +1,5 @@
+import {serveVolleyDay,queueVolleyDay} from './volleyday/serve.mjs';
+export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
 // Public read-only deployment; no browser or ChatGPT write API.
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export function assetPath(path){
@@ -21,8 +23,11 @@ export function freshnessStatus(release, now=Date.now()){
  const sportFreshness=Object.fromEntries(coreSports.map(sport=>[sport,classify(release.sportFreshness?.[sport],release.sportFreshnessDate)]));
  return {sportFreshness,sportFreshnessDate:currentDay,stale:coreSports.some(sport=>sportFreshness[sport].stale)};
 }
-export default {async fetch(request,env){try{
+export default {
+ async scheduled(_event,env,ctx){ctx.waitUntil(queueVolleyDay(env))},
+ async fetch(request,env){try{
  const u=new URL(request.url);
+ if(u.pathname.startsWith('/api/volleyday/'))return await serveVolleyDay(request,env);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
  if(u.pathname==='/api/updates/status'){
   const r=await env.ASSETS.fetch(new Request(new URL('/release-status.json',u)));

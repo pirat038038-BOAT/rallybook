@@ -12,5 +12,31 @@
     "run_worker_first": [
       "/api/*"
     ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SCHEDULE",
+        "class_name": "ScheduleStore"
+      },
+      {
+        "name": "FEEDS",
+        "class_name": "LeagueFeed"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "rallybook-volleyday-v1",
+      "new_sqlite_classes": [
+        "ScheduleStore",
+        "LeagueFeed"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "5 17 * * *"
+    ]
   }
 }
