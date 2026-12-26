@@ -167,6 +167,8 @@
         if (thai.slice(0,10)!==date) {partial=true;continue;}
         time=thai.slice(11,16);
       }
+      // The source can use a placeholder instant to file a game on a date.
+      if (sport==='basketball' && m.kickoffConfirmed===false) time='';
       if (!time || !competition) partial=true;
       const status=legacy?m[5]:m.status;
       const state=daily && ['unconfirmed','cancelled','postponed','abandoned'].includes(status)?status:
