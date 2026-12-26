@@ -93,8 +93,12 @@ def league_matches(raw,season,day):
         else:continue
         if not pair(ft):continue
         if ht is not None and (not pair(ht) or ht[0]>ft[0] or ht[1]>ft[1]):continue
-        key=d+'|'+a+'|'+b
-        seen[key]=None if key in seen else [d,a,b,*ft,*(ht or [None,None]),key,name]
+        # These league files have no provider IDs. Keep the original label
+        # order in the public ID, but detect reversed copies on the same day.
+        sides=sorted(' '.join(team.split()).casefold() for team in (a,b))
+        if sides[0]==sides[1]:continue
+        key=(d,*sides)
+        seen[key]=None if key in seen else [d,a,b,*ft,*(ht or [None,None]),d+'|'+a+'|'+b,name]
     return sorted((r for r in seen.values() if r),reverse=True)
 
 def sources(day):

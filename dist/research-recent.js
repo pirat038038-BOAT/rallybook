@@ -31,8 +31,8 @@
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);
   }
   const q=$('recent-q'),type=$('recent-type'),from=$('recent-start'),to=$('recent-end');
-  const initial=new URLSearchParams(location.search);
-  let source=null,all=[],pool=[],filtered=[],page=0,sport='',restore=true;
+  let restore=true;
+  let source=null,all=[],pool=[],filtered=[],page=0,sport='',unavailable=false;
   const body=$('recent-table').tBodies[0];
   function linkFor(key,r){
     if(r[7]==='LiveTennisAPI')return 'index.html?section=daily&day='+r[0]+'&fixture='+encodeURIComponent(r[8]);
@@ -97,20 +97,25 @@
   function runFilter(){
     if(!source)return;
     const words=normalize(q.value).split(/\s+/).filter(Boolean);
-    const list=pool.filter(m=>(!type.value||m.group===type.value)&&words.every(w=>m.search.includes(w)));
+    const group=type.value,start=from.value,end=to.value;
+    const list=!group&&!words.length?pool:pool.filter(m=>(!group||m.group===group)&&words.every(w=>m.search.includes(w)));
     const bad=!from.validity.valid||!to.validity.valid;
-    const reversed=from.value&&to.value&&from.value>to.value;
-    filtered=bad||reversed?[]:list.filter(({r})=>(!from.value||r[0]>=from.value)&&(!to.value||r[0]<=to.value));
+    const reversed=start&&end&&start>end;
+    filtered=bad||reversed?[]:!start&&!end?list:list.filter(({r})=>(!start||r[0]>=start)&&(!end||r[0]<=end));
     const count=$('recent-count');
     count.replaceChildren();
-    if(bad||reversed)count.textContent=bad?'เลือกวันที่ภายในช่วง '+source.from+' ถึง '+source.to:'วันเริ่มต้องไม่อยู่หลังวันสิ้นสุด';
+    if(unavailable)count.textContent='ข้อมูลที่เลือกยังใช้ไม่ได้ โปรดดูผลตรวจแยกกีฬาด้านล่าง';
+    else if(bad||reversed)count.textContent=bad?'เลือกวันที่ภายในช่วง '+source.from+' ถึง '+source.to:'วันเริ่มต้องไม่อยู่หลังวันสิ้นสุด';
     else if(!filtered.length)count.textContent='ไม่พบผลจบที่ตรงกัน ลองเปลี่ยนตัวกรองหรือดูวันที่ข้อมูลไม่ครบ';
     else{
       put(count,'strong',fmt(filtered.length)+' คู่');
       count.append(' · '+new Set(filtered.map(m=>m.r[0])).size+' วันที่มีผล · '+fmt(new Set(filtered.map(m=>m.r[6]).filter(Boolean)).size)+' รายการ');
     }
     $('recent-csv').disabled=!filtered.length;
-    page=0;graph(list);drawPage();
+    page=0;
+    $('recent-plot').hidden=$('recent-plot-dates').hidden=unavailable;
+    if(!unavailable)graph(list);else $('recent-plot').replaceChildren();
+    drawPage();
     const url=new URL(location.href);
     for(const [k,n] of [['find',q],['group',type],['start',from],['end',to]]){
       if(n.value)url.searchParams.set(k,n.value);else url.searchParams.delete(k);
@@ -123,32 +128,46 @@
   }
   function select(key){
     sport=Object.hasOwn(labels,key)?key:'';
+    $('source-home').href='sports-home.html'+(sport?'?sport='+sport:'');
+    for(const link of document.querySelectorAll('[data-research-module]')){
+      link.href='sports-research.html'+(sport?'?sport='+sport:'')+link.hash;
+    }
     $('source-research').href='sports-research.html'+(sport?'?sport='+sport:'');
     $('recent-today').href=!sport?'daily-overview.html?date='+today:sport==='tennis'?'index.html?section=daily&day='+today:'sports.html?sport='+sport+'&date='+today;
-    if(!source)return;
+    if(!source){
+      if(!restore){
+        const url=new URL(location.href);
+        for(const k of ['find','group','start','end'])url.searchParams.delete(k);
+        history.replaceState(null,'',url);
+      }
+      return;
+    }
     pool=all.filter(m=>!sport||m.key===sport);
-    const keys=sport?[sport]:domains,issues=[];
+    const keys=sport?[sport]:domains,issues=[],failed=[];
+    unavailable=keys.every(k=>source.sports[k].state==='unavailable');
     const audit=$('recent-audit');
     audit.replaceChildren();
     for(const k of keys){
       const g=source.sports[k];
       const block=put(audit,'div','');
-      put(block,'b',labels[k]+' · '+(g.state==='unavailable'?'อ่านข้อมูลไม่ได้':fmt(g.rows.length)+' คู่'));
-      if(g.state==='unavailable'){issues.push(labels[k]);continue;}
+      put(block,'b',labels[k]+' · '+(g.state==='unavailable'?(g.badData?'ข้อมูลไม่ผ่านการตรวจ':'อ่านข้อมูลไม่ได้'):fmt(g.count)+' คู่'));
+      if(g.state==='unavailable'){failed.push(labels[k]);continue;}
       put(block,'p','ตรวจ '+fmt(g.read)+' แถว · ไม่ผ่านเกณฑ์ '+fmt(g.excluded)+' · กำกวมเพิ่มเติม '+fmt(g.ambiguous)+
-        (g.rows.length?' · ผลล่าสุด '+g.rows[0][0]:''));
+        (g.unclear?' · ไม่แสดงคู่ชื่อซ้ำ '+fmt(g.unclear):'')+(g.latest?' · ผลล่าสุด '+g.latest:''));
       put(block,'small',[...new Set(g.rows.map(r=>r[7]))].join(' · '));
       if(Number.isFinite(Date.parse(g.checkedAt)))put(block,'p','เวลาอ้างอิงคลังหลัก '+new Date(g.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}));
       if(g.invalid.length)put(block,'p','ตรวจไฟล์ไม่ผ่าน '+g.invalid.map(short).join(', '));
       if(g.missing.length)put(block,'p','คลังหลักไม่มีข้อมูล '+g.missing.map(short).join(', '));
       if(g.supplement.length)put(block,'p','เติมผลจาก LiveTennisAPI เฉพาะวันที่คลังหลักไม่มีผลจบ '+g.supplement.map(short).join(', '));
-      if(g.missing.length||g.invalid.length)issues.push(labels[k]);
+      if(g.missing.length||g.invalid.length||g.unclear)issues.push(labels[k]);
     }
     $('recent-status').textContent=(sport?labels[sport]:'ทั้ง 5 กีฬา')+' · '+source.from+' ถึง '+source.to+' ตามเวลาไทย'+
+      (failed.length?' · ไม่มีข้อมูลที่ยืนยันได้สำหรับ'+failed.join(' และ'):'')+
       (issues.length?' · ข้อมูลบางวันไม่ครบใน'+issues.join(' และ'):'')+(source.to<iso(Date.parse(today)-day)?' · รอรอบใหม่':'');
-    $('recent-status').classList.toggle('partial',!!issues.length||source.to<iso(Date.parse(today)-day));
+    $('recent-status').classList.toggle('partial',!!failed.length||!!issues.length||source.to<iso(Date.parse(today)-day));
     type.replaceChildren(new Option('ทุกกลุ่ม',''),...[...new Set(pool.map(m=>m.group))].sort().map(g=>new Option(g,g)));
     if(restore){
+      const initial=new URLSearchParams(location.search);
       q.value=(initial.get('find')||'').slice(0,150);
       type.value=initial.get('group')||'';
       if(!type.value)type.value='';
@@ -156,27 +175,54 @@
       restore=false;runFilter();
     }else reset();
   }
+  function verifyGroup(g,key,days){
+    if(!Array.isArray(g.rows)||!['ready','empty','partial','unavailable'].includes(g.state))throw Error('group');
+    if(g.state==='unavailable'){if(g.rows.length)throw Error('rows');return [];}
+    const calendar=dates=>Array.isArray(dates)&&dates.every(d=>days.has(d))&&new Set(dates).size===dates.length;
+    if(![g.read,g.excluded,g.ambiguous].every(n=>Number.isSafeInteger(n)&&n>=0)||
+       g.rows.length+g.excluded+g.ambiguous!==g.read||
+       ![g.invalid,g.missing,g.supplement].every(calendar)||g.invalid.some(d=>g.missing.includes(d))||
+       g.state!==(g.invalid.length||g.missing.length?'partial':g.rows.length?'ready':'empty'))throw Error('audit');
+    const ids=new Set(),supplement=new Set(),items=[];
+    g.latest='';g.unclear=0;
+    for(const r of g.rows){
+      if(!Array.isArray(r)||r.length!==headers.length||!days.has(r[0])||
+        !r.every((v,i)=>i===4||i===5?Number.isSafeInteger(v)&&v>=0&&v<1000:
+          typeof v==='string'&&v.length<=512&&!/[\x00-\x1f]/.test(v))||
+        ![2,3,7,8].every(i=>r[i].trim())||!Object.hasOwn(gender,r[9])||!Object.hasOwn(modes,r[10])||
+        (r[1]&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r[1])))throw Error('match');
+      const max=Math.max(r[4],r[5]);
+      const validScore=key==='football'?max<100:r[4]!==r[5]&&
+        (key==='basketball'||max===2||max===3&&key!=='badminton');
+      if(!validScore)throw Error('score');
+      const id=JSON.stringify([r[7],r[8]]);
+      if(ids.has(id))throw Error('duplicate');
+      ids.add(id);
+      if(r[7]==='LiveTennisAPI'){
+        if(key!=='tennis')throw Error('sport');
+        supplement.add(r[0]);
+      }
+      if(normalize(r[2]).replace(/\s+/g,' ')===normalize(r[3]).replace(/\s+/g,' ')){g.unclear++;continue;}
+      if(r[0]>g.latest)g.latest=r[0];
+      const group=modes[r[10]]+' · '+gender[r[9]];
+      items.push({key,r,group,search:normalize([key,labels[key],r[2],r[3],r[6],r[7],r[8],group].join(' '))});
+    }
+    if(g.supplement.length!==supplement.size||!g.supplement.every(d=>supplement.has(d)))throw Error('supplement');
+    return items;
+  }
   function unpack(doc){
-    if(doc.schema!==1||!valid(doc.from)||!valid(doc.to)||doc.to>=today||Date.parse(doc.to)-Date.parse(doc.from)!==29*day||
-      JSON.stringify(doc.columns)!==JSON.stringify(headers))throw Error('header');
+    if(doc?.schema!==1||!valid(doc.from)||!valid(doc.to)||doc.to>=today||Date.parse(doc.to)-Date.parse(doc.from)!==29*day||
+       JSON.stringify(doc.columns)!==JSON.stringify(headers)||!doc.sports||typeof doc.sports!=='object')throw Error('header');
+    const days=new Set(Array.from({length:30},(_,i)=>iso(Date.parse(doc.from)+i*day)));
     const items=[];
+    // Each sport has its own audit. Never show rows from a failed partition.
     for(const key of domains){
-      const g=doc.sports[key];
-      if(!Array.isArray(g.rows)||!['ready','empty','partial','unavailable'].includes(g.state))throw Error('group');
-      if(g.state==='unavailable'){if(g.rows.length)throw Error('rows');continue;}
-      if(![g.read,g.excluded,g.ambiguous].every(n=>Number.isSafeInteger(n)&&n>=0)||
-         g.rows.length+g.excluded+g.ambiguous!==g.read||
-         ![g.invalid,g.missing,g.supplement].every(dates=>Array.isArray(dates)&&dates.every(d=>valid(d)&&d>=doc.from&&d<=doc.to)))throw Error('audit');
-      const ids=new Set();
-      for(const r of g.rows){
-        if(!Array.isArray(r)||r.length!==headers.length||!valid(r[0])||r[0]<doc.from||r[0]>doc.to||
-          !r.every((v,i)=>i===4||i===5?Number.isSafeInteger(v)&&v>=0:typeof v==='string')||
-          !r[2]||!r[3]||!r[7]||!r[8])throw Error('match');
-        const id=JSON.stringify([r[7],r[8]]);
-        if(ids.has(id))throw Error('duplicate');
-        ids.add(id);
-        const group=(modes[r[10]]||r[10])+' · '+(gender[r[9]]||r[9]);
-        items.push({key,r,group,search:normalize([labels[key],r[2],r[3],r[6],r[7],r[8],group].join(' '))});
+      try{
+        const group=verifyGroup(doc.sports[key],key,days);
+        doc.sports[key].count=group.length;
+        for(const item of group)items.push(item);
+      }catch{
+        doc.sports[key]={state:'unavailable',badData:true,rows:[],count:0};
       }
     }
     return items.sort((a,b)=>b.r[0].localeCompare(a.r[0])||b.r[1].localeCompare(a.r[1]));
@@ -189,18 +235,28 @@
       if(!res.ok)throw Error('HTTP '+res.status);
       const data=new Uint8Array(await res.arrayBuffer());
       const doc=data[0]===31&&data[1]===139?await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(data));
-      all=unpack(doc);source=doc;
+      const items=unpack(doc);
+      if(source&&(doc.to<source.to||domains.every(k=>doc.sports[k].state==='unavailable')))throw Error('stale');
+      all=items;source=doc;restore=true;
+      $('recent-retry').hidden=!domains.some(k=>doc.sports[k].badData);
       $('recent-range').textContent='คลังหลัก · ย้อนหลัง 30 วัน';
       $('plot-start').textContent=short(doc.from);$('plot-end').textContent=short(doc.to);
       for(const input of [from,to]){input.min=doc.from;input.max=doc.to;}
       for(const b of document.querySelectorAll('#catalog-sports button')){
         const g=doc.sports[b.dataset.sport];
-        put(b,'small',g?.state==='unavailable'?'รอตรวจ':fmt(g?g.rows.length:all.length)+' คู่');
+        b.querySelector('small')?.remove();
+        const missing=g?g.state==='unavailable':domains.every(k=>doc.sports[k].state==='unavailable');
+        put(b,'small',missing?'รอตรวจ':fmt(g?g.count:all.length)+' คู่');
       }
       $('recent-body').hidden=false;
       select(sport);
     }catch{
-      $('recent-body').hidden=true;
+      $('recent-body').hidden=!source;
+      if(source){
+        $('recent-status').textContent='โหลดซ้ำไม่สำเร็จ ยังใช้ข้อมูลเดิมถึง '+source.to;
+        $('recent-retry').hidden=false;
+        return;
+      }
       $('recent-status').textContent='เปิดผลรายคู่ไม่ได้ในขณะนี้ ยังเปิดคลังเสริมด้านล่างหรือ Sport Research ได้';
       $('recent-retry').hidden=false;
     }
@@ -215,8 +271,7 @@
       ['กีฬา','วันไทย','เวลาไทย','ฝ่าย A','ฝ่าย B','คะแนน A','คะแนน B','รายการ','ที่มา','รหัสคู่','เพศ','ประเภท','รายละเอียด','ลิงก์'],
       ...filtered.map(({key,r})=>[labels[key],...r,new URL(linkFor(key,r),location.href).href])]);
   };
-  window.RallybookRecent={select,csv};
-  sport=Object.hasOwn(labels,initial.get('sport'))?initial.get('sport'):'';
-  select(sport);
+  window.RallybookRecent={select(key){restore=false;select(key);},csv};
+  select(new URLSearchParams(location.search).get('sport'));
   read();
 })();

@@ -26,6 +26,12 @@ class Recent(unittest.TestCase):
             row[field]=value
             self.assertFalse(primary.valid(row,'badminton',{self.row[0]}))
 
+    def test_ambiguous_names_with_distinct_ids(self):
+        row=self.row.copy()
+        row[2:4]=['Jackrabbits Women', ' JACKRABBITS   Women ']
+        result=primary.process('basketball',[row],self.audit,{row[0]})
+        self.assertEqual((result['rows'],result['ambiguous']),([],1))
+
     def test_rollover_and_partial(self):
         with patch.object(primary.primary_tennis,'collect',side_effect=ValueError('unreadable')), \
              patch.object(primary.primary_teams,'collect',return_value=([self.row],dict(self.audit,missing=['2027-01-01']))), \

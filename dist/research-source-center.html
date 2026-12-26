@@ -15,9 +15,9 @@ td,th{text-align:left;border-bottom:1px solid #dfe9e8;padding:10px}
 td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 .actions{margin:10px 0}.scroll{overflow:auto}
 </style>
-<link rel="stylesheet" href="research-catalog.css?v=2">
-<script defer src="/api/data/research-recent.js?v=1"></script>
-<script defer src="/api/data/research-catalog.js?v=2"></script>
+<link rel="stylesheet" href="research-catalog.css?v=3">
+<script defer src="/api/data/research-recent.js?v=2"></script>
+<script defer src="/api/data/research-catalog.js?v=3"></script>
 </head>
 <body class="research-workspace">
 <header>
@@ -46,7 +46,7 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
   <button id="recent-retry" hidden>ลองอีกครั้ง</button>
   <div id="recent-body" hidden>
     <div id="recent-plot" aria-label="จำนวนผลจบแต่ละวัน เลือกแท่งเพื่อกรองวัน"></div>
-    <div class="plot-dates"><span id="plot-start"></span><span id="plot-readout">เลือกแท่งเพื่อดูผลรายวัน</span><span id="plot-end"></span></div>
+    <div class="plot-dates" id="recent-plot-dates"><span id="plot-start"></span><span id="plot-readout">เลือกแท่งเพื่อดูผลรายวัน</span><span id="plot-end"></span></div>
     <div class="catalog-controls" id="recent-controls">
       <label>ทีม นักกีฬา หรือรายการ<input type="search" id="recent-q" placeholder="ค้นหาฝ่ายใดฝ่ายหนึ่งหรือทั้งคู่" maxlength="150"></label>
       <label>กลุ่มการแข่งขัน<select id="recent-type"><option value="">ทุกกลุ่ม</option></select></label>
@@ -74,11 +74,12 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 <section class="panel" id="directory">
   <div class="catalog-title"><h2>คลังข้อมูลเสริมและปฏิทิน</h2><a href="#sources">เลือกกีฬา ↑</a></div>
   <div class="catalog-title"><small id="catalog-clock"></small><button class="secondary" id="catalog-csv" disabled>ทะเบียนแหล่งข้อมูล CSV</button></div>
+  <p id="catalog-retained" class="archive-warning" role="status" hidden></p>
   <div id="source-totals"></div>
   <div class="catalog-controls">
     <label>ค้นหาชุดข้อมูล<input id="source-search" type="search" placeholder="เช่น NBA, ครึ่งแรก, ปฏิทิน"></label>
     <label>ผู้ให้ข้อมูล<select id="provider"><option value="">ทุกราย</option></select></label>
-    <label>การใช้งาน<select id="source-type"><option value="">ทั้งหมด</option><option value="scores">ผลรายคู่</option><option value="events">ปฏิทินและผู้ชนะ</option><option value="reference">ยอดตรวจจากต้นทาง</option><option value="empty">ไม่มีรายการในช่วงตรวจ</option></select></label>
+    <label>การใช้งาน<select id="source-type"><option value="">ทั้งหมด</option><option value="scores">ผลรายคู่</option><option value="events">ปฏิทินและผู้ชนะ</option><option value="reference">ยอดตรวจจากต้นทาง</option><option value="retained">ใช้ข้อมูลรอบก่อน</option><option value="empty">ไม่มีรายการในช่วงตรวจ</option></select></label>
   </div>
   <p id="catalog-status" role="status">กำลังอ่านทะเบียนแหล่งข้อมูล</p>
   <div id="catalog-list" tabindex="0" aria-label="รายชื่อชุดข้อมูล"></div>
@@ -87,15 +88,17 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 </section>
 <section class="panel" id="reader" tabindex="-1" hidden>
   <div class="catalog-title"><h2 id="dataset-name"></h2><a href="#directory">เลือกชุดอื่น ↑</a></div>
+  <p id="dataset-freshness"></p>
   <p id="dataset-note"></p>
   <nav id="dataset-links" aria-label="ข้อมูลจากต้นทาง"></nav>
   <div id="data-tools" class="catalog-controls" hidden>
-    <label>ค้นหาในชุดนี้<input id="row-search" type="search" placeholder="ชื่อทีม รายการ หรือปี"></label>
+    <label>ค้นหาในชุดนี้<input id="row-search" type="search" maxlength="150" placeholder="ทีม รายการ หรือปี คั่นคำด้วยเว้นวรรค"></label>
     <label>ตั้งแต่<input type="date" id="row-from"></label>
     <label>จนถึง<input type="date" id="row-to"></label>
     <button id="row-clear">ล้างตัวกรอง</button>
   </div>
   <div class="catalog-title"><p id="row-status" role="status"></p><button id="rows-csv" hidden>ดาวน์โหลด CSV ตามตัวกรอง</button></div>
+  <button id="row-retry" hidden>ลองเปิดชุดนี้อีกครั้ง</button>
   <div class="scroll" tabindex="0" id="row-scroll"><table id="data-table"><thead></thead><tbody></tbody></table></div>
   <div class="actions" id="paging" hidden>
     <button id="prev-page">← ก่อนหน้า</button><span id="current-page"></span><button id="next-page">ถัดไป →</button>
@@ -107,7 +110,7 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 <p>อ่านไฟล์จริงจาก Rallybook ตรวจชนิดกีฬา รูปแบบ วันที่ และจำนวนแถว เทนนิสตรวจดัชนีและเปิดย้อนหลังจากวันล่าสุดที่มีรายการ จนพบผลจบหรือครบ 7 ไฟล์</p>
 <div class="actions">
 <button id="check" type="button">ตรวจทั้ง 5 กีฬา</button>
-<a href="sports-research.html#crossSportV48">ตรวจผลที่ใช้วิเคราะห์ได้ตามช่วงวันที่</a>
+<a data-research-module href="sports-research.html#crossSportV48">ตรวจผลที่ใช้วิเคราะห์ได้ตามช่วงวันที่</a>
 </div>
 <p role="status" id="progress">กดตรวจเพื่อโหลดคลังทีละกีฬา</p>
 <div class="scroll">
@@ -122,10 +125,10 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 <table><thead><tr><th>กีฬา</th><th>จำนวนรายการ</th><th>ตรวจเมื่อ (เวลาไทย)</th><th>การเชื่อมต่อ</th><th>สถานะเวลา</th></tr></thead><tbody id="daily"></tbody></table>
 </div>
 <p class="hint">เวลาตรวจล่าสุดแสดงว่าระบบติดต่อแหล่งข้อมูลเมื่อใด จำนวน 0 อาจเกิดจากการเชื่อมต่อเพียงบางส่วน</p>
-<nav><a href="sports-research.html#research-module-17">ตรวจสถานะรายชั่วโมง</a><a href="daily-overview.html">การแข่งขันรายวัน</a><a href="odds-history.html">ราคาย้อนหลัง</a><a href="in-play.html">ระหว่างแข่ง</a><a href="coverage.html">ความครบถ้วน</a><a href="api-management.html">จัดการ API</a></nav>
+<nav><a data-research-module href="sports-research.html#research-module-17">ตรวจสถานะรายชั่วโมง</a><a href="daily-overview.html">การแข่งขันรายวัน</a><a href="odds-history.html">ราคาย้อนหลัง</a><a href="in-play.html">ระหว่างแข่ง</a><a href="coverage.html">ความครบถ้วน</a><a href="api-management.html">จัดการ API</a></nav>
 </section>
 <section class="panel"><h2>แยกพื้นที่ทำงานส่วนตัว</h2>
-<p>หน้านี้อ่านข้อมูลสาธารณะเท่านั้น ใช้ <a href="sports-research.html#research-module-39">โมดูล 39</a> เพื่อสำรองและเปิดรายงานหรือการทดลองจากไฟล์ในอุปกรณ์</p>
+<p>หน้านี้อ่านข้อมูลสาธารณะเท่านั้น ใช้ <a data-research-module href="sports-research.html#research-module-39">โมดูล 39</a> เพื่อสำรองและเปิดรายงานหรือการทดลองจากไฟล์ในอุปกรณ์</p>
 </section>
 </main>
 <script>

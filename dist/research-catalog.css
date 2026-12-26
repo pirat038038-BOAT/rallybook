@@ -142,3 +142,12 @@ button.secondary:not(:disabled):hover{background:#cce9e3}
  #recent-paging{gap:6px;font-size:13px}
  #recent-paging button{padding:8px 10px}
 }
+
+#catalog-list .archive-warning,.archive-warning,#row-status.archive-warning,#catalog-status.archive-warning{color:#8b430e}
+#catalog-retained,#dataset-freshness.archive-warning{font-size:14px;padding:9px 12px;background:#fff5e5;border-left:3px solid #c76c19}
+#dataset-freshness{font-size:14px;margin:6px 0}
+#catalog-list small.archive-warning{font-weight:600}
+#row-retry,#recent-retry{margin-bottom:8px}
+#reader,#catalog-list button,#recent-table td{overflow-wrap:anywhere}
+#data-tools [type=date]{min-width:0}
+#recent-plot[hidden],.plot-dates[hidden]{display:none}

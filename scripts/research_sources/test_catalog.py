@@ -25,15 +25,26 @@ class Catalog(unittest.TestCase):
             key=item['id']
             with self.subTest(id=key):
                 s=sources[key]
+                original=day
+                if 'retainedFrom' in item:
+                    original=dt.date.fromisoformat(item['retainedFrom'])
+                    self.assertLessEqual(original,day)
+                    self.assertIn(item['refreshError'],collector.ERRORS)
+                    s=next(x for x in collector.registry(original) if x['id']==key)
+                else:
+                    self.assertNotIn('refreshError',item)
                 for field in ('provider','sport','name','link','note','unit'):self.assertEqual(item[field],s[field])
                 self.assertEqual(item['source'],s['url'])
                 self.assertEqual(item['state'],'ready' if item['count'] else 'empty')
                 self.assertLessEqual(item['dated'],item['count'])
                 self.assertEqual('kind' in item, 'records' in s)
-                if 'kind' not in item:continue
+                if 'kind' not in item:
+                    collector.verify(s,item,None,original)
+                    continue
                 sports.add(item['sport'])
                 detailed.add(key+'.json.gz')
                 raw=(directory/(key+'.json.gz')).read_bytes()
+                collector.verify(s,item,raw,original)
                 self.assertEqual(hashlib.sha256(raw).hexdigest(),item['sha256'])
                 data=json.loads(gzip.decompress(raw))
                 for field in ('provider','sport','id','license','terms','source','kind'):self.assertEqual(item[field],data[field])
@@ -61,6 +72,8 @@ class Catalog(unittest.TestCase):
             return open_data.league_matches(json.dumps(dict(name='Test',matches=rows)),'2025-26',dt.date(2026,12,26))
         self.assertEqual(parse([row])[0][5:7],[None,None])
         self.assertEqual(parse([row,row]),[])
+        self.assertEqual(parse([row,dict(row,team1='b',team2='A')]),[])
+        self.assertEqual(parse([dict(row,team2='a')]),[])
         self.assertEqual(parse([dict(row,score=dict(ft=[2,1],ht=[3,0]))]),[])
         self.assertEqual(parse([dict(row,date='2026-02-29')]),[])
 
