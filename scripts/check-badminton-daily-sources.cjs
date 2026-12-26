@@ -144,3 +144,13 @@ console.log('PASS: partial dates, swapped teams and members, original timestamps
  assert.equal(recover([a,b],[walkover]).size,0);
 }
 console.log('PASS: exact historical schedules, source and bookmaker isolation, walkover outcome and blank scores');
+{
+ const walk={...m,statusDetail:'walkover',winner:1,score:[null,null],periodScores:[[],[]],resultEvidence:{
+  provider:'Scores24',basis:'native_explicit_walkover',sourceStatusCode:'91',sourceWinner:2,reversed:true,
+  sourceMatchId:m.id,source:m.source,historySource:m.source}};
+ const metrics=Object.fromEntries(S.dailyMissingColumns([walk],'badminton',now).map(x=>[x.name,x]));
+ assert.equal(metrics['ผู้ชนะ'].eligible,1);
+ assert.equal(metrics['ผู้ชนะ'].missing,0);
+ assert.equal(metrics['คะแนน'].eligible,0);
+ assert.equal(metrics['คะแนนรายเกม'].eligible,0);
+}
