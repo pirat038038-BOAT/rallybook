@@ -1620,6 +1620,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
      BASKETBALL_WINDOW['observations'](rows,report)
      for row in rows:
       basketball_events[row['id']]=row.pop('_basketballEvent')
+    if sport=='badminton' and report.get('provider')=='AiScore':
+     receipts=BADMINTON_RECEIPTS['aiscore_receipts'](rows,report)
+     rows=[row for row in rows if BADMINTON_RECEIPTS['aiscore_bound'](row,receipts)]
+     reports[sport].extend(receipts)
     if sport=='basketball' and report.get('provider')=='AiScore':
      reports[sport].extend(BASKETBALL_WINDOW['rolling_receipts'](rows,report))
     results[sport].extend(rows);reports[sport].append(report)

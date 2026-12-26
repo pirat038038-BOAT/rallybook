@@ -55,7 +55,7 @@
     if (window.RallybookSports?.badmintonDailyBoard) return window.RallybookSports;
     if (!dailyScript) dailyScript=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src='/api/data/sports-daily.js?v=badminton-home-1';
+      script.src='/api/data/sports-daily.js?v=20261226-badminton-days';
       script.onload=()=>window.RallybookSports?.badmintonDailyBoard ? resolve(window.RallybookSports) : reject(Error('Daily unavailable'));
       script.onerror=()=>reject(Error('Daily unavailable'));
       document.head.append(script);
@@ -87,8 +87,16 @@
     options.signal?.throwIfAborted();
     const now=Date.now();
     const view=api.badmintonDailyBoard({board,date,overlay,backup,ranks,archive,now});
-    if (missing && !view.rows.length) throw Error('HTTP 404');
-    return {api,now,today,view,partial:partial||view.review.length>0||view.rows.length<board.matches.length,
+    // The index is for date links only. Never import rows from a different day.
+    const [index,watch]=await Promise.all([
+      view.rows.length?null:optional('sports-daily/index.json'),optional('badminton-event-watch.json')
+    ]);
+    options.signal?.throwIfAborted();
+    const meta=index?.sports?.badminton;
+    if (missing && !view.rows.length && !Object.keys(meta?.dates||{}).some(day=>day<=date)) throw Error('HTTP 404');
+    const notice=api.badmintonDayNotice({date,meta,watch,rows:view.rows,
+      board:missing?{...board,connectionStatus:'unavailable'}:board});
+    return {api,now,today,view,notice,partial:partial||view.review.length>0||view.rows.length<board.matches.length,
       sources:api.badmintonSourcePanel(board,receipts,date,view,now)};
   }
 
@@ -184,7 +192,7 @@
     const provider=legacy?'Rallybook Tennis':text(doc.provider)||(providers.size===1?[...providers][0]:'Rallybook Daily');
     const checkedAt=[doc.checkedAt,doc.updatedAt,doc.generatedAt,doc.attemptedAt].find(stamp)||'';
     const result={matches,provider,checkedAt,partial};
-    if (daily) result.badminton={hasPrimary:daily.view.hasPrimary,sources:daily.sources,review:daily.view.review.length};
+    if (daily) result.badminton={hasPrimary:daily.view.hasPrimary,notice:daily.notice,sources:daily.sources,review:daily.view.review.length};
     return result;
   }
   window.RallybookHomeGames={read,badmintonPrimary};

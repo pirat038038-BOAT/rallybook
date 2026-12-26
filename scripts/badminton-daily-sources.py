@@ -99,6 +99,121 @@ def crossing_proof(row):
     return hashlib.sha256(json.dumps([row.get(k) for k in fields], sort_keys=True).encode()).hexdigest()
 
 
+AISCORE_BOARD = 'https://www.aiscore.com/en/today-matches/badminton'
+
+
+def aiscore_fingerprint(row):
+    # Bind ordered partners, competition, game format and result before merging.
+    fields = ('sourceLeagueId', 'aMemberIds', 'bMemberIds', 'gamePointTarget',
+              'bestOf', 'statusDetail', 'categoryBasis')
+    return hashlib.sha256(json.dumps([crossing_proof(row)] + [row.get(k) for k in fields],
+                                     sort_keys=True).encode()).hexdigest()
+
+
+def aiscore_identity(row, checked):
+    start = instant(row.get('start'))
+    if (not start or row.get('provider') != 'AiScore' or row.get('checkedAt') != checked
+            or row.get('date') != start.astimezone(TZ).date().isoformat()
+            or row.get('time') != start.astimezone(TZ).strftime('%H:%M')
+            or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False
+            or not row.get('competition') or row.get('discipline') not in ('singles', 'doubles')):
+        return False
+    link = re.fullmatch(r'https://www\.aiscore\.com/badminton/match-[^/?#\s]+/([a-z0-9]+)',
+                        str(row.get('source')))
+    if not link or row.get('id') != 'aiscore-badminton-' + link[1]:
+        return False
+    ids = [row.get(k) for k in ('aId', 'bId', 'sourceLeagueId')]
+    if not all(isinstance(s, str) and re.fullmatch('[a-z0-9]+', s) for s in ids) or ids[0] == ids[1]:
+        return False
+    if not all(isinstance(row.get(k), str) and normalized(row[k]) for k in ('a','b')):
+        return False
+    sides = participants(row)
+    n = 2 if row['discipline'] == 'doubles' else 1
+    if (any(len(side) != n or not all(side) for side in sides)
+            or len({p for side in sides for p in side}) != 2*n):
+        return False
+    if n == 2:
+        members = [row.get(k) for k in ('aMemberIds', 'bMemberIds')]
+        if not all(isinstance(team, list) and len(team) == 2 and
+                   all(isinstance(s, str) and re.fullmatch('[a-z0-9]+', s) for s in team)
+                   for team in members) or len(set(members[0]+members[1])) != 4:
+            return False
+    return True
+
+
+def aiscore_receipts(rows, report):
+    """The rolling feed proves individual rows, never an empty Bangkok date."""
+    listed = report.get('receivedByDay')
+    if (report.get('provider') != 'AiScore' or report.get('source') != AISCORE_BOARD
+            or report.get('sourceSportId') != 24 or not instant(report.get('checkedAt'))
+            or report.get('retainedObservation') or report.get('status') not in ('ok','partial')
+            or not isinstance(listed, dict)
+            or not re.fullmatch('[0-9a-f]{64}', str(report.get('sourceHash')))):
+        return []
+    groups = defaultdict(dict)
+    identities = Counter(r.get('id') for r in rows)
+    for row in rows:
+        if identities[row.get('id')] != 1 or not aiscore_identity(row, report['checkedAt']):
+            continue
+        groups[row['date']][row['id']] = aiscore_fingerprint(row)
+    result = []
+    for day, proofs in groups.items():
+        raw = count(listed.get(day))
+        if not len(proofs) <= raw <= count(report.get('listedMatches')):
+            continue
+        result.append(dict(provider='AiScore', source=AISCORE_BOARD, scope='board',
+                           basis='rolling_bangkok_fixtures', date=day, sourceSportId=24,
+                           sourceHash=report['sourceHash'], checkedAt=report['checkedAt'],
+                           received=raw, validated=len(proofs), matches=len(proofs),
+                           eventProofs=proofs, status='partial'))
+    return result
+
+
+def aiscore_receipt(report, day, now):
+    stamp = instant(report.get('checkedAt'))
+    proofs = report.get('eventProofs')
+    return (report.get('provider') == 'AiScore' and report.get('source') == AISCORE_BOARD
+            and report.get('basis') == 'rolling_bangkok_fixtures' and report.get('scope') == 'board'
+            and report.get('date') == day and report.get('status') == 'partial'
+            and report.get('sourceSportId') == 24 and not report.get('retainedObservation')
+            and re.fullmatch('[0-9a-f]{64}', str(report.get('sourceHash')))
+            and stamp and dt.timedelta(0) <= now-stamp <= dt.timedelta(hours=1)
+            and isinstance(proofs, dict) and 0 < len(proofs) == count(report.get('matches'))
+            == count(report.get('validated')) <= count(report.get('received'))
+            and all(re.fullmatch(r'aiscore-badminton-[a-z0-9]+', str(mid)) and
+                    re.fullmatch('[0-9a-f]{64}', str(v)) for mid,v in proofs.items()))
+
+
+def aiscore_bound(row, reports):
+    return any(r.get('provider') == 'AiScore' and r.get('date') == row.get('date')
+               and aiscore_identity(row, r.get('checkedAt'))
+               and r.get('eventProofs', {}).get(row['id']) == aiscore_fingerprint(row)
+               for r in reports)
+
+
+
+def separate_aiscore_rubbers(row, prior, reports):
+    """One athlete can play singles, doubles and mixed for the same club."""
+    if (row.get('provider') != 'AiScore' or prior.get('provider') != 'AiScore'
+            or row.get('id') == prior.get('id') or row.get('start') == prior.get('start')
+            or row.get('sourceLeagueId') == prior.get('sourceLeagueId')
+            or participants(row) == participants(prior)):
+        return False
+    if not any(aiscore_bound(row, [r]) and aiscore_bound(prior, [r]) for r in reports):
+        return False
+
+    def players(m):
+        return {pid: normalized(name)
+                for side in ('a','b')
+                for pid, name in zip(m.get(side+'MemberIds') or [m[side+'Id']], m[side].split('/'), strict=True)}
+
+    a, b = players(row), players(prior)
+    common = a.keys() & b.keys()
+    return (bool(common) and a.keys() != b.keys()
+            and all(a[pid] == b[pid] for pid in common)
+            and {a[pid] for pid in common} == set(a.values()) & set(b.values()))
+
+
 def record_crossings(rows, report):
     """A UTC evening match can be on the next Bangkok day's schedule."""
     if report.get('provider') not in ('Scores24', 'Betapilive'):
@@ -228,7 +343,8 @@ def primary(day, reports, observed, clean, now):
         elif not r.get('date') and provider in ('Badminton API', 'AiScore'):
             # A today-only transport failure or a global result count cannot
             # establish either failure or success for a different Bangkok day.
-            if provider == 'Badminton API' or day != now.astimezone(TZ).date().isoformat():
+            if (provider == 'Badminton API' or day != now.astimezone(TZ).date().isoformat()
+                    or state in ('ok','partial') and not submitted[provider]):
                 if not submitted[provider] and state != 'not_configured':
                     state, checked = 'unknown', None
                 r = dict(r, received=submitted[provider], validated=submitted[provider])
