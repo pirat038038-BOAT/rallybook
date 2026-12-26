@@ -481,7 +481,7 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
 def report_profile_checks(checks):
     if not checks:
         return
-    lines=['### Tennis profiles · Bangkok · before display deduplication']
+    lines=['### Tennis profiles · Bangkok · before profile collection and display deduplication']
     for day, counts in checks.items():
         positions=counts['positions']
         result=f"{counts['linked']}/{positions}" if positions else 'no eligible positions'
@@ -494,16 +494,20 @@ def report_profile_checks(checks):
             print('\n'.join(lines),file=summary)
 
 
-def refresh_profiles(read,now,request,pause,attempt,staged):
+def refresh_profiles(read,now,request,pause,attempt,staged,*,audit=False,collect=True):
     today = now.astimezone(TH).date()
     day = today.isoformat()
-    path = BASE+'profiles.json.gz'
-    profiles = load(read,path)
     board = staged.get(BASE+day+'.json.gz')
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
                                extra_board=json.loads(gzip.decompress(board)) if board else None,check_profiles=True)
-    # Recheck both Bangkok days even if every profile is in cooldown.
-    report_profile_checks(directory.get('profileChecks'))
+    # Only the production collector opts in. Offline replays also run in
+    # Actions with GITHUB_STEP_SUMMARY set, sometimes for unrelated dates.
+    if audit:
+        report_profile_checks(directory['profileChecks'])
+    if not collect:
+        return
+    path = BASE+'profiles.json.gz'
+    profiles = load(read,path)
     # Persist only validated identity receipts. The independent builder
     # replays them against source IDs before every deployment.
     proof_path=BASE+day+'-edition-teams.json.gz'
@@ -579,7 +583,7 @@ def outlook_date(today,state):
     return min((today+dt.timedelta(days=n) for n in range(2,8)),key=last_attempt)
 
 
-def refresh(read, now, request=fetch, pause=time.sleep):
+def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False):
     state=load(read,STATE)
     today=now.astimezone(TH).date()
     week=(today-dt.timedelta(days=today.weekday())).isoformat()
@@ -692,9 +696,11 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                 staged[path]=packed(dict(date=day,provider='TennisExplorer.net',checkedAt=now.isoformat(),
                                          matches=list(records.values()),venues=venues,
                                          accepted=accepted,retained=len(records)-accepted))
-    if attempt('profiles',1):
+    collect_profiles = attempt('profiles',1)
+    if collect_profiles or audit_profiles:
         try:
-            refresh_profiles(read,now,request,pause,attempt,staged)
+            refresh_profiles(read,now,request,pause,attempt,staged,
+                             audit=audit_profiles,collect=collect_profiles)
         except errors as exc:
             print('::warning::Profiles kept',type(exc).__name__)
     if staged or state!=load(read,STATE):
