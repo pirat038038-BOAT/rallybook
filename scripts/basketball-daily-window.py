@@ -278,3 +278,46 @@ def update_prices(old, row, now, context):
     if candidate.get('priceInfo') == row['priceInfo']:
         for field in ('prices', 'priceInfo', 'priceQuotes'):
             old[field] = candidate[field]
+
+
+def reviewed_nba_pair(row):
+    """Normalize the two native Clippers labels only for the reviewed NBA IDs."""
+    provider = row.get('provider')
+    pair = {'ESPN': ('nba', '12', 'LA Clippers'),
+            'Scores24': ('usa-nba', '3425', 'Los Angeles Clippers')}.get(provider)
+    if (not pair or row.get('sourceConflicts') or row.get('supplemental') or not row.get('time')
+            or row.get('gender') != 'men' or row.get('discipline') not in (None, 'teams')):
+        return None
+    slug, team_id, name = pair
+    ids = [row.get('aId'), row.get('bId')]
+    names = [row.get('a'), row.get('b')]
+    if ids.count(team_id) != 1 or names[ids.index(team_id)] != name:
+        return None
+    if not any(c.get('provider') == provider and c.get('teamIds') == ids and c.get('leagueSlug') == slug
+               and c.get('source') == row.get('source') for c in row.get('sourceContexts', [])):
+        return None
+    names[ids.index(team_id)] = 'Los Angeles Clippers'
+    return dt.datetime.fromisoformat(row['start'].replace('Z','+00:00')), *names
+
+
+def collapse_schedule(rows):
+    """Group only uniquely paired schedules. Keep detail URLs and all result history."""
+    groups = {}
+    for r in rows:
+        key = reviewed_nba_pair(r)
+        if key:
+            groups.setdefault(key, []).append(r)
+    skip = set()
+    for group in groups.values():
+        if len(group) != 2 or {r['provider'] for r in group} != {'ESPN', 'Scores24'}:
+            continue
+        main, other = sorted(group, key=lambda r: r['provider'] != 'ESPN')
+        if (other.get('status') != 'scheduled' or other.get('score') != [None,None]
+                or other.get('winner') is not None or other.get('priceInfo')
+                or any(other.get('prices') or []) or main.get('status') in ('cancelled', 'postponed')):
+            continue
+        proof = {k: other[k] for k in ('provider','source','checkedAt')}
+        if not any(p.get('source') == proof['source'] for p in main.get('alsoReportedBy', [])):
+            main['alsoReportedBy'] = [*main.get('alsoReportedBy', []), proof]
+        skip.add(other['id'])
+    return [r for r in rows if r['id'] not in skip]

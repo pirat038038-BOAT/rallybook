@@ -148,3 +148,17 @@ assert not W['proven'](dict(ai, date=dates[2]), receipts)
 assert W['rolling_receipts']([dict(ai, checkedAt='old')], rolling) == []
 assert W['same_game']([row], ai)
 print('PASS provisional tip-off and row-bound rolling board receipts')
+
+def clippers(provider, slug, team, name):
+    r = dict(row, provider=provider, id=provider+'-123', aId=team, a=name, score=[None,None])
+    r['sourceContexts']=[dict(provider=provider, teamIds=[team,r['bId']], leagueSlug=slug, source=r['source'])]
+    return r
+
+one = clippers('ESPN', 'nba', '12', 'LA Clippers')
+two = clippers('Scores24', 'usa-nba', '3425', 'Los Angeles Clippers')
+collapse = W['collapse_schedule']
+assert len(collapse([one,two])) == 1
+for change in (dict(aId='9'),dict(b='Other'),dict(start='2025-12-31T22:00Z'),
+               dict(prices=[1.8,1.9]),dict(status='completed'),dict(sourceConflicts=True)):
+    assert len(collapse([one, dict(two, **change)])) == 2
+print('PASS reviewed NBA schedule aliases and result preservation')

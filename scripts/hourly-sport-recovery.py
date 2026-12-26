@@ -475,6 +475,9 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             continue
         if prev is not None:
             base = BASKETBALL_WINDOW['confirm_time'](prev, row) if sport == 'basketball' else prev
+            if (sport == 'basketball' and base.get('provider') == 'ESPN' and not base.get('discipline')
+                    and row.get('discipline') == 'teams' and base.get('source') == row.get('source')):
+                base = dict(base, discipline='teams')
             result = integrate(base, row, sport)
             if result is None:
                 withheld += 1
@@ -558,9 +561,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
     if sport == 'basketball':
+        doc['matches'] = BASKETBALL_WINDOW['collapse_schedule']([dict(r) for r in merged.values()])
+        report['mergedSchedules'] = len(merged) - len(doc['matches'])
+        report['matches'] = merged_entry['matches'] = len(doc['matches'])
         doc['sourceHealth'] = candidate.get('sourceHealth', [])
         doc['errors'] = candidate.get('errors', [])
-        doc['providerCounts'] = {p: sum(r.get('provider') == p for r in merged.values())
+        doc['providerCounts'] = {p: sum(r.get('provider') == p for r in doc['matches'])
                                  for p in sorted({r['provider'] for r in merged.values()})}
         doc['matches'].sort(key=lambda r: r.get('time') or '99:99')
     if sport == 'badminton':
