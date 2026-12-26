@@ -42,17 +42,34 @@ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(ne
 // Validate the A/B side and index against their DOM positions, independently
 // of the URL. The existing Daily index also supplies the ordered receipt IDs.
 function checkMemberLinks(rows,profiles,summary){
- const unique=new Set();
- let total=0,linked=0,verified=0,candidate=null,expected=false;
+ const unique=new Set(),unresolvedPositions=[];
+ let total=0,linked=0,verified=0,reviewed=0,candidate=null,expected=false;
  for(const {id,sides} of rows){
   const key=today+'|'+id;
   const receipt=profiles.fixtures?.[key]||profiles.sourceMembers?.[key];
+  const review=profiles.reviewedMembers?.[key];
+  if(review){
+   assert(receipt&&receipt.date===today&&review.date===today,'Review without matching Daily receipt');
+   assert(Array.isArray(review.ids)&&[2,4].includes(review.ids.length)&&review.ids.length===receipt.ids.length,'Review width mismatch');
+   assert(sides.every(side=>side.length*2===review.ids.length),'Review differs from displayed member count');
+   for(const [index,slug] of review.ids.entries()){
+    if(!slug)continue;
+    assert(!receipt.ids[index]||slug===receipt.ids[index],'Review conflicts with retained member ID');
+    expected=true;
+   }
+  }
   if(receipt?.ids?.some(Boolean))expected=true;
   const used=new Set();
   for(const [i,side] of sides.entries()){
    for(const [member,cell] of side.entries()){
     total++;
-    if(!cell.link){assert.equal(cell.href,null,'Unverified name links to a profile');continue}
+    const position=i===0?'a':'b';
+    if(!cell.link){
+     assert.equal(cell.href,null,'Unverified name links to a profile');
+     assert.match(id,/^[a-z0-9-]{1,150}$/);
+     unresolvedPositions.push({id,side:position,member});
+     continue;
+    }
     const url=new URL(cell.href,origin),q=url.searchParams,source=q.get('source');
     assert.equal(url.origin,origin);
     assert.equal(url.pathname,'/player.html');
@@ -63,9 +80,9 @@ function checkMemberLinks(rows,profiles,summary){
     const slug=source.slice(3),tour=profiles.byId[slug];
     assert(typeof tour==='string','Unknown or ambiguous player ID');
     if(tour)assert.equal(q.get('tour'),tour);
-    const position=i===0?'a':'b';
     const pointers={day:today,fixture:id,side:position,member:String(member)};
-    const saved=receipt?.ids[i*side.length+member];
+    const slot=i*side.length+member,base=receipt?.ids[slot];
+    const saved=base||review?.ids[slot];
     if(saved||Object.keys(pointers).some(k=>q.has(k))){
      for(const [k,v] of Object.entries(pointers))assert.deepEqual(q.getAll(k),[v],'Incorrect profile '+k);
     }
@@ -74,8 +91,10 @@ function checkMemberLinks(rows,profiles,summary){
     assert.equal(receipt.ids.length,side.length*2);
     assert.equal(slug,saved,'Linked athlete differs from ordered Daily receipt');
     verified++;
-    // Prefer a second member when present to exercise doubles orientation.
-    if(!candidate||member>candidate.member)candidate={href:url.href,id,position,member,width:side.length};
+    if(!base)reviewed++;
+    // Test a newly reviewed link first, then a second doubles member.
+    const priority=(base?0:2)+member;
+    if(!candidate||priority>candidate.priority)candidate={href:url.href,id,position,member,width:side.length,priority};
    }
   }
  }
@@ -85,7 +104,22 @@ function checkMemberLinks(rows,profiles,summary){
   assert.deepEqual(counts?.slice(1).map(Number),[linked,total,unique.size],'Profile counters differ from visible names');
   if(total>linked)assert(summary.includes('รอยืนยัน '+(total-linked)+' ตำแหน่ง'));
  }
- return {counts:{total,linked,distinct:unique.size,verified},candidate};
+ const status=unresolvedPositions.length?'PARTIAL':total?'ALL_LINKED':'NO_POSITIONS';
+ return {counts:{status,total,linked,distinct:unique.size,verified,reviewed,unresolvedPositions},candidate};
+}
+function profileReport({status,total,linked,distinct,verified,reviewed,unresolvedPositions}){
+ const lines=['## Tennis Daily profile links · '+today+' (Bangkok)',''];
+ if(!total)return lines.join('\n')+'\nNo individual player positions to assess.\n';
+ lines.push('Linked **'+linked+'/'+total+'** displayed player positions, including supplemental listings. Distinct players '+distinct+'.',
+  '', 'Matched to ordered receipts **'+verified+'/'+total+'**, including **'+reviewed+'** reviewed links.');
+ if(status==='PARTIAL'){
+  lines.push('','> [!WARNING]','> Partial coverage. '+unresolvedPositions.length+'/'+total+' positions still require identity verification.',
+   '', '| Fixture ID | Side | Member (zero-based) |','|---|---|---:|');
+  // Keep the job summary bounded. The JSON artifact always contains every gap.
+  for(const {id,side,member} of unresolvedPositions.slice(0,200))lines.push('| '+id+' | '+side+' | '+member+' |');
+  if(unresolvedPositions.length>200)lines.push('','First 200 shown. See result.json for the full list.');
+ }
+ return lines.join('\n')+'\n';
 }
 async function verifyProfileJourney(page,table,profiles,result){
  const rows=await table.locator('tbody tr').evaluateAll(list=>list.map(r=>({
@@ -253,6 +287,8 @@ async function run(){
   console.log(JSON.stringify(result,null,2));
   await page.screenshot({path:dir+'/daily.png',timeout:10000}).catch(()=>{});
   await browser.close();
+  if(process.env.GITHUB_STEP_SUMMARY&&result.profileLinks)
+   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,profileReport(result.profileLinks));
  }
 }
 if(process.argv.includes('--self-test')){
@@ -271,7 +307,7 @@ if(process.argv.includes('--self-test')){
   {provider:'other'},{finalResult:{}},{liveSnapshot:{}},{matchFields:{}}])assert(!validIds([{...row,...patch}]));
  console.log('PASS distinct fixture/match namespaces, duplicate rejection and result isolation');
  const key=today+'|'+row.id;
- const profiles={byId:{first:'men',second:'women'},fixtures:{[key]:{date:today,ids:['first',null,null,'second']}}};
+ const profiles={byId:{first:'men',second:'women',third:'men',fourth:'women'},fixtures:{[key]:{date:today,ids:['first',null,null,'second']}}};
  const anchor=(slug,side,member)=>({link:true,href:'/player.html?'+new URLSearchParams({
   source:'rb:'+slug,day:today,fixture:row.id,side,member,tour:profiles.byId[slug]
  })});
@@ -285,6 +321,31 @@ if(process.argv.includes('--self-test')){
  assert.throws(()=>checkMemberLinks(pair,{...profiles,fixtures:{[key]:{date:today,ids:['first',null,null,'other']}}},label));
  assert.throws(()=>checkMemberLinks(pair,profiles,label.replace('2/4','4/4')));
  assert.equal(checkMemberLinks([{id:'tie',sides:[[],[]]}],profiles,null).candidate,null);
+ const partial=check().counts;
+ assert.deepEqual(partial.unresolvedPositions,[{id:row.id,side:'a',member:1},{id:row.id,side:'b',member:0}]);
+ const warning=profileReport(partial);
+ assert.match(warning,/WARNING[\s\S]*2\/4 positions/);
+ assert(warning.includes('| '+row.id+' | b | 0 |'));
+ assert(!/first|second|player\.html/.test(warning));
+ assert.equal(partial.reviewed,0);
+ const review={date:today,ids:['first','fourth','third',null]};
+ const linkedPair=[{id:row.id,sides:[[anchor('first','a',0),anchor('fourth','a',1)],[anchor('third','b',0),anchor('second','b',1)]]}];
+ const full='เชื่อมแล้ว 4/4 ตำแหน่ง · 4 คนไม่ซ้ำ';
+ const reviewed=(record,base=profiles)=>checkMemberLinks(linkedPair,{...base,reviewedMembers:{[key]:record}},full);
+ const joined=reviewed(review);
+ assert.deepEqual(joined.counts,{status:'ALL_LINKED',total:4,linked:4,distinct:4,verified:4,reviewed:2,unresolvedPositions:[]});
+ assert(!profileReport(joined.counts).includes('WARNING'));
+ assert.equal(joined.candidate.member,1);
+ assert.equal(joined.candidate.position,'a');
+ const offers={byId:profiles.byId,sourceMembers:profiles.fixtures};
+ assert.equal(reviewed({...review,ids:[null,null,'third',null]},offers).candidate.member,0);
+ assert.equal(reviewed({...review,ids:['first',null,null,'second']}).counts.reviewed,0);
+ assert.throws(()=>reviewed(review,{byId:profiles.byId}));
+ assert.throws(()=>reviewed({...review,date:'wrong'}));
+ assert.throws(()=>reviewed({...review,ids:[null,'fourth']}));
+ assert.throws(()=>reviewed({...review,ids:['second',null,null,null]}),/conflicts/);
+ assert.throws(()=>reviewed({...review,ids:[null,'third','fourth',null]}),/ordered Daily receipt/);
+ console.log('PASS reviewed empty slots, retained ID conflicts, mobile priority, anonymous coverage and partial warnings');
  for(const bad of [anchor('second','a',1),anchor('second','b',0),anchor('first','b',1),
   {...unknown,href:'/player.html'},{link:true,href:'https://example.org/player.html'},
   {link:true,href:anchor('second','b',1).href+'&member=0'}]){
