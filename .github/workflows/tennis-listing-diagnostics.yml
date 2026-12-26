@@ -49,6 +49,7 @@ jobs:
             scripts/explorer-data.py
             scripts/test-tennis-listing-layout.py
             scripts/live-tennis-free-collect.py
+            scripts/tennis-workers-sidecar.py
             scripts/review-football-daily-id-recovery.py
             scripts/review-volleyball-detail-recovery.py
             scripts/test-tennis-listing-failures.py

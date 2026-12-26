@@ -215,3 +215,66 @@ for other, reason in [('1','duplicateSourceId'), ('2','duplicateFixture')]:
     assert result['decisions']=={reason:2}
 assert unchanged == json.dumps(second, sort_keys=True)
 print('PASS read-only future source preview, local identities, duplicates and conflicts')
+
+# Same-event singles alone are insufficient when a family name is shared.
+# Two independently scoped members must also be a retained doubles partnership.
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp)
+    def roster(key,name):
+        return dict(player(key,name),id=key,gender='women',ranking=dict(rank=46,date='2026-12-21'))
+    people={key:roster(key,label) for key,label in (
+        ('kim1','Ann Kim'),('kim2','Bella Kim'),('li1','Cara Li'),('li2','Dana Li'))}
+    url='https://www.tennisexplorer.com/doubles-team/kim1/li1/'
+    team=dict(id='pair',url=url,members=['li1','kim1'],categories=['women'])
+    record=dict(sourceUpdatedAt='2026-12-19T01:10:00Z',players=people,teams={'pair':team})
+    fixture=dict(live,id='lta-tennis-88',a='Li / Kim',b='Unclear / Unknown')
+    singles=dict(live,a='Ann Kim',b='Cara Li')
+    def link(doc=record,rows=None):
+        put('doubles-data/index',doc)
+        put('live-tennis-daily/tennis/'+day,dict(date=day,matches=rows or [fixture,singles]))
+        return build(root,day)['fixtures'].get(day+'|'+fixture['id'],{})
+    linked=link()
+    assert linked['ids']==['li1','kim1',None,None] and linked['previousTeams']=={'a':'pair'}
+    assert not link(dict(record,sourceUpdatedAt='2026-12-24T04:40:00Z'))
+    assert not link(dict(record,teams={'pair':dict(team,url=url.replace('kim1','kim2'))}))
+    assert not link(dict(record,teams={'pair':dict(team,categories=['men'])}))
+    assert not link(rows=[fixture,dict(singles,competition='W35 Pune 2')])
+    assert not link(rows=[fixture,singles,dict(singles,id='lta-tennis-9',a='Bella Kim')])
+    assert not link(rows=[dict(fixture,isQualifying=True),singles])
+    assert not link(rows=[dict(fixture,netIds=['li2','kim1',None,None]),singles])
+print('PASS previously verified team, ordered roster, tournament scope, conflicts and cutoff')
+runpy.run_path('scripts/tennis-net-schedule-test.py')
+
+# A dated entry list may provide a reference for a player without a profile.
+# It cannot create a player ID, invent a current rank or resolve a conflict.
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp)
+    put('singles-data/women',dict(players=[player('aya','Ayana One')]))
+    ix=profiles['entry_index']
+    check=profiles['entry_reference']
+    event=dict(name='W35 Pune - Hardcourt',main=[[55,'Ayana One','JPN'],[414,'Bea Two','ITA']])
+    listing=dict(source='https://entries.ticktocktennis.com/wta',sourceDate='2026-12-15',
+                 checkedAt='2026-12-16T03:30:00+07:00',events=[['2026-12-21','itf',event]])
+    put('daily/entries',dict(snapshots=dict(women=listing)))
+    match=dict(live,competition='W35 Pune 2',a='B. Two',b='A. One')
+    book=dict(odds,a='Ayana One',b='Bea Two')
+    put('live-tennis-daily/tennis/'+day,dict(date=day,matches=[match]))
+    put('moviodds-daily/tennis/'+day,dict(date=day,matches=[book]))
+    result=build(root,day)
+    binding=result['fixtures'][day+'|'+match['id']]
+    assert binding['ids']==[None,'aya'] and binding['entryReference']['ranks']==[414,55]
+    names=['Bea Two','Ayana One']
+    for change in (dict(gender='men'),dict(competition='W35 Tokyo'),dict(start='2026-12-25T02:30:00Z')):
+        assert not check(ix(root),dict(live,**change),names)
+    assert not check(ix(root),live,['B. Two','Ayana One'])
+    assert not check(ix(root),live,['Bea Two','Other Name'])
+    for bad in [dict(listing,checkedAt='2026-12-24T06:00:00Z'),dict(listing,events=listing['events']*2),
+                dict(listing,source='https://untrusted.invalid/')]:
+        put('daily/entries',dict(snapshots=dict(women=bad)))
+        assert not check(ix(root),live,names)
+    put('daily/entries',dict(snapshots=dict(women=listing)))
+    updated=dict(listing,publishedAt='2026-12-17T01:00:00Z',checkedAt='2026-12-18T01:00:00Z',
+                 events=[dict(date='2026-12-21',title='W35 Pune',players=[['Bea Two',None],['Ayana One',55]])])
+    put('daily/entry-ranks',dict(schema=1,lists=dict(women=updated)))
+    assert not check(ix(root),live,names)
+print('PASS retained entry ranks, order, publication scope, later withdrawals and unknown identity')

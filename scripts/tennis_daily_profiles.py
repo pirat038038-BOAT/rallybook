@@ -310,6 +310,135 @@ def archive_match(rows, receipts, archive, day, by_id, history):
     return summary,linked
 
 
+def entry_index(public):
+    """Index dated entry ranks from archived and current draws, without guessing players."""
+    catalog = {}
+    current = optional(public/'daily/entry-ranks.json.gz')
+    archive = optional(public/'daily/entries.json.gz').get('snapshots', {})
+    for gender, tour in zip(TOURS, ('atp', 'wta')):
+        source = 'https://entries.ticktocktennis.com/' + tour
+        for legacy, snapshot in ((True, archive.get(gender, {})),
+                (False, current.get('lists', {}).get(gender, {}) if current.get('schema') == 1 else {})):
+            if snapshot.get('source') != source:
+                continue
+            try:
+                checked = dt.datetime.fromisoformat(snapshot['checkedAt'])
+                if legacy:
+                    published = dt.date.fromisoformat(snapshot['sourceDate'])
+                else:
+                    stamp = dt.datetime.fromisoformat(snapshot['publishedAt'])
+                    if not stamp.tzinfo or stamp > checked:
+                        continue
+                    published = stamp.date()
+                if not checked.tzinfo or published > checked.date():
+                    continue
+            except (ValueError, KeyError, TypeError):
+                continue
+            seen = set()
+            for event in snapshot.get('events', []):
+                if legacy:
+                    if not isinstance(event, list) or len(event)!=3 or not isinstance(event[2],dict):
+                        continue
+                    week, tier, raw = event
+                    title = raw.get('name','').split(' - ')[0]
+                    players = [(row[1], row[0] if group!='withdrawn' and 'W' not in row[3:] else None)
+                               for group in ('main','qual','wc','qualWc','alt','qualAlt','qnext','withdrawn')
+                               for row in raw.get(group,[]) if isinstance(row,list) and len(row)>=3]
+                else:
+                    if not isinstance(event, dict):
+                        continue
+                    week, title = event.get('date'), event.get('title')
+                    players = event.get('players',[])
+                if not isinstance(week,str) or not isinstance(title,str) or not isinstance(players,list):
+                    continue
+                key = gender, week, title.casefold()
+                if key in seen:
+                    catalog[key] = None
+                    continue
+                seen.add(key)
+                entries = {}
+                for pair in players:
+                    if not isinstance(pair,(tuple,list)) or len(pair)!=2 or not isinstance(pair[0],str):
+                        continue
+                    name, value = name_key(pair[0]), pair[1]
+                    entries[name] = value if name and name not in entries and type(value) is int and 0<value<=10000 else None
+                catalog[key] = (source, published.isoformat(), checked, entries)
+    return catalog
+
+
+def entry_reference(catalog, row, names):
+    """The entry date is not the ranking week. Require both independently observed full names."""
+    try:
+        start = dt.datetime.fromisoformat(row['start'])
+        day = dt.date.fromisoformat(row['date'])
+    except (TypeError, ValueError, KeyError):
+        return
+    if not start.tzinfo or start.astimezone(dt.timezone(dt.timedelta(hours=7))).date()!=day:
+        return
+    week = (day-dt.timedelta(days=day.weekday())).isoformat()
+    title = row.get('bookCompetition') or row['competition']
+    draw = catalog.get((row['gender'],week,title.casefold()))
+    if not draw or draw[2] > start:
+        return
+    keys = [name_key(name) for name in names]
+    values = [draw[3].get(k) for k in keys]
+    if len(set(keys))==2 and all(values):
+        return dict(source=draw[0], date=draw[1], checkedAt=draw[2].isoformat(), ranks=values)
+
+
+def team_archive(doc):
+    """Index exact earlier partnerships. Member order in the URL is not display order."""
+    try:
+        observed = dt.datetime.fromisoformat(doc['sourceUpdatedAt'])
+        if observed.tzinfo is None:
+            return {}
+        cutoff = observed.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat()
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return {}
+    pairs = {}
+    people = doc.get('players', {})
+    for key, team in doc.get('teams', {}).items():
+        members = team.get('members')
+        if (team.get('id') != key or not isinstance(members, list) or len(members) != 2
+                or not all(isinstance(i, str) and i for i in members) or members[0] == members[1]):
+            continue
+        players = [people.get(i, {}) for i in members]
+        if any(p.get('id') != i for i, p in zip(members, players)):
+            continue
+        tour = players[0].get('gender')
+        if tour not in TOURS or players[1].get('gender') != tour or tour not in (team.get('categories') or []):
+            continue
+        match = re.fullmatch(r'https://www\.tennisexplorer\.com/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/',
+                             team.get('url') or '')
+        refs = [PLAYER.fullmatch(p.get('url') or '') for p in players]
+        if not match or not all(refs) or sorted(m[1] for m in refs) != sorted(match.groups()):
+            continue
+        a,b = match.groups()
+        if a != b:
+            pairs[tour, *sorted((a,b))] = (cutoff,key)
+    return pairs
+
+
+def partner_evidence(pair_index, family_ids, participants, side, gender, date):
+    """Both members must be uniquely present at this exact edition and in an earlier team."""
+    if gender not in TOURS or len(side) != 2 or not participants or not pair_index:
+        return None
+    pair = []
+    for member in side:
+        name = tokens(member)
+        if len(name) != 1:
+            return None
+        choices = participants & family_ids.get(name[0], set())
+        if len(choices) != 1:
+            return None
+        pair.append(next(iter(choices)))
+    if pair[0] == pair[1]:
+        return None
+    prior = pair_index.get((gender, *sorted(pair)))
+    if prior and prior[0] < date:
+        return pair, prior[1]
+
+
 def build(public, today, *, stage=False, extra_board=None):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
@@ -390,7 +519,10 @@ def build(public, today, *, stage=False, extra_board=None):
     for url, p in optional(public / 'ranking-bios.json.gz').items():
         add(url, p, p.get('tour'))
     for folder in ('doubles-data', 'careers'):
-        for p in optional(public / folder / 'index.json.gz').get('players', {}).values():
+        registry = optional(public / folder / 'index.json.gz')
+        if folder == 'doubles-data':
+            pairs = team_archive(registry)
+        for p in registry.get('players', {}).values():
             add(p.get('url'), p, p.get('gender') or (p.get('native') or {}).get('gender'))
 
             if folder == 'doubles-data' and (match := PLAYER.fullmatch(p.get('url') or '')):
@@ -502,6 +634,7 @@ def build(public, today, *, stage=False, extra_board=None):
                 births[slug].add(person['birthDate'])
             if person.get('country'):
                 flags[slug]=person['country']
+    entries = entry_index(public)
     edition = defaultdict(set)
     for day, docs in sorted(boards.items()):
         live = docs.get('live-tennis-daily', {})
@@ -571,13 +704,13 @@ def build(public, today, *, stage=False, extra_board=None):
                 evidence = None
             members = evidence[1] if evidence else sum(sides, [])
             ids = []
+            hints = row.get('netIds',[])
+            prior = row.get('archiveIds') or []
             for position, member in enumerate(members):
                 # Use the exact .net player path first when the retained name, tour
                 # and independent full name (if present) agree. Reject namesakes.
-                hints = row.get('netIds',[])
                 ref = hints[position] if len(hints)==len(members) else None
                 slug = identify(member, gender)
-                prior = row.get('archiveIds') or []
                 if len(prior)==len(members) and by_id.get(prior[position]) in (TOURS if gender=='mixed' else [gender]):
                     known = prior[position]
                     if not slug or slug==known:
@@ -599,6 +732,28 @@ def build(public, today, *, stage=False, extra_board=None):
                     if len(family) == 1 and family <= edition[monday, gender, event]:
                         slug = next(iter(family))
                 ids.append(slug)
+            partner_ids = {}
+            if (width == 2 and row.get('provider') == 'LiveTennisAPI' and not row.get('dateBasis')
+                    and row.get('start') and row.get('isQualifying') is False
+                    and re.match(r'^(?:[MW]\d+ |ATP Challenger )',event)):
+                for offset in (0, 2):
+                    if all(ids[offset:offset+2]):
+                        continue
+                    corroborated = partner_evidence(pairs, families, edition[monday,gender,event],
+                                                    members[offset:offset+2], gender, day)
+                    if not corroborated:
+                        continue
+                    pair, key = corroborated
+                    if any(by_id.get(i)!=gender or len(births[i])>1 or
+                           (ids[pos] and ids[pos]!=i) or
+                           (len(hints)==4 and hints[pos] and hints[pos]!=i) or
+                           (len(prior)==4 and prior[pos] and prior[pos]!=i)
+                           for pos,i in enumerate(pair, offset)):
+                        continue
+                    if set(pair).intersection(ids[2:] if offset == 0 else ids[:2]):
+                        continue
+                    ids[offset:offset+2] = pair
+                    partner_ids['a' if offset==0 else 'b'] = key
             ids = [i if i and ids.count(i) == 1 else None for i in ids]
             if gender == 'mixed':
                 for offset in (0, 2):
@@ -612,6 +767,12 @@ def build(public, today, *, stage=False, extra_board=None):
             bindings[day+'|'+mid] = dict(date=day, start=row.get('start'), title=event, a=row['a'], b=row['b'],
                                  gender=gender, ids=ids, firstStart=row.get('firstStart'), bookCompetition=row.get('bookCompetition'), book=evidence[0] if evidence and all(ids) else None,
                                  names=evidence[1] if evidence and all(ids) else None)
+            if width==1 and evidence and not all(ids):
+                reference = entry_reference(entries, row, evidence[1])
+                if reference:
+                    bindings[day+'|'+mid]['entryReference'] = reference
+            if partner_ids:
+                bindings[day+'|'+mid]['previousTeams'] = partner_ids
             outcome=row.get('finalResult') or {}
             checked=outcome.get('observedAt') or row.get('checkedAt')
             if all(ids) and row.get('status')=='completed' and outcome.get('winnerSide') in (1,2) and checked:

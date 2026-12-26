@@ -355,33 +355,50 @@ def profile(raw, slug, expected, gender, now):
     return record,history
 
 
+def profile_queue(directory, profiles, today):
+    # Consume only the existing hourly budget. Fill unused slots with upcoming
+    # participants, never guessed URLs, team ties or unlinked doubles members.
+    end=(today+dt.timedelta(days=7)).isoformat()
+    targets, aliases = {}, defaultdict(set)
+    for binding in directory['fixtures'].values():
+        if not today.isoformat() <= binding['date'] <= end:
+            continue
+        draw='doubles' if len(binding['ids'])==4 else 'singles'
+        for i,slug in enumerate(binding['ids']):
+            if not slug or not re.fullmatch('[a-z0-9-]+',slug) or slug not in directory['cards']:
+                continue
+            if directory['byId'].get(slug) not in ('men','women'):
+                continue
+            if binding.get('names'):
+                aliases[slug].add(binding['names'][i])
+            stored=profiles.get(slug,{}).get('checkedAt','')
+            rank=directory['cards'][slug].get('ranks',{}).get(draw)
+            priority=(binding['date'],bool(rank),stored)
+            if slug not in targets or priority<targets[slug]:
+                targets[slug]=priority
+    for slug in sorted(targets,key=targets.get):
+        yield slug, aliases[slug], targets[slug][2]
+
+
 def refresh_profiles(read,now,request,pause,attempt,staged):
-    day = now.astimezone(TH).date().isoformat()
+    today = now.astimezone(TH).date()
+    day = today.isoformat()
     path = BASE+'profiles.json.gz'
     profiles = load(read,path)
     board = staged.get(BASE+day+'.json.gz')
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
                                extra_board=json.loads(gzip.decompress(board)) if board else None)
-    targets = {}
-    aliases = defaultdict(set)
-    for binding in directory['fixtures'].values():
-        if binding['date']==day:
-            for i,slug in enumerate(binding['ids']):
-                if slug and re.fullmatch('[a-z0-9-]+',slug):
-                    if binding.get('names'):
-                        aliases[slug].add(binding['names'][i])
-                    targets[slug]=profiles.get(slug,{}).get('checkedAt','')
     batches = {}
     left = 12
-    for slug in sorted(targets,key=targets.get):
+    for slug, aliases, checked in profile_queue(directory,profiles,today):
         if not left:
             break
-        if not attempt('profile:'+slug,168 if targets[slug] else 24):
+        if not attempt('profile:'+slug,168 if checked else 24):
             continue
         left -= 1
         try:
             pause(1)
-            record, history = profile(request('/player/'+slug+'/'),slug,dict(directory['cards'][slug],aliases=aliases[slug]),
+            record, history = profile(request('/player/'+slug+'/'),slug,dict(directory['cards'][slug],aliases=aliases),
                                       directory['byId'][slug],now)
             # Store separately by initial, so viewing one profile doesn't read the entire history.
             bucket = BASE+'history-'+slug[0]+'.json.gz'
@@ -414,6 +431,15 @@ def retained_venues(read,day):
                     and value.get('surface') in ('hard','clay','grass','carpet')):
                 catalog.setdefault(key,dict(value,verifiedOn=value.get('verifiedOn',prior)))
     return catalog
+
+
+def outlook_date(today,state):
+    # Real run times drift. Select the least recently attempted page instead
+    # of a clock slot that can skip a date after missed runs or midnight.
+    def last_attempt(day):
+        stamp=state.get('outlook:'+day.isoformat()) or state.get('validated:'+day.isoformat())
+        return dt.datetime.fromisoformat(stamp).timestamp() if stamp else 0
+    return min((today+dt.timedelta(days=n) for n in range(2,8)),key=last_attempt)
 
 
 def refresh(read, now, request=fetch, pause=time.sleep):
@@ -464,14 +490,19 @@ def refresh(read, now, request=fetch, pause=time.sleep):
         upcoming=[]
         if attempt('tomorrow',1):
             upcoming.append(today+dt.timedelta(days=1))
-        if attempt('outlook',3):
-            offset=2+(now.astimezone(TH).hour//3+today.toordinal()*8)%6
-            upcoming.append(today+dt.timedelta(days=offset))
+        outlook=outlook_date(today,state) if attempt('outlook',3) else None
+        if outlook:
+            upcoming.append(outlook)
         local_dates.extend(upcoming)
+        # The previous European date still has tonight's live and scheduled
+        # matches during the first five or six hours of a Bangkok day.
+        source_today=now.astimezone(CET).date()
         for local in local_dates:
             try:
-                endpoint='results' if local<today else 'matches'
+                endpoint='results' if local<source_today else 'matches'
                 if local in upcoming:pause(.6)
+                if local==outlook:
+                    state['outlook:'+local.isoformat()]=now.isoformat()
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
                 batch=list(listing(page,local,now))
                 if len({r['id'] for r in batch})!=len(batch):
