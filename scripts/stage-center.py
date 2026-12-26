@@ -1,10 +1,13 @@
 """Join public daily observations at release time. Only writes to the staging copy."""
 from datetime import datetime
-import gzip, hashlib, json, pathlib, re, subprocess, sys, tempfile
+import gzip, hashlib, json, pathlib, re, runpy, subprocess, sys, tempfile
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPORTS = {'FB':'football','BB':'basketball','VB':'volleyball'}
+
+
+canonicalize = runpy.run_path(str(ROOT/'scripts/center-canonical.py'))['canonicalize']
 
 
 def read(path):
@@ -159,6 +162,8 @@ def stage_packets(public, additions, odds, capacity):
         packets = defaultdict(dict)
         stats = dict(originalRegistry=base_count,newLeagues=0,newMatches=0,matches=0,finished=0,
                      seasons=0,linkedQuotes=0,linkedMatches=0,timedMatches=0,verifiedRanks=0,verifiedRankMatches=0,primaryRankUpdates=0)
+        original_countries = {code:l['country'] for code,l in cat['leagues'].items()}
+        canonicalize(cat,new,prices,stats)
         for row in new['registry']:
             previous = registry.get(row['id'])
             if row['sport'] != sport or row['code'] not in new['leagues'] or (previous and previous.get('code')):
@@ -192,6 +197,8 @@ def stage_packets(public, additions, odds, capacity):
                     seen.add(match['id'])
                     stats['matches'] += 1
                     stats['finished'] += int(bool(match.get('ft')))
+                    if not extra and meta['country']!=original_countries[code]:
+                        days[match['date'][:7]].setdefault((match['date'],sport),[])
                     if extra:
                         days[match['date'][:7]][(match['date'],sport)].append(match)
                         stats['newMatches'] += 1
@@ -250,6 +257,9 @@ def stage_packets(public, additions, odds, capacity):
             cat = catalogs[sport]
             board = data.setdefault(date,{}).setdefault(sport,{'asOf':cat['asOf'],'checked':None,'leagues':{},'rows':[]})
             bycode = board['leagues']
+            for code, old_meta in bycode.items():
+                if code in cat['leagues']:
+                    old_meta['country'] = cat['leagues'][code]['country']
             for m in events:
                 code = m['code']
                 if code not in bycode:

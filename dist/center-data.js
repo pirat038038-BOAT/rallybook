@@ -2,6 +2,66 @@
 // public assets. A missing hourly update leaves the last verified archive intact.
 ;(()=>{
  'use strict'
+ // The browser and Worker resolve identity in exactly the same way. An ID
+ // assigned by the season archive wins over a previous temporary /e<id>.
+ function temporary(m){
+  const ref=/\/e(\d+)$/.exec(m.id)?.[1]
+  return !!ref&&m.id===m.code+'/'+m.season+'/e'+ref&&m.eventRef===m.code+':'+ref
+ }
+ function eventKey(m){
+  const id=m.eventRef?.startsWith(m.code+':')?m.eventRef.slice(m.code.length+1):''
+  const native=/^espn-(?:football|basketball)-(\d+)$/.exec(m.nativeId||'')?.[1]
+  const ref=id||native
+  if(!ref&&!m.nativeId)return
+  return JSON.stringify([m.code,m.season,ref?'event:'+ref:'native:'+m.nativeId])
+ }
+ function compatible(a,b){
+  if(['home','away','date','code','season'].some(k=>a[k]!==b[k]))return false
+  if(a.eventRef&&b.eventRef&&a.eventRef!==b.eventRef||a.nativeId&&b.nativeId&&a.nativeId!==b.nativeId)return false
+  if(a.ft&&b.ft&&(a.ft[0]!==b.ft[0]||a.ft[1]!==b.ft[1]))return false
+  const x=eventKey(a),y=eventKey(b)
+  return !x||!y||x===y
+ }
+ function fixtureIndex(base,mergeFacts){
+  const rows=new Map(),byEvent=new Map(),scheduled=new Set()
+  const pairing=m=>JSON.stringify([m.code,m.season,m.date,m.home,m.away])
+  function lookup(m){
+   if(m.eventRef&&!m.nativeId&&/\/e\d+$/.test(m.id)&&!temporary(m))return false
+   const key=eventKey(m),known=key&&byEvent.get(key)
+   if(known&&rows.has(m.id)&&known!==m.id)return false
+   const prev=rows.get(known||m.id)
+   if(!prev)return
+   if(!compatible(prev,m))return false
+   return prev
+  }
+  function save(m){
+   rows.set(m.id,m)
+   scheduled.add(pairing(m))
+   const key=eventKey(m)
+   if(key)byEvent.set(key,m.id)
+  }
+  for(const m of base.slice().sort((a,b)=>Number(temporary(a))-Number(temporary(b))||Number(!!b.ft)-Number(!!a.ft))){
+   const prev=lookup(m)
+   if(prev===false)continue
+   if(!prev){save(m);continue}
+   const canonical={...m,...prev}
+   if(!prev.ft&&m.ft){canonical.ft=m.ft;canonical.live=null;delete canonical.clock}
+   if(m.observed||prev.observed){
+    const newer=(m.updatedAt||0)>(prev.updatedAt||0)
+    canonical.observed=newer?mergeFacts(prev.observed,m.observed):mergeFacts(m.observed,prev.observed)
+    if(newer)canonical.updatedAt=m.updatedAt
+   }
+   save(canonical)
+  }
+  return {rows,lookup,save,known:m=>scheduled.has(pairing(m))}
+ }
+ function resolveSeason(cat,k,y){
+  const alias=cat.leagueAliases?.[k]
+  if(!cat.leagues[k]?.seasons?.[y]&&alias&&cat.leagues[alias.code]?.seasons?.[alias.seasons?.[y]])return [alias.code,alias.seasons[y]]
+  return [k,y]
+ }
+ if(typeof module!=='undefined'&&module.exports)module.exports={fixtureIndex,temporary,resolveSeason}
+ if(typeof window==='undefined')return
  const months=new Map(), indexes=new Map(), packets=new Map(), bundles=new Map()
  const prefix='/api/data/center/'
  async function read(key,optional=false){
@@ -25,7 +85,9 @@
  const catalog=s=>cached(indexes,s,()=>read('data/catalog/'+s),3)
  const valid=(code,y)=>/^[A-Z0-9]{1,12}$/.test(code)&&/^\d{4}$/.test(y)
  async function dataset(kind,k,y,s){
-  const cat=await catalog(s),l=cat.leagues[k]
+  const cat=await catalog(s)
+  ;[k,y]=resolveSeason(cat,k,y)
+  const l=cat.leagues[k]
   if(!valid(k,y)||!l?.seasons?.[y])throw Error('Invalid season')
   if(!l.pack)return read('data/'+kind+'/'+k+'/'+y)
   if(!/^(FB|BB|VB)[a-f0-9]$/.test(l.pack)||!l.pack.startsWith(s))throw Error('Invalid sport')
@@ -41,17 +103,25 @@
   }catch{}
   return null
  }
+ function mergeFacts(old={},fresh={}){
+  const facts={...old,...fresh}
+  if(old.stats||fresh.stats)facts.stats={...old.stats,...fresh.stats}
+  if(old.quotes||fresh.quotes)facts.quotes=[...new Map([...(old.quotes||[]),...(fresh.quotes||[])].map(q=>[
+   JSON.stringify([q.phase,Date.parse(q.at),q.quotes]),q])).values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))
+  if(old.lineups&&fresh.lineups)facts.lineups=[0,1].map(i=>fresh.lineups[i]?.length?fresh.lineups[i]:old.lineups[i]||[])
+  return facts
+ }
  async function overlay(s,base,update){
-  if(!Array.isArray(update?.rows)||update.offline)return base
-  const byId=new Map(base.rows.map(m=>[m.id,m])),leagues=base.leagues?{...base.leagues}:null
-  for(const patch of update.rows){
+  const index=fixtureIndex(base.rows,mergeFacts),leagues=base.leagues?{...base.leagues}:null
+  const patches=!update?.offline&&Array.isArray(update?.rows)?update.rows:[]
+  for(const patch of patches.slice().sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0))){
    const {updatedAt,...row}=patch
-   const prev=byId.get(row.id)
-   if(prev){
-    if(['home','away','date','code','season'].some(field=>row[field]!==prev[field]))continue
-   }else{
-    if(base.code&&base.code!==row.code||base.season&&base.season!==row.season)continue
-    if([...byId.values()].some(m=>m.code===row.code&&(row.eventRef&&m.eventRef===row.eventRef||m.date===row.date&&m.home===row.home&&m.away===row.away)))continue
+   if(base.code&&base.code!==row.code||base.season&&base.season!==row.season)continue
+   const prev=index.lookup(row)
+   if(prev===false)continue
+   if(prev)row.id=prev.id
+   else{
+    if(!temporary(row)||index.known(row))continue
     const meta=(await catalog(s)).leagues[row.code]
     if(!meta?.seasons?.[row.season])continue
     if(leagues&&!leagues[row.code])leagues[row.code]=meta
@@ -61,18 +131,13 @@
    if(!prev||!prev.ft&&(row.ft||!prev.live||row.live&&updatedAt>=Date.parse(base.checked||base.asOf)))Object.assign(next,row)
    if(prev?.rank){next.rank=prev.rank;next.rankSource=prev.rankSource}
    if(next.ft){next.live=null;delete next.clock}
-   if(row.observed){
-    const old=prev?.observed||{},fresh=row.observed
-    const quotes=[...new Map([...(old.quotes||[]),...(fresh.quotes||[])].map(q=>[JSON.stringify(q),q])).values()]
-    next.observed=prev?.ft?{...fresh,...old,quotes}:{...old,...fresh,quotes}
-    if(fresh.stats||old.stats)next.observed.stats=prev?.ft?{...fresh.stats,...old.stats}:{...old.stats,...fresh.stats}
-   }
+   if(row.observed)next.observed=prev?.ft?mergeFacts(row.observed,prev.observed):mergeFacts(prev?.observed,row.observed)
    for(const field of ['ht','periods','pen','et','setMinutes','neutral'])if(next[field]==null&&next.observed?.[field]!=null)next[field]=next.observed[field]
-   byId.set(row.id,next)
+   index.save(next)
   }
-  const rows=[...byId.values()]
+  const rows=[...index.rows.values()]
   rows.sort((a,b)=>Number(!!b.live)-Number(!!a.live)||a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))
-  return {...base,rows,...(leagues?{leagues}:{}),pollTime:update.attempted,changed:update.changed,feedReport:update.check}
+  return {...base,rows,...(leagues?{leagues}:{}),pollTime:update?.attempted,changed:update?.changed,feedReport:update?.check}
  }
  function profiles(s,base){
   const clubs=Object.assign(Object.create(null),base.clubs)
@@ -96,7 +161,9 @@
  }
  async function seasonal(k,y,currentSport){
   if(!valid(k,y))throw Error('Invalid competition')
-  const cat=await catalog(currentSport),l=cat.leagues[k]
+  const cat=await catalog(currentSport)
+  ;[k,y]=resolveSeason(cat,k,y)
+  const l=cat.leagues[k]
   if(!l?.seasons?.[y])throw Error('Invalid season')
   const update=l.partial?null:changes(currentSport,k+'/'+y)
   let data=await dataset('league',k,y,currentSport)

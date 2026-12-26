@@ -1,5 +1,7 @@
 // Offline tests for the public archive and per-sport SQLite overlays. Node 22+.
 import assert from 'node:assert/strict'
+import hourly from '../dist/center/hourly.js'
+import {runInNewContext} from 'node:vm'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -87,6 +89,7 @@ try{
  objects.clear()
  checkMerges()
  await checkSchedule()
+ await checkIdentity()
 }finally{
  Date.now=now;globalThis.fetch=network
  for(const o of objects.values())o.sql.close()
@@ -147,7 +150,7 @@ async function checkSchedule(){
  for(const [i,sport] of sports.entries()){
   const code=codes[sport],season='2027',key=code+'/'+season
   const league={name:code,sport,seasons:{[season]:{first:archive,last:today,total:2}}}
-  assets.set('catalog/'+sport,{leagues:{[code]:league},detailDays:[archive]})
+  assets.set('catalog/'+sport,{leagues:{[code]:league},detailDays:[archive],leagueAliases:{['OLD'+sport]:{code,seasons:{2026:season}}}})
   const rows=[today,archive].map((d,n)=>{
    const ref=String(80000+10*i+n)
    const m={id:key+'/'+n,code,season,home:'Home Team',away:'Away Team',utc:d+'T07:00:00.000Z',date:d,
@@ -263,6 +266,20 @@ async function checkSchedule(){
   assert.equal(later.revision,stamp)
   assert.equal(later.checks.find(c=>c.day===today).check.status,'no_changes')
   assert.equal(count(),2)
+  const alias='OLD'+sport+'/2026'
+  const original=league.rows.find(m=>m.date===today)
+  const other={...original,id:key+'/e'+boards[sport],observed:{capacity:7654}}
+  objects.get('scores-'+sport).sql.prepare('INSERT INTO observations VALUES(?,?,?,?,?,?)')
+   .run(other.id,today,other.code,other.season,stamp-1,JSON.stringify(other))
+  const aliasData=await get('league/'+alias)
+  assert.equal(aliasData.rows.length,2)
+  const item=aliasData.rows.find(g=>g.id===original.id)
+  assert.equal(item.observed.capacity,7654)
+  assert.equal(item.observed.attendance,750)
+  assert.equal((await get('center-state/'+sport+'/'+alias)).rows.length,2)
+  const aliasDetails=await get('details/'+alias)
+  assert(!aliasDetails.games[other.id])
+  assert.equal(aliasDetails.games[original.id].capacity,7654)
   const stale=await getStub('scores-'+sport).fetch('https://center/'+sport+'/'+today,{
    method:'POST',body:JSON.stringify({stamp,rows:[],report:{status:'late'}})})
   assert.equal(stale.status,409)
@@ -270,4 +287,62 @@ async function checkSchedule(){
  }
  assert.equal((await call('center-status/XX')).status,404)
  console.log('PASS Bangkok calendar, 3-sport cron, mock provider reads and SQLite enrichment, status, read-only API, retries and stale writes')
+}
+async function checkIdentity(){
+ const fixtures=[['FB','E0','football'],['BB','NBA','basketball'],['VB','VBM','volleyball']]
+ for(const [sport,code,folder] of fixtures){
+  const key=code+'/2026',e=key+'/e1001'
+  const catalog={leagues:{[code]:{seasons:{2026:{}}}},leagueAliases:{OLD:{code,seasons:{2025:'2026'}}}}
+  const base={code,season:'2026',rows:[{code,id:key+'/175',season:'2026',date,home:'Team A',away:'Team B',eventRef:code+':1001',rank:[7,8],ft:null}]}
+  const canonical=base.rows[0],patch={...canonical,id:e,ft:[3,0],rank:[12,13],updatedAt:1000,observed:{attendance:108}}
+  const merged=mergeUpdates(base,[patch],catalog).rows
+  assert.equal(merged.length,1)
+  assert.equal(merged[0].id,canonical.id)
+  assert.deepEqual(merged[0].rank,[7,8])
+  assert.deepEqual(merged[0].ft,[3,0])
+  assert.equal(merged[0].observed.attendance,108)
+  for(const bad of [{home:canonical.away,away:canonical.home},{home:'Other team'},{date:'2026-12-27'},{eventRef:code+':1002'},{id:canonical.id,eventRef:code+':1002'}]){
+   assert.deepEqual(mergeUpdates(base,[{...patch,...bad}],catalog).rows,base.rows)
+  }
+  const final={...canonical,ft:[1,3]}
+  assert.deepEqual(mergeUpdates({rows:[final]},[patch],catalog).rows,[final])
+  const native={...canonical,eventRef:undefined,nativeId:'source-'+folder+'-91',id:key+'/e12345678901'}
+  const other={...native,id:key+'/abcd'}
+  const unique=mergeUpdates({rows:[native,other]},[],catalog).rows
+  assert.equal(unique.length,1)
+  assert.equal(unique[0].id,native.id)
+  assert.equal(mergeUpdates({rows:[native,{...other,nativeId:'source-'+folder+'-92'}]},[],catalog).rows.length,2)
+  if(sport!=='VB'){
+   const start=date+'T07:00:00Z'
+   const same={...canonical,utc:start}
+   const match={date,start,status:'completed',score:[3,0],checkedAt:date+'T10:00:00Z',
+    a:canonical.home,b:canonical.away,provider:'ESPN',id:'espn-'+folder+'-1001'}
+   const run=matches=>hourly.reconcile(sport,date,[same],{date,sport:folder,matches})
+   assert.equal(run([match,match]).length,1)
+   assert.equal(run([{...match,a:'Wrong team'}]).length,0)
+   assert.equal(run([match,{...match,score:[0,1]}]).length,0)
+  }
+  const window={}
+  const urls={
+   ['/api/data/center/data/catalog/'+sport+'.json.gz']:catalog,
+   ['/api/data/center/data/league/'+key+'.json.gz']:base,
+   ['/api/data/center/data/details/'+key+'.json.gz']:{games:{[canonical.id]:{date}}},
+   ['/api/center-state/'+sport+'/'+key]:{rows:[patch]},
+   ['/api/center-state/'+sport+'/'+date]:{rows:[patch]},
+   ['/api/data/center/data/months/2026-12.json.gz']:{[date]:{[sport]:{rows:base.rows}}}
+  }
+  const context={window,TextDecoder,AbortSignal,fetch:async path=>Response.json(urls[path]||{},{status:path in urls?200:404})}
+  runInNewContext(readFileSync(new URL('../dist/center-data.js',import.meta.url),'utf8'),context)
+  const redirected=await window.rbArchive.query('/api/league/OLD/2025',sport)
+  const details=await window.rbArchive.query('/api/details/OLD/2025',sport)
+  const daily=await window.rbArchive.daily(sport,date)
+  assert.equal(details.games[canonical.id].date,date)
+  for(const doc of [redirected,daily]){
+   assert.equal(doc.rows.length,1)
+   assert.equal(doc.rows[0].id,canonical.id)
+   assert.equal(doc.rows[0].observed.attendance,108)
+   assert.equal(doc.rows[0].ft.join(','),'3,0')
+  }
+ }
+ console.log('PASS 3 sports, canonical IDs, paired identities, doubleheaders, conflicting finals, browser aliases and SQL alias details')
 }

@@ -28,7 +28,7 @@
  // controls (competition, season and teams) already live in its URL.
  const controls=[
   '#q','#find','#nation','#gender','#kind','#has','#region','#continent','#venue','#last','#pool',
-  '.directory select','.rl-filters [name]','.ri-page [data-ri]','.rm-center [data-rm-field]',
+  '.directory select','[data-ct-year]','.rl-filters [name]','.ri-page [data-ri]','.rm-center [data-rm-field]',
   '.rah [data-k]','#teamTrends [data-rt-market]','#teamTrends [data-rt-book]','#teamTrends [data-rt-mode]'
  ].join(',')
  const views='#explore'
@@ -49,7 +49,7 @@
  }
  const find=k=>k&&all(k.sel)[k.i]
  const expandable='#board details,#explore details'
- const paging=[['#more','#result .game,#found .entry,#found .rb-index>article'],['[data-rl-next]','.rl-games tbody tr'],['[data-ri="more"]','.ri-page tbody tr'],['[data-rm-do="more"]','.rm-page .rm-results .rm-card']]
+ const paging=[['#more','#result .game,#found .entry,#found .ct-place,#found .rb-index>article'],['[data-rl-next]','.rl-games tbody tr'],['[data-ri="more"]','.ri-page tbody tr'],['[data-rm-do="more"]','.rm-page .rm-results .rm-card']]
  function remember(){
   const focus=document.activeElement
   const active=focus?.closest('#explore,#daily')?key(focus):null
@@ -57,6 +57,7 @@
   const fields=all(controls).filter(e=>e.matches('input,select,textarea')).map(e=>({key:key(e),value:e.value}))
   const panels=all(expandable).map(d=>[key(d),d.open])
   const scroll=all('#views,#board div,#explore div,#explore section,#explore nav,#explore article').filter(e=>e.scrollLeft||e.scrollTop).map(e=>[key(e),e.scrollLeft,e.scrollTop])
+  const opened=all('button[data-rs-more][aria-expanded="true"]').map(key)
   const counts=paging.map(([button,rows])=>[button,rows,all(rows).length]).filter(r=>r[2]>0)
   const href=location.href,left=window.scrollX,top=window.scrollY
   return async(isCurrent)=>{
@@ -78,6 +79,10 @@
    for(const field of fields){
     if(!safe())return
     if(!apply(field)&&field.key.sel.includes('data-rt-'))deferred.push(field)
+   }
+   for(const k of opened){
+    const el=find(k)
+    if(safe()&&el?.getAttribute('aria-expanded')==='false')el.click()
    }
    for(const [button,rows,count] of counts){
     let size=all(rows).length

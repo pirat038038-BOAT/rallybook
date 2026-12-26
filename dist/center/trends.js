@@ -19,22 +19,29 @@
     res:scored===allowed?'D':scored>allowed?'W':'L',scored,allowed,quotes:[],price:null}
  }
  const scoreLine=r=>[r.team,r.scored+' – '+r.allowed,r.opp].join(' ')
- function series(rows,type){
-  const odds=type==='odds'
-  const data=rows.map(r=>odds?(r.price?[r.price.self,r.price.rival]:[null,null]):[type==='team'?r.own:r.other])
-  const measured=data.flat().filter(Number.isFinite)
-  if(!measured.length)return {data,count:0}
-  let lo=Math.min(...measured),hi=Math.max(...measured)
-  if(odds){
-   if(hi===lo){lo=Math.max(1,lo-.5);hi+=.5}
+ // Match columns and grid rows are shared. Rank 1 belongs at the top,
+ // whereas higher decimal odds belong at the top on the other scale.
+ function scale(values,prices,top,bottom,steps){
+  const nums=values.filter(Number.isFinite)
+  if(!nums.length)return null
+  const min=Math.min(...nums),max=Math.max(...nums)
+  let lo,step
+  if(prices){
+   const span=Math.max(max-min,.2)
+   const unit=span<=.8 ? .05 : span<=4 ? .1 : span<=10 ? .25 : span<=20 ? .5 : 10**Math.floor(Math.log10(span/10))
+   lo=Math.max(1,Math.floor((min-Math.max(0,.2-max+min)/2)/unit+1e-8)*unit)
+   step=Math.max(1,Math.ceil(Math.max(max-lo,.2)/steps/unit-1e-8))*unit
   }else{
-   lo=Math.max(1,lo-1)
-   if(hi===lo)hi++
+   step=Math.max(1,Math.ceil((max-min)/steps))
+   lo=Math.max(1,min-Math.floor((step*steps-max+min)/2))
   }
-  const range=hi-lo
-  const y=v=>+(43+(odds?hi-v:v-lo)/range*111).toFixed(2)
-  const ticks=odds?[lo,(hi+lo)/2,hi]:[...new Set([lo,Math.round((hi+lo)/2),hi])]
-  return {data,y,ticks,count:data.filter(row=>row[0]!=null).length}
+  const hi=lo+steps*step
+  const y=v=>+(top+(prices?hi-v:v-lo)/(steps*step)*(bottom-top)).toFixed(2)
+  const ticks=Array.from({length:steps+1},(_,i)=>{
+   const value=prices?hi-i*step:lo+i*step
+   return {y:y(value),label:prices?format(value):'#'+value}
+  })
+  return {y,ticks}
  }
  function priceInfo(r){
   const p=r.price
@@ -42,66 +49,104 @@
   return [p.label,phase[p.phase],p.market==='ah'?'แต้มต่อทีม '+signed(p.line*(r.i?-1:1)):'',stamp(p.at)].filter(Boolean).join(' · ')
  }
  const proof=(r,i)=>r.g.rankSource?.[i]?'บันทึกก่อนแข่ง':'คำนวณจากผลที่มี'
- function readout(r,type){
-  if(type==='odds')return r.price?format(r.price.self)+' / '+format(r.price.rival)+' · '+priceInfo(r):priceInfo(r)
+ function readout(r,type,loaded){
   const own=type==='team',n=own?r.own:r.other
-  return (own?r.team:r.opp)+' · '+(n?'อันดับ '+n+' · '+proof(r,own?r.i:1-r.i):'ไม่มีอันดับก่อนแข่ง')
+  const rank=(own?r.team:r.opp)+' · '+(n?'อันดับ '+n+' · '+proof(r,own?r.i:1-r.i):'ไม่มีอันดับก่อนแข่ง')
+  if(own)return [rank]
+  const prices=r.price?r.team+' '+format(r.price.self)+' / '+r.opp+' '+format(r.price.rival)+' · ':''
+  return [rank,loaded?prices+priceInfo(r):'กำลังตรวจราคา…']
  }
  function heading(type,team){
-  return type==='odds'?'อัตราต่อรอง · '+team+' และคู่แข่ง':type==='team'?'อันดับก่อนแข่ง · '+team:'อันดับคู่แข่งก่อนแข่ง'
+  return type==='team'?'อันดับก่อนแข่ง · '+team:'อันดับคู่แข่งก่อนแข่งและอัตราต่อรอง'
  }
- function graph(el,rows,type,width,loaded){
-  const {data,y,ticks,count}=series(rows,type),odds=type==='odds',rival=type==='opponent'
-  el.querySelector('.rt-count').textContent=odds&&!loaded?'กำลังตรวจราคา…':count+' / '+rows.length+' นัด'
-  const view=el.querySelector('.rt-viewport')
-  if(!count){
-   view.innerHTML=`<div class="rt-empty">${odds?!loaded?'กำลังตรวจสอบราคาที่มีทั้งสองฝั่ง…':'ยังไม่มีราคาครบสองฝั่งจากผู้ให้บริการเดียวกันตามเงื่อนไขนี้':'ยังไม่มีข้อมูลอันดับก่อนแข่งขันในช่วงที่เลือก'}</div>`
-   el.querySelector('.rt-info').hidden=true
-   return
+ function axis(el,title,scale,top,bottom){
+  el.innerHTML=scale?`<b>${title}</b><i style="top:${top}px;height:${bottom-top}px"></i>`+
+   scale.ticks.map(t=>`<span style="top:${t.y}px">${t.label}</span>`).join(''):''
+ }
+ // Maintain exact Y coordinates. Stagger nearby indicators within their
+ // own column, moving each point and its line endpoint together.
+ function separate(points,cell){
+  const near=points.filter(p=>points.some(q=>p!==q&&Math.abs(p.cy-q.cy)<34))
+  if(near.length<2)return
+  const order=['self','rank','rival']
+  if(near.length===3)near.sort((a,b)=>order.indexOf(a.key)-order.indexOf(b.key))
+  const lane=Math.min(near.length===3?41:46,cell/near.length)
+  near.forEach((p,j)=>{
+   p.cx+=lane*(j-(near.length-1)/2)
+   p.maxWidth=lane-4
+  })
+ }
+ function graph(el,rows,type,width,loaded,unavailable){
+  const combined=type==='combined',top=combined?53:40,bottom=combined?257:154
+  const ranks=rows.map(r=>combined?r.other:r.own)
+  const count=ranks.filter(Number.isFinite).length,priced=rows.filter(r=>r.price).length
+  const steps=combined?4:2
+  const rank=scale(ranks,false,top,bottom,steps)
+  const odds=combined&&scale(rows.flatMap(r=>r.price?[r.price.self,r.price.rival]:[]),true,top,bottom,steps)
+  const tally=n=>n+' / '+rows.length+' นัด'
+  el.querySelector('.rt-count').textContent=combined?'อันดับ '+tally(count)+' · '+(loaded?'ราคา '+tally(priced):'กำลังตรวจราคา…'):tally(count)
+  const view=el.querySelector('.rt-viewport'),info=el.querySelector('.rt-info'),hint=el.querySelector('.rt-note')
+  const missing=[]
+  if(!rank)missing.push('ยังไม่มีข้อมูลอันดับก่อนแข่งขันในช่วงที่เลือก')
+  if(combined&&!loaded)missing.push('กำลังตรวจสอบราคาที่มีทั้งสองฝั่ง…')
+  if(combined&&loaded&&!odds)missing.push(unavailable?'โหลดข้อมูลราคาไม่ครบ กรุณาลองอีกครั้ง':'ยังไม่มีราคาครบสองฝั่งจากผู้ให้บริการเดียวกันตามเงื่อนไขนี้')
+  hint.textContent=missing.join(' · ')
+  hint.hidden=!missing.length
+  axis(el.querySelector('.rt-axis-left'),'อันดับ',rank,top,bottom)
+  axis(el.querySelector('.rt-axis-right'),'ราคา',odds,top,bottom)
+  info.hidden=!rank&&!odds
+  if(combined){
+   el.querySelector('.rt-key').hidden=info.hidden
+   for(const key of el.querySelectorAll('[data-key]'))key.hidden=key.dataset.key==='rank'?!rank:!odds
   }
-  el.querySelector('.rt-info').hidden=false
+  if(info.hidden){view.replaceChildren();return}
   const visible=Math.min(rows.length,Math.max(1,Math.floor(width/92)))
-  const w=Math.round(width*rows.length/visible)
-  const x=i=>+(w*(i+.5)/rows.length).toFixed(2)
-  const lines=odds?2:1
-  const offset=(i,j)=>odds&&data[i][0]!=null&&Math.abs(y(data[i][0])-y(data[i][1]))<31?(j===0?-21:21):0
-  const grid=ticks.map(v=>`<path class="rt-grid" d="M${x(0)} ${y(v)} H${x(rows.length-1)}"/>`).join('')
-  let paths='',points=''
-  for(let j=0;j<lines;j++){
-   let d='',join=false
-   data.forEach((pair,i)=>{
-    if(pair[j]==null){join=false;return}
-    const cx=x(i)+offset(i,j),cy=y(pair[j]),r=rows[i]
-    d+=(join?'L':'M')+cx+' '+cy
-    join=true
-    const label=odds?format(pair[j]):'#'+pair[j]
-    points+=`<g class="rt-point" data-result="${r.res}" data-side="${j}" fill="${colors[r.res]}">
-     <circle cx="${cx}" cy="${cy}" r="5.5" stroke="#fff" stroke-width="2" fill="${colors[r.res]}"/>
-     ${j?`<circle cx="${cx}" cy="${cy}" r="2.1" fill="#fff"/>`:''}
-     <text ${label.length>4?'textLength="36" lengthAdjust="spacingAndGlyphs"':''} x="${cx}" y="${cy-12}" fill="${colors[r.res]}" text-anchor="middle">${label}</text></g>`
-   })
-   paths+=`<path d="${d}" class="rt-line rt-series-${j}"/>`
-  }
-  const gaps=data.map((v,i)=>v[0]==null?`<text x="${x(i)}" y="100" class="rt-gap" text-anchor="middle">—</text>`:'').join('')
+  const w=Math.round(width*rows.length/visible),cell=w/rows.length
+  const grid=(rank||odds).ticks.map(t=>`<path class="rt-grid" d="M0 ${t.y} H${w}"/>`).join('')
+  const keys=combined?['rank','self','rival']:['rank']
+  const lines=new Map(keys.map(key=>[key,{d:'',last:-2}]))
+  let points='',gaps=''
   const buttons=rows.map((r,i)=>{
-   const desc=dateTag(r.g)+' · '+scoreLine(r)+' · '+readout(r,type)
+   const cx=cell*(i+.5),values=[]
+   if(ranks[i]!=null)values.push({key:'rank',cx,cy:rank.y(ranks[i]),label:'#'+ranks[i]})
+   if(combined&&r.price)for(const key of ['self','rival']){
+    const v=r.price[key]
+    values.push({key,cx,cy:odds.y(v),label:format(v)})
+   }
+   separate(values,cell)
+   if(!values.length)gaps+=`<text x="${cx}" y="${(top+bottom)/2}" class="rt-gap" text-anchor="middle">—</text>`
+   for(const p of values){
+    const x=+p.cx.toFixed(2),y=p.cy,line=lines.get(p.key)
+    line.d+=(line.last===i-1?'L':'M')+x+' '+y
+    line.last=i
+    const limit=Math.min(p.maxWidth||cell-8,56)
+    const fit=p.label.length*9-4>limit?`textLength="${limit}" lengthAdjust="spacingAndGlyphs"`:''
+    const side=p.key==='rank'?'':` data-side="${p.key==='self'?0:1}"`
+    points+=`<g class="rt-point" data-series="${p.key}" data-order="${i}" data-result="${r.res}"${side}>
+     <circle cx="${x}" cy="${y}" r="5.7" stroke="#fff" stroke-width="2" fill="${colors[r.res]}"/>
+     ${p.key==='rival'?`<circle cx="${x}" cy="${y}" r="2.2" fill="#fff"/>`:''}
+     <text ${fit} x="${x}" y="${y-12}" fill="${colors[r.res]}" text-anchor="middle">${p.label}</text></g>`
+   }
+   const desc=[dateTag(r.g),scoreLine(r),...readout(r,type,loaded)].join(' · ')
+   const book=r.price?r.price.label+(r.price.market==='ah'?' '+signed(r.price.line*(r.i?-1:1)):''):odds?'ราคา —':''
+   const notes=[combined&&rank&&!r.other?'อันดับ —':'',book].filter(Boolean).join(' · ')
    return `<button type="button" class="rt-hit" data-order="${i}" data-date="${r.g.date}" data-game="${esc(r.g.id)}" aria-label="${esc(desc)}" title="${esc(desc)}">
     <time datetime="${r.g.date}">${esc(dayLabel(r.g.date))}</time>
-    ${rival?`<span class="rt-name" title="${esc(r.opp)}">${esc(r.opp)}</span>`:''}
-    ${odds?`<span class="rt-opponent">${esc(r.opp)}</span>`:''}
-    ${odds&&r.price?`<span class="rt-book">${esc(r.price.label)}${r.price.market==='ah'?' '+signed(r.price.line*(r.i?-1:1)):''}</span>`:''}
+    ${combined?`<span class="rt-name rt-opponent" title="${esc(r.opp)}">${esc(r.opp)}</span>`:''}
+    ${combined&&notes?`<span class="rt-book">${esc(notes)}</span>`:''}
     </button>`
   }).join('')
-  view.innerHTML=`<div class="rt-canvas" style="width:${w}px">
-   <svg class="rt-plot" aria-hidden="true" width="${w}" height="171">${grid}${paths}${gaps}${points}</svg>
+  const paths=[...lines].filter(([,p])=>p.d).map(([key,p])=>`<path d="${p.d}" class="rt-line rt-series-${key}" data-series="${key}"/>`).join('')
+  view.innerHTML=`<div class="rt-canvas" style="width:${w}px;--rt-height:${bottom+18}px">
+   <svg class="rt-plot" aria-hidden="true" width="${w}" height="${bottom+18}">${grid}${paths}${gaps}${points}</svg>
    <div class="rt-track">${buttons}</div></div>`
  }
  function mount(root,ms,team,league,s){
   if(!root||!ms.length)return
   const full=ms.map(m=>rowOf(m,team)).reverse()
-  const types=['team','opponent','odds']
+  const types=['team','combined']
   const span=60
-  let end=full.length,start,rows,market,book='',mode='best',selected,width=0,generation=0,loaded=false
+  let end=full.length,start,rows,market,book='',mode='best',selected,width=0,generation=0,loaded=false,unavailable=false
   const all=q=>Array.from(root.querySelectorAll(q))
   const one=q=>root.querySelector(q)
   const view=type=>one('[data-chart="'+type+'"]')
@@ -111,9 +156,12 @@
     <div class="rt-pan"><button type="button" data-rt-pan="-1" aria-label="ดูนัดก่อนหน้า">‹</button><span></span><button type="button" data-rt-pan="1" aria-label="ดูนัดถัดไป">›</button></div></div>
    ${types.map((type,i)=>`<section class="card rt-chart" data-chart="${type}" aria-label="${esc(heading(type,team))}">
     <div class="rt-title"><h3>${esc(heading(type,team))}</h3><small class="rt-count"></small></div>
-    ${i===2?`<div class="rt-controls"></div>
-     <div class="rt-key"><span>${esc(team)}</span><span>คู่แข่ง</span></div>`:''}
-    <div class="rt-viewport"></div><div class="rt-info"></div>
+    ${i===1?`<div class="rt-controls"></div>
+     <div class="rt-key"><span data-key="rank">อันดับคู่แข่ง · แกนซ้าย</span>
+      <span data-key="self">ราคา ${esc(team)} · แกนขวา</span><span data-key="rival">ราคาคู่แข่ง · แกนขวา</span></div>`:''}
+    <div class="rt-frame"><div class="rt-axis rt-axis-left" aria-hidden="true"></div>
+     <div class="rt-viewport"></div><div class="rt-axis rt-axis-right" aria-hidden="true"></div></div>
+    <div class="rt-note" hidden></div><div class="rt-info"></div>
    </section>`).join('')}
    <div class="rt-help"><span>เรียงจากเก่าไปใหม่ · กดที่จุดเพื่อดูรายละเอียดนัด · ช่องว่างคือไม่มีข้อมูลยืนยัน</span>
     <div><button type="button" data-rt-save="csv">CSV</button> <button type="button" data-rt-save="xlsx">Excel</button></div></div>`
@@ -125,10 +173,10 @@
    for(const type of types){
     const chart=view(type)
     chart.querySelector('.rt-current')?.classList.remove('rt-current')
-    chart.querySelector('[data-order="'+index+'"]')?.classList.add('rt-current')
+    chart.querySelector('.rt-hit[data-order="'+index+'"]')?.classList.add('rt-current')
     const info=chart.querySelector('.rt-info')
     if(info.hidden)continue
-    info.innerHTML=`<span><time>${esc(dayLabel(r.g.date))}</time> <b style="color:${colors[r.res]}">${esc(scoreLine(r))}</b></span><span>${esc(readout(r,type))}</span>`
+    info.innerHTML=`<span><time>${esc(dayLabel(r.g.date))}</time> <b style="color:${colors[r.res]}">${esc(scoreLine(r))}</b></span><span class="rt-details">${readout(r,type,loaded).map(t=>`<span>${esc(t)}</span>`).join('')}</span>`
    }
   }
   function choosePrices(){
@@ -142,14 +190,18 @@
     selector('market','ตลาด',options.map(k=>[k,k==='ha'&&s==='FB'?'H/A · เสมอคืนทุน':names[k]]),market)+
     selector('book','ผู้ให้ราคา',[['','อัตโนมัติรายนัด'],...[...sources].sort((a,b)=>a[1].localeCompare(b[1]))],book)+
     selector('mode','เลือกราคา',modeOptions,mode):''
-   one('.rt-key').hidden=!market
    for(const r of rows){
     const p=market&&window.markets.pairAt(r.quotes,market,book,mode)
     r.price=p?{...p,self:r.i?p.away:p.home,rival:r.i?p.home:p.away}:null
    }
   }
+  // A delayed scroll event from the other chart must not undo a newer swipe.
+  const mirrored=new WeakMap()
   function atScroll(pos){
-   for(const el of windows())if(el.firstElementChild?.classList.contains('rt-canvas')&&Math.abs(el.scrollLeft-pos)>1)el.scrollLeft=pos
+   for(const el of windows())if(el.firstElementChild?.classList.contains('rt-canvas')&&Math.abs(el.scrollLeft-pos)>1){
+    el.scrollLeft=pos
+    mirrored.set(el,el.scrollLeft)
+   }
    const max=Math.max(0,...windows().map(el=>el.scrollWidth-el.clientWidth))
    one('[data-rt-pan="-1"]').disabled=!start&&pos<=1
    one('[data-rt-pan="1"]').disabled=end>=full.length&&pos>=max-1
@@ -158,7 +210,7 @@
   function paint(what,position){
    width=windows()[0].clientWidth
    if(!width)return
-   for(const k of what)graph(view(k),rows,k,width,loaded)
+   for(const k of what)graph(view(k),rows,k,width,loaded,unavailable)
    focus(selected)
    const max=Math.max(0,...windows().map(el=>el.scrollWidth-el.clientWidth))
    atScroll(Math.min(max,position))
@@ -168,7 +220,7 @@
    start=Math.max(0,end-span)
    rows=full.slice(start,end)
    selected=last?rows.length-1:0
-   loaded=false
+   loaded=false;unavailable=false
    header.textContent=(full.length>rows.length?(start+1)+'–'+end+' จาก ':'')+full.length+' นัด'
    one('.rt-key').hidden=true
    one('.rt-controls').replaceChildren()
@@ -187,11 +239,16 @@
    }
    choosePrices()
    loaded=true
-   paint(['odds'],current())
-   if([...results.values()].some(d=>!d))view('odds').querySelector('.rt-count')?.setAttribute('title','ข้อมูลราคาบางส่วนไม่พร้อมใช้งาน')
-   if(!market&&[...results.values()].some(d=>!d))view('odds').querySelector('.rt-empty').textContent='โหลดข้อมูลราคาไม่ครบ กรุณาลองอีกครั้ง'
+   unavailable=[...results.values()].some(d=>!d)
+   paint(['combined'],current())
+   view('combined').querySelector('.rt-count').title=unavailable?'ข้อมูลราคาบางส่วนไม่พร้อมใช้งาน':''
   }
-  for(const el of windows())el.addEventListener('scroll',()=>{if(el.scrollWidth>el.clientWidth)atScroll(el.scrollLeft)},{passive:true})
+  for(const el of windows())el.addEventListener('scroll',()=>{
+   const previous=mirrored.get(el)
+   mirrored.delete(el)
+   if(previous===el.scrollLeft)return
+   if(el.scrollWidth>el.clientWidth)atScroll(el.scrollLeft)
+  },{passive:true})
   for(const name of ['pointerover','focusin'])root.addEventListener(name,e=>{
    const b=e.target.closest('.rt-hit')
    if(b&&Number(b.dataset.order)!==selected)focus(Number(b.dataset.order))
@@ -203,7 +260,7 @@
    else return
    const pos=current()
    choosePrices()
-   paint(['odds'],pos)
+   paint(['combined'],pos)
   })
   root.addEventListener('click',e=>{
    const b=e.target.closest('button')

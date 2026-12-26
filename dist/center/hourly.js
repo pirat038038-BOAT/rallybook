@@ -219,7 +219,7 @@ function unique(list){
 function overlay(s,d,base,feedData,target){
  if(!feedData)return base
  const {doc,boxes}=feedData
- const updates=doc.matches.filter(r=>r&&r.date===d&&text(r.a)&&text(r.b)&&r.a!==r.b&&
+ const updates=doc.matches.filter(r=>r&&!r.conflict&&!r.sourceConflicts&&r.date===d&&text(r.a)&&text(r.b)&&r.a!==r.b&&
   ['completed','scheduled','live'].includes(r.status)&&stamp(r.start)&&thai(stamp(r.start))===d)
  const byID=new Map()
  for(const r of updates){
@@ -239,7 +239,7 @@ function overlay(s,d,base,feedData,target){
       (!ref||!espnID(r,s)||espnID(r,s)===ref)&&equalTeam(r.a,m.home,m.code)&&equalTeam(r.b,m.away,m.code))
    }
    const r=unique(candidates)
-   if(!r||matched.has(r.id)||equalTeam(r.a,m.away,m.code)||equalTeam(r.b,m.home,m.code))return m
+   if(!r||matched.has(r.id)||!equalTeam(r.a,m.home,m.code)||!equalTeam(r.b,m.away,m.code))return m
    matched.add(r.id)
    return patch(m,r,s,boxes?.[r.id]?.boxscore)
   }catch{return m}
@@ -260,7 +260,7 @@ function overlay(s,d,base,feedData,target){
    const resolve=name=>{const exact=known.filter(t=>equalTeam(t,name,code));return exact.length===1?exact[0]:null}
    const home=resolve(r.a),away=resolve(r.b)
    if(!home||!away||home===away)continue
-   if(rows.some(m=>m.code===code&&(m.eventRef===code+':'+event||m.date===d&&
+   if(rows.some(m=>m.nativeId===r.id||m.code===code&&(m.eventRef===code+':'+event||m.date===d&&
        [m.home,m.away].some(n=>n===home||n===away))))continue
    const utc=new Date(stamp(r.start)).toISOString()
    const row={code,season,id:code+'/'+season+'/e'+event,eventRef:code+':'+event,date:d,home,away,utc,ft:null,live:null}

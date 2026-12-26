@@ -1,6 +1,6 @@
 ;(()=>{
 'use strict'
-const root=$('#explore'), menu=$('#views'), links={day:'ผลรายวัน',catalog:'ลีกและถ้วย',league:'ตารางคะแนน',team:'รายทีม',h2h:'H2H',overview:'ภาพรวม',players:'ผู้เล่น',odds:'อัตราต่อรอง',saved:'ราคาที่บันทึก',quality:'ตรวจสอบข้อมูล',research:'วิเคราะห์ย้อนหลัง',archive:'คลังประวัติทั่วโลก',database:'ฐานข้อมูล'}
+const root=$('#explore'), menu=$('#views'), links={day:'ผลรายวัน',catalog:'ประเทศและลีก',competition:'ภาพรวมลีก',league:'ตารางคะแนน',team:'รายทีม',h2h:'H2H',overview:'ภาพรวม',players:'ผู้เล่น',odds:'อัตราต่อรอง',saved:'ราคาที่บันทึก',quality:'ตรวจสอบข้อมูล',research:'วิเคราะห์ย้อนหลัง',archive:'คลังประวัติทั่วโลก',database:'ฐานข้อมูล'}
 const kinds={League:'ลีก',Cup:'ถ้วย',Tournament:'ทัวร์นาเมนต์',Friendly:'กระชับมิตร'}, genders={Men:'ชาย',Women:'หญิง',Unknown:'ไม่ระบุ',Mixed:'ผสม'}
 const regions={Unknown:'ไม่ระบุ',Europe:'ยุโรป',Asia:'เอเชีย','North America':'อเมริกาเหนือ','South America':'อเมริกาใต้',Oceania:'โอเชียเนีย',Africa:'แอฟริกา',World:'โลก',Americas:'อเมริกา',ASEAN:'อาเซียน','Europe / Asia':'ยุโรป / เอเชีย'}
 Object.assign(country,{Unknown:'ไม่ระบุประเทศ','USA / Canada':'สหรัฐฯ / แคนาดา',Canada:'แคนาดา',Mexico:'เม็กซิโก',Netherlands:'เนเธอร์แลนด์',China:'จีน',Portugal:'โปรตุเกส',Korea:'เกาหลี',Argentina:'อาร์เจนตินา',Belgium:'เบลเยียม',Turkey:'ตุรกี',Scotland:'สกอตแลนด์',Indonesia:'อินโดนีเซีย',Vietnam:'เวียดนาม','South Korea':'เกาหลีใต้',World:'นานาชาติ',Malaysia:'มาเลเซีย'})
@@ -8,11 +8,23 @@ const venueNames={all:'ทุกสนาม',home:'เหย้า',away:'เ�
 const uniq=a=>[...new Set(a.filter(Boolean))]
 const encode=x=>encodeURIComponent(x), decode=x=>{try{return decodeURIComponent(x)}catch{return ''}}
 const url=(...args)=>'#'+args.map(encode).join('/')
-const loc=l=>country[l.country]||l.country, info=l=>[loc(l),kinds[l.kind],genders[l.gender],l.kind==='League'&&l.level&&l.level!=='-'?'ระดับ '+l.level:''].filter(Boolean).join(' · ')
+const loc=l=>country[l.country]||l.country, info=l=>[loc(l),l.federation,kinds[l.kind],genders[l.gender],l.kind==='League'&&l.level&&l.level!=='-'?'ระดับ '+l.level:''].filter(Boolean).join(' · ')
 const years=l=>Object.keys(l.seasons).sort((a,b)=>l.seasons[b].first.localeCompare(l.seasons[a].first))
 const dayLabel=d=>fmt(d,{day:'numeric',month:'short',year:'numeric'})
 const opt=(pairs,v)=>pairs.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join('')
 const pick=(id,title,pairs,v)=>`<label>${title}<select id="${id}">${opt(pairs,v)}</select></label>`
+function competitionPick(){
+ const groups=new Map()
+ for(const [k,l] of Object.entries(book.leagues)){
+  const title=loc(l)+(loc(l)!==l.country?' · '+l.country:'')
+  if(!groups.has(title))groups.set(title,[])
+  groups.get(title).push([k,[l.name,l.federation,genders[l.gender]||'ไม่ระบุ'].filter(Boolean).join(' · ')])
+ }
+ const sorted=([,a],[,b])=>a.localeCompare(b,'th',{numeric:true})
+ const list=[...groups].sort(([a],[b])=>a.localeCompare(b,'th')).map(([name,items])=>
+  `<optgroup label="${esc(name)}">${opt(items.sort(sorted),code)}</optgroup>`).join('')
+ return `<label>รายการแข่งขัน<select id="comp">${list}</select></label>`
+}
 const search=hint=>`<input type="search" id="find" placeholder="${hint}" aria-label="${hint}">`
 const lookup=s=>String(s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const pretty=n=>n.toLocaleString('en')
@@ -38,97 +50,14 @@ function hero(title,description,stats){
 function nav(){
  center.nav(route,code,year,a,b,round)
  rbWorkspace.paths(links[route])
- menu.innerHTML=Object.entries(links).filter(([k])=>!['overview','quality','saved','archive'].includes(k)).map(([k,t])=>`<a href="${k==='day'?'#':['catalog','database'].includes(k)?url(k):url(k,...(code?[code,year,...(!['team','h2h','players','research'].includes(k)||!a?[]:[a,...(k==='h2h'&&b?[b]:[])])]:[]))}" ${route===k?'aria-current="page"':''}>${t}</a>`).join('')
+ const quality=$('#sectionPaths [href^="#quality"]')
+ if(quality&&code)quality.href=url('quality',code,year)
+ menu.innerHTML=Object.entries(links).filter(([k])=>!['overview','quality','saved','archive','database'].includes(k)&&(k!=='competition'||!!code)).map(([k,t])=>`<a href="${k==='day'?'#':['catalog','database'].includes(k)?url(k):url(k,...(code?[code,year,...(!['team','h2h','players','research'].includes(k)||!a?[]:[a,...(k==='h2h'&&b?[b]:[])])]:[]))}" ${route===k?'aria-current="page"':''}>${k==='league'&&code&&book?.leagues[code]?.kind!=='League'?'ผล / รอบแข่ง':t}</a>`).join('')
  const active=menu.querySelector('[aria-current]')
  if(active)menu.scrollLeft=Math.max(0,active.offsetLeft-menu.offsetLeft-(menu.clientWidth-active.offsetWidth)/2)
 }
 const downloads=()=>'<div class="exports"><button data-out="csv">CSV</button><button data-out="xlsx">Excel</button></div>'
 const more=(n,size=30)=>n>(page+1)*size?`<button id="more">แสดงเพิ่ม · เหลือ ${pretty(n-(page+1)*size)} รายการ</button>`:''
-
-function inventory(){
- const entries=Object.entries(book.leagues).flatMap(([id,l])=>years(l).map(y=>{
-  const row=l.seasons[y]
-  return {id,l,y,row,key:lookup([l.name,id,row.label,loc(l),l.country,...row.teams].join(' '))}
- }))
- entries.sort((a,b)=>Number(!!a.l.partial)-Number(!!b.l.partial)||b.row.last.localeCompare(a.row.last)||a.l.name.localeCompare(b.l.name))
- const countries=uniq(entries.map(x=>x.l.country)).map(v=>[v,country[v]||v]).sort((a,b)=>a[1].localeCompare(b[1],'th'))
- const fields=[['total','ทุกนัด','league'],['played','ผลจบ','league'],['ranked','มีอันดับทั้งคู่','league'],['rosters','รายชื่อผู้เล่น','players'],['stats','สถิติ','research'],['timelines','เหตุการณ์','league'],['priced','ราคา','odds'],['timed','ราคาแบบมีเวลา','odds']]
- const params=new URLSearchParams(location.hash.split('?')[1])
- hero('ฐานข้อมูล'+sports[sport],'เลือกชื่อรายการเพื่อดูตารางคะแนน หรือเลือกจำนวนเพื่อเปิดหัวข้อที่เกี่ยวข้อง',[[countries.length,'ประเทศ / เขต'],[Object.keys(book.leagues).length,'รายการ'],[entries.length,'ฤดูกาล']])
- root.innerHTML=`<section class="card directory"><div class="selectors">
- ${search('ค้นหาทีม รายการ หรือฤดูกาล')}
- ${pick('nation','ประเทศ / เขต',[['','ทุกประเทศ'],...countries],params.get('nation'))}
- ${pick('gender','ทีม',[['','ทุกประเภท'],...Object.entries(genders)],params.get('gender'))}
- ${pick('kind','ประเภท',[['','ทุกรายการ'],...Object.entries(kinds)],params.get('kind'))}
- ${pick('has','หัวข้อที่มีข้อมูล',[['','ทั้งหมด'],...fields.slice(1).map(([id,title])=>[id,title])],params.get('has'))}
- </div></section><div id="found"></div>`
- $('#find').value=params.get('q')||''
- function draw(){
-  const p=new URLSearchParams(),q=lookup($('#find').value)
-  for(const id of ['nation','gender','kind','has'])if($('#'+id).value)p.set(id,$('#'+id).value)
-  if(q)p.set('q',$('#find').value)
-  history.replaceState(history.state,'','#database'+(p.size?'?'+p:''))
-  const list=entries.filter(({key,l,row})=>(!q||key.includes(q))&&(!p.has('nation')||p.get('nation')===l.country)&&(!p.has('gender')||p.get('gender')===l.gender)&&(!p.has('kind')||p.get('kind')===l.kind)&&(!p.has('has')||row[p.get('has')]>0))
-  saved=[['รหัส','ประเทศ','รายการ','ทีม','ฤดูกาล',...fields.map(x=>x[1])],...list.map(({id,l,row})=>[id,loc(l),l.name,genders[l.gender],row.label,...fields.map(([f])=>row[f])])]
-  $('#found').innerHTML=`<div class="meta"><span>${pretty(list.length)} ชุดข้อมูล · ${pretty(list.reduce((n,x)=>n+x.row.total,0))} นัด</span>${downloads()}</div>
-  <p class="hint">ยอดตามรอบจัดทำฐานข้อมูล · หน่วยเป็นนัด · นัดเดียวอาจมีข้อมูลหลายหัวข้อ · เครื่องหมาย — หมายถึงยังไม่มีข้อมูลยืนยัน</p>
-  <div class="rb-index">${list.slice(0,(page+1)*30).map(({id,l,y,row})=>{
-   const team=q&&row.teams.find(t=>lookup(t).includes(q))
-   return `<article class="card">
-    <div><small>${esc([info(l),row.label,l.partial?'ข้อมูลบางส่วน':''].filter(Boolean).join(' · '))}</small>
-    <h3><a href="${url('league',id,y)}">${center.badge(id,id)}${esc(l.name)} ›</a></h3>
-    <div class="rb-tree"><a href="${url('team',id,y,...(team?[team]:[]))}">${team?esc(team):row.teams.length+' ทีม'}</a><a href="${url('league',id,y)}?view=next">โปรแกรม</a><a href="${url('h2h',id,y)}">H2H</a><a href="${url('quality',id,y)}">ตรวจข้อมูล</a></div></div>
-    <div class="rb-counts">${fields.map(([field,title,view])=>{
-     const n=row[field]
-     return n?`<a href="${url(view,id,y)}${view==='league'?'?view=past':''}"><small>${title}</small><b>${pretty(n)}</b></a>`:`<span><small>${title}</small><b>—</b></span>`
-    }).join('')}</div></article>`
-  }).join('')}</div>${list.length?more(list.length):empty('ไม่พบรายการ ลองเลือกประเทศหรือหัวข้ออื่น')}`
-  if($('#more'))$('#more').onclick=()=>{page++;draw()}
- }
- $('#find').oninput=()=>{page=0;draw()}
- for(const el of root.querySelectorAll('select'))el.onchange=()=>{page=0;draw()}
- draw()
-}
-
-function directory(){
- const active=Object.values(book.leagues)
- const index=book.registry.map(r=>{
-  const l=book.leagues[r.code],teams=l?uniq(Object.values(l.seasons).flatMap(s=>s.teams)):[]
-  return {...r,teams,key:lookup([r.name,r.id,r.code,r.country,loc(r),regions[r.continent],...teams].join(' '))}
- })
- hero('ลีกและถ้วย'+sports[sport],'เลือกประเทศ รายการแข่งขัน หรือค้นหาชื่อทีม',[[index.length,'ในทำเนียบ'],[active.length,'มีข้อมูลแข่ง'],[active.reduce((n,l)=>n+years(l).length,0),'ฤดูกาล']])
- root.innerHTML=`<section class="card directory">
- <div class="selectors">${search('ค้นหาลีก ประเทศ ทีม หรือรหัส')}
- ${pick('connected','ข้อมูล',[['yes','มีข้อมูลแข่ง'],['extra','รายการจากข้อมูลรายวัน'],['linked','เชื่อมทะเบียนเดิมแล้ว'],['all','ทั้งหมดในทำเนียบ'],['no','ยังไม่มีผลแข่ง']])}
- ${pick('region','ภูมิภาค',[['','ทุกภูมิภาค'],...uniq(index.map(r=>r.continent)).map(k=>[k,regions[k]||k])])}
- ${pick('nation','ประเทศ / เขต',[['','ทุกประเทศ']])}
- ${pick('type','ประเภท',[['','ทุกประเภท'],...Object.entries(kinds)])}
- ${pick('gender','ทีม',[['','ทั้งหมด'],...Object.entries(genders)])}</div>
- </section><div id="found"></div>`
- const prior=window.history.state?.directory||{}
- for(const id of ['region','connected','type','gender','find'])if(prior[id])$('#'+id).value=prior[id]
- let nation=prior.nation
- function update(){
-  const v=id=>$('#'+id).value
-  const region=v('region'),status=v('connected'),inRegion=index.filter(r=>(!region||region===r.continent)&&(status==='extra'?!!book.leagues[r.code]?.partial:status==='linked'?!!r.code&&r.id!==r.code:status==='all'||!!r.code===(status==='yes')))
-  const countries=uniq(inRegion.map(r=>r.country)).map(k=>[k,country[k]||k]).sort((x,y)=>x[1].localeCompare(y[1],'th'))
-  $('#nation').innerHTML=opt([['','ทุกประเทศ'],...countries],nation||v('nation'))
-  nation=''
-  history.replaceState({...history.state,directory:Object.fromEntries(['region','connected','type','gender','find','nation'].map(id=>[id,v(id)]))},'',location.href)
-  const q=lookup(v('find')),list=inRegion.filter(r=>(!q||r.key.includes(q))&&(!v('nation')||v('nation')===r.country)&&(!v('type')||r.kind===v('type'))&&(!v('gender')||r.gender===v('gender')))
-  saved=[['รหัส','รายการ','ภูมิภาค','ประเทศ','ประเภท','ทีม','ระดับ','มีข้อมูลแข่ง'],...list.map(r=>[r.id,r.name,r.continent,loc(r),kinds[r.kind],genders[r.gender],r.level,r.code?'มี':'ยังไม่มี'])]
-  $('#found').innerHTML=`<div class="meta"><span>${pretty(list.length)} รายการ · ${list.filter(r=>r.code).length} เปิดดูผลได้</span>${downloads()}</div>
-  <div class="leaguegrid">${list.slice(0,(page+1)*30).map(r=>{
-   const l=book.leagues[r.code],t=l&&q&&r.teams.find(t=>lookup(t).includes(q)),y=t&&years(l).find(y=>l.seasons[y].teams.includes(t))
-   const tag=l?'a':'div'
-   return `<${tag} class="card entry" ${l?'href="'+(t?url('team',r.code,y,t):url('league',r.code))+'"':''}><span class="glyph">${r.code&&center.hasMark(r.code)?center.badge(r.code,r.code):ball(sport)}</span><div><small>${esc(info(r))}</small><strong>${esc(r.name)}</strong><span>${l?(t?'ดูทีม '+esc(t):(l.partial?'รายวัน · ข้อมูลบางส่วน · ':years(l).length+' ฤดูกาล · ')+esc(l.seasons[years(l)[0]].label)):'เฉพาะรายชื่อ · ยังไม่มีข้อมูลแข่ง'}</span></div>${l?'<b>›</b>':''}</${tag}>`
-  }).join('')}</div>${list.length?more(list.length):empty('ไม่พบรายการ ลองเปลี่ยนตัวกรองหรือเลือกทั้งหมดในทำเนียบ')}`
-  if($('#more'))$('#more').onclick=()=>{page++;update()}
- }
- $('#find').oninput=()=>{page=0;update()}
- root.querySelectorAll('select').forEach(el=>el.onchange=()=>{page=0;update()})
- update()
-}
 
 const form=xs=>`<span class="form">${xs.map(x=>`<i class="${x}" title="${({W:'ชนะ',L:'แพ้',D:'เสมอ'})[x]}">${x}</i>`).join('')}</span>`
 const teamLink=(t,y=year)=>`<a class="tname" href="${url('team',code,y,t)}">${center.badge(t,code)}<span>${esc(t)}</span></a>`
@@ -186,7 +115,7 @@ function configure(l,ys,teams,hasTable,groups){
  const playerOpts=teams.map(t=>[t,t])
  const tabs=focus?[['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]:[...(hasTable?[['table',groups.length?'ตารางกลุ่ม':'ตารางคะแนน']]:[]),['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]
  return `<section class="card config"><div class="selectors">
- ${pick('comp','รายการแข่งขัน',Object.entries(book.leagues).map(([k,r])=>[k,r.name+' · '+loc(r)+' · '+(genders[r.gender]||'ไม่ระบุ')]),code)}
+ ${competitionPick()}
  ${pick('season','ฤดูกาล',ys.map(y=>[y,l.seasons[y].label]),year)}
  ${focus?pick('first',vs?'ทีมแรก':'ทีม',playerOpts,a):''}
  ${vs?'<button id="swap" aria-label="สลับทีม">⇄</button>'+pick('second','คู่แข่ง',playerOpts.filter(([t])=>t!==a),b):''}
@@ -212,10 +141,16 @@ const fetchYear=(k,y)=>get('/api/league/'+encode(k)+'/'+encode(y)).then(d=>{wind
 async function view(){
  const ticket=++turn
  if(modal.open)modal.close()
- const [parts,params]=location.hash.slice(1).split('?'),[tab,k,y,t,u]=parts.split('/').map(decode)
+ let [parts,params]=location.hash.slice(1).split('?'),[tab,k,y,t,u]=parts.split('/').map(decode)
+ if(tab==='tool'&&['tables','leagues'].includes(k)){
+  tab=k==='tables'?'league':'catalog';k=''
+  history.replaceState(history.state,'',url(tab)+(params?'?'+params:''))
+ }
  const options=new URLSearchParams(params)
  route=tab==='tool'?'tool':Object.hasOwn(links,tab)?tab:'day'
  page=0
+ if(!k||['catalog','database','overview','archive','tool','day'].includes(route))rbDirectory.current()
+ if(['catalog','database','overview','archive','tool','day'].includes(route)){code='';year='';a='';b=''}
  nav()
  root.hidden=route==='day';$('#daily').hidden=!root.hidden
  if(route==='day'){if(location.hash)history.replaceState(null,'',link());if(ticket>1||!rows.length&&serial===0)load();return}
@@ -246,21 +181,38 @@ async function view(){
   if(ticket!==turn)return
   book=catalog
   if(ticket!==turn)return
-  if(route==='catalog')return directory()
-  if(route==='database')return inventory()
+  if(route==='catalog'||route==='database'){
+   await rbDirectory.load()
+   if(ticket!==turn)return
+   return rbDirectory.directory(root,hero,k,options,route==='database')
+  }
+  const alias=k&&Object.hasOwn(book.leagueAliases||{},k)?book.leagueAliases[k]:null
+  if(alias){
+   k=alias.code
+   y=alias.seasons?.[y]||y
+   const team=name=>Object.hasOwn(alias.teams||{},name)?alias.teams[name]:name
+   t=team(t);u=team(u)
+   history.replaceState(history.state,'',url(...[route,k,y,t,u].filter(Boolean))+(params?'?'+params:''))
+  }
   if(k&&!Object.hasOwn(book.leagues,k)){root.innerHTML=empty('ไม่พบรายการนี้ในกีฬาที่เลือก · <a href="#catalog">ค้นหารายการ</a>');return}
   code=k||allKeys[sport]
   const l=book.leagues[code],ys=years(l)
   year=ys.includes(y)?y:ys.find(id=>l.seasons[id].first<=day&&l.seasons[id].last>=day)||ys.find(id=>l.seasons[id].first<=day)||ys[0]
   const data=await fetchYear(code,year)
   if(ticket!==turn)return
+  rbDirectory.current(code,l,year)
   const games=data.rows,teams=uniq(games.flatMap(m=>[m.home,m.away])).sort((x,y)=>x.localeCompare(y))
+  if(route==='competition'){
+   a='';b='';nav()
+   hero(l.name,[sports[sport],info(l),l.seasons[year].label].join(' · '),[[teams.length,'ทีม'],[ys.length,'ฤดูกาล']])
+   return rbSeason.render(root,{sport,code,year,league:l,data,day})
+  }
   if(['players','odds','saved','quality','research'].includes(route)){
    const played=games.filter(m=>m.ft).length
    hero(links[route]+' · '+sports[sport],route==='saved'?'รายการส่วนตัวในเบราว์เซอร์นี้':l.name+' · '+l.seasons[year].label,route==='saved'?[]:[[teams.length,'ทีม'],[games.length,'นัด'],[played,'จบแล้ว']])
    a=teams.includes(t)?t:'';b='';nav()
    const form=route==='saved'?'':`<section class="card config"><div class="selectors">
-    ${pick('comp','รายการแข่งขัน',Object.entries(book.leagues).map(([k,r])=>[k,r.name+' · '+loc(r)+' · '+(genders[r.gender]||'ไม่ระบุ')]),code)}
+    ${competitionPick()}
     ${pick('season','ฤดูกาล',ys.map(y=>[y,l.seasons[y].label]),year)}</div></section>`
    root.innerHTML=form+'<section id="result">'+empty('กำลังโหลดข้อมูล…')+'</section>'
    if($('#comp'))$('#comp').onchange=e=>location.hash=url(route,e.target.value)

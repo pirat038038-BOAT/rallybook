@@ -19,9 +19,10 @@ const link=(id,d=day)=>location.origin+'/sports-center.html?'+new URLSearchParam
 const btn=(a,v,title,on)=>`<button data-${a}="${esc(v)}" class="${on?'active':''}" aria-pressed="${!!on}">${title}</button>`
 const fullSchedule=()=>'/sports.html?'+new URLSearchParams({sport:({FB:'football',BB:'basketball',VB:'volleyball'})[sport],date:day})
 function showDailyTotal(data){
- const link=$('#sectionPaths a')
+ const link=$('#sectionPaths [data-special=all]')
+ if(!link)return
  link.href='#tool/all'
- link.textContent='รายวันทุกลีก'+(Number.isInteger(data?.dailyCount)?' · '+data.dailyCount.toLocaleString('th-TH')+' นัด':'')
+ link.textContent='ข้อมูลรายวันจากต้นทาง'+(Number.isInteger(data?.dailyCount)?' · '+data.dailyCount.toLocaleString('th-TH')+' นัด':'')
 }
 function controls(){
  $('#sectionLink').href='#overview'
@@ -47,19 +48,30 @@ function render(){
  for(const m of rows){
   const l=leagues[m.code]
   if(!l||filter&&classify(m)!==filter||![l.name,l.country,country[l.country],m.home,m.away,m.code].join(' ').toLowerCase().includes(q))continue
-  if(!groups.has(m.code))groups.set(m.code,[])
-  groups.get(m.code).push(m);total++
+  const key=m.code+'/'+(m.season||m.id.split('/')[1]||'latest')
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(m);total++
  }
- filteredGames=[...groups.values()].flat()
- $('#count').textContent=total+' นัด · '+groups.size+' รายการ'
- const closed=new Set(Array.from(document.querySelectorAll('details:not([open])')).map(d=>d.dataset.group))
- $('#board').innerHTML=[...groups].map(([k,g])=>{
-  const l=leagues[k]
-  return `<details class="group" data-group="${esc(k)}" ${closed.has(k)?'':'open'}><summary>${ball(sport)} ${esc(l.name)}${l.gender==='Women'?' · หญิง':''}<small>${esc(country[l.country]||l.country)} · ${g.length} นัด</small><a class="openleague" href="#league/${esc(k)}/${encodeURIComponent(g[0].season||g[0].id.split('/')[1]||'latest')}">ดูรายการ</a></summary>${g.map(m=>{
+ const places=new Map()
+ for(const [key,g] of groups){
+  const c=leagues[g[0].code].country||'Unknown'
+  if(!places.has(c))places.set(c,[])
+  places.get(c).push([key,g])
+ }
+ filteredGames=[...places.values()].flatMap(items=>items.flatMap(([,g])=>g))
+ $('#count').textContent=total+' นัด · '+groups.size+' รายการ · '+places.size+' ประเทศ/เขต'
+ const closed=new Set(Array.from(document.querySelectorAll('#board details:not([open])')).map(d=>d.dataset.group))
+ const leaguePanel=([key,g])=>{
+  const k=g[0].code,l=leagues[k]
+  return `<details class="group" data-group="${esc(key)}" ${closed.has(key)?'':'open'}><summary>${ball(sport)} ${esc(l.name)}${l.gender==='Women'?' · หญิง':''}<small>${g.length} นัด</small><a class="openleague" href="#competition/${encodeURIComponent(k)}/${encodeURIComponent(g[0].season||g[0].id.split('/')[1]||'latest')}">ดูรายการ</a></summary>${g.map(m=>{
    const st=classify(m)
    return `<button class="match ${st===1?'live':''}" data-id="${esc(m.id)}"><span class="when">${time(m.utc)}</span><span class="team home"><span>${esc(m.home)}</span>${center.badge(m.home,m.code)}</span><span class="score ${st===2||st===4?'scheduled':''}">${digits(m.ft||m.live)}</span><span class="team away">${center.badge(m.away,m.code)}<span>${esc(m.away)}</span></span><span class="status">${st===1?'<i class="dot"></i>'+esc(m.clock||'สด'):labels[st]}</span></button>`
   }).join('')}</details>`
- }).join('')||`<div class="empty"><b>${rows.length?'ไม่พบคู่ที่ตรงกับตัวกรอง':'ยังไม่มีข้อมูลการแข่งขันวันนี้'}</b><p>ลองเปลี่ยนวันที่หรือเลือกกีฬาอื่น</p>${rows.length?'<button id="clear">ล้างตัวกรอง</button>':btn('day',shift(day,-1),'วันก่อนหน้า')+btn('day',shift(day,1),'วันถัดไป')}</div>`
+ }
+ $('#board').innerHTML=[...places].map(([c,items])=>
+  `<div class="ct-day-title"><a href="#catalog/${encodeURIComponent(c)}?sport=${sport}">${esc(country[c]||c)} ›</a><small>${items.length} รายการ · ${items.reduce((n,[,g])=>n+g.length,0)} นัด</small></div>`+
+  items.map(leaguePanel).join('')
+ ).join('')||`<div class="empty"><b>${rows.length?'ไม่พบคู่ที่ตรงกับตัวกรอง':'ยังไม่มีข้อมูลการแข่งขันวันนี้'}</b><p>ลองเปลี่ยนวันที่หรือเลือกกีฬาอื่น</p>${rows.length?'<button id="clear">ล้างตัวกรอง</button>':btn('day',shift(day,-1),'วันก่อนหน้า')+btn('day',shift(day,1),'วันถัดไป')}</div>`
 }
 function details(id){
  const m=rows.find(r=>r.id===id);if(m)showGame(m,leagues[m.code])
@@ -72,14 +84,15 @@ async function load(refresh=false){
  if(!refresh){controls();$('#board').innerHTML='<div class="empty">กำลังโหลดคะแนน…</div>';$('#summary').innerHTML='';$('#count').textContent=''}
  $('#sync').textContent='กำลังตรวจข้อมูล…'
  try{
-  const data=await rbArchive.daily(sport,day)
+  const [data,cat]=await Promise.all([rbArchive.daily(sport,day),rbArchive.catalog(sport).catch(()=>null)])
   if(v!==serial)return
+  Object.assign(country,cat?.countryLabels)
   showDailyTotal(data);rows=data.rows;leagues=data.leagues;render()
   $('#sync').textContent=(data.checked?'ตรวจล่าสุด ':'ชุดข้อมูล ')+fmt(data.checked||data.asOf,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' น.'
   if(data.feedReport?.received)$('#sync').textContent+=' · ได้รับข้อมูลจากแหล่งสด '+time(data.feedReport.at)+' น.'
   else if(data.feedReport?.status==='feed_unavailable'||data.feedReport?.status==='archive_unavailable')$('#sync').textContent+=' · ใช้ข้อมูลที่บันทึกล่าสุด'
   else if(data.pollTime&&!data.feedReport)$('#sync').textContent+=' · อยู่ระหว่างตรวจแหล่งสด'
-  if(pending){details(pending);pending=''}else if(modal.open)window.rbMatch.refresh(rows)
+  if(pending){details(cat?.matchAliases?.[pending]||pending);pending=''}else if(modal.open)window.rbMatch.refresh(rows)
  }catch{if(v===serial){$('#sync').textContent='โหลดข้อมูลไม่สำเร็จ';if(!refresh)$('#board').innerHTML='<div class="empty"><button id="retry">ลองใหม่</button></div>'}}
 }
 async function share(id){
@@ -89,7 +102,7 @@ async function share(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
- if(d.dayfile)return window.saveRows('Rallybook-'+sport+'-'+day,[['กีฬา','รายการ','วันที่ (ไทย)','เวลา','ทีมแรก','ทีมที่สอง','สถานะ','สกอร์ทีมแรก','สกอร์ทีมที่สอง','อันดับ 1','อันดับ 2','รอบ','คะแนนรายช่วง'],...filteredGames.map(m=>[sports[sport],leagues[m.code].name,m.date||day,time(m.utc),m.home,m.away,labels[classify(m)],(m.ft||m.live)?.[0],(m.ft||m.live)?.[1],m.rank?.[0],m.rank?.[1],m.stage,m.periods?.map(p=>p.join('-')).join(' / ')||m.ht?.join('-')])],d.dayfile)
+ if(d.dayfile)return window.saveRows('Rallybook-'+sport+'-'+day,[['กีฬา','ประเทศ / เขต','รายการ','ฤดูกาล','วันที่ (ไทย)','เวลา','ทีมแรก','ทีมที่สอง','สถานะ','สกอร์ทีมแรก','สกอร์ทีมที่สอง','อันดับ 1','อันดับ 2','รอบ','คะแนนรายช่วง'],...filteredGames.map(m=>[sports[sport],leagues[m.code].country,leagues[m.code].name,m.season||m.id.split('/')[1],m.date||day,time(m.utc),m.home,m.away,labels[classify(m)],(m.ft||m.live)?.[0],(m.ft||m.live)?.[1],m.rank?.[0],m.rank?.[1],m.stage,m.periods?.map(p=>p.join('-')).join(' / ')||m.ht?.join('-')])],d.dayfile)
  if(b.id==='share'||b.classList.contains('copy'))return share(b.id==='share'?'':modal.dataset.id)
  if(b.classList.contains('close'))return modal.close()
  if(d.id)return details(d.id)

@@ -1,7 +1,9 @@
 // Historical snapshots are versioned with the site. Each sport has an isolated
 // SQLite object for recent scores, observations and registration of refreshes.
+import fixtures from '../../dist/center-data.js'
 import {latest} from './live.mjs'
 import {combineFacts,enrich,plan,historicalDay} from './jobs.mjs'
+const {fixtureIndex,temporary,resolveSeason}=fixtures
 const sports=['FB','BB','VB'], dayMs=86400000
 const dateOf=stamp=>new Date(stamp+25200000).toISOString().slice(0,10)
 const dateValid=s=>/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
@@ -34,27 +36,27 @@ function getStub(env,sport){
 }
 const matches=(a,b)=>a.code===b.code&&a.season===b.season&&a.date===b.date&&a.home===b.home&&a.away===b.away
 export function mergeUpdates(base,patches,cat){
- const rows=new Map(base.rows.map(row=>[row.id,row]))
+ const index=fixtureIndex(base.rows,combineFacts)
  const leagues=base.leagues&&{...base.leagues}
- for(const change of patches){
-  const prev=rows.get(change.id)
-  if(prev&&!matches(prev,change))continue
-  if(!prev&&(!cat.leagues[change.code]?.seasons?.[change.season]||!/^([A-Z0-9]+)\/\d{4}\/e\d+$/.test(change.id)||
-   [...rows.values()].some(m=>m.code===change.code&&(change.eventRef&&change.eventRef===m.eventRef||matches(m,change)))))continue
+ for(const change of patches.slice().sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0))){
+  const prev=index.lookup(change)
+  if(prev===false)continue
+  if(!prev&&(!cat.leagues?.[change.code]?.seasons?.[change.season]||!temporary(change)||index.known(change)))continue
   const {updatedAt,...record}=change
+  if(prev)record.id=prev.id
   if(record.live&&Date.now()-updatedAt>600000){record.live=null;delete record.clock}
   const merged=prev?.ft?{...prev}:{...prev,...record}
   if(prev?.observed||record.observed)merged.observed=combineFacts(prev?.observed,record.observed)
   if(prev?.rank){merged.rank=prev.rank;merged.rankSource=prev.rankSource}
   if(merged.ft){merged.live=null;delete merged.clock}
   for(const field of ['ht','periods','pen','et','setMinutes','neutral'])if(merged[field]==null&&merged.observed?.[field]!=null)merged[field]=merged.observed[field]
-  rows.set(record.id,merged)
+  index.save(merged)
   if(leagues&&!leagues[record.code]){
    const {seasons,...meta}=cat.leagues[record.code]
    leagues[record.code]=meta
   }
  }
- return {...base,...(leagues?{leagues}:{}),rows:[...rows.values()].sort((a,b)=>a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))}
+ return {...base,...(leagues?{leagues}:{}),rows:[...index.rows.values()].sort((a,b)=>a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))}
 }
 export class SportCenter {
  constructor(ctx,env){
@@ -66,7 +68,8 @@ export class SportCenter {
   this.db.exec('CREATE INDEX IF NOT EXISTS by_season ON observations(code,season)')
  }
  rows(where,...args){
-  return this.db.exec('SELECT payload,updated FROM observations WHERE '+where,...args).toArray().map(r=>({...JSON.parse(r.payload),updatedAt:r.updated}))
+  const rows=this.db.exec('SELECT payload,updated FROM observations WHERE '+where,...args).toArray().map(r=>({...JSON.parse(r.payload),updatedAt:r.updated}))
+  return [...fixtureIndex(rows,combineFacts).rows.values()]
  }
  async fetch(req){
   const [sport,key,y]=new URL(req.url).pathname.slice(1).split('/')
@@ -165,8 +168,13 @@ export async function sportAPI(request,env,ctx){
  }
  const updates=path.match(/^\/api\/center-state\/(FB|BB|VB)\/(20\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
  if(updates){
-  const [,s,key]=updates
-  if(key.includes('/')?!(await catalog(env,s)).leagues[key.split('/')[0]]?.seasons?.[key.split('/')[1]]:!dateValid(key))return absent()
+  const s=updates[1]
+  let key=updates[2]
+  if(key.includes('/')){
+   const cat=await catalog(env,s),[code,y]=resolveSeason(cat,...key.split('/'))
+   if(!cat.leagues[code]?.seasons?.[y])return absent()
+   key=code+'/'+y
+  }else if(!dateValid(key))return absent()
   return json(await changes(env,s,key,ctx))
  }
  const index=path.match(/^\/api\/catalog\/(FB|BB|VB)$/)
@@ -179,16 +187,19 @@ export async function sportAPI(request,env,ctx){
  }
  const season=path.match(/^\/api\/(league|details)\/([A-Z0-9]{1,12})\/(\d{4})$/)
  if(season){
-  const [,type,code,y]=season,key=code+'/'+y
+  const [,type,k,year]=season
   for(const s of sports){
-   const cat=await catalog(env,s),meta=cat.leagues[code]
+   const cat=await catalog(env,s),[code,y]=resolveSeason(cat,k,year),key=code+'/'+y,meta=cat.leagues[code]
    if(!meta?.seasons?.[y])continue
-   const data=meta.pack?(await read(env,'pack/'+meta.pack))[key]?.[type]:await read(env,type+'/'+key)
+   const packet=meta.pack?(await read(env,'pack/'+meta.pack))[key]:null
+   const data=meta.pack?packet?.[type]:await read(env,type+'/'+key)
    if(!data)return absent()
    const patch=await changes(env,s,key)
    if(type==='details'){
+    if(!patch.rows.length)return json(data)
     const games={...data.games}
-    for(const m of patch.rows){
+    const seasonData=packet?.league||await read(env,'league/'+key)
+    for(const m of mergeUpdates(seasonData,patch.rows,cat).rows){
      const d=games[m.id]
      if(!m.observed||d&&!matches({...d,id:m.id,code,season:y},m))continue
      const {quotes,...facts}=m.observed

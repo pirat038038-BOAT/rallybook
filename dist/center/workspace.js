@@ -15,12 +15,11 @@
  function paths(active){
   $('#sectionLink').href='#overview'
   $('#sectionTitle').textContent=active||'ศูนย์ข้อมูล'
-  const list=routes().slice(0,-1)
   const top=$('#sectionPaths')
   const before=top.querySelector('[data-special=all]')?.textContent
-  top.innerHTML=list.map(([key,title])=>`<a data-special="${key}" href="#tool/${key}" class="${location.hash==='#tool/'+key?'current':''}">${title}</a>`).join('')+
-   '<a href="#overview">ภาพรวม'+sports[sport]+'</a><a href="#quality">ตรวจสอบข้อมูล</a>'
-  if(before?.includes('นัด'))top.querySelector('a').textContent=before
+  top.innerHTML='<a href="#overview">ภาพรวม'+sports[sport]+'</a><a href="#quality">ตรวจสอบข้อมูล</a>'+
+   '<a data-special="all" href="#tool/all">ข้อมูลรายวันจากต้นทาง</a>'
+  if(before?.includes('นัด'))top.querySelector('[data-special=all]').textContent=before
  }
  function drawTool(key){
   const choice=routes().find(([id])=>key===id)||routes()[0]
@@ -87,7 +86,9 @@
   try{
    const data=await rbArchive.daily(s,d)
    if(token!==serial||here!==location.href)return
-   const game=data.rows.find(x=>x.id===id),l=game&&data.leagues[game.code]
+   const mapped=(await rbArchive.catalog(s)).matchAliases?.[id]||id
+   if(token!==serial||here!==location.href)return
+   const game=data.rows.find(x=>x.id===mapped),l=game&&data.leagues[game.code]
    if(!game||!l)throw Error('unavailable')
    showGame(game,l)
    modal.addEventListener('close',()=>{if(original?.isConnected)original.focus({preventScroll:true})},{once:true})

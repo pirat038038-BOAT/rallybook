@@ -1,4 +1,4 @@
-#teamTrends{min-width:0;max-width:100%;margin:14px 0 22px;--rt-line:#147866;--rt-away:#7956be}
+#teamTrends{min-width:0;max-width:100%;margin:14px 0 22px;--rt-line:#107d68;--rt-away:#7751c7;--rt-rank:#395d82}
 #teamTrends .rt-chart{padding:17px 19px 13px;margin:10px 0;min-width:0;max-width:100%;overflow:hidden}
 .rt-tools,.rt-pan,.rt-legend,.rt-title,.rt-key,.rt-controls,.rt-info,.rt-help{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .rt-tools,.rt-info,.rt-title,.rt-help{justify-content:space-between}
@@ -13,18 +13,30 @@
 .rt-tools button:disabled{opacity:.4;cursor:default}
 .rt-title h3{margin:0;font-size:16px;color:#173b34;line-height:1.45;overflow-wrap:anywhere}
 .rt-count{font-size:13px;color:#57736a;font-weight:500}
-.rt-viewport{max-width:100%;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#bed6cc #f0f6f3;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;margin-top:4px}
+.rt-frame{display:grid;grid-template-columns:42px minmax(0,1fr) 48px;margin-top:6px}
+.rt-axis{position:relative;font-size:11px;font-weight:600;color:#547167;font-variant-numeric:tabular-nums;line-height:1.4}
+.rt-axis b,.rt-axis span,.rt-axis i{position:absolute;white-space:nowrap}
+.rt-axis b{top:5px;font-size:11.5px}
+.rt-axis span{transform:translateY(-50%)}
+.rt-axis i{border-left:1px solid #cfe0da}
+.rt-axis-left i{right:0}.rt-axis-right i{left:0}
+.rt-axis-left b,.rt-axis-left span{right:9px}
+.rt-axis-right b,.rt-axis-right span{left:9px}
+.rt-axis-left b{color:var(--rt-rank)}.rt-axis-right b{color:var(--rt-line)}
+.rt-viewport{max-width:100%;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#bed6cc #f0f6f3;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom}
 .rt-canvas{position:relative;min-height:195px;isolation:isolate;max-width:none}
-.rt-canvas .rt-plot{position:absolute;inset:0;width:100%;height:171px;display:block;stroke:none;fill:none;pointer-events:none}
+.rt-canvas .rt-plot{position:absolute;inset:0;width:100%;height:var(--rt-height);display:block;stroke:none;fill:none;pointer-events:none}
 .rt-plot .rt-line{fill:none;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
-.rt-series-0{stroke:var(--rt-line)}
-.rt-series-1{stroke:var(--rt-away);stroke-dasharray:6 5}
+.rt-series-rank{stroke:var(--rt-line)}
+[data-chart="combined"] .rt-series-rank{stroke:var(--rt-rank);stroke-dasharray:11 5}
+.rt-series-self{stroke:var(--rt-line)}
+.rt-series-rival{stroke:var(--rt-away);stroke-dasharray:3 5}
 .rt-plot .rt-grid{fill:none;stroke:#dfebe7;stroke-width:1}
 .rt-plot .rt-gap{fill:#98b2a7;font-size:14px}
 .rt-point text{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
 .rt-plot .rt-point circle:not([stroke]){stroke:none}
 .rt-track{display:flex;align-items:stretch}
-#teamTrends .rt-hit{display:flex;flex:1 0 0%;flex-direction:column;align-items:center;justify-content:flex-start;color:#36574f;font-size:12px;text-align:center;font-weight:500;min-width:0;max-width:none;white-space:normal;padding:170px 4px 8px;line-height:1.45;border:0;background:transparent;border-radius:7px;position:relative;overflow-wrap:anywhere}
+#teamTrends .rt-hit{display:flex;flex:1 0 0%;flex-direction:column;align-items:center;justify-content:flex-start;color:#36574f;font-size:12px;text-align:center;font-weight:500;min-width:0;max-width:none;white-space:normal;padding:var(--rt-height) 4px 8px;line-height:1.45;border:0;background:transparent;border-radius:7px;position:relative;overflow-wrap:anywhere}
 #teamTrends .rt-hit.rt-current::before{background:linear-gradient(0deg,#e9f6f1,#f2faf7aa);inset:8px 2px 2px;z-index:-1;border-radius:7px;position:absolute;content:''}
 #teamTrends .rt-hit:focus-visible{outline-offset:-2px;outline:2px solid #257e6a}
 #teamTrends .rt-hit:hover{background:#16837108}
@@ -34,19 +46,30 @@
 .rt-key{font-size:12px;margin-top:12px;gap:18px;color:#406057}
 .rt-key[hidden],.rt-info[hidden]{display:none}
 .rt-key span:before{display:inline-block;width:24px;margin-right:7px;vertical-align:middle;content:'';border-top:3px solid var(--rt-line)}
-.rt-key span+span:before{border-top:3px dashed var(--rt-away)}
+.rt-key [data-key="rank"]:before,.rt-key [data-key="rival"]:before{border:none;height:3px;background:repeating-linear-gradient(90deg,var(--rt-rank) 0 11px, transparent 11px 16px)}
+.rt-key [data-key="rival"]:before{background:repeating-linear-gradient(90deg,var(--rt-away) 0 4px, transparent 4px 8px)}
+.rt-key [hidden],.rt-note[hidden]{display:none}
+.rt-key span{min-width:0;overflow-wrap:anywhere}
+.rt-details{display:grid;gap:2px;text-align:right;min-width:0}
+.rt-info{font-variant-numeric:tabular-nums}
 .rt-controls{margin-top:12px;gap:7px 12px}
 .rt-controls:empty{display:none}
 .rt-controls label{display:flex;gap:5px;flex-direction:column;font-size:12px;font-weight:550;color:#536f67;min-width:0}
 .rt-controls select{box-sizing:border-box;padding:6px 8px;min-height:36px;border:1px solid #c9ded5;border-radius:8px;font:inherit;font-size:13px;color:#134e42;background:#fff;max-width:100%}
 .rt-info{margin-top:9px;border-top:1px solid #e6efec;padding:10px 0 0;color:#537167;font-size:12px;gap:4px 12px;overflow-wrap:anywhere}
 .rt-info time{margin-right:7px}.rt-info b{font-weight:650}
-.rt-empty{background:#f6f9f8;color:#59766b;border:1px dashed #c9ddd4;padding:25px 16px;text-align:center;margin:12px 0 0;border-radius:10px;font-size:14px}
+.rt-note{background:#f4f8f6;color:#4e6a60;padding:9px 12px;margin-top:10px;border-radius:8px;font-size:13px}
+@media(max-width:960px){.rt-details{flex-basis:100%;text-align:left}}
 .rt-help{font-size:12px;color:#58736b}
 @media(max-width:650px){
  #teamTrends .rt-chart{padding:13px 10px 10px}
  .rt-tools,.rt-title,.rt-legend{gap:6px 10px}.rt-legend b{flex-basis:100%}
  .rt-title h3{font-size:14px}.rt-count,.rt-legend,.rt-info,.rt-help{font-size:12px}
+ .rt-frame{grid-template-columns:32px minmax(0,1fr) 39px}
+ .rt-axis,.rt-axis b{font-size:10.5px}
+ .rt-axis-left span,.rt-axis-left b{right:5px}.rt-axis-right span,.rt-axis-right b{left:5px}
+ .rt-key{gap:3px 13px}.rt-key span:before{width:21px}
+ .rt-info .rt-details{text-align:left}
  .rt-pan{gap:6px}.rt-controls{display:grid;grid-template-columns:1fr 1fr}.rt-controls label:last-child{grid-column:1/-1}
  .rt-info{min-height:57px}.rt-name{font-size:11.5px}
 }

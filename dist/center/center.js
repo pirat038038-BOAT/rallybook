@@ -15,15 +15,15 @@ const symbols={
 }
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[k]}"/></svg>`
 const sections=[
- ['การแข่งขัน',[['overview','ภาพรวม','grid'],['day','ผลรายวัน / สด','day'],['all','รายวันทุกลีก','stats'],['upcoming','โปรแกรมล่วงหน้า','clock'],['results','ผลย้อนหลัง','stats']]],
- ['ลีกและสถิติ',[['catalog','ลีกและทัวร์นาเมนต์','cup'],['league','ตารางคะแนน','rank'],['team','ทีมและสโมสร','team'],['players','ผู้เล่น','player'],['h2h','เปรียบเทียบ H2H','h2h']]],
- ['วิเคราะห์',[['database','ฐานข้อมูล','grid'],['research','วิเคราะห์ย้อนหลัง','stats'],['archive','คลังประวัติทั่วโลก','clock'],['odds','อัตราต่อรอง','trend'],['saved','ราคาที่บันทึก','saved'],['quality','ตรวจสอบข้อมูล','check']]]
+ ['การแข่งขัน',[['overview','ภาพรวม','grid'],['day','ผลรายวัน / สด','day'],['upcoming','โปรแกรมล่วงหน้า','clock'],['results','ผลย้อนหลัง','stats']]],
+ ['ลีกและสถิติ',[['catalog','ประเทศ ลีกและถ้วย','cup'],['competition','ภาพรวมลีก','grid'],['league','ตารางคะแนน','rank'],['team','ทีมและสโมสร','team'],['players','ผู้เล่น','player'],['h2h','เปรียบเทียบ H2H','h2h']]],
+ ['วิเคราะห์',[['research','วิเคราะห์ย้อนหลัง','stats'],['archive','คลังประวัติทั่วโลก','clock'],['odds','อัตราต่อรอง','trend'],['saved','ราคาที่บันทึก','saved'],['quality','ตรวจสอบข้อมูล','check']]]
 ]
 function toggle(active){
  document.body.classList.toggle('drawer',active)
  q('#veil').hidden=!active
  q('#menuTrigger').setAttribute('aria-expanded',String(active))
- if(active)q('#navQuery').focus()
+ if(active){(q('#ct-panel')&&!q('#ct-panel').hidden?q('#ct-search'):q('#navQuery')).focus({preventScroll:true});window.rbDirectory?.reveal()}
 }
 q('#menuTrigger').onclick=()=>toggle(true)
 q('#veil').onclick=q('#dismiss').onclick=()=>toggle(false)
@@ -49,7 +49,7 @@ function nav(route,code,season,a,b,round){
   if(['team','h2h','research','players'].includes(view)&&a)extra='/'+encodeURIComponent(a)+(view==='h2h'&&b?'/'+encodeURIComponent(b):'')
   return '#'+view+base+extra
  }
- const current=location.hash==='#tool/all'?'all':route==='league'&&round!=='table'?(round==='past'?'results':'upcoming'):route
+ const current=route==='database'?'catalog':route==='league'&&round!=='table'?(round==='past'?'results':'upcoming'):route
  q('#destinations').innerHTML=sections.map(([name,items])=>`<section><h3>${name}</h3>${items.map(([key,label,art])=>`<a data-view="${key}" href="${href(key)}" ${key===current?'aria-current="page"':''}>${icon(art)}${label}</a>`).join('')}</section>`).join('')
  filter()
 }
@@ -175,7 +175,7 @@ function overview(container,reports){
  <a class="total-link" href="${url}">ดูผลและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
  <div class="quick-topics"><a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
  <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
- <a href="${url}#database">ฐานข้อมูล</a><a href="${url}#archive">คลังประวัติทั่วโลก</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a><a href="${url}#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
+ <a href="${url}#catalog?sport=${k}&amp;connected=yes">ฐานข้อมูล</a><a href="${url}#archive">คลังประวัติทั่วโลก</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a><a href="${url}#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
  ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage,k):'').join('')}
