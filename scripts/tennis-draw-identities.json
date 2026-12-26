@@ -1,0 +1,46 @@
+{
+  "5032": {"week": "2026-12-21", "event": "M15 Monastir 45", "draw": "doubles", "participants": {
+    "113687": {"label": "Abibsi/ Qabazard", "players": [["abibsi", "215fab2db80fc0e75332", "Mohamed Ali Abibsi"], ["qabazard", "5cc6de850e1d6e7dc83c", "Essa Qabazard"]], "anchor": "net-12187381"},
+    "91447": {"label": "Dubinin/ Serazhetdinov", "players": [["dubinin", "288eb9d292ce5c3a9741", "Dubinin A."], ["serazhetdinov", "297ca2735a6e1bc270fe", "Ruslan Serazhetdinov"]], "archiveTeam": "a45a429be8e52d507b95", "anchor": "net-12187383"},
+    "94423": {"label": "Nagoudi/ Nesterov", "players": [["nagoudi", "3dd5eda3647167cb3ccc", "Nagoudi A."], ["nesterov-34bdf", "792eedd5042e1384ad82", "Petr Nesterov"]], "archiveTeam": "ba26a0aa8b1bfbf43ddb", "anchor": "net-12187384"},
+    "86690": {"label": "Kukasian/ Smiej", "players": [["kukasian", "c7fd707f71f31acf6a5d", "Artur Kukasian"], ["smiej", "ad35bd4f2d2842eb2ba7", "Yassine Smiej"]], "archiveTeam": "23407a22ee9939523a3f", "anchor": "net-12187388"},
+    "67886": {"label": "Bosio/ Campese", "players": [["bosio-f82d1", "59e4f53c83e2ff65775b", "Gabriele Bosio"], ["campese", "31df934daae39cf7ef7c", "Campese C."]], "archiveTeam": "ac1cd523d24a23d23d61", "anchor": "net-12187382"},
+    "112165": {"label": "Elamin/ van Wyk", "players": [["elamin", "8eb54f4b4f7f3ec35f7b", "Ammar Elamin"], ["van-wyk-15b5e", "23b46a0de6e400cd1c93", "Kris Van Wyk"]], "listing": "Elamin/Wyk", "archiveTeam": "f141de1098ad59d60621", "anchor": "net-12187386"},
+    "113694": {"label": "Knani/ Omarkhanov", "players": [["knani", "d4fc41aee38f500540a4", "Knani Omar"], ["omarkhanov-29880", "e3cf4c5fa99df146974b", "Amir Omarkhanov"]], "anchor": "net-12187387"}
+  }},
+  "8163": {"week": "2026-12-21", "event": "W15 Monastir 37", "draw": "doubles", "participants": {
+    "113708": {"label": "El Sayed/ Jialin", "players": [["el-sayed-b01e9", "2aee88c6ad36a4956deb", "Aya El Sayed"], ["jialin", "77ce36ea575bdd6fde98", "Tian Jialin"]], "anchor": "net-12187397"},
+    "113709": {"label": "Garakani/ Semenistaja", "players": [["garakani", "4a7486f3e4af4a2292ea", "Sana Garakani"], ["semenistaja-6abe4", "a03a45cd6489423ab566", "Semenistaja M."]], "anchor": "net-12187399"},
+    "113703": {"label": "Banks/ Bhopal", "players": [["banks-ed4a2", "71c87a64874b6db24c16", "Amarni Banks"], ["bhopal", "ece98efa5a97a6575f79", "Bhopal Abigeyle"]], "anchor": "net-12187394"},
+    "113712": {"label": "Dotsenko/ Pawelska", "players": [["dotsenko", "06e6233098d50d063732", "Ekaterina Dotsenko"], ["pawelska", "8fe67247c129e6dc6ca3", "Maja Pawelska"]], "anchor": "net-12187400"},
+    "113707": {"label": "Dal/ Ezzat", "players": [["dal", "1880e3a304fcebe4fd3a", "Dal Selina"], ["ezzat-00f23", "0ba244e82003c5c18ec0", "Yasmin Ezzat"]], "anchor": "net-12187396"},
+    "82265": {"label": "Chen/ Ren", "players": [["chen-dff10", "e2943c528cdea8a43eec", "Yiru Chen"], ["ren-c1f90", "a78df267b8e1d8be90ce", "Ke Ren"]], "archiveTeam": "5076e2766238d149e882", "anchor": "net-12187398"},
+    "113713": {"label": "Artemeva/ Zabolotnaia", "players": [["artemeva", "74c2815bf28374b36005", "Valeriia Artemeva"], ["zabolotnaia", "be61efc77915d2ffb635", "Zabolotnaia E."]], "anchor": "net-12187401"}
+  }},
+  "15622": {"week": "2026-12-21", "event": "W35 Pune", "draw": "doubles", "participants": {
+    "113718": {"label": "Reusch/ Seidel", "players": [["reusch", "3332731c544695043b1b", "Reusch Gloria"], ["seidel", "17e3d32022ebcb993196", "Ella Seidel"]], "anchor": "net-12187405"}
+  }},
+  "5503": {"week": "2026-12-21", "event": "M15 Antalya 13", "draw": "doubles", "participants": {
+    "113678": {"label": "Gschiel/ Sotikovs", "players": [["gschiel-16531", "e0c9ebbb78a46ae1e893", "Gschiel A."], ["sotikovs", "906146bdd73c6f5372de", "Sotikovs A."]], "anchor": "net-12187372"},
+    "113676": {"label": "Ciric/ Jovic", "players": [["ciric-6368a", "4be9152b25b4c01e78f6", "Aleksa Ciric"], ["jovic-b2796", "dcb5abbd39116e608041", "Nikola Jovic"]], "anchor": "net-12187370"},
+    "112810": {"label": "Fufygin/ Saritas", "players": [["fufygin", "df24afc8e92368bef686", "Fufygin Mikhail"], ["saritas", "19914209e30a1aa70c08", "Saritas Gokberk"]], "archiveTeam": "27dcd3557f08f865cb3e", "anchor": "net-12187371"}
+  }},
+  "15621": {"week": "2026-12-21", "event": "M15 Bali 5", "draw": "doubles", "participants": {
+    "113680": {"label": "Chang/ Sasikumar", "players": [["chang-ddf68", "d160b2e2f5fa6e63b17e", "Alexander Chang"], ["mukund", "2d3144464d0333713c05", "Sasi Kumar Mukund"]], "listing": "Chang/Mukund", "anchor": "net-12187374"},
+    "106616": {"label": "Lai/ Sarksian", "players": [["lai-6c8f9", "7edd70b81703f0915aad", "Lai C."], ["sarksian", "7d3c94425e0a4da634af", "Daniil Sarksian"]], "archiveTeam": "d6093e2b26c209ee1ce9", "anchor": "net-12187373"}
+  }},
+  "15620": {"week": "2026-12-21", "event": "W35 Pune", "draw": "singles", "participants": {
+    "65462": {"label": "Z. Bednarz", "players": [["wta-331093", "94f83c2591072da56424", "Zuzanna  Bednarz"]], "anchor": "net-12187364"}
+  }},
+  "4125": {"week": "2026-12-21", "event": "M15 Antalya 13", "draw": "singles", "participants": {
+    "14638": {"label": "N. Mashtakov", "players": [["mashtakov", "b80d0717756879264880", "Mykyta Mashtakov"]], "listing": "Nikita Mashtakov", "anchor": "net-12187438"},
+    "1860": {"label": "N. Madaras", "players": [["madaras", "fb59cb0e015b45b4f464", "Dragos Nicolae Madaras"]], "anchor": "net-12187344"}
+  }},
+  "15619": {"week": "2026-12-21", "event": "M15 Bali 5", "draw": "singles", "participants": {
+    "14460": {"label": "M. Rifqi Fitriadi", "players": [["m-rifki", "c6a0c891c286d4da06ea", "M Rifki Fitriadi"]], "listing": "M Rifqi Fitriadi", "anchor": "net-12187416"},
+    "1200": {"label": "M. Sasikumar", "players": [["mukund", "2d3144464d0333713c05", "Sasi Kumar Mukund"]], "listing": "Sasikumar Mukund", "anchor": "net-12187421"}
+  }},
+  "4635": {"week": "2026-12-21", "event": "W15 Monastir 37", "draw": "singles", "participants": {
+    "85869": {"label": "S. Boussaffir", "players": [["boussaffir", "99aaf888d0a12ff1c1b4", "Boussaffir S."]], "anchor": "net-12187488"}
+  }}
+}
