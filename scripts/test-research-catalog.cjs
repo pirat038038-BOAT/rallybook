@@ -11,12 +11,27 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   const page=await browser.newPage({timezoneId:'Asia/Bangkok',viewport:{width:1366,height:900}});
   const errors=[];
-  let fail=false;
+  let fail=false, broken=false, corruptExtra=false;
+  const gzip=require('node:zlib').gzipSync;
+  const dates=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10);
+  const recent={schema:1,from:dates(30),to:dates(1),
+    columns:['date','time','a','b','scoreA','scoreB','league','provider','id','gender','discipline','detail'],sports:{}};
+  for(const sport of ['tennis','football','volleyball','basketball','badminton']){
+    recent.sports[sport]={state:'ready',read:32,excluded:0,ambiguous:0,invalid:[],missing:[],supplement:[],
+      rows:Array.from({length:32},(_,i)=>[dates(i===0?1:2),'10:00','Side '+i,'=Fixture',2,0,'Open','Example',
+        sport+'-'+i,'men',i?'doubles':'singles',''])};
+  }
+  async function download(selector){
+    const [event]=await Promise.all([page.waitForEvent('download'),page.locator(selector).click()]);
+    return fs.readFileSync(await event.path(),'utf8').split('\r\n');
+  }
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
     const u=new URL(route.request().url());
     if(u.origin!==origin||route.request().method()!=='GET')return route.abort();
     const file=path.resolve(root,'.'+decodeURIComponent(u.pathname).replace(/^\/api\/data\//,'/'));
+    if(file.endsWith('/research-recent.json.gz'))return route.fulfill({body:gzip(JSON.stringify(broken?{...recent,schema:7}:recent))});
+    if(corruptExtra&&file.endsWith('wikidata-tennis.json.gz'))return route.fulfill({body:gzip(JSON.stringify({}))});
     if(fail&&file.endsWith('openligadb-bl1.json.gz'))return route.fulfill({status:503});
     return file.startsWith(root+path.sep)&&fs.statSync(file,{throwIfNoEntry:false})?.isFile()?
       route.fulfill({path:file}):route.fulfill({status:404});
@@ -30,6 +45,45 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     assert.equal(await page.locator('#catalog-list button').count(),manifest.sources.filter(s=>s.sport==='football').length);
     await page.locator('#catalog-sports button').first().click();
     assert.equal(await page.locator('#catalog-list button').count(),manifest.sources.length);
+    await page.locator('#recent-csv').waitFor();
+    assert.equal((await download('#catalog-csv')).length,manifest.sources.length+1);
+    assert.equal(await page.locator('#recent-table tbody tr').count(),30);
+    assert.equal(await page.locator('#recent-plot button').count(),30);
+    await page.locator('[data-sport=tennis]').click();
+    await page.locator('#recent-next').click();
+    assert.equal(await page.locator('#recent-table tbody tr').count(),2);
+    await page.locator('#recent-plot button').last().click();
+    const csv=await download('#recent-csv');
+    assert.equal(csv.length,2);
+    assert(csv[1].includes("'=Fixture"));
+    assert(csv[1].includes('match=tennis-0'));
+    await page.fill('#recent-start',dates(1));
+    await page.fill('#recent-end',dates(2));
+    assert(await page.locator('#recent-csv').isDisabled());
+    await page.locator('#recent-clear').click();
+    await page.fill('#recent-q','side 31');
+    assert.equal(await page.locator('#recent-table tbody tr').count(),1);
+    await page.reload();
+    await page.locator('#recent-scroll').waitFor();
+    assert.equal(await page.locator('#recent-q').inputValue(),'side 31');
+    assert.equal(await page.locator('#recent-table tbody tr').count(),1);
+    corruptExtra=true;
+    await page.locator('[data-key=wikidata-tennis]').click();
+    await page.waitForFunction(()=>document.querySelector('#row-status').textContent.includes('เปิดข้อมูลไม่ได้'));
+    assert(await page.locator('#rows-csv').isHidden());
+    corruptExtra=false;
+    broken=true;
+    await page.reload();
+    await page.locator('#recent-retry').waitFor();
+    assert(await page.locator('#recent-body').isHidden());
+    await page.locator('#rows-csv').waitFor();
+    await page.fill('#row-search','Wimbledon');
+    const partial=await download('#rows-csv');
+    assert(partial.length>1&&partial.slice(1).every(r=>r.includes('Wimbledon')&&r.includes('CC0')));
+    broken=false;
+    await page.locator('#recent-retry').click();
+    await page.locator('#recent-body').waitFor();
+    await page.locator('#catalog-sports button').first().click();
     for(const s of manifest.sources){
       await page.locator('[data-key="'+s.id+'"]').click();
       if(s.kind){

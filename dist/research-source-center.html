@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>แหล่งข้อมูล Sport Research · Rallybook</title>
+<title>ค้นผลการแข่งขันและแหล่งข้อมูล · Rallybook</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
 <link href="research-workspace.css?v=1" rel="stylesheet">
 <style>
@@ -15,22 +15,58 @@ td,th{text-align:left;border-bottom:1px solid #dfe9e8;padding:10px}
 td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 .actions{margin:10px 0}.scroll{overflow:auto}
 </style>
-<link rel="stylesheet" href="research-catalog.css?v=1">
-<script defer src="/api/data/research-catalog.js?v=1"></script>
+<link rel="stylesheet" href="research-catalog.css?v=2">
+<script defer src="/api/data/research-recent.js?v=1"></script>
+<script defer src="/api/data/research-catalog.js?v=2"></script>
 </head>
 <body class="research-workspace">
-<header><strong>◉ Rallybook</strong><a id="source-home" href="sports-home.html">กีฬาและวิจัย</a><a href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
+<header><strong>◉ Rallybook</strong><a id="source-home" href="sports-home.html">กีฬาและวิจัย</a><a id="source-research" href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
 <main>
 <section class="hero" id="sources">
-  <div class="catalog-title"><h1>คลังข้อมูลเสริม</h1><small id="catalog-clock"></small></div>
-  <nav id="catalog-sports" aria-label="เลือกกีฬาในคลังเสริม">
+  <div class="catalog-title"><h1>ค้นผลการแข่งขัน</h1><small id="recent-range"></small></div>
+  <nav id="catalog-sports" aria-label="เลือกกีฬา">
     <button data-sport="">ทุกกีฬา</button><button data-sport="football">ฟุตบอล</button><button data-sport="tennis">เทนนิส</button>
     <button data-sport="basketball">บาสเกตบอล</button><button data-sport="volleyball">วอลเลย์บอล</button><button data-sport="badminton">แบดมินตัน</button>
   </nav>
-  <div id="source-totals"></div>
+  <nav id="section-jumps" aria-label="ส่วนต่าง ๆ ของคลัง">
+    <a href="#recent">ผลรายคู่</a><a href="#directory">คลังเสริมและปฏิทิน ↓</a><a href="#primary">ตรวจสถานะ ↓</a>
+  </nav>
+</section>
+<section class="panel" id="recent" aria-labelledby="recent-heading">
+  <div class="catalog-title"><h2 id="recent-heading">ผลจบย้อนหลัง 30 วัน</h2><a id="recent-today" href="daily-overview.html">การแข่งขันวันนี้ →</a></div>
+  <p id="recent-status" role="status">กำลังอ่านผลที่ผ่านการตรวจ</p>
+  <button id="recent-retry" hidden>ลองอีกครั้ง</button>
+  <div id="recent-body" hidden>
+    <div id="recent-plot" aria-label="จำนวนผลจบแต่ละวัน เลือกแท่งเพื่อกรองวัน"></div>
+    <div class="plot-dates"><span id="plot-start"></span><span id="plot-readout">เลือกแท่งเพื่อดูผลรายวัน</span><span id="plot-end"></span></div>
+    <div class="catalog-controls" id="recent-controls">
+      <label>ทีม นักกีฬา หรือรายการ<input type="search" id="recent-q" placeholder="ค้นหาฝ่ายใดฝ่ายหนึ่งหรือทั้งคู่" maxlength="150"></label>
+      <label>กลุ่มการแข่งขัน<select id="recent-type"><option value="">ทุกกลุ่ม</option></select></label>
+      <label>ตั้งแต่<input type="date" id="recent-start"></label>
+      <label>ถึง<input type="date" id="recent-end"></label>
+      <button id="recent-clear" class="secondary">ล้างตัวกรอง</button>
+    </div>
+    <div class="catalog-title">
+      <div id="recent-count" role="status"></div>
+      <button id="recent-csv" disabled>ดาวน์โหลด CSV</button>
+    </div>
+    <div class="scroll" id="recent-scroll" tabindex="0" aria-label="ผลรายคู่">
+      <table id="recent-table">
+        <thead><tr><th>วันและเวลาไทย</th><th>กีฬาและรายการ</th><th>คู่แข่งขัน</th><th>ผลจบ</th><th>วิเคราะห์</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="actions" id="recent-paging" hidden>
+      <button id="recent-prev">← ก่อนหน้า</button><span id="recent-page"></span><button id="recent-next">ถัดไป →</button>
+    </div>
+    <details id="recent-quality"><summary>ที่มาและวันที่ข้อมูลไม่ครบ</summary><div id="recent-audit"></div>
+    <p class="hint">นับเฉพาะผลจบที่ตรวจสอบได้ ตัดผลซ้ำและผลกำกวมที่ตรวจพบ ชื่อทีมที่เขียนต่างกันระหว่างแหล่งอาจซ้ำได้ วันที่ไม่พบข้อมูลไม่ได้ยืนยันว่าไม่มีการแข่งขัน</p></details>
+  </div>
 </section>
 <section class="panel" id="directory">
-  <div class="catalog-title"><h2>เลือกชุดข้อมูล</h2><a href="#primary">ตรวจคลังหลักและสถานะรายวัน ↓</a></div>
+  <div class="catalog-title"><h2>คลังข้อมูลเสริมและปฏิทิน</h2><a href="#sources">เลือกกีฬา ↑</a></div>
+  <div class="catalog-title"><small id="catalog-clock"></small><button class="secondary" id="catalog-csv" disabled>ทะเบียนแหล่งข้อมูล CSV</button></div>
+  <div id="source-totals"></div>
   <div class="catalog-controls">
     <label>ค้นหาชุดข้อมูล<input id="source-search" type="search" placeholder="เช่น NBA, ครึ่งแรก, ปฏิทิน"></label>
     <label>ผู้ให้ข้อมูล<select id="provider"><option value="">ทุกราย</option></select></label>
@@ -51,7 +87,7 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
     <label>จนถึง<input type="date" id="row-to"></label>
     <button id="row-clear">ล้างตัวกรอง</button>
   </div>
-  <p id="row-status" role="status"></p>
+  <div class="catalog-title"><p id="row-status" role="status"></p><button id="rows-csv" hidden>ดาวน์โหลด CSV ตามตัวกรอง</button></div>
   <div class="scroll" tabindex="0" id="row-scroll"><table id="data-table"><thead></thead><tbody></tbody></table></div>
   <div class="actions" id="paging" hidden>
     <button id="prev-page">← ก่อนหน้า</button><span id="current-page"></span><button id="next-page">ถัดไป →</button>

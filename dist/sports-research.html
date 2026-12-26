@@ -50,6 +50,7 @@
   </div>
   <strong id="research-view-title" class="sr-only">ภาพรวม</strong>
   <p class="hint" id="research-view-context"></p>
+  <p class="hint" id="research-match-status" role="status" hidden></p>
   <div id="research-next" hidden></div><span id="research-all-v37"></span>
 </section>
 <section class="panel" id="research-sport-dashboard-v33">
@@ -80,7 +81,7 @@
     <a href="#research-module-9"><small>09</small>คุณภาพข้อมูล</a>
     <a href="#research-module-23"><small>23</small>สร้างรายงาน</a>
   </div>
-  <a id="db-supplement" href="research-source-center.html">ค้นคลังข้อมูลเสริมและปฏิทิน →</a>
+  <a id="db-supplement" href="research-source-center.html">ค้นผลรายคู่ คลังเสริม และปฏิทิน →</a>
   <p id="db59Status" class="hint" role="status"></p>
   <details id="dashboardV59"><summary>รายละเอียดคลังย้อนหลังและสถานะรายวันทั้ง 5 กีฬา</summary>
     <p class="hint">ตรวจข้อมูลรายวันที่โมดูล 17 ยอดผลย้อนหลังนับตามแหล่งข้อมูลที่บันทึก ผลเดียวกันอาจปรากฏในหลายแหล่ง</p>
@@ -1269,10 +1270,11 @@
 <p>เทนนิสอ่าน daily snapshot ตามวันที่ในดัชนี (สูงสุด 365 วันและ 200,000 แถวต้นทางต่อการโหลด) ส่วนกีฬาอื่นอ่าน sports-detail/history ที่มีอยู่ ผลย้อนหลังอาจถูกแก้ไขหลังการแข่งขัน จึงไม่ใช่ข้อมูล ณ เวลาจริงหรือฐานข้อมูลส่วนตัวเดิม ไม่รับประกันความครอบคลุมทุกลีก</p>
 </details>
 </section></main>
-<script src="/api/data/research-workspace.js?v=2"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/api/data/research-workspace.js?v=3"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
 (function(){'use strict';
 const $=id=>document.getElementById(id), today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()), day=x=>new Date(x).toISOString().slice(0,10), norm=x=>String(x??'').trim(), bad=/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded|default/i;
 let rows=[],scopeRows=[],visible=[],page=0,loaded='',ticket=0,chosenScope='',loadedRange='',refreshInfo='';
+let matchLink=null;
 $('to').value=today;$('from').value=day(Date.parse(today)-29*86400000);$('to').max=today;$('from').max=today;
 const el=(tag,txt,parent)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n};
 const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&day(Date.parse(d))===d;
@@ -1973,11 +1975,21 @@ function applyResearchArchive(v,info,state){
  rows=v.rows.slice();rc47LoadedAudit=v;loaded=v.sport;loadedRange=v.from+' ถึง '+v.to;refreshInfo=info;
  $('status').textContent=info+' · ผลที่ใช้ '+rows.length+' · ไม่ผ่านเกณฑ์ '+v.rejected+' · ซ้ำ/กำกวม '+v.duplicates;
  $('status').dataset.archiveState=rows.length?state:'EMPTY';
+ if(matchLink?.pending){
+  const {match,provider}=matchLink;
+  const found=rows.filter(r=>String(r.id)===match&&(!provider||r.provider===provider));
+  matchLink.pending=false;
+  if(found.length===1){matchLink.row=found[0];$('n').value='all'}
+  else matchNotice(found.length?'ambiguous':'missing',found.length
+   ?'พบรหัสการแข่งขันซ้ำในหลายกลุ่มข้อมูล จึงยังไม่เลือกคู่ โปรดระบุแหล่งข้อมูลหรือลดช่วงวันที่'
+   :'ไม่พบผลที่ยืนยันแล้วตรงกับลิงก์ในช่วงนี้ จึงยังไม่เลือกคู่ ตรวจแหล่งข้อมูลและช่วงวันที่ในโมดูล 01');
+ }
  if(!rows.length){rc47Draw();db59Draw();return}
  const groups=new Map();for(const r of rows)groups.set(scope(r),(groups.get(scope(r))||0)+1);
  for(const [k,n] of [...groups].sort((a,b)=>b[1]-a[1]))$('scope').add(new Option(JSON.parse(k).join(' / ')+' ('+n+')',k));
  $('scope').disabled=false;
- if(researchPrefPending?.sport===v.sport&&groups.has(researchPrefPending.filters.scope))$('scope').value=researchPrefPending.filters.scope;
+ if(matchLink?.row)$('scope').value=scope(matchLink.row);
+ else if(researchPrefPending?.sport===v.sport&&groups.has(researchPrefPending.filters.scope))$('scope').value=researchPrefPending.filters.scope;
  setScope();
 }
 function dailyRecoveryNote(v){
@@ -5003,6 +5015,7 @@ function restoreResearchPref(q){
  prefMessage('คืนค่าช่วงวันที่และตัวกรองพื้นฐานแล้ว · กำลังตรวจตัวกรองจากคลังจริง');
 }
 function restoreResearchPrefScope(){
+ if(matchLink?.row&&scopeRows.includes(matchLink.row)){selectResearchPair(matchLink.row);return}
  const d=researchPrefPending;
  if(!d||d.sport!==loaded)return;
  researchPrefPending=null;
@@ -5254,7 +5267,7 @@ function db59Draw(){
  const label={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'};
  const now=Date.now(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
  const volume=active&&window.ResearchWorkspace?db59Cached('volume',rows,loaded,()=>window.ResearchWorkspace.volume(rows,$('from').value,$('to').value)):null;
- window.ResearchWorkspace?.draw(volume,active?db59Cached('pairList',scopeRows,chosenScope,()=>window.ResearchWorkspace.pairs(scopeRows)):[],active?chosenScope:'');
+ window.ResearchWorkspace?.draw(volume,active?db59Cached('pairList',scopeRows,chosenScope,()=>window.ResearchWorkspace.pairs(scopeRows,matchLink?.row)):[],active?chosenScope:'');
  for(const [k,v] of [['ผลที่ผ่านเกณฑ์',summary?summary.n.toLocaleString():'—'],['ผลในกลุ่มที่เลือก',active?scopeRows.length.toLocaleString():'—'],['กลุ่มลีก',summary?summary.leagues.toLocaleString():'—'],['ฟิลด์ที่มีข้อมูล ≥ 90%',summary?.fields.length?summary.pass+' / '+summary.fields.length:'—']]){const c=el('div',undefined,host);c.className='metric';el('small',k,c);el('b',v,c)}
  $('db59Status').textContent=active?'คลังที่ใช้: '+label[loaded]+' · '+loadedRange+' · '+(selected===loaded?'ตรงกีฬาที่เลือก':'กีฬาที่เลือกต่างจากคลังที่โหลด')+' · Coverage เฉพาะฟิลด์ที่เกี่ยวข้อง':'ยังไม่โหลดผลย้อนหลัง · เลือกกีฬาและช่วงวันที่ในหัวข้อ 01';
  const labels={FRESH:'สด <60 นาที',DELAYED:'ล่าช้า ≥60 นาที',STALE:'ล้าสมัย ≥180 นาที',UNKNOWN:'ไม่ทราบเวลาเผยแพร่',READ_FAILED:'อ่านไม่ได้',CANCELLED:'ยกเลิก',NOT_CHECKED_TODAY:'ยังไม่ตรวจวันนี้'};
@@ -6800,13 +6813,43 @@ async function rv500Run(){
 $('rv500Run').onclick=rv500Run;$('rv500Csv').onclick=()=>{if(rv500Result&&!rv500Busy)tennisEditionCSV('rallybook-v5-functional-tests.csv',['checked_at_utc','test','status','detail'],rv500Result.tests.map(t=>[rv500Result.at,t.label,t.pass?'PASS':'FAIL',t.detail]))};
 
 $('sport').addEventListener('change',()=>{db59IntegrationVisibility();db59Draw()});window.addEventListener('hashchange',()=>{if(!location.hash||location.hash==='#research-sport-dashboard-v33')db59Draw()});
+function selectResearchPair(r){
+ for(const side of ['a','b']){
+  $('q'+side).value='';choices(side,'',names,r[side+'Key']);
+ }
+ for(const id of ['league','surface','rankband','venue'])$(id).value='';
+}
+function matchNotice(state,message){
+ const node=$('research-match-status');
+ node.dataset.state=state;node.textContent=message;node.hidden=!message;
+}
+function readMatchLink(q){
+ const sport=q.get('sport'),match=q.get('match'),provider=q.get('provider'),from=q.get('from'),to=q.get('to');
+ const unique=['sport','match','provider','from','to'].every(k=>q.getAll(k).length<=1);
+ const token=v=>!!v&&v.length<=512&&v===v.trim()&&!/[\x00-\x1f\x7f]/.test(v);
+ const validSport=prefSports.includes(sport);
+ if(validSport)$('sport').value=sport;
+ if(!unique||!validSport||!token(match)||(provider!==null&&!token(provider))||
+    !validDate(from)||!validDate(to)||from<'0001-01-01'||from>to||to>today||historyDayCount(from,to)>90){
+  matchNotice('invalid','ลิงก์การแข่งขันไม่ถูกต้อง ต้องระบุกีฬา รหัสการแข่งขัน และช่วงวันที่ 1–90 วัน ไม่เกินวันนี้ จึงยังไม่โหลดข้อมูล');
+  return null;
+ }
+ $('from').value=from;$('to').value=to;
+ matchNotice('loading','กำลังตรวจสอบคู่แข่งขันในคลังผล…');
+ return {match,provider,pending:true};
+}
+function clearMatchLink(){
+ if($('research-match-status').hidden)return;
+ matchLink=null;matchNotice('','');db59Memo.delete('pairList');
+ const url=new URL(location.href);
+ for(const key of ['match','provider','from','to'])url.searchParams.delete(key);
+ history.replaceState(history.state,'',url);
+}
 window.ResearchWorkspace?.init({
  choosePair(r){
   if(!loaded||!scopeRows.includes(r))return;
-  for(const side of ['a','b']){
-   $('q'+side).value='';choices(side,'',names,r[side+'Key']);
-  }
-  for(const id of ['league','surface','rankband','venue'])$(id).value='';
+  if(matchLink?.row!==r)clearMatchLink();
+  selectResearchPair(r);
   render();tennisUnifiedStatus();
   location.hash='research-module-3';
  },
@@ -6817,7 +6860,26 @@ window.ResearchWorkspace?.init({
   }
  }
 });
-const q=new URLSearchParams(location.search);restoreResearchPref(q);syncTennisHistoryRange();db59IntegrationVisibility();drawAutoImport();load().then(()=>{
+const q=new URLSearchParams(location.search);
+if(q.has('match')){
+ matchLink=readMatchLink(q);
+ for(const id of ['sport','from','to','scope','a','b','league','surface','rankband','venue','n'])
+  $(id).addEventListener('change',clearMatchLink,true);
+ for(const id of ['load','tennisHistoryCancel','autoImportApply'])$(id).addEventListener('click',clearMatchLink,true);
+ if(!matchLink&&!location.hash)history.replaceState(history.state,'','#research-module-1');
+}else restoreResearchPref(q);
+syncTennisHistoryRange();db59IntegrationVisibility();drawAutoImport();
+if(!q.has('match')||matchLink)load().then(()=>{
+ if(q.has('match')){
+  if(!matchLink)return;
+  if($('status').dataset.archiveState==='READ_FAILED')matchNotice('failed','อ่านคลังผลไม่ได้ ตรวจการโหลดในโมดูล 01');
+  else if(matchLink.row){
+   const r=matchLink.row;
+   matchNotice('selected',['การแข่งขันจากลิงก์',r.date,r.league,r.a+' – '+r.b,r.score,r.provider].filter(Boolean).join(' · '));
+  }
+  if(!location.hash)location.replace(matchLink.row&&$('status').dataset.archiveState==='READY'?'#research-module-3':'#research-module-1');
+  return;
+ }
  if($('sport').value==='football'&&location.hash==='#research-module-26'&&['bl1','bl2','bl3','ffb1','pl','ucl'].includes(q.get('league'))&&$('periodFootballSource').value==='history'){
   $('periodFootballSource').value=q.get('league');
   $('periodRange').value='365';

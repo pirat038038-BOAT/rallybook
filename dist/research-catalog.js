@@ -13,7 +13,7 @@
   const table=el('data-table'), nPerPage=40;
   const lower=v=>v.normalize('NFKC').trim().toLowerCase();
   let sport=Object.hasOwn(labels,query.get('sport'))?query.get('sport'):'';
-  let sources=[], selected=null, request=null, rows=[], page=0, subset=[];
+  let registered=[], sources=[], selected=null, request=null, rows=[], page=0, subset=[];
   function node(parent,tag,text) {
     const x=document.createElement(tag);
     if(text!=null)x.textContent=text;
@@ -37,13 +37,16 @@
     selected=null;
     rows=[];subset=[];
     region.hidden=true;
+    el('rows-csv').hidden=true;
     table.tBodies[0].replaceChildren();
   }
-  function chooseSport(value){
+  function chooseSport(value,changed=false){
+    if(changed)window.RallybookRecent?.select(value);
     sport=value;
     hide();
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.sport===sport));
     const url=new URL(location.href);
+    if(changed) {url.searchParams.delete('dataset');url.hash='';}
     if(sport)url.searchParams.set('sport',sport);else url.searchParams.delete('sport');
     history.replaceState(null,'',url);
     el('source-home').href='sports-home.html'+(sport?'?sport='+sport:'');
@@ -64,7 +67,14 @@
     const filter=lower(text);
     const items=sources.filter(s=>(!sport||s.sport===sport)&&(!category||kind(s)===category)&&
         (!provider||s.provider===provider)&&lower([s.name,s.provider,labels[s.sport],s.sport,s.note,s.halves?'ครึ่งแรก ครึ่งหลัง':''].join(' ')).includes(filter));
-    if(selected&&!items.includes(selected))hide();
+    registered=items;
+    el('catalog-csv').disabled=!items.length||!window.RallybookRecent;
+    if(selected&&!items.includes(selected)){
+      hide();
+      const url=new URL(location.href);
+      url.searchParams.delete('dataset');
+      history.replaceState(null,'',url);
+    }
     el('catalog-status').textContent=items.length?'พบ '+items.length+' ชุด · เลือกชื่อเพื่อดูรายละเอียด':'ไม่พบชุดข้อมูล ลองปรับตัวกรอง';
     list.replaceChildren();
     list.scrollTop=0;
@@ -111,11 +121,17 @@
       if(selected.halves)summary+=' · มีสกอร์ครึ่งแรก '+format(subset.filter(r=>r[5]!=null).length)+' คู่';
     }
     el('row-status').textContent=invalid?'วันเริ่มต้องไม่อยู่หลังวันสิ้นสุด':summary;
+    el('rows-csv').hidden=!window.RallybookRecent;
+    el('rows-csv').disabled=!subset.length;
     page=0;pageRows();
   }
   async function open(s,b){
     hide();
     selected=s;
+    const url=new URL(location.href);
+    url.searchParams.set('dataset',s.id);
+    url.hash='reader';
+    history.replaceState(null,'',url);
     const current=request=new AbortController();
     for(const item of list.children)item.setAttribute('aria-current',String(item===b));
     region.hidden=false;
@@ -145,6 +161,10 @@
       const res=await fetch('/api/data/'+path,{cache:'no-store',signal:AbortSignal.any([current.signal,AbortSignal.timeout(30000)])});
       if(!res.ok)throw Error('HTTP '+res.status);
       const bytes=new Uint8Array(await res.arrayBuffer());
+      if(crypto.subtle&&bytes[0]===31&&bytes[1]===139){
+        const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+        if(hash!==s.sha256)throw Error('ตรวจสอบไฟล์ไม่ผ่าน');
+      }
       const data=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
       if(current!==request)return;
       if(data.schema!==1||data.id!==s.id||data.sport!==s.sport||data.provider!==s.provider||data.kind!==s.kind||
@@ -176,18 +196,36 @@
       sources=doc.sources.sort((a,b)=>rank(a)-rank(b)||(b.last||'').localeCompare(a.last||'')||a.name.localeCompare(b.name,'th'));
       el('catalog-clock').textContent='รอบตรวจ '+doc.date+' · เวลาไทย';
       chooseSport(sport);
+      const target=new URL(location.href).searchParams.get('dataset');
+      const match=sources.find(s=>s.id===target&&(!sport||s.sport===sport));
+      if(match)open(match,list.querySelector('[data-key="'+match.id+'"]'));
     }catch{
       el('catalog-retry').hidden=false;
       el('catalog-status').textContent='อ่านทะเบียนไม่ได้ ยังตรวจคลังหลักด้านล่างได้';
     }
   }
-  for(const b of buttons)b.addEventListener('click',()=>chooseSport(b.dataset.sport));
+  for(const b of buttons)b.addEventListener('click',()=>chooseSport(b.dataset.sport,true));
   for(const input of controls)input.addEventListener('input',render);
   const inputs=['row-search','row-from','row-to'].map(el);
   for(const input of inputs)input.addEventListener('input',filterRows);
   el('row-clear').onclick=()=>{for(const input of inputs)input.value='';filterRows();};
   el('prev-page').onclick=()=>{page--;pageRows();};
   el('next-page').onclick=()=>{page++;pageRows();};
+  el('catalog-csv').onclick=()=>{
+    if(registered.length)window.RallybookRecent.csv('Rallybook-sources-'+(sport||'all'),[
+      ['กีฬา','ชุดข้อมูล','ผู้ให้ข้อมูล','การใช้งาน','จำนวน','หน่วย','ตั้งแต่','ถึง','เวลาตรวจ UTC','ขอบเขต','แหล่งอ้างอิง','ไฟล์ต้นทาง','สิทธิ์','เงื่อนไข'],
+      ...registered.map(s=>[labels[s.sport],s.name,s.provider,type[kind(s)],s.count,s.unit,s.first,s.last,s.checked,s.note,s.link,s.source,s.license,s.terms])]);
+  };
+  el('rows-csv').onclick=()=>{
+    const s=selected;
+    if(!s?.kind||!subset.length)return;
+    const cols=s.kind==='events'?['วันเริ่ม','วันสิ้นสุด','รายการ','กลุ่ม','ผู้ชนะ','Wikidata']:
+      ['วันที่','ฝ่าย A','ฝ่าย B','คะแนน A','คะแนน B','ครึ่งแรก A','ครึ่งแรก B','รหัส','รายการ'];
+    window.RallybookRecent.csv('Rallybook-'+s.id,[
+      [...cols,'ผู้ให้ข้อมูล','ที่มา','สิทธิ์','เงื่อนไข','ขอบเขต','การแปลงข้อมูล'],
+      ...subset.map(row=>[...row,s.provider,s.source,s.license,s.terms,s.note,el('license').textContent+' · CSV'])]);
+  };
   el('catalog-retry').onclick=init;
+  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.sport===sport));
   init();
 })();
