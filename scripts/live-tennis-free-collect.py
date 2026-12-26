@@ -311,6 +311,12 @@ def match_projection(m,at,observed,prior=None,audit=None):
     mid=m.get('id')
     start=instant(m.get('scheduled_time'))
     status=m.get('status')
+    # A national tie can resemble a singles match. Never publish a team
+    # participant or team rank as an individual player.
+    if (m.get('tour') in ('teams_men','teams_women','teams_mixed')
+            or re.search(r'\bteams?\b',exact_title(m.get('tournament')))
+            or (prior and prior.get('contestKind')=='team')):
+        return None
     # A native UTR match can have no gender or draw. Do not turn the
     # shape of a participant label into a published singles classification.
     unclassified=(m.get('tier')=='utr' and m.get('gender') is None and m.get('draw') is None)
@@ -327,6 +333,7 @@ def match_projection(m,at,observed,prior=None,audit=None):
     players=[obj(obj(m.get('players')).get(k)) for k in ('p1','p2')]
     if not all(ident(p.get('id')) and named(p.get('name')) for p in players):return None
     a,b=players
+    if any(p.get('is_doubles_team') is True for p in players) and m.get('draw')!='doubles':return None
     if a['id']==b['id'] or exact_title(a['name'])==exact_title(b['name']):return None
     f={k:m[k] for k in ('id','gender','draw','tournament','surface','round_code','round_label','is_qualifying') if k in m}
     f.update(match_id=mid,start_time=start.isoformat(),status='scheduled' if status=='upcoming' else status,
@@ -406,16 +413,39 @@ def retained_board(day):
     return worker['validate'](path.read_bytes(),day)['matches']
 
 
-def recover_match_rows(report,batch,at,call,upcoming=None):
+def native_pair(m):
+    ids=[obj(obj(m.get('players')).get(side)).get('id') for side in ('p1','p2')]
+    start=instant(m.get('scheduled_time'))
+    if start and all(map(ident,ids)):
+        return start.astimezone(TZ).date(),frozenset(ids)
+
+
+def recover_match_rows(report,batch,at,call,upcoming=None,live_page=None):
     """Fill missing slates inside the same four-call ceiling and fixture reserve."""
     days={report['dailyDate']:report['dailyMatches'],report['dailyNextDate']:report['dailyNextMatches']}
     empty=not any(days.values())
     retained={r['id']:r for day in days for r in retained_board(day)}
     existing={r['id'] for rows in days.values() for r in rows}
     source_ids={r.get('match_id') for r in batch['data'] if isinstance(r,dict) and ident(r.get('match_id'))}
+    # This is an exclusion key only. A provisional fixture ID and a native
+    # match ID occupy different namespaces. Never assume equal numbers match.
+    fixture_pairs=set()
+    for raw in batch['data']:
+        f=obj(raw)
+        if not ident(f.get('player1_id')) or not ident(f.get('player2_id')):continue
+        start=instant(f.get('start_time'))
+        day=start.astimezone(TZ).date() if start else date_only(f.get('event_date'))
+        fixture_pairs.add((day,frozenset((f['player1_id'],f['player2_id']))))
+    # A native ID on both pages may have transitioned during collection.
+    # Do not choose one or mix the two observations.
+    supplied=[obj(m) for slate in (upcoming,live_page[0] if live_page else None)
+              for m in obj(slate).get('data',[])]
+    native_ids=Counter(m['id'] for m in supplied if ident(m.get('id')))
+    native_pairs=Counter(native_pair(m) for m in supplied)
     pending={provider_match_key(r):r for r in retained.values()
              if r['date']==report['dailyDate'] and r['id'] not in existing and provider_match_key(r)
-             and provider_match_key(r) not in source_ids and instant(r.get('start')) and instant(r['start'])<=at
+             and provider_match_key(r) not in source_ids and provider_match_key(r) not in native_ids
+             and r.get('contestKind')!='team' and instant(r.get('start')) and instant(r['start'])<=at
              and r['status'] in ('live','scheduled','unconfirmed','completed') and not r.get('finalResult')}
     audit=report['matchRecovery']={'pending':len(pending),'accepted':0,'state':'checked'}
     def insert(row):
@@ -445,6 +475,9 @@ def recover_match_rows(report,batch,at,call,upcoming=None):
             insert(projected)
         for status in ('upcoming','live'):
             slate=upcoming if status=='upcoming' else None
+            seen=None
+            if status=='live' and live_page is not None:
+                slate,seen=live_page
             if slate is None:
                 if not empty or report['requests']>=4:continue
                 first=at.astimezone(TZ).replace(hour=0,minute=0,second=0,microsecond=0)
@@ -457,26 +490,40 @@ def recover_match_rows(report,batch,at,call,upcoming=None):
                     return
             observations,meta=unique_rows(slate)
             audit[status]={'rows':meta['rowsReturned'],'rejected':meta['rejectedRows'],'hasMore':meta['hasMore']}
-            seen=dt.datetime.now(dt.timezone.utc)
+            seen=seen or dt.datetime.now(dt.timezone.utc)
+            pairs=Counter(native_pair(m) for m in observations)
             for match in observations:
                 if match.get('status')!=status or match['id'] in source_ids:continue
+                pair=native_pair(match)
+                if (not pair or pairs[pair]!=1 or pair in fixture_pairs or
+                        native_ids[match['id']]>1 or native_pairs[pair]>1):continue
                 prior=retained.get('lta-tennis-'+str(match['id']))
-                insert(match_projection(match,at,seen,prior))
+                row=match_projection(match,at,seen,prior)
+                if not row:continue
+                # Retention supplied an identity check, not a /matches/{id} read.
+                row['matchEndpoint']=status
+                if any(other['id'].startswith('lta-tennis-fixture-') and other['date']==row['date']
+                       and exact_title(other['competition'])==exact_title(row['competition'])
+                       and (not other.get('start') or instant(other['start'])==instant(row['start']))
+                       for other in [*days[row['date']],*retained.values()]):
+                    continue
+                insert(row)
     except (OSError,TypeError,ValueError,KeyError):
         audit['state']='unavailable'
     finally:
         for rows in days.values():
             rows.sort(key=lambda r:(r['time'] or '99:99',r['competition'],r['a'],r['b']))
-        if audit['accepted']:
+        unresolved={r['id'] for r in retained.values() if provider_match_key(r) in native_ids and r['id'] not in existing}
+        if audit['accepted'] or unresolved:
             # Keep missing fixtures with their own clocks. The publication
             # validator compares every retained row to the committed snapshot.
             retain_observation=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['retain_observation']
             for day,rows in days.items():
                 if not rows:continue
-                ids={r['id'] for r in rows}
                 for old in retained.values():
-                    if old['date']!=day or old['id'] in ids:continue
-                    rows.append(retain_observation(old))
+                    if old['date']!=day or old['id'] in existing:continue
+                    if audit['accepted'] or old['id'] in unresolved:
+                        rows.append(retain_observation(old))
             report['dailyScope']['retainedRowsByDate']={day:sum(r.get('retained') is True for r in rows) for day,rows in days.items()}
             report['dailyScope']['matchRowsByDate']={day:sum('matchEndpoint' in r and not r.get('retained') for r in rows) for day,rows in days.items()}
 
@@ -1196,6 +1243,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
             candidates=live_fixture_candidates(batch,report['dailyMatches'])
             report['liveScoreSupplement']={'candidates':len(candidates),'published':0,'state':'not_needed' if live_extra else 'disabled_for_trigger'}
             extras = live_extra and scope['continuation'] not in ('fetch_failed','quota_reserved')
+            live_page=None
             if candidates and extras:
                 info=report['liveScoreSupplement']
                 try:
@@ -1203,7 +1251,8 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                     if live is None:info['state']='fixture_quota_reserved'
                     else:
                         info['state']='first_page'
-                        info['published']=add_live_snapshots(candidates,live,dt.datetime.now(dt.timezone.utc))
+                        live_page=live,dt.datetime.now(dt.timezone.utc)
+                        info['published']=add_live_snapshots(candidates,*live_page)
                 except (OSError,ValueError,TypeError,KeyError):
                     info['state']='unavailable'
             finals=final_fixture_candidates(batch,report['dailyMatches'])
@@ -1246,7 +1295,7 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                     check['state']='unavailable'
             if (extras and audit['state'] not in ('unavailable','fixture_quota_reserved')
                     and report.get('upcomingFields',{}).get('state') not in ('unavailable','fixture_quota_reserved')):
-                recover_match_rows(report,batch,at,call,slate)
+                recover_match_rows(report,batch,at,call,slate,live_page)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
             return report
@@ -1569,6 +1618,46 @@ def self_test():
     assert fixture_match_audit({'data':[{'id':7}]},[m])['counts']['noExplicitMatchId']==1
     # Exercise actual collector control flow without network or credentials.
     from unittest.mock import patch
+    class FixedTime(dt.datetime):
+        @classmethod
+        def now(cls,tz=None):return t.astimezone(tz)
+    challenger=dict(live,id=920,gender='men',tournament='Example Challenger',tier='challenger_75',
+                    players={side:dict(value,id=value['id']+10) for side,value in players.items()})
+    def reuse_page(page,extra=(),saved=()):
+        calls=[]
+        def offline(path,params,key,**kwargs):
+            if path=='/usage':return dict(u,today=dict(calls=0,errors=0,remaining_day=100))
+            calls.append((path,params.get('status')))
+            if path=='/fixtures':return {'data':[no_draw|{'status':'live'},*extra]}
+            return {'data':[live,*page]}
+        with patch.object(dt,'datetime',FixedTime),patch(__name__+'.get',side_effect=offline),patch(__name__+'.retained_board',return_value=saved):
+            report=collect('mock',at=t,daily_only=True,live_extra=True)
+        assert calls==[('/fixtures',None),('/matches','live')] and report['requests']==2
+        return report
+    recovered=reuse_page([challenger])
+    assert recovered['matchRecovery']['accepted']==1
+    found=next(r for r in recovered['dailyMatches'] if r['id']=='lta-tennis-920')
+    assert reuse_page([challenger],saved=[found])['matchRecovery']['accepted']==1
+    reversed_live=dict(challenger,players=dict(p1=challenger['players']['p2'],p2=challenger['players']['p1']))
+    saved=dict(found,checkedAt=(t-dt.timedelta(minutes=1)).isoformat())
+    rejected=reuse_page([reversed_live],saved=[saved])
+    assert rejected['matchRecovery']['accepted']==0
+    kept=next(r for r in rejected['dailyMatches'] if r['id']==saved['id'])
+    assert kept['retained'] and kept['checkedAt']==saved['checkedAt'] and kept['a']==saved['a']
+    assert kept['status']=='unconfirmed' and 'liveSnapshot' not in kept
+    assert found['matchEndpoint']=='live' and [r['rank'] for r in found['matchFields']['ranks']]==[17,234]
+    validate=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['validate']
+    doc=dict(schema=1,sport='tennis',provider='LiveTennisAPI',date=recovered['dailyDate'],
+             matches=recovered['dailyMatches'],scope=recovered['dailyScope'],checkedAt=recovered['dailyCheckedAt'])
+    assert validate(gzip.compress(json.dumps(doc).encode()),doc['date'])['matches']==doc['matches']
+    for page in ([challenger,challenger], [challenger,dict(challenger,id=921)],
+                 [dict(challenger,players={'p1':players['p2'],'p2':players['p1']})],
+                 [dict(challenger,tour='teams_men')], [dict(challenger,tournament='Cup Teams')],
+                 [dict(challenger,score=dict(challenger['score'],stale=True))]):
+        assert reuse_page(page)['matchRecovery']['accepted']==0
+    provisional=dict(no_draw,id=920,match_id=None,player1_id=42,player2_id=41)
+    assert reuse_page([challenger],[provisional])['matchRecovery']['accepted']==0
+    print('PASS shared live page, native Challenger ranks, identity collisions and Workers readback')
     calls=[]
     def mock_get(path,params,key,history_approved=False):
         calls.append(path)
