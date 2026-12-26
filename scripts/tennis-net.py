@@ -25,8 +25,17 @@ def fetch(path):
     if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/')):
         raise ValueError('Unexpected resource')
     # No redirects, no credentials and no paid API requests.
-    return subprocess.run(['curl', '--silent', '--show-error', '--fail', '--max-time', '12',
-                           '--max-filesize', '2000000', NET + path], check=True, capture_output=True).stdout
+    response=subprocess.run(['curl','--silent','--show-error','--compressed','--max-time','16',
+                             '--user-agent','RallybookSports/1.0 (+https://github.com/pirat038038-BOAT/rallybook)',
+                             '--header','Accept: text/html','--max-filesize','2000000',
+                             '--write-out','%{http_code}',NET+path],capture_output=True)
+    body, status=response.stdout[:-3],response.stdout[-3:]
+    if response.returncode or status!=b'200' or len(body)>2000000:
+        code=int(status) if status.isdigit() else 0
+        # Only log the endpoint family and transport status, never response HTML.
+        print('::warning::TennisExplorer.net',path.split('/')[1],'HTTP',code,'curl',response.returncode)
+        raise OSError('TennisExplorer.net request failed')
+    return body
 
 
 def text(node):
@@ -407,10 +416,12 @@ def refresh(read, now, request=fetch, pause=time.sleep):
             break
         except errors as exc:
             print('::warning::Ranking kept',draw,type(exc).__name__)
-    if attempt('daily',.5):
+    today_path=BASE+today.isoformat()+'.json.gz'
+    due_in=.5 if load(read,today_path).get('matches') else .15
+    if attempt('daily',due_in):
         groups=defaultdict(dict)
         # Include the European evening that rolls into the Thai morning.
-        for local in [today-dt.timedelta(days=1),today]:
+        for local in [today,today-dt.timedelta(days=1)]:
             try:
                 endpoint='results' if local<today else 'matches'
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
