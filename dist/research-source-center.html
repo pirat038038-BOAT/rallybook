@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ค้นผลการแข่งขันและแหล่งข้อมูล · Rallybook</title>
+<title>ค้นผลย้อนหลังและแหล่งข้อมูล · Sport Research · Rallybook</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link href="research-workspace.css?v=1" rel="stylesheet">
+<link href="research-workspace.css?v=2" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0}header,nav,.actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}header a{color:white}
+*{box-sizing:border-box}body{margin:0}header,nav,.actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}header a{color:white;padding:.3rem 0}header [aria-current=page]{color:#a6efc6;border-bottom:2px solid currentColor}header :focus-visible{outline-color:#a6efc6}
 main{max-width:1100px}h1{margin:0}h2{font-size:20px;margin:0 0 10px}
 button{font:inherit;color:white;cursor:pointer;padding:10px 16px;border-radius:8px;border:none}
 button:disabled{opacity:.6}table{width:100%;border-collapse:collapse;white-space:nowrap}
@@ -20,10 +20,18 @@ td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
 <script defer src="/api/data/research-catalog.js?v=2"></script>
 </head>
 <body class="research-workspace">
-<header><strong>◉ Rallybook</strong><a id="source-home" href="sports-home.html">กีฬาและวิจัย</a><a id="source-research" href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
+<header>
+  <strong>Sport Research</strong>
+  <nav aria-label="เมนูหลัก">
+    <a id="source-research" href="sports-research.html">ศูนย์วิจัยกีฬา</a>
+    <a href="research-source-center.html" aria-current="page">คลังข้อมูล</a>
+    <a id="source-home" href="sports-home.html">Rallybook Sports</a>
+    <a href="rallybook-systems.html">ศูนย์รวมระบบ</a>
+  </nav>
+</header>
 <main>
 <section class="hero" id="sources">
-  <div class="catalog-title"><h1>ค้นผลการแข่งขัน</h1><small id="recent-range"></small></div>
+  <div class="catalog-title"><h1>ค้นผลย้อนหลังและแหล่งข้อมูล</h1><small id="recent-range"></small></div>
   <nav id="catalog-sports" aria-label="เลือกกีฬา">
     <button data-sport="">ทุกกีฬา</button><button data-sport="football">ฟุตบอล</button><button data-sport="tennis">เทนนิส</button>
     <button data-sport="basketball">บาสเกตบอล</button><button data-sport="volleyball">วอลเลย์บอล</button><button data-sport="badminton">แบดมินตัน</button>

@@ -17,8 +17,15 @@ const leaguePages=[
 ];
 const leagueSports=sports.filter(([id])=>leagues.has(id));
 const activeLeague=leagues.has(sport)&&file!=='sports-home.html';
-const together='sports-home.html'+(sports.slice(0,5).some(([id])=>id===sport)?'?sport='+sport:'');
-const groups=[['กีฬาหลัก',sports.slice(0,5).map(([id,name])=>[center(id),name])],['กีฬาเพิ่มเติม',sports.slice(5).map(([id,name])=>[center(id),name])],['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],['วิเคราะห์และวิจัย',[[together,'การแข่งขันและ Sport Research'],['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['sports-research.html','Sports Research'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],['ข้อมูลและระบบ',[['coverage.html','ความครบถ้วนข้อมูล'],['daily-overview.html#quality-panel','Data Quality'],['api-management.html','API Management'],['hub.html?view=status','สถานะอัปเดต'],['rallybook-systems.html','ศูนย์รวมระบบ']]]];
+const researchGroup='Sport Research';
+const groups=[
+ ['กีฬาหลัก',sports.slice(0,5).map(([id,name])=>[center(id),name])],
+ ['กีฬาเพิ่มเติม',sports.slice(5).map(([id,name])=>[center(id),name])],
+ ['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],
+ ['วิเคราะห์การแข่งขัน',[['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],
+ [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
+ ['ข้อมูลและระบบ',[['coverage.html','ความครบถ้วนข้อมูล'],['daily-overview.html#quality-panel','Data Quality'],['api-management.html','API Management'],['hub.html?view=status','สถานะอัปเดต'],['rallybook-systems.html','ศูนย์รวมระบบ']]]
+];
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n};
 function link(url,label){const n=el('a',label);n.href=url;const target=new URL(url,location.href);if(target.pathname===location.pathname&&target.search===location.search&&target.hash===location.hash)n.setAttribute('aria-current','page');return n}
 function leagueShortcut(){
@@ -32,7 +39,27 @@ if(activeLeague){
  nav.append(leagueShortcut());
  groups.splice(1,0,['ลีกและสถิติ'+match[1],leaguePages.slice(1).map(([route,label])=>[leaguePath(sport)+route,label])]);
 }
-for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),menu=el('div');menu.className='rb-nav-menu';for(const [url,label] of items)menu.append(link(url,label));d.append(summary,menu);nav.append(d);d.addEventListener('toggle',()=>{if(d.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==d)other.open=false})}shell.append(nav);
+function alignMenu(d){
+ const menu=d.querySelector('.rb-nav-menu');
+ menu.style.removeProperty('left');
+ if(getComputedStyle(menu).position!=='absolute')return;
+ const spill=menu.getBoundingClientRect().right-document.documentElement.clientWidth+8;
+ if(spill>0)menu.style.left=-Math.ceil(spill)+'px';
+}
+for(const [name,items] of groups){
+ const d=el('details'),summary=el('summary',name),menu=el('div');
+ menu.className='rb-nav-menu';
+ for(const [url,label] of items)menu.append(link(url,label));
+ d.append(summary,menu);
+ nav.append(d);
+ d.addEventListener('toggle',()=>{
+  if(!d.open)return;
+  for(const other of nav.querySelectorAll('details[open]'))if(other!==d)other.open=false;
+  alignMenu(d);
+ });
+}
+window.addEventListener('resize',()=>{for(const d of nav.querySelectorAll('details[open]'))alignMenu(d)});
+shell.append(nav);
 const search=el('section');search.className='rb-global-search';search.setAttribute('aria-label','ค้นหาเมนูเว็บไซต์');
 const label=el('label','ค้นหากีฬา / เมนู');label.htmlFor='rb-nav-search';
 const input=el('input');input.id='rb-nav-search';input.type='search';input.placeholder='เช่น Tennis, อันดับ, API';input.autocomplete='off';input.setAttribute('aria-controls','rb-nav-results');
@@ -44,7 +71,10 @@ const english=['Football','Tennis','Basketball','Volleyball','Badminton','Beach 
 sports.forEach(([id,name],i)=>{add(center(id),'หน้าแรก '+name,'Sport Center',id+' '+english[i]);if(id!=='chess')add(daily(id),name+' · การแข่งขันประจำวัน','Match Center',id+' '+english[i]+' daily fixtures ผล ราคา export')});
 for(const [id,name] of leagueSports)if(!activeLeague||id===sport)for(const [route,label,terms] of leaguePages)
  add(leaguePath(id)+route,name+' · '+label,'Rallybook · '+name,id+' '+terms);
-for(const [group,items] of groups)for(const [url,name] of items)add(url,name,group);
+for(const [group,items] of groups)for(const [url,name] of items)
+ add(url,name,group,group===researchGroup?'วิจัย sports research':'');
+for(const [id,name] of sports.slice(0,5))
+ add('sports-research.html?sport='+id,'วิจัย'+name,researchGroup,id+' sports research');
 add('players.html?tour=men','เทนนิส · อันดับชาย ATP','Ranking Center','tennis ranking player');
 add('players.html?tour=women','เทนนิส · อันดับหญิง WTA','Ranking Center','tennis ranking player');
 add('players.html?view=unranked','เทนนิส · นักกีฬาไม่มีอันดับ','Ranking Center','tennis unranked player');
@@ -73,7 +103,7 @@ if(main){
  if(activeLeague)side.append(leagueShortcut());
  for(const [name,items] of groups){const d=el('details'),summary=el('summary',name),list=el('div');for(const [url,label] of items)list.append(link(url,label));d.append(summary,list);d.open=name.startsWith('เมนู')||!!list.querySelector('[aria-current="page"]');side.append(d)}
  aside.append(side);main.before(aside);shell.append(toggle);
- const compact=file==='sports-home.html'||(file==='sports-research.html'&&window.self!==window.top);
+ const compact=file==='sports-home.html';
  const mobile=window.matchMedia('(max-width: 900px)');let open=!compact&&!mobile.matches;
  function apply(){aside.hidden=!open;toggle.setAttribute('aria-expanded',String(open));document.body.classList.toggle('rb-sidebar-open',open)}
  toggle.addEventListener('click',()=>{open=!open;apply()});mobile.addEventListener('change',e=>{open=!compact&&!e.matches;apply()});apply();
