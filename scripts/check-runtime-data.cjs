@@ -7,5 +7,30 @@ window.fetch('https://example.com/data.json');assert.equal(seen.pop()[0],'https:
 window.fetch('/api/updates/status');assert.equal(seen.pop()[0],'/api/updates/status');
 window.fetch('sports.html');assert.equal(seen.pop()[0],'sports.html');
 const r=new Request(window.location.origin+'/daily/index.json',{headers:{Accept:'application/json'}});window.fetch(r);const rr=seen.pop()[0];assert(rr instanceof Request);assert(rr.url.endsWith('/api/data/daily/index.json'));assert.equal(rr.headers.get('Accept'),'application/json');
-for(const f of fs.readdirSync('dist').filter(f=>f.endsWith('.html'))){const s=fs.readFileSync('dist/'+f,'utf8');assert(s.includes('/runtime-data.js?v=github-20261127'),f);for(const m of s.matchAll(/<script\b[^>]*src=["']([^"']+)/g))assert(m[1].startsWith('/api/data/')||m[1].startsWith('/runtime-data.js')||m[1].startsWith('https:'),f+': '+m[1]);}
-console.log('Data bridge: same-origin only, gzip/query support, Request headers, external URLs, and all original page script paths passed.');
+
+// The standalone calculators use bundled scripts. Never route their private
+// data or local catalog through the sports Worker.
+const packaged = new Set(require('../offline-risk/assets.json'));
+const standalone = new Set([
+  'bankroll-risk-studio.html', 'capital-goal-protection.html', 'capital-ledger.html',
+  'capital-multi-currency.html', 'capital-multi-portfolio.html', 'deep-sports-risk.html',
+  'financial-monte-carlo.html', 'historical-data-quality.html', 'master-capital-growth.html',
+  'risk-improvement.html', 'sports-research-evidence.html'
+]);
+for (const f of fs.readdirSync('dist').filter(f=>f.endsWith('.html'))) {
+  const s=fs.readFileSync('dist/'+f,'utf8');
+  const sources = [...s.matchAll(/<script\b[^>]*src=["']([^"']+)/gi)].map(m=>m[1]);
+  if (standalone.has(f)) {
+    assert(packaged.has(f) && !s.includes('runtime-data.js'), f);
+    assert(sources.length || (f==='bankroll-risk-studio.html' && s.includes('<script>')), f);
+    for (const src of sources) {
+      assert(/^[a-z0-9-]+\.js$/.test(src) && packaged.has(src) &&
+        fs.statSync('dist/'+src).isFile() && src!=='runtime-data.js', f+': '+src);
+    }
+    continue;
+  }
+  assert(s.includes('/runtime-data.js?v=github-20261127'),f);
+  for (const src of sources)
+    assert(src.startsWith('/api/data/')||src.startsWith('/runtime-data.js')||src.startsWith('https:'), f+': '+src);
+}
+console.log('Data bridge checks and offline script isolation passed.');
