@@ -158,7 +158,7 @@ function compile(games,map,s){
   if(g.id&&seen.has(g.id))continue
   seen.add(g.id)
   const detail=typeof map?.get==='function'?map.get(g.id):map?.[g.id]
-  const m={...detail,...g}
+  const m={...detail,...g,...g.observed}
   if(!m.lineups?.some(row=>row?.length))continue
   covered++
   for(const [side,club] of teams(m).entries()){

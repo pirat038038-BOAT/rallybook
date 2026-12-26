@@ -270,7 +270,7 @@ def competition_lookup(s,catalog):
                     gender=gender or 'Unknown',kind=kind,level='',sport=s)
     return lookup
 
-def historical_rank(m,start,entries):
+def historical_rank(m,start,entries,stamp=None):
     # Current standings must never leak into prematch rank.
     item = entries.get(m['id'])
     if not item: return
@@ -279,15 +279,16 @@ def historical_rank(m,start,entries):
     except (ValueError,KeyError,TypeError):
         return
     expected = [m.get(k) for k in ('id','provider','aId','bId','start','date','competition','country','gender','discipline')]
-    if identity!=expected or not expected[2] or not expected[3]: return
+    if identity!=expected or not expected[2] or not expected[3] or expected[2]==expected[3]: return
     if item.get('sourceConflicts') or item.get('conflict'): return
     out,sources = [],[]
-    for rank in item.get('ranks',[]):
-        rank = rank or {}
+    if not isinstance(item.get('ranks'),list) or len(item['ranks'])!=2: return
+    for rank in item['ranks']:
+        rank = rank if isinstance(rank,dict) else {}
         at = instant(rank.get('checkedAt'))
         n = rank.get('rank')
         provider,scope = safe(rank.get('provider')),safe(rank.get('scope'))
-        ok = (at and at<start and type(n) is int and 0<n<10000 and provider and scope
+        ok = (at and at<start and (stamp is None or at<=stamp) and type(n) is int and 0<n<10000 and provider and scope
               and not rank.get('sourceConflicts') and not rank.get('conflict'))
         out.append(n if ok else None)
         sources.append(dict(provider=provider,scope=scope,checkedAt=rank['checkedAt']) if ok else None)
@@ -312,14 +313,13 @@ def build(root,s):
             key = entry['id']
             ranks[key] = None if key in ranks else entry
     groups = defaultdict(lambda:defaultdict(list))
-    meta,labels = {},{}
+    meta,labels,rank_candidates = {},{},{}
     for key,m in records.items():
         start = instant(m.get('start'))
         if not start or m.get('date')!=start.astimezone(BKK).date().isoformat() or start.year<2000: continue
         day = m['date']
         home,away = safe(m.get('a')),safe(m.get('b'))
         if not home or not away or norm(home)==norm(away): continue
-        if (day,*sorted([norm(home),norm(away)])) in existing: continue
         if m.get('aId') and m.get('aId')==m.get('bId'): continue
         if m.get('status')=='completed':
             ft = pair(m.get('score'))
@@ -332,6 +332,12 @@ def build(root,s):
         elif m.get('status')=='scheduled' and start>=stamp and not pair(m.get('score')):
             ft = None
         else: continue
+        # Transient lookup. The staging join requires exact ordered sides, time and ID.
+        rank = historical_rank(m,start,ranks,stamp)
+        if rank:
+            rank_candidates[key] = dict(home=home,away=away,date=day,utc=start.isoformat(),
+                                        ft=ft,rank=rank[0],rankSource=rank[1])
+        if (day,*sorted([norm(home),norm(away)])) in existing: continue
         provider = m['provider']
         rec = lookup(provider,safe(m.get('competition')),safe(m.get('country')),safe(m.get('gender')))
         if not rec: continue
@@ -348,7 +354,6 @@ def build(root,s):
         meta.setdefault(code,rec)
         item = dict(id=group+'/'+digest(key)[:12],nativeId=key,code=code,season=season,
                     date=day,utc=iso(start),home=home,away=away,ft=ft,live=None,provider=provider)
-        rank = historical_rank(m,start,ranks)
         if rank: item['rank'],item['rankSource'] = rank
         if ft:
             ps = periods(s,m,ft)
@@ -382,7 +387,7 @@ def build(root,s):
         league.setdefault('seasons',{})[season] = dict(label=labels[group],first=rows[0]['date'],last=rows[-1]['date'],
             total=len(rows),played=sum(r['ft'] is not None for r in rows),teams=teams,partial=True,provider=provider)
         seasons[group] = dict(asOf=asOf,code=code,season=season,label=labels[group],clubs={},rows=rows,checked=None,partial=True)
-    return dict(asOf=asOf,registry=[meta[k] for k in leagues],leagues=leagues,seasons=seasons)
+    return dict(asOf=asOf,registry=[meta[k] for k in leagues],leagues=leagues,seasons=seasons,rankCandidates=rank_candidates)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

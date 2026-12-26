@@ -54,6 +54,12 @@ function nav(route,code,season,a,b,round){
  filter()
 }
 let media={badges:{},photos:{}}
+const extraBadges=new Map()
+function registerBadge(s,code,team,logo){
+ if(s!==sport||typeof logo!=='string'||logo.length>250||!/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(?:[A-Za-z0-9_-]+\/){1,6}[A-Za-z0-9_-]+\.(?:png|webp|jpg|jpeg|gif)$/.test(logo))return
+ const key=code+'|'+team
+ if(!extraBadges.has(key))extraBadges.set(key,logo)
+}
 let loaded
 const loadMedia=()=>loaded??=fetch('/api/data/center/media.json?v=2601').then(r=>r.json()).then(v=>{media=v;paint(document)}).catch(()=>{})
 const visible=new IntersectionObserver(entries=>{
@@ -71,7 +77,14 @@ function paint(scope){
  for(const img of scope.querySelectorAll('img[data-mark]:not([data-file])')){
   const map=media.badges[sport]||{},key=img.dataset.mark
   const name=map[img.dataset.code+'|'+key]||map[key]
-  if(!media.packs[name])continue
+  if(!media.packs[name]){
+   const src=extraBadges.get(img.dataset.code+'|'+key)
+   if(src){
+    img.dataset.file='provider';img.loading='lazy';img.referrerPolicy='no-referrer'
+    img.hidden=false;img.src=src
+   }
+   continue
+  }
   img.dataset.file=name;img.hidden=false;visible.observe(img)
  }
 }
@@ -276,7 +289,10 @@ function quality(node,games,map,l,info){
   ...evidence.map(([label,r,side,...fields])=>[l.name,info.label,label,'#'+r,'',side,...fields])
  ],b.dataset.quality))
 }
-window.center={hasMark:k=>typeof media.badges?.[sport]?.[k]==='string',nav,archive,enhance,history,overview,quality,badge,photo,loadMedia,join}
+window.center={registerBadge,invalidate(release){
+ store.clear()
+ if(release){extraBadges.clear();loaded=null;loadMedia()}
+},hasMark:k=>typeof media.badges?.[sport]?.[k]==='string',nav,archive,enhance,history,overview,quality,badge,photo,loadMedia,join}
 document.addEventListener('error',e=>{if(e.target?.classList?.contains('clubmark'))e.target.hidden=true},true)
 document.addEventListener('DOMContentLoaded',loadMedia)
 })()

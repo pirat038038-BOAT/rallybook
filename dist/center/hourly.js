@@ -232,7 +232,9 @@ function overlay(s,d,base,feedData,target){
   try{
    const ref=typeof m.eventRef==='string'&&m.eventRef.startsWith(m.code+':')?m.eventRef.split(':')[1]:''
    let candidates=ref?arr(byID.get(ref)).filter(r=>!competition(r,s)||competition(r,s)===m.code):[]
-   if(!candidates.length){
+   if(m.nativeId){
+    candidates=updates.filter(r=>r.id===m.nativeId&&r.kickoffConfirmed!==false&&!r.sourceConflicts&&!r.conflict&&stamp(m.utc)===stamp(r.start)&&equalTeam(r.a,m.home,m.code)&&equalTeam(r.b,m.away,m.code))
+   }else if(!candidates.length){
     candidates=updates.filter(r=>competition(r,s)===m.code&&stamp(m.utc)===stamp(r.start)&&
       (!ref||!espnID(r,s)||espnID(r,s)===ref)&&equalTeam(r.a,m.home,m.code)&&equalTeam(r.b,m.away,m.code))
    }
@@ -278,7 +280,7 @@ async function league(code,season,base,meta){
  try{
   const s=meta?.sport||base.sport||(/^(NBA|WNBA|BX)/.test(code)?'BB':/^(VB|VX)/.test(code)?'VB':'FB')
   const span=meta?.seasons?.[season],included=new Set(base.rows.map(m=>m.date))
-  const dates=[-2,-1,0,1,2,3].map(i=>thai(Date.now()+i*dayMS)).filter(d=>
+  const dates=[-3,-2,-1,0,1,2,3,4,5,6,7].map(i=>thai(Date.now()+i*dayMS)).filter(d=>
     included.has(d)||span&&span.first<=d&&d<=span.last&&Object.values(leagues).includes(code))
   const batches=await Promise.all(dates.map(d=>feed(s,d).catch(()=>null)))
   let response=base
@@ -300,5 +302,5 @@ if(typeof module!=='undefined'&&module.exports)module.exports={
   return result.rows.filter(m=>m.ft&&pending.some(p=>p.id===m.id))
  }
 }
-if(typeof window!=='undefined')window.hourly={day,league}
+if(typeof window!=='undefined')window.hourly={day,league,invalidate:()=>memory.clear()}
 })()

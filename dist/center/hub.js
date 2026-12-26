@@ -386,4 +386,25 @@ root.addEventListener('click',e=>{
 modal.addEventListener('click',e=>{if(!e.defaultPrevented&&e.target.closest('a'))modal.close()})
 window.addEventListener('hashchange',()=>{view();window.scrollTo(0,0)})
 view()
+window.rbAuto.start({sport,catalog:()=>book||rbArchive.catalog(sport),async refresh({manual,buildChanged}){
+ if(modal.open)return
+ const release=manual||buildChanged
+ dataCache.clear()
+ if(release){
+  rbArchive.invalidate()
+  window.hourly?.invalidate()
+  window.dispatchEvent(new CustomEvent('rb-data-update'))
+  book=null
+ }
+ center.invalidate(release)
+ if(route==='day')return load(true)
+ if(route==='tool'){
+  if(!release)return
+  const doc=root.querySelector('iframe')?.contentDocument
+  const refresh=doc?.getElementById('sports-refresh')
+  if(refresh){refresh.click();return}
+ }
+ await view()
+ return !root.querySelector('#again,#tryDetails')
+}})
 })()

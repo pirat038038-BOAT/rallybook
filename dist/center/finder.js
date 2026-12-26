@@ -46,6 +46,7 @@
   }
   return choices=out
  }
+ window.addEventListener('rb-data-update',()=>{choices=null;seq++})
  function close(){seq++;input.setAttribute('aria-expanded','false');panel.hidden=true;only=false;star.setAttribute('aria-pressed','false')}
  async function draw(){
   const turn=++seq

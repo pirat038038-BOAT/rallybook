@@ -6,6 +6,7 @@ from collections import defaultdict,Counter
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo
 ROOT=pathlib.Path(__file__).resolve().parents[1];D=ROOT/'dist';TZ=ZoneInfo('Asia/Bangkok')
+BASKET_MARKETS=runpy.run_path(str(ROOT/'scripts/basketball-market-bindings.py'))
 LIFECYCLE=runpy.run_path(str(ROOT/'scripts/api-lifecycle.py'))
 PENDING_ESPN=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))['pending_espn_fixture']
 TENNIS_SCOPES=runpy.run_path(str(ROOT/'scripts/tennis-source-scopes.py'))['additional_league_keys']
@@ -1800,11 +1801,19 @@ def resolve_board(matches,rows,sport,approvals):
  # is quarantined in its entirety rather than taking the first/nearest row.
  index=mapping_index(rows,sport);valid=[m for m in matches if isinstance(m,dict) and m.get('id') and m.get('sport',SPORTS[sport])==SPORTS[sport]]
  source_counts=Counter(str(m['id']) for m in valid);links={};reasons={}
+ basketball_index=BASKET_MARKETS['index'](rows,textkey) if sport=='basketball' else {}
  row_counts=Counter(r['id'] for r in rows)
  for m in valid:
   sid=str(m['id'])
   if source_counts[sid]!=1:reasons[sid]='duplicate_source_id';continue
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
+  if basketball_index:
+   scoped=BASKET_MARKETS['bind'](m,basketball_index,textkey,compatible_context)
+   if scoped is False:
+    reasons[sid]='ambiguous_basketball_fixture';continue
+   if scoped and auto and (auto['id'],auto['_movioddsReversed'])!=(scoped['id'],scoped['_movioddsReversed']):
+    reasons[sid]='conflicting_canonical_identity';continue
+   auto=auto or scoped
   if sport in ('badminton','volleyball','basketball') and isinstance(approvals,dict) and sid in approvals and not reviewed:
    reasons[sid]='reviewed_link_invalid';continue
   if auto and reviewed and (auto['id'],auto['_movioddsReversed'])!=(reviewed['id'],reviewed['_movioddsReversed']):
@@ -2205,6 +2214,14 @@ def market_row(q,m,row,sport,stamp,reasons=None):
    if str(q.get('fixture_id') or '')!=str(m['id']) or not all(type(q.get(k)) in (str,int) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',str(q[k])) for k in ('sel_id','group_id')):
     return reject('badminton_winner_ids')
  if sport=='basketball' and market=='moneyline':
+  for raw in (m,q):
+   if (raw.get('conflict') or raw.get('sourceConflicts') or raw.get('identityVerified') is False
+       or raw.get('sameBookmaker') is False or raw.get('suspended')):
+    return reject('basketball_source_conflict')
+   if any(raw.get(k) is not None and raw[k] is not (phase=='inplay') for k in ('in_play','inPlay')):
+    return reject('basketball_phase_conflict')
+   if 'dailyBinding' in raw and raw['dailyBinding']!={k:row.get(k) for k in ('id','provider','aId','bId','start')}:
+    return reject('basketball_fixture_conflict')
   if team(side) and team(label) and team(side)!=team(label):return reject('basketball_winner_selection_conflict')
   if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('basketball_winner_line_conflict')
  record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
@@ -2212,6 +2229,11 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   record['stage']=phase
   if market=='handicap' and name=='asian handicap':
    record['sourceMarketName']=name
+ if sport=='basketball' and market=='moneyline':
+  record['stage']=phase
+  if q.get('group_id') is not None:record['sourceMarketGroupId']=str(q['group_id'])
+  if row.get('_movioddsMappingMode') and not row.get('supplemental') and all(row.get(k) for k in ('provider','aId','bId','start')):
+   record['dailyBinding']={k:row[k] for k in ('id','provider','aId','bId','start')}
  if sport=='badminton' and row.get('supplemental'):
   record.update(sourceMarketGroupId=str(q.get('group_id') or ''),stage=phase)
  if sport=='badminton' and row.get('_movioddsMappingMode') and not row.get('supplemental') and row.get('aId') and row.get('bId') and row.get('start'):
@@ -2719,9 +2741,9 @@ def import_board(payload,sport,stamp,dist=D):
     profile_doc=read(ROOT/'data/profile-catalog.json',{})
     tennis_profiles=profile_doc.get('players',{}) if isinstance(profile_doc,dict) else {}
    except (OSError,ValueError,TypeError):pass
- # Football now samples ESPN fixtures through D+120. Match existing dated
- # files using the same board request; source-only overlays remain at +3.
- for offset in range(-1,121 if sport=='football' else 4):
+ # Match existing dated boards through D+120 for football, D+7 for
+ # basketball. Source-only overlays remain at +3 with no additional requests.
+ for offset in range(-1,121 if sport=='football' else 8 if sport=='basketball' else 4):
   date=(day+dt.timedelta(days=offset)).isoformat()
   if sport=='tennis':
    doc=read(dist/'daily/dates'/(date+'.json.gz'),{'matches':[]})
@@ -2744,6 +2766,11 @@ def import_board(payload,sport,stamp,dist=D):
    if offset>3:
     kickoff=instant(r.get('start'))
     if not kickoff or kickoff.astimezone(TZ).date().isoformat()!=date:continue
+    if sport=='basketball' and (doc.get('sport')!=sport or doc.get('date')!=date or r.get('date')!=date
+       or not r.get('aId') or not r.get('bId') or r['aId']==r['bId'] or r.get('supplemental')
+       or r.get('provider') not in ('ESPN','Betapilive','Scores24','AiScore')
+       or r.get('discipline')!='teams' or r.get('kickoffConfirmed') is False
+       or r.get('time')!=kickoff.astimezone(TZ).strftime('%H:%M')):continue
     if offset>90 and (r.get('provider')!='ESPN' or r.get('kickoffConfirmed') is not True or r.get('time')!=kickoff.astimezone(TZ).strftime('%H:%M') or r.get('status')!='scheduled' or r.get('sourceConflicts')):continue
    key=identity(r.get('a'),r.get('b'),r.get('start'))
    if key:index[key].append(r);rows_by_id[r['id']]=date;all_rows.append(r)
@@ -2811,6 +2838,8 @@ def import_board(payload,sport,stamp,dist=D):
   entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
   if sport=='football':
    entry['sourceContext']=football_source_context(m)
+  if sport=='basketball':
+   entry.update(BASKET_MARKETS['source_context'](m))
   catalog.append(entry)
   if sid in link_errors:
    counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid]

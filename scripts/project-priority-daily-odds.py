@@ -1,4 +1,4 @@
-"""Project stored odds through Bangkok tomorrow, or through day +7 for football.
+"""Project stored odds through Bangkok tomorrow, or through day +7 for football and basketball.
 Run after MoviOdds import. Never performs HTTP or changes fixtures/results.
 Tennis uses its own fixture sidecar and the Daily reader's exact join.
 """
@@ -12,6 +12,9 @@ import zlib
 from zoneinfo import ZoneInfo
 
 ROOT=Path(__file__).resolve().parents[1]
+MOVI=runpy.run_path(str(ROOT/'scripts/free-odds-supplement.py'))
+BASKET=MOVI['BASKET_MARKETS']
+SPORT_CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 BRIDGE=runpy.run_path(str(ROOT/'scripts/bridge-daily-odds.py'))
 VOLLEY=runpy.run_path(str(ROOT/'scripts/sync-volleyball-daily-odds.py'))
 VOLLEY_FRESH=runpy.run_path(str(ROOT/'scripts/volleyball-column-audit.py'))['fresh_pair']
@@ -22,7 +25,7 @@ BOARD_REPORT='sports-daily/priority-odds-health.json'
 
 def scope(now,sport=None):
     today=now.astimezone(BKK).date()
-    return [(today+dt.timedelta(days=i)).isoformat() for i in range(8 if sport=='football' else 2)]
+    return [(today+dt.timedelta(days=i)).isoformat() for i in range(8 if sport in ('football','basketball') else 2)]
 
 def recorded(row,sport,now):
     quote=row.get('priceInfo') or {}
@@ -34,13 +37,19 @@ def recorded(row,sport,now):
     if prices!=[v.get('price') for v in sides] or not all(BRIDGE['valid_price'](v) for v in prices):return False
     return sport!='football' or BRIDGE['valid_price'](quote.get('draw'))
 
-def project(board,archive,sport,day,now):
+def project(board,archive,sport,day,now,catalog=None):
     if board.get('sport')!=sport or board.get('date')!=day or not isinstance(board.get('matches'),list) or any(not isinstance(row,dict) or row.get('date')!=day for row in board['matches']):
         raise ValueError('Board scope does not match publication date')
     if archive is not None and (archive.get('sport')!=sport or archive.get('date')!=day or not isinstance(archive.get('records'),list)):
         raise ValueError('Archive scope does not match publication date')
     old=board['matches']; new=copy.deepcopy(board)
     volley={}
+    replayed=live=0
+    if sport=='basketball' and archive:
+        original=len(archive['records'])
+        archive=BASKET['replay'](old,archive,catalog,now,MOVI)
+        replayed=len(archive['records'])-original
+        live=BASKET['live_pairs'](new['matches'],archive,now,SPORT_CONTEXT)
     if sport=='volleyball':
         # Use only the specialized volleyball verifier for both pre-match
         # and in-play evidence; the generic bridge is intentionally bypassed.
@@ -76,13 +85,20 @@ def project(board,archive,sport,day,now):
         counts['footballMarkets']={k:{'before':sum(bool(r.get(k)) for r in old),
                                      'after':sum(bool(r.get(k)) for r in new['matches'])}
                                   for k in ('doubleChanceQuote','asianHandicapQuote','goalsTotalQuote','goalsParityQuote')}
+    if sport=='basketball':
+        counts.update(relinkedMarketLegs=replayed,livePairsUpdated=live)
     if volley:counts['verifiedVolleyballPairs']=volley['activeWithArchivePair']
     return new,counts
 
 def run(dist,now,dry_run=False):
     # Keep dates as the common window for existing four-sport readers.
     report={'checkedAt':now.isoformat(),'scope':'committed_fixture_rows_only',
-            'dates':scope(now),'footballDates':scope(now,'football'),'sports':{}}
+            'dates':scope(now),'footballDates':scope(now,'football'),
+            'basketballDates':scope(now,'basketball'),'sports':{}}
+    try:
+        catalog=MOVI['read'](dist.parent/'data/moviodds-mapping/basketball.json',{})
+    except (OSError,TypeError,ValueError):
+        catalog={}
     for sport in SPORTS:
         report['sports'][sport]={}
         for day in scope(now,sport):
@@ -92,7 +108,7 @@ def run(dist,now,dry_run=False):
                 doc=BRIDGE['read'](p)
                 if doc is None:
                     report['sports'][sport][day]={'state':'board_not_available'};continue
-                board,stats=project(doc,BRIDGE['read'](a),sport,day,now)
+                board,stats=project(doc,BRIDGE['read'](a),sport,day,now,catalog)
                 report['sports'][sport][day]={'state':'checked' if stats['storedRows'] else 'no_rows_to_measure',**stats}
                 if stats['changedRows'] and not dry_run:BRIDGE['save'](p,board)
             except (OSError,EOFError,zlib.error,ValueError,TypeError,AttributeError,KeyError):
@@ -144,7 +160,7 @@ def test_football_window():
         assert report==preview==json.loads((dist/BOARD_REPORT).read_text())
         assert report['dates']==days[:2] and report['footballDates']==days
         for sport in SPORTS:
-            assert list(report['sports'][sport])==(days if sport=='football' else days[:2])
+            assert list(report['sports'][sport])==(days if sport in ('football','basketball') else days[:2])
         football=report['sports']['football']
         assert football[days[0]]['state']=='board_not_available'
         assert not football[days[2]]['archiveAvailable'] and football[days[3]]['state']=='invalid_data_retained'
@@ -180,7 +196,7 @@ def self_test():
     assert after['matches'][0]['score']==r['score'] and 'prices' not in r
     _,wrong=project(board,{**archive,'records':[legs[0],{**legs[1],'b':'Other'}]},'basketball',day,instant)
     assert wrong['storedCompleteAfter']==0
-    print('PASS football today through +7, other sports through tomorrow, archive scope and score retention')
+    print('PASS football and basketball today through +7, other sports through tomorrow, archive scope and score retention')
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()

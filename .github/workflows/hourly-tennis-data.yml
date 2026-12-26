@@ -50,6 +50,9 @@ on:
       - "scripts/basketball-espn-division.py"
       - "scripts/basketball-espn-moneyline.py"
       - "scripts/basketball-archive-form.py"
+      - "scripts/basketball-market-bindings.py"
+      - "scripts/basketball-final-prices.py"
+      - "scripts/basketball-espn-form.py"
       - "scripts/hourly-sport-recovery.py"
       - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
@@ -100,6 +103,7 @@ on:
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
       - "scripts/project-priority-daily-odds.py"
+      - "scripts/bridge-daily-odds.py"
       - "scripts/*football-week*.py"
       - "scripts/recover-football-daily-columns.py"
       - "scripts/badminton-oddspapi-fixtures.py"
@@ -478,6 +482,9 @@ jobs:
           python scripts/check-basketball-espn-division.py
           python scripts/check-basketball-espn-moneyline.py
           python scripts/check-basketball-archive-form.py
+          python scripts/check-basketball-market-bindings.py
+          python scripts/check-basketball-final-prices.py
+          python scripts/check-basketball-espn-form.py
           if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
             python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
           else
@@ -574,6 +581,7 @@ jobs:
           python scripts/football-week-team-records.py --fetch --write
           if [[ -f data/football-week-team-attempts.json ]]; then git add -- data/football-week-team-attempts.json; fi
           git add -- dist/sports-detail/football/form data/sports-source-backoff.json
+          python scripts/check-basketball-market-bindings.py
           python scripts/project-priority-daily-odds.py --self-test
           python scripts/project-priority-daily-odds.py
           git config user.name rallybook-hourly-bot
