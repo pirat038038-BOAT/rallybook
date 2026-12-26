@@ -159,3 +159,27 @@ clocks=json.loads(seen[net['STATE']])
 assert all('validated:2026-12-'+str(day) in clocks for day in (21,22,23,24))
 assert not any(f.startswith('dist/tennis-net/') for f in seen)
 print('PASS one-to-one tournament alias, delayed results window, missing board and dated empty response')
+
+def upcoming_test():
+    requests=[]
+    def board(path):
+        requests.append(path)
+        return calendar_only(path)
+    files=net['refresh'](no_profiles,now,board,lambda _:None)
+    assert sum(url.startswith('/matches/') for url in requests)==3
+    assert any(s.endswith('day=25') for s in requests)
+    assert len(set(requests))==len(requests)
+    def read_seen(path):
+        if path==net['STATE']:return files[path]
+        raise FileNotFoundError()
+    requests.clear()
+    net['refresh'](read_seen,now+dt.timedelta(minutes=31),board,lambda _:None)
+    assert sum(url.startswith('/matches/') for url in requests)==1
+    def denied(path):
+        requests.append(path)
+        raise PermissionError()
+    requests.clear()
+    net['refresh'](no_profiles,now,denied,lambda _:None)
+    assert len(requests)==1
+upcoming_test()
+print('PASS tomorrow and rotating CET schedule request budgets, cooldown and denial')
