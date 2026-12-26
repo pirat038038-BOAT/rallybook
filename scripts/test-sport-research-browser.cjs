@@ -342,6 +342,52 @@ async function testMenu(page) {
   report.menu = { ready, thaiSearch: true, mobileSportSwitch: true };
 }
 
+async function testCombinedHome(page) {
+  await page.setViewportSize({ width: 1366, height: 960 });
+  const { to } = sample('football');
+  await page.goto(origin + '/sports-home.html?date=' + to);
+  await page.locator('#research-frame').waitFor({ state: 'visible' });
+  const app = page.frameLocator('#research-frame');
+  await app.locator('#db59Metrics').waitFor({state:'visible'});
+  assert.equal(await app.locator('#rb-sidebar').isVisible(),false);
+  assert.equal(await page.locator('input[type=password]').count(),0);
+  assert.equal(await app.locator('input[type=password]').count(),0);
+  // The full workspace and the daily list must both be visible on entry.
+  await page.locator('#games-list li').first().waitFor();
+  for (const target of [app.locator('#db59Metrics'),page.locator('#games-list')]) {
+    const box=await target.boundingBox();
+    assert(box && box.y>=0 && box.y<800, 'not visible at first paint');
+  }
+  for (const sport of sports) {
+    const day = sample(sport).to;
+    await page.locator('[data-game='+sport+']').click();
+    await page.locator('#games-day').fill(day);
+    await page.waitForFunction(s => {
+      const d=document.getElementById('research-frame').contentDocument;
+      return d.getElementById('sport').value===s && !d.getElementById('load').disabled &&
+        document.querySelector('#games-list li') && d.getElementById('status').dataset.archiveState==='READY';
+    },sport,{timeout:120000});
+    assert.equal(await page.locator('#home-date').inputValue(),day);
+    assert.equal(await page.locator('#sport-picker [aria-current]').getAttribute('data-game'),sport);
+    assert((await page.locator('#open-research').getAttribute('href')).includes('?sport='+sport));
+    assert((await page.locator('#all-games').getAttribute('href')).includes(day));
+    assert.equal(await app.locator('#research-directory-v3 li').count(),53);
+  }
+  await page.setViewportSize({ width: 360, height: 900 });
+  await app.locator('#research-open-menu-v37').click();
+  await app.locator('#research-menu-search').fill('H2H');
+  await app.locator('#research-directory-v3 a[href="#research-module-3"]').first().click();
+  assert.equal(await app.locator('#rb-sidebar').isVisible(),false);
+  await app.locator('#research-module-3').waitFor({state:'visible'});
+  assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  // A missing fixture day must not retain the previous sport's matches.
+  await page.locator('#games-day').fill('2001-01-01');
+  await page.waitForFunction(()=>document.getElementById('games-state').textContent.includes('ยังไม่มีไฟล์'));
+  assert.equal(await page.locator('#games-list li').count(),0);
+  assert.equal(await app.locator('#sport').inputValue(),'badminton');
+  report.combinedHome='Five daily schedules + same-sport research, anonymous desktop/mobile, menu, missing date';
+}
+
 async function run() {
   fs.mkdirSync(evidence, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
@@ -375,6 +421,7 @@ async function run() {
       assert.deepEqual(report.errors, []);
     }
     await testMenu(page);
+    await testCombinedHome(page);
     await page.goto(origin+'/research-source-center.html');
     await page.locator('#check').click();
     await page.waitForFunction(()=>!document.getElementById('check').disabled,null,{timeout:120000});

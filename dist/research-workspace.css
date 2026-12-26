@@ -96,7 +96,7 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
 }
 @media(max-width:720px){
  header{padding:10px 12px;gap:4px 14px;font-size:13px}
- body:has(.sport-tabs) header a:nth-of-type(1),header a:nth-of-type(3){display:none}
+ body:has(.sport-tabs) header a:nth-of-type(2),header a:nth-of-type(3){display:none}
  header strong{font-size:16px}
  #rb-global-nav{flex-wrap:wrap}
  #rb-global-nav>details[open]{flex-basis:100%}
@@ -118,3 +118,10 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
  .research-workspace h2{font-size:19px}
  .row button{white-space:normal}
 }
+/* On the shared home page the parent supplies the header and sport picker. */
+body.within-home>header,body.within-home #rb-global-nav,body.within-home .hero{display:none}
+body.within-home>main{margin:0 auto;padding:0}
+.within-home #research-view-v37{margin-top:0}
+body.within-home.research-sidebar-mounted #rb-sidebar{margin:0 0 10px;width:100%;float:none;position:relative;top:auto;max-height:440px}
+body.within-home.research-sidebar-mounted.rb-sidebar-open>main{margin-left:0!important;max-width:100%!important}
+.within-home .scroll{max-height:510px}

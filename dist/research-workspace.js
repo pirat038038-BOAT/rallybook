@@ -133,7 +133,12 @@
       switchSport(sport);
       location.hash=link.hash||'research-sport-dashboard-v33';
     });
+    const homeLink=()=>{
+      $('together-link').href='sports-home.html?sport='+$('sport').value;
+    };
+    document.addEventListener('DOMContentLoaded',homeLink);
     $('sport').addEventListener('change',()=>{
+      homeLink();
       const url=new URL(location.href);
       url.searchParams.set('sport',$('sport').value);
       history.replaceState(history.state,'',url);
@@ -156,7 +161,7 @@
         shell.prepend(global);
       }
       $('research-directory-v3').addEventListener('click',e=>{
-        if(e.target.closest('a')&&matchMedia('(max-width:900px)').matches&&document.body.classList.contains('rb-sidebar-open'))document.querySelector('.rb-side-toggle')?.click();
+        if(e.target.closest('a')&&(document.body.classList.contains('within-home')||matchMedia('(max-width:900px)').matches)&&document.body.classList.contains('rb-sidebar-open'))document.querySelector('.rb-side-toggle')?.click();
       });
       readiness();
     });

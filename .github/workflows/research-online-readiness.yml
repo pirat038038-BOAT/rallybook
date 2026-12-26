@@ -6,6 +6,7 @@ on:
     paths:
       - 'dist/sports-research.html'
       - 'dist/research-workspace.*'
+      - 'dist/sports-home*'
       - 'scripts/test-sport-research-browser.cjs'
       - 'tests/research*.cjs'
       - 'tests/tennis-research-archive.cjs'
@@ -15,6 +16,7 @@ on:
       - 'research-api/**'
       - 'dist/sports-research.html'
       - 'dist/research-workspace.*'
+      - 'dist/sports-home*'
       - 'scripts/test-sport-research-browser.cjs'
       - 'tests/research*.cjs'
       - 'dist/research-source-center.html'
