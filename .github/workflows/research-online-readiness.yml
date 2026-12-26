@@ -5,12 +5,20 @@ on:
     branches: [main]
     paths:
       - 'dist/sports-research.html'
+      - 'dist/research-workspace.*'
+      - 'dist/sports-home*'
+      - 'scripts/test-sport-research-browser.cjs'
+      - 'tests/research*.cjs'
       - 'tests/tennis-research-archive.cjs'
       - '.github/workflows/research-online-readiness.yml'
   pull_request:
     paths:
       - 'research-api/**'
       - 'dist/sports-research.html'
+      - 'dist/research-workspace.*'
+      - 'dist/sports-home*'
+      - 'scripts/test-sport-research-browser.cjs'
+      - 'tests/research*.cjs'
       - 'dist/research-source-center.html'
       - 'scripts/check-research-online.cjs'
       - 'tests/tennis-research-archive.cjs'
@@ -32,7 +40,7 @@ jobs:
           python-version: '3.11'
       - run: node scripts/check-research-online.cjs
       - run: python scripts/check-independent.py
-      - run: node --test research-api/*.test.mjs
+      - run: node --test research-api/*.test.mjs tests/research*.cjs
   tennis-archive-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -43,12 +51,14 @@ jobs:
           sparse-checkout: |
             dist
             tests
+            scripts
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --no-package-lock playwright@1.52.0
       - run: npx playwright install --with-deps chromium
       - run: node tests/tennis-research-archive.cjs
+      - run: node scripts/test-sport-research-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

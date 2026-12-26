@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const http=require('node:http');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const root=path.resolve('dist'),evidence=path.resolve('tennis-research-evidence');
+const root=path.resolve('dist'),evidence=path.resolve(process.env.RESEARCH_EVIDENCE_DIR||'tennis-research-evidence');
 fs.mkdirSync(evidence,{recursive:true});
 const index=JSON.parse(fs.readFileSync(path.join(root,'daily/index.json'),'utf8'));
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
@@ -28,7 +28,7 @@ const server=http.createServer((req,res)=>{
  let browser,page;
  try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
   page=await browser.newPage({timezoneId:'Asia/Bangkok',viewport:{width:1440,height:900}});
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
