@@ -24,7 +24,7 @@
  }
  function heading(ctx){
   const {m,l}=ctx
-  const team=i=>`<button class="mc-side" data-mc-team="${i}">${center.badge(i?m.away:m.home,m.code)}<b>${esc(i?m.away:m.home)}</b><small>${m.neutral?'สนามกลาง':i?'เยือน':'เหย้า'}${m.rank?.[i]?' · '+index(m,i):''}</small></button>`
+  const team=i=>`<button class="mc-side" data-mc-team="${i}">${center.badge(i?m.away:m.home,m.code)}<b>${esc(i?m.away:m.home)}</b><small>${m.unverifiedSides?i?'ทีม B':'ทีม A':m.neutral?'สนามกลาง':i?'เยือน':'เหย้า'}${m.rank?.[i]?' · '+index(m,i):''}</small></button>`
   const score=esc(digits(m.ft||m.live))
   const status=labels[classify(m)]
   const bar=modal.querySelector('.mc-score')
@@ -99,7 +99,7 @@
   const parts=window.insights.sections(d,sport)
   const loading=message('กำลังโหลดข้อมูล…')
   const empty=title=>ctx.loading?loading:ctx.failed?message('โหลดข้อมูลบางส่วนไม่ได้ ลองเปิดคู่นี้อีกครั้ง'):missing(title)
-  const teamLinks=`<div class="mc-links"><a href="${docLink(m,'league')}">ดูรายการ</a><a href="${docLink(m,'h2h',m.home)+'/'+encodeURIComponent(m.away)}">H2H</a><a href="${docLink(m,'team',m.home)}">${esc(m.home)}</a><a href="${docLink(m,'team',m.away)}">${esc(m.away)}</a><a href="${docLink(m,'research',m.home)}">วิเคราะห์ย้อนหลัง</a><button data-mc-go="players">รายชื่อผู้เล่น</button><button data-mc-go="odds">เทียบราคา</button></div>`
+  const teamLinks=`<div class="mc-links"><a href="${docLink(m,'competition')}">ดูรายการ</a><a href="${docLink(m,'h2h',m.home)+'/'+encodeURIComponent(m.away)}">H2H</a><a href="${docLink(m,'team',m.home)}">${esc(m.home)}</a><a href="${docLink(m,'team',m.away)}">${esc(m.away)}</a><a href="${docLink(m,'research',m.home)}">วิเคราะห์ย้อนหลัง</a><button data-mc-go="players">รายชื่อผู้เล่น</button><button data-mc-go="odds">เทียบราคา</button></div>`
   if(tab==='overview'){
    el.innerHTML=scoreline(d)+statusNote(d)+teamLinks+
     '<div class="mc-columns">'+rankInfo(d)+'</div>'+

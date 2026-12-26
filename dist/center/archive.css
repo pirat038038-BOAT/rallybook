@@ -53,7 +53,7 @@
 .rah .rah-game{grid-template-columns:1fr 76px 1fr;gap:3px 5px}
 .rah .rah-game .rah-match{grid-column:1/4;grid-row:1;display:flex;align-items:center;gap:7px;padding-right:49px;min-height:34px}
 .rah .rah-game time{flex-shrink:0}
-.rah .rah-game button[data-pair]{grid-column:3;grid-row:1;justify-self:end}
+.rah .rah-game :is(button[data-pair],.rah-pair){grid-column:3;grid-row:1;justify-self:end}
 .rah .rah-game strong{font-size:15px}
 .rah .rah-game button[data-side]{font-size:13px}
 .rah .rah-event{grid-template-columns:1fr 1.7fr;gap:7px}
@@ -65,3 +65,7 @@
 .rah .rah-pages{gap:6px}
 .rah [data-k=size]{font-size:15px}
 }
+.rah .rah-game a{color:#066d5b;text-decoration:none}
+.rah .rah-game>a{text-align:center;padding:7px 0;font-weight:650}
+.rah .rah-game a:hover,.rah .rah-game a:focus-visible{text-decoration:underline}
+.rah .rah-game a.rah-pair{font-size:13px;padding:5px;border-radius:7px;background:#e5f4ed}

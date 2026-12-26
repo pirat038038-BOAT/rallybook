@@ -27,12 +27,17 @@ def verify(plan):
     if hashlib.sha256(fetch(origin,'/football-standings-quality.html?run='+plan['runId'])).hexdigest()!=plan['samples']['football-standings-quality.html']:raise RuntimeError('Browser quality page readback differs')
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
+   # urllib follows legacy route redirects. Check the final canonical page bytes,
+   # as well as the legacy source bytes already checked via /api/data above.
+   center=plan['samples'].get('sports-center.html')
+   if not center:raise RuntimeError('Missing required sports center')
    for name in ('index.html','style.css','hub.css','sports-research.html','research-source-center.html','rallybook-systems.html','sports-home.html','sport-center.html','basketball-center.html'):
     expected=plan['samples'].get(name)
     if not expected:raise RuntimeError('Missing required page readback: '+name)
+    if name=='basketball-center.html':expected=center
     if hashlib.sha256(fetch(origin,'/'+name+'?run='+plan['runId'])).hexdigest()!=expected:raise RuntimeError('Browser page readback differs: '+name)
    if 'football-standings.html' in plan['samples']:
-    if hashlib.sha256(fetch(origin,'/football-standings.html?run='+plan['runId'])).hexdigest()!=plan['samples']['football-standings.html']:raise RuntimeError('Browser page readback differs: football-standings.html')
+    if hashlib.sha256(fetch(origin,'/football-standings.html?run='+plan['runId'])).hexdigest()!=center:raise RuntimeError('Browser page readback differs: football-standings.html')
    return status
   except (RuntimeError,ValueError,urllib.error.URLError,TimeoutError):
    if attempt==5:raise

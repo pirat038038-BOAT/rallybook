@@ -134,10 +134,43 @@
     return {...board,matches:api.badmintonDailyBoard({board,date}).rows};
   }
 
+  const centers={football:'FB',basketball:'BB',volleyball:'VB'};
+  const pending=new Map();
+  async function readCenter(sport,date) {
+    const code=centers[sport];
+    const [data,catalog]=await Promise.all([
+      window.rbArchive.daily(code,date),window.rbArchive.catalog(code).catch(()=>null)
+    ]);
+    const matches=[];
+    let partial=!!data.partial;
+    for(const m of data.rows){
+      if(!m.id||!m.home||!m.away||m.date&&m.date!==date){partial=true;continue;}
+      const y=String(m.season||m.id.split('/')[1]||'');
+      const league=data.leagues?.[m.code]||catalog?.leagues[m.code];
+      const season=catalog?.leagues[m.code]?.seasons?.[y];
+      const seasonRoute=season?[m.code,y].map(encodeURIComponent).join('/'):'';
+      const time=stamp(m.utc)?new Date(Date.parse(m.utc)+7*3600000).toISOString().slice(11,16):'';
+      const score=m.ft||m.live;
+      const state=m.ft?'completed':m.live?'live':['postponed','cancelled','unconfirmed','abandoned'].includes(m.sourceStatus)?m.sourceStatus:
+        m.utc?(Date.parse(m.utc)<Date.now()?'unconfirmed':'scheduled'):'other';
+      matches.push({id:m.id,a:m.home,b:m.away,time,state,competition:league?.name||m.competition||'',
+        score:score?score.join(' – '):'',seasonRoute,code:m.code,unverifiedSides:!!m.unverifiedSides});
+    }
+    matches.sort((x,y)=>(x.time||'99:99').localeCompare(y.time||'99:99'));
+    return {matches,provider:'Rallybook Sports',checkedAt:data.checked||data.asOf||'',partial};
+  }
+
   async function read(sport,date,signal) {
     validateDay(sport,date);
     const tennis=sport==='tennis', options={cache:'no-store',redirect:'error',signal};
     signal?.throwIfAborted();
+    if(centers[sport]&&window.rbArchive?.daily){
+      const key=sport+'/'+date;
+      if(!pending.has(key))pending.set(key,readCenter(sport,date).finally(()=>pending.delete(key)));
+      const board=await pending.get(key);
+      signal?.throwIfAborted();
+      return board;
+    }
     let response=await fetch((tennis?'daily/dates/':'sports-daily/'+sport+'/')+date+'.json.gz',options);
     const supplement=tennis && response.status===404;
     if (supplement) response=await fetch('live-tennis-daily/tennis/'+date+'.json.gz',options);
@@ -183,7 +216,7 @@
         ['live','completed','scheduled'].includes(status)?status:'other';
       const score=supplement?'':legacy?tennisScore(m):teamScore(m,sport);
       if (!legacy && text(m.provider)) providers.add(m.provider.trim());
-      const item={a,b,competition,time,state,score};
+      const item={id,a,b,competition,time,state,score};
       if (daily) item.badminton=badmintonInfo(m,daily);
       ids.set(id,item);
     }

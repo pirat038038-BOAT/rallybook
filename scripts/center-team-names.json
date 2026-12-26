@@ -1,0 +1,1949 @@
+{
+  "B1": {
+    "Antwerp": [
+      "Royal Antwerp"
+    ],
+    "Beveren": [
+      "S.K. Beveren",
+      "SK Beveren"
+    ],
+    "Charleroi": [
+      "R. Charleroi",
+      "Royal Charleroi",
+      "RC Sporting Charleroi"
+    ],
+    "Club Brugge": [
+      "Brugge"
+    ],
+    "Lommel SK": [
+      "KVSK Lommel",
+      "Lommel United"
+    ],
+    "Oud-Heverlee Leuven": [
+      "Oud Heverlee"
+    ],
+    "St Truiden": [
+      "St. Truidense VV"
+    ],
+    "St. Gilloise": [
+      "Royale Union Saint-Gilloise",
+      "Union Saint-Gilloise"
+    ]
+  },
+  "D1": {
+    "Bochum": [
+      "VfL Bochum"
+    ],
+    "Darmstadt": [
+      "Darmstadt 98"
+    ],
+    "Dortmund": [
+      "Borussia Dortmund"
+    ],
+    "Ein Frankfurt": [
+      "Eintracht Frankfurt"
+    ],
+    "Elversberg": [
+      "07 Elversberg",
+      "SV Elversberg"
+    ],
+    "FC Koln": [
+      "1. Koln",
+      "FC Cologne"
+    ],
+    "Freiburg": [
+      "SC Freiburg"
+    ],
+    "Hamburg": [
+      "Hamburg SV",
+      "Hamburger",
+      "Hamburger SV"
+    ],
+    "Hertha": [
+      "Hertha Berlin"
+    ],
+    "Hoffenheim": [
+      "TSG 1899 Hoffenheim",
+      "TSG Hoffenheim"
+    ],
+    "Leverkusen": [
+      "Bayer 04 Leverkusen",
+      "Bayer Leverkusen"
+    ],
+    "M'gladbach": [
+      "Borussia M'gladbach",
+      "Borussia Monchengladbach"
+    ],
+    "Mainz": [
+      "1. FSV Mainz 05",
+      "Mainz 05"
+    ],
+    "Paderborn": [
+      "Paderborn 07",
+      "SC Paderborn 07"
+    ],
+    "RB Leipzig": [
+      "Leipzig",
+      "RasenBallsport Leipzig"
+    ],
+    "Schalke 04": [
+      "Schalke"
+    ],
+    "Stuttgart": [
+      "VfB Stuttgart"
+    ],
+    "Union Berlin": [
+      "1. FC Union Berlin",
+      "Union"
+    ],
+    "Werder Bremen": [
+      "SV Werder Bremen"
+    ]
+  },
+  "D2": {
+    "Bielefeld": [
+      "Arminia Bielefeld"
+    ],
+    "Bochum": [
+      "VfL Bochum"
+    ],
+    "Braunschweig": [
+      "Eintracht Braunschweig",
+      "TSV Eintracht Braunschweig"
+    ],
+    "Cottbus": [
+      "Energie Cottbus"
+    ],
+    "Darmstadt": [
+      "Darmstadt 98",
+      "SV Darmstadt 98"
+    ],
+    "Dresden": [
+      "Dynamo Dresden"
+    ],
+    "Elversberg": [
+      "07 Elversberg"
+    ],
+    "Greuther Furth": [
+      "SpVgg Greuther Fürth"
+    ],
+    "Hannover": [
+      "Hannover 96"
+    ],
+    "Heidenheim": [
+      "1. Heidenheim",
+      "1. FC Heidenheim 1846"
+    ],
+    "Hertha": [
+      "Hertha BSC",
+      "Hertha Berlin"
+    ],
+    "Kaiserslautern": [
+      "1. Kaiserslautern"
+    ],
+    "Karlsruhe": [
+      "Karlsruher SC",
+      "Karlsruher"
+    ],
+    "Magdeburg": [
+      "1. FC Magdeburg"
+    ],
+    "Nurnberg": [
+      "1. FC Nürnberg",
+      "Nuremberg"
+    ],
+    "Osnabruck": [
+      "VfL Osnabruck"
+    ],
+    "Paderborn": [
+      "Paderborn 07"
+    ],
+    "Wolfsburg": [
+      "VfL Wolfsburg"
+    ]
+  },
+  "E2": {
+    "AFC Wimbledon": [
+      "Wimbledon"
+    ]
+  },
+  "F1": {
+    "Angers": [
+      "Angers SCO"
+    ],
+    "Auxerre": [
+      "AJ Auxerre"
+    ],
+    "Brest": [
+      "Stade Brest",
+      "Stade Brestois 29"
+    ],
+    "Le Havre": [
+      "Havre",
+      "Le Havre AC"
+    ],
+    "Le Mans": [
+      "Le Mans UC 72"
+    ],
+    "Lens": [
+      "RC Lens"
+    ],
+    "Lille": [
+      "Lille OSC"
+    ],
+    "Lyon": [
+      "Olympique Lyon"
+    ],
+    "Marseille": [
+      "Olympique Marseille",
+      "Olympique de Marseille"
+    ],
+    "Monaco": [
+      "AS Monaco"
+    ],
+    "Nice": [
+      "OGC Nice"
+    ],
+    "Paris SG": [
+      "PSG",
+      "Paris Saint-Germain"
+    ],
+    "Rennes": [
+      "Stade Rennais",
+      "Stade Rennes"
+    ],
+    "Strasbourg": [
+      "Racing Strasbourg",
+      "Strasbourg Alsace"
+    ],
+    "Troyes": [
+      "Troyes AC"
+    ]
+  },
+  "F2": {
+    "Clermont": [
+      "Clermont Foot"
+    ],
+    "Dijon": [
+      "Dijon FCO"
+    ],
+    "Dunkerque": [
+      "USL Dunkerque"
+    ],
+    "Grenoble": [
+      "Grenoble Foot 38"
+    ],
+    "Laval": [
+      "Stade Laval"
+    ],
+    "Montpellier": [
+      "Montpellier HSC"
+    ],
+    "Nancy": [
+      "AS Nancy Lorraine"
+    ],
+    "Red Star": [
+      "Red Star FC 93"
+    ],
+    "Reims": [
+      "Stade de Reims"
+    ],
+    "Rodez": [
+      "Rodez Aveyron"
+    ],
+    "Sochaux": [
+      "Sochaux-Montbeliard"
+    ],
+    "St Etienne": [
+      "Saint-Étienne"
+    ]
+  },
+  "G0004": {
+    "Alavés": [
+      "Deportivo Alaves (Women)",
+      "CD Alaves Women"
+    ],
+    "Athletic Club": [
+      "Athletic Bilbao (Women)",
+      "Athletic Club Women",
+      "Athletic Bilbao"
+    ],
+    "Atlético Madrid": [
+      "Atletico Madrid (Women)",
+      "Atletico de Madrid Women"
+    ],
+    "Barcelona": [
+      "Barcelona (Women)",
+      "Barcelona (W)"
+    ],
+    "Deportivo": [
+      "Deportivo La Coruna Women",
+      "RC Deportivo LA Coruna"
+    ],
+    "Dux Logroño": [
+      "Logroño United Women"
+    ],
+    "Eibar": [
+      "Eibar Women"
+    ],
+    "Espanyol": [
+      "Espanyol (Women)",
+      "RCD Espanyol Women"
+    ],
+    "FC Badalona": [
+      "Badalona (Women)"
+    ],
+    "Granada": [
+      "Granada CF Women"
+    ],
+    "Madrid CFF": [
+      "Madrid (Women)",
+      "Madrid CFF Women",
+      "Madrid Ccf"
+    ],
+    "Real Madrid": [
+      "Real Madrid (Women)",
+      "Real Madrid (W)"
+    ],
+    "Real Sociedad": [
+      "Real Sociedad Women"
+    ],
+    "Sevilla": [
+      "Sevilla FC Women"
+    ],
+    "Tenerife": [
+      "Costa Adeje Tenerife (Women)"
+    ],
+    "Valencia": [
+      "Valencia (Women)",
+      "Valencia FCF Women"
+    ]
+  },
+  "G0021": {
+    "Akhmat Grozny": [
+      "Akhmat"
+    ],
+    "Dinamo Moscow": [
+      "Dynamo Moscow"
+    ],
+    "Gazovik Orenburg": [
+      "Orenburg"
+    ],
+    "Zenit St Petersburg": [
+      "Zenit Saint Petersburg"
+    ]
+  },
+  "G0025": {
+    "Austria Lustenau": [
+      "SC Austria Lustenau"
+    ],
+    "LASK Linz": [
+      "LASK"
+    ],
+    "RB Salzburg": [
+      "Red Bull Salzburg"
+    ],
+    "Rapid Vienna": [
+      "Rapid Wien"
+    ],
+    "TSV Hartberg": [
+      "Hartberg"
+    ],
+    "WSG Swarovski Tirol": [
+      "WSG Tirol"
+    ]
+  },
+  "G0029": {
+    "Hammarby IF": [
+      "Hammarby"
+    ],
+    "IFK Göteborg": [
+      "Goteborg"
+    ],
+    "Kalmar FF": [
+      "Kalmar"
+    ],
+    "Västerås SK": [
+      "Vasteras SK FK"
+    ],
+    "Örgryte IS": [
+      "Orgryte"
+    ]
+  },
+  "G0031": {
+    "Aalesund": [
+      "Aalesunds",
+      "Aalesund FK"
+    ],
+    "Bodo/Glimt": [
+      "FK Bodo/Glimt"
+    ],
+    "Hamarkameratene": [
+      "HamKam",
+      "Ham-Kam"
+    ],
+    "IK Start": [
+      "Start Kristiansand"
+    ],
+    "SK Brann": [
+      "Brann"
+    ],
+    "Sarpsborg FK": [
+      "Sarpsborg 08"
+    ],
+    "Tromso": [
+      "Tromso IL"
+    ],
+    "Viking FK": [
+      "Viking"
+    ],
+    "Vålerenga": [
+      "Vålerenga Fotball Elite"
+    ]
+  },
+  "G0186": {
+    "Angel City FC": [
+      "Angel City FC Women"
+    ],
+    "Bay FC": [
+      "Bay FC Women"
+    ],
+    "Boston Legacy FC": [
+      "Boston Legacy W"
+    ],
+    "Denver Summit FC": [
+      "Denver Summit W"
+    ],
+    "Gotham FC": [
+      "NJ/NY Gotham FC Women"
+    ],
+    "Houston Dash": [
+      "Houston Dash Women"
+    ],
+    "Kansas City Current": [
+      "Kansas City Current Women"
+    ],
+    "North Carolina Courage": [
+      "North Carolina Courage Women"
+    ],
+    "Orlando Pride": [
+      "Orlando Pride Women"
+    ],
+    "Portland Thorns FC": [
+      "Portland Thorns FC Women"
+    ],
+    "Racing Louisville FC": [
+      "Racing Louisville Women"
+    ],
+    "San Diego Wave FC": [
+      "San Diego Wave Women"
+    ],
+    "Seattle Reign FC": [
+      "Seattle Reign Women"
+    ],
+    "Utah Royals": [
+      "Utah Royals Women"
+    ],
+    "Washington Spirit": [
+      "Washington Spirit Women"
+    ]
+  },
+  "G0193": {
+    "América": [
+      "Club America"
+    ],
+    "Atlas": [
+      "Atlas Guadalajara"
+    ],
+    "Guadalajara": [
+      "Club Deportivo Guadalajara"
+    ],
+    "León": [
+      "Club Leon"
+    ],
+    "Necaxa": [
+      "Club Necaxa"
+    ],
+    "Tigres UANL": [
+      "Tigres de la UANL"
+    ],
+    "Toluca": [
+      "Deportivo Toluca"
+    ]
+  },
+  "G0221": {
+    "Athletico-PR": [
+      "Clube Atletico Paranaense",
+      "Athletico Paranaense - PR"
+    ],
+    "Atlético-MG": [
+      "Clube Atletico Mineiro",
+      "Atletico Mineiro",
+      "Atlético Mineiro - MG"
+    ],
+    "Bahia": [
+      "Bahia - BA"
+    ],
+    "Botafogo": [
+      "Botafogo de Futebol e Regatas",
+      "Botafogo - RJ"
+    ],
+    "Chapecoense": [
+      "Chapecoense - SC"
+    ],
+    "Corinthians": [
+      "Corinthians Paulista",
+      "Corinthians - SP"
+    ],
+    "Coritiba": [
+      "Coritiba SAF - PR"
+    ],
+    "Cruzeiro": [
+      "Cruzeiro Esporte Clube",
+      "Cruzeiro - MG"
+    ],
+    "Flamengo": [
+      "Flamengo - RJ"
+    ],
+    "Fluminense": [
+      "Fluminense - RJ"
+    ],
+    "Grêmio": [
+      "Gremio Porto Alegrense",
+      "Grêmio - RS"
+    ],
+    "Internacional": [
+      "Sport Club Internacional",
+      "Internacional - RS"
+    ],
+    "Mirassol": [
+      "Mirassol - SP",
+      "Mirassol FC SP"
+    ],
+    "Palmeiras": [
+      "Sociedade Esportiva Palmeiras",
+      "Palmeiras - SP"
+    ],
+    "Remo": [
+      "Clube do Remo",
+      "Remo - PA"
+    ],
+    "Santos": [
+      "Santos FC - SP"
+    ],
+    "São Paulo": [
+      "São Paulo - SP"
+    ],
+    "Vasco da Gama": [
+      "CR Vasco da Gama",
+      "Vasco da Gama Saf - RJ"
+    ],
+    "Vitória": [
+      "EC Vitoria Salvador",
+      "Vitória - BA"
+    ]
+  },
+  "G0254": {
+    "Macarthur FC": [
+      "Macarthur Sydney"
+    ]
+  },
+  "G0416": {
+    "AEK": [
+      "AEK Athens"
+    ],
+    "Ath Madrid": [
+      "Atlético Madrid"
+    ],
+    "Betis": [
+      "Real Betis"
+    ],
+    "Club Brugge": [
+      "Brugge"
+    ],
+    "Dortmund": [
+      "Borussia Dortmund"
+    ],
+    "Fenerbahce": [
+      "Fenerbahce Istanbul"
+    ],
+    "Feyenoord": [
+      "Feyenoord Rotterdam"
+    ],
+    "Inter": [
+      "Internazionale Milano",
+      "Inter Milano",
+      "Inter Milan"
+    ],
+    "LASK Linz": [
+      "LASK"
+    ],
+    "Lens": [
+      "RC Lens"
+    ],
+    "PSV Eindhoven": [
+      "PSV"
+    ],
+    "Paris SG": [
+      "Paris Saint-Germain",
+      "PSG"
+    ],
+    "RB Leipzig": [
+      "RasenBallsport Leipzig"
+    ],
+    "Roma": [
+      "AS Roma"
+    ],
+    "Sabah FK": [
+      "Sabah Baku",
+      "Sabah"
+    ],
+    "Sp Lisbon": [
+      "Sporting"
+    ],
+    "Stuttgart": [
+      "VfB Stuttgart"
+    ],
+    "Viking FK": [
+      "Viking"
+    ]
+  },
+  "G0417": {
+    "Anderlecht": [
+      "RSC Anderlecht"
+    ],
+    "Benfica": [
+      "Benfica Lisbon"
+    ],
+    "Bournemouth": [
+      "Bournemouth AFC"
+    ],
+    "Celta": [
+      "Celta Vigo",
+      "Celta de Vigo"
+    ],
+    "Ferencvaros": [
+      "Ferencvarosi",
+      "Ferencvarosi TC"
+    ],
+    "Hapoel Be'er": [
+      "Hapoel Beer Sheva"
+    ],
+    "Hoffenheim": [
+      "TSG 1899 Hoffenheim",
+      "TSG Hoffenheim"
+    ],
+    "Juventus": [
+      "Juventus Turin"
+    ],
+    "Leverkusen": [
+      "Bayer Leverkusen",
+      "Bayer 04 Leverkusen"
+    ],
+    "Lyon": [
+      "Olympique Lyon"
+    ],
+    "Marseille": [
+      "Olympique de Marseille",
+      "Olympique Marseille"
+    ],
+    "Milan": [
+      "AC Milan"
+    ],
+    "NK Celje": [
+      "Celje",
+      "NK Publikum Celje"
+    ],
+    "Nijmegen": [
+      "NEC Nijmegen"
+    ],
+    "OFI Crete": [
+      "OFI"
+    ],
+    "Olympiakos": [
+      "Olympiacos Piraeus",
+      "Olympiacos"
+    ],
+    "Omonia Nicosia": [
+      "AC Omonia"
+    ],
+    "RB Salzburg": [
+      "FC Salzburg",
+      "Red Bull Salzburg"
+    ],
+    "Rennes": [
+      "Stade Rennais",
+      "Stade Rennes"
+    ],
+    "SK Sturm Graz": [
+      "Sturm Graz"
+    ],
+    "Sociedad": [
+      "Real Sociedad"
+    ],
+    "Sparta Prague": [
+      "AC Sparta Prague",
+      "AC Sparta Praha"
+    ],
+    "St. Gilloise": [
+      "Royale Union Saint-Gilloise",
+      "Union Saint-Gilloise"
+    ],
+    "Torreense": [
+      "S.C.U. Torreense",
+      "SCU Torreense"
+    ]
+  },
+  "G0418": {
+    "AGF": [
+      "AGF Aarhus"
+    ],
+    "Ajax": [
+      "Ajax Amsterdam",
+      "AFC Ajax"
+    ],
+    "Egnatia": [
+      "Egnatia Rrogozhine",
+      "KF Egnatia Rrogozhine"
+    ],
+    "F.C. København": [
+      "Copenhagen"
+    ],
+    "FC Nordsjælland": [
+      "Nordsjaelland",
+      "Nordsjalland"
+    ],
+    "Freiburg": [
+      "SC Freiburg"
+    ],
+    "Hajduk Split": [
+      "HNK Hajduk Split"
+    ],
+    "Inter D'Escaldes": [
+      "Inter Club de Escaldes",
+      "Inter Club d'Escaldes",
+      "Inter Escaldes"
+    ],
+    "Kairat Almaty": [
+      "Kairat"
+    ],
+    "Kauno Zalgiris": [
+      "Zalgiris Kaunas"
+    ],
+    "KuPS Kuopio": [
+      "Kuopion Palloseura",
+      "KuPs"
+    ],
+    "Mjällby AIF": [
+      "Mjallby"
+    ],
+    "Monaco": [
+      "AS Monaco"
+    ],
+    "Panathinaikos": [
+      "Panathinaikos Athens"
+    ],
+    "Red Star Belgrade": [
+      "Crvena Zvezda"
+    ],
+    "SK Brann": [
+      "Brann"
+    ],
+    "Sp Braga": [
+      "Sporting Braga"
+    ],
+    "St Truiden": [
+      "St. Truidense VV"
+    ],
+    "Twente": [
+      "FC Twente Enschede"
+    ],
+    "Universitatea Craiova": [
+      "CS Universitatea Craiova",
+      "Craiova"
+    ]
+  },
+  "G0420": {
+    "Arsenal": [
+      "Arsenal Women",
+      "Arsenal (W)"
+    ],
+    "Benfica": [
+      "SL Benfica",
+      "SL Benfica Women"
+    ]
+  },
+  "G1": {
+    "AEK": [
+      "AEK Athens"
+    ],
+    "Aris": [
+      "Aris Thessaloniki"
+    ],
+    "Asteras Tripolis": [
+      "Asteras Tripoli",
+      "Asteras Aktor"
+    ],
+    "Iraklis": [
+      "Iraklis Thessaloniki"
+    ],
+    "Kalamata": [
+      "Kalamata F.C"
+    ],
+    "Kifisia": [
+      "Kifisias",
+      "AE Kifisias"
+    ],
+    "Levadeiakos": [
+      "Levadiakos"
+    ],
+    "OFI Crete": [
+      "OFI"
+    ],
+    "Olympiakos": [
+      "Olympiacos",
+      "Olympiacos Piraeus"
+    ],
+    "PAOK": [
+      "P.A.O.K.",
+      "PAOK Saloniki"
+    ],
+    "Panetolikos": [
+      "Panetolikos Agrinio"
+    ],
+    "Volos NFC": [
+      "Volos NPS"
+    ]
+  },
+  "I1": {
+    "Bologna": [
+      "Bologna 1909"
+    ],
+    "Cagliari": [
+      "Cagliari Calcio"
+    ],
+    "Como": [
+      "Como 1907"
+    ],
+    "Fiorentina": [
+      "ACF Fiorentina"
+    ],
+    "Frosinone": [
+      "Frosinone Calcio"
+    ],
+    "Inter": [
+      "Inter Milan",
+      "Inter Milano",
+      "Internazionale Milano"
+    ],
+    "Juventus": [
+      "Juventus Turin"
+    ],
+    "Lazio": [
+      "Lazio Rome"
+    ],
+    "Milan": [
+      "AC Milan"
+    ],
+    "Monza": [
+      "Monza 1912"
+    ],
+    "Napoli": [
+      "SSC Napoli"
+    ],
+    "Roma": [
+      "AS Roma"
+    ],
+    "Sassuolo": [
+      "Sassuolo Calcio"
+    ],
+    "Udinese": [
+      "Udinese Calcio"
+    ],
+    "Venezia": [
+      "Unione Venezia"
+    ]
+  },
+  "I2": {
+    "Arezzo": [
+      "A.S.D. Atletico Arezzo"
+    ],
+    "Ascoli": [
+      "Ascoli Calcio 1898"
+    ],
+    "Avellino": [
+      "Avellino 1912"
+    ],
+    "Benevento": [
+      "Benevento Calcio"
+    ],
+    "Carrarese": [
+      "Carrarese Calcio"
+    ],
+    "Catanzaro": [
+      "Catanzaro 1929"
+    ],
+    "Padova": [
+      "Calcio Padova"
+    ],
+    "Palermo": [
+      "Citta di Palermo"
+    ],
+    "Vicenza": [
+      "Vicenza Calcio"
+    ]
+  },
+  "N1": {
+    "AZ Alkmaar": [
+      "AZ"
+    ],
+    "Ajax": [
+      "Ajax Amsterdam"
+    ],
+    "Cambuur": [
+      "Cambuur Leeuwarden",
+      "SC Cambuur"
+    ],
+    "Den Haag": [
+      "ADO Den Haag"
+    ],
+    "Excelsior": [
+      "Excelsior SBV"
+    ],
+    "Feyenoord": [
+      "Feyenoord Rotterdam"
+    ],
+    "For Sittard": [
+      "Fortuna Sittard"
+    ],
+    "Nijmegen": [
+      "N.E.C.",
+      "NEC Nijmegen"
+    ],
+    "PSV Eindhoven": [
+      "PSV"
+    ],
+    "Sparta Rotterdam": [
+      "Sparta"
+    ],
+    "Willem II": [
+      "Willem II Tilburg"
+    ],
+    "Zwolle": [
+      "PEC Zwolle"
+    ]
+  },
+  "P1": {
+    "Academico Viseu": [
+      "Viseu"
+    ],
+    "Alverca": [
+      "Alverca Futebol"
+    ],
+    "Benfica": [
+      "Benfica Lisbon"
+    ],
+    "Casa Pia": [
+      "Casa Pia AC"
+    ],
+    "Estrela": [
+      "Estrela da Amadora",
+      "CF Estrela",
+      "CF Estrela Amadora SAD"
+    ],
+    "Gil Vicente": [
+      "Gil Vicente Barcelos"
+    ],
+    "Guimaraes": [
+      "Vitória de Guimaraes",
+      "Vitoria SC Guimaraes",
+      "Vitoria Guimaraes"
+    ],
+    "Maritimo": [
+      "Maritimo Madeira"
+    ],
+    "Nacional": [
+      "Nacional da Madeira",
+      "Nacional de Madeir"
+    ],
+    "Sp Braga": [
+      "Sporting Braga"
+    ],
+    "Sp Lisbon": [
+      "Sporting"
+    ]
+  },
+  "SC0": {
+    "Dundee": [
+      "Dundee F.C."
+    ],
+    "Hearts": [
+      "Heart of Midlothian F.C."
+    ]
+  },
+  "SC1": {
+    "Ayr": [
+      "Ayr United"
+    ],
+    "Inverness C": [
+      "Inverness Caledonian Thistle"
+    ],
+    "Morton": [
+      "Greenock Morton"
+    ]
+  },
+  "SP1": {
+    "Alaves": [
+      "Deportivo Alaves"
+    ],
+    "Ath Bilbao": [
+      "Athletic Bilbao",
+      "Athletic Club"
+    ],
+    "Ath Madrid": [
+      "Atletico Madrid"
+    ],
+    "Betis": [
+      "Real Betis"
+    ],
+    "Cadiz": [
+      "Cadiz CF"
+    ],
+    "Celta": [
+      "Celta de Vigo",
+      "Celta Vigo",
+      "RC Celta"
+    ],
+    "Elche": [
+      "Elche CF"
+    ],
+    "Espanol": [
+      "Espanyol",
+      "Espanyol Barcelona",
+      "RCD Espanyol de Barcelona"
+    ],
+    "La Coruna": [
+      "Deportivo La Coruna",
+      "Deportivo de A Coruna",
+      "RC Deportivo de A Coruña",
+      "Deportivo A-Coruna"
+    ],
+    "Levante": [
+      "Levante UD"
+    ],
+    "Malaga": [
+      "Malaga CF"
+    ],
+    "Osasuna": [
+      "CA Osasuna"
+    ],
+    "Santander": [
+      "Racing Santander",
+      "Racing de Santander"
+    ],
+    "Sociedad": [
+      "Real Sociedad"
+    ],
+    "Vallecano": [
+      "Rayo Vallecano"
+    ],
+    "Villarreal": [
+      "Villarreal CF"
+    ]
+  },
+  "SP2": {
+    "Albacete": [
+      "Albacete Balompie",
+      "Albacete Balompié SAD"
+    ],
+    "Almeria": [
+      "UD Almeria"
+    ],
+    "Andorra": [
+      "Andorra Andorra la Vella",
+      "Andorra CF"
+    ],
+    "Burgos": [
+      "Burgos CF"
+    ],
+    "Cadiz": [
+      "Cadiz CF"
+    ],
+    "Celta B": [
+      "Celta Fortuna",
+      "RC Celta Fortuna",
+      "Celta Vigo B"
+    ],
+    "Ceuta": [
+      "AD Ceuta"
+    ],
+    "Granada": [
+      "Granada CF"
+    ],
+    "Las Palmas": [
+      "UD Las Palmas"
+    ],
+    "Leganes": [
+      "CD Leganes"
+    ],
+    "Mallorca": [
+      "RCD Mallorca"
+    ],
+    "Oviedo": [
+      "Real Oviedo"
+    ],
+    "Sabadell": [
+      "CD Sabadell"
+    ],
+    "Sociedad B": [
+      "Real Sociedad II",
+      "Real Sociedad B"
+    ],
+    "Sp Gijon": [
+      "Sporting Gijón",
+      "Sporting de Gijon"
+    ],
+    "Valladolid": [
+      "Real Valladolid",
+      "Real Valladolid CF"
+    ]
+  },
+  "T1": {
+    "Amedspor": [
+      "Amed Sportif Faaliyetler",
+      "Amed SFK"
+    ],
+    "Besiktas": [
+      "Besiktas Istanbul"
+    ],
+    "Buyuksehyr": [
+      "Istanbul Basaksehir"
+    ],
+    "Corum": [
+      "Arca Corum",
+      "Çorum FK"
+    ],
+    "Erzurumspor": [
+      "Erzurum",
+      "Erzurum BB",
+      "BB Erzurumspor"
+    ],
+    "Fenerbahce": [
+      "Fenerbahce Istanbul"
+    ],
+    "Galatasaray": [
+      "Galatasaray Istanbul"
+    ],
+    "Gaziantep": [
+      "Gazisehir Gaziantep",
+      "Gaziantep FK"
+    ],
+    "Goztep": [
+      "Goztepespor",
+      "Goztepe"
+    ],
+    "Kasimpasa": [
+      "Kasimpasa Istanbul"
+    ],
+    "Konyaspor": [
+      "Atiker Konyaspor"
+    ],
+    "Rizespor": [
+      "Caykur Rizespor"
+    ]
+  },
+  "VBM": {
+    "Allianz Milano": [
+      "Milano",
+      "Power Volley Milano"
+    ],
+    "Cisterna Volley": [
+      "Cisterna"
+    ],
+    "Cuneo Volley": [
+      "Cuneo"
+    ],
+    "Itas Trentino": [
+      "Trentino"
+    ],
+    "Lube Civitanova": [
+      "Cucine Lube Civitanova"
+    ],
+    "Modena Volley": [
+      "Modena"
+    ],
+    "Rana Verona": [
+      "Verona",
+      "Volley Verona"
+    ],
+    "Sir Perugia": [
+      "Perugia",
+      "Sir Susa Scai Perugia"
+    ],
+    "Vero Volley Monza": [
+      "Mint Vero Volley Monza",
+      "Monza"
+    ]
+  },
+  "VBW": {
+    "Brescia Volley": [
+      "Brescia Women",
+      "Millenium Brescia (Women)"
+    ],
+    "Chieri '76": [
+      "Chieri '76 Women",
+      "Chieri (Women)",
+      "Chieri Torino (W)",
+      "Duck Farm Chieri Torino (W)"
+    ],
+    "Granda Cuneo": [
+      "Cuneo (W)",
+      "Cuneo Granda (Women)",
+      "Cuneo Women",
+      "Banca San Bernardo Cuneo (W)"
+    ],
+    "HR Macerata": [
+      "Macerata Women",
+      "Helvia Recina Macerata (W)"
+    ],
+    "Igor Novara": [
+      "Igor Novara (Women)",
+      "Novara Women"
+    ],
+    "Il Bisonte Firenze": [
+      "Azzurra Firenze (Women)",
+      "Firenze Women"
+    ],
+    "Imoco Conegliano": [
+      "Imoco Volley Conegliano Women"
+    ],
+    "Omag Consolini": [
+      "San Giovanni Women"
+    ],
+    "Scandicci": [
+      "Savino Del Bene Scandicci (Women)",
+      "Scandicci Women"
+    ],
+    "Talmassons": [
+      "Talmassons Women"
+    ],
+    "UYBA": [
+      "Busto Arsizio (Women)",
+      "UYBA Busto Arsizio Women"
+    ],
+    "Vallefoglia": [
+      "Vallefoglia Women"
+    ],
+    "Vero Volley Milano": [
+      "Numia Vero Volley Milano Women",
+      "Vero Milano (Women)",
+      "Vero Volley Milano (W)"
+    ],
+    "Volley Bergamo": [
+      "Bergamo Women"
+    ]
+  },
+  "VX0003": {
+    "Abba Pineto": [
+      "Pineto"
+    ],
+    "Alva Inox Porto Viro": [
+      "Porto Viro"
+    ],
+    "Belluno Volley": [
+      "Belluno"
+    ],
+    "Conad Reggio Emilia": [
+      "Reggio Emilia",
+      "Volley Reggio Emilia"
+    ],
+    "Consar Ravenna": [
+      "Ravenna"
+    ],
+    "Consoli Sferc Brescia": [
+      "Atlantide Pallavolo Brescia",
+      "Brescia"
+    ],
+    "Domotek Reggio Calabria": [
+      "Reggio Calabria"
+    ],
+    "Essence Hotels Fano": [
+      "Virtus Volley Fano"
+    ],
+    "Gruppo Fisiomed Alema Energy Macerata": [
+      "Macerata"
+    ],
+    "JV Gioia Del Colle": [
+      "Gioia del Colle",
+      "Joyvolley"
+    ],
+    "Rinascita Lagonegro": [
+      "Lagonegro"
+    ],
+    "Union Napoli": [
+      "Union Volley Napoli"
+    ],
+    "Yuasa Battery Grottazzolina": [
+      "Grottazzolina"
+    ]
+  },
+  "VX0004": {
+    "Bartoccini +energia Perugia": [
+      "Black Angels Perugia (Women)",
+      "Perugia Women"
+    ],
+    "C.B.L. Costa Volpino": [
+      "Costa Volpino Women"
+    ],
+    "Caldaie Melgari VBC Cremonese": [
+      "Cremonese (Women)",
+      "Casalmaggiore Women"
+    ],
+    "Clai Imola Volley": [
+      "CSI Clai Imola (Women)",
+      "Imola Women"
+    ],
+    "Club Italia": [
+      "Club Italia Women"
+    ],
+    "Cosedil F3 Motors Akademia Messina": [
+      "Messina Women"
+    ],
+    "Erreci Busto Arsizio": [
+      "Futura Volley Giovani Busto Arsizio (Women)",
+      "Futura Volley Giovani Women"
+    ],
+    "Ferraro SMI Roma Volley": [
+      "Roma Women",
+      "SMI Roma (Women)"
+    ],
+    "Itas Trentino": [
+      "Trentino Women"
+    ],
+    "Narconon Volley Melendugno": [
+      "Melendugno Women",
+      "Narconon Melendum (Women)"
+    ],
+    "Nuvolì Altafratte Padova": [
+      "Alta Fratte (Women)",
+      "Padova Women"
+    ],
+    "Olio Pantaleo Volley Fasano": [
+      "Fasano Women",
+      "Olio Pantaleo Fasano (Women)"
+    ],
+    "Panbiscò Leonessa Altamura": [
+      "Leonessa Altamura (Women)"
+    ],
+    "Sigel Seap Marsala Volley": [
+      "Marsala (Women)",
+      "Sigel Marsala Women"
+    ],
+    "Tenaglia Altino Avastese Volley": [
+      "Tenaglia Altino (Women)"
+    ],
+    "Trasporti Bressan Offanengo": [
+      "Dragons Offanengo (Women)"
+    ],
+    "Wash4Green Monviso Volley": [
+      "Monviso (Women)",
+      "Pinerolo Women"
+    ]
+  },
+  "VX0357": {
+    "Lube Civitanova": [
+      "Volley Lube"
+    ],
+    "Rana Verona": [
+      "Volley Verona"
+    ]
+  },
+  "WSL": {
+    "Arsenal": [
+      "Arsenal Women",
+      "Arsenal (W)"
+    ],
+    "Aston Villa": [
+      "Aston Villa Women",
+      "Aston Villa Lfc"
+    ],
+    "Birmingham City": [
+      "Birmingham Women"
+    ],
+    "Brighton & Hove Albion": [
+      "Brighton & Hove Albion Women"
+    ],
+    "Charlton Athletic": [
+      "Charlton Women"
+    ],
+    "Chelsea": [
+      "Chelsea (W)",
+      "Chelsea FC Women"
+    ],
+    "Crystal Palace": [
+      "Crystal Palace Women"
+    ],
+    "Everton": [
+      "Everton LFC",
+      "Everton FC Women"
+    ],
+    "Liverpool": [
+      "Liverpool Women",
+      "Liverpool LFC"
+    ],
+    "London City Lionesses": [
+      "London City Lionesses Women"
+    ],
+    "Manchester City": [
+      "Manchester City (W)",
+      "Manchester City Women"
+    ],
+    "Manchester United": [
+      "Manchester United Women"
+    ],
+    "Tottenham Hotspur": [
+      "Tottenham Hotspur Women"
+    ],
+    "West Ham United": [
+      "West Ham United Lfc",
+      "West Ham United Women"
+    ]
+  },
+  "XBB0037": {
+    "Basquet Girona": [
+      "Girona"
+    ],
+    "Bilbao Basket": [
+      "Bilbao",
+      "Bizkaia Bilbao Basket"
+    ],
+    "Casademont Zaragoza": [
+      "Zaragoza 2002"
+    ],
+    "ICL Basquet Manresa": [
+      "La Bruixa d'Or Manresa"
+    ],
+    "Iberostar Tenerife": [
+      "La Laguna Tenerife",
+      "Isla De Tenerife Canarias"
+    ],
+    "Joventut Badalona": [
+      "FIATC Joventut Badalona",
+      "DKV Joventut"
+    ],
+    "Leche Rio Breogan": [
+      "Rio Breogan",
+      "C.B. Breogan Lugo"
+    ],
+    "Leyma Basquet Coruna": [
+      "Leyma Coruna",
+      "Basquet Coruna"
+    ],
+    "Monbus Obradoiro": [
+      "Obradoiro"
+    ],
+    "Real Madrid BC": [
+      "Real Madrid Baloncesto",
+      "Real Madrid"
+    ],
+    "San Pablo Burgos": [
+      "Burgos"
+    ],
+    "Ucam Murcia": [
+      "Universidad Catolica de Murcia",
+      "UCAM Murcia CB"
+    ]
+  },
+  "XBB0039": {
+    "Besiktas JK": [
+      "Besiktas"
+    ],
+    "Bursaspor Durmazlar": [
+      "Bursaspor"
+    ],
+    "Efes Anadolu Istanbul": [
+      "Anadolu Efes",
+      "Anadolu Efes Istanbul"
+    ],
+    "Fenerbahce Istanbul": [
+      "Fenerbahce"
+    ],
+    "Trabzonspor Medical Park": [
+      "Trabzonspor",
+      "Medical Park Trabzonspor"
+    ]
+  },
+  "XBB0041": {
+    "Aquila Basket Trento": [
+      "Aquila Trento",
+      "Dolomiti Energia Trento"
+    ],
+    "BC Roma SPQR": [
+      "BC Roma"
+    ],
+    "Derthona Basket": [
+      "Derthona"
+    ],
+    "Reyer Venezia": [
+      "Reyer Venezia Mestre"
+    ],
+    "Snaidero Cucine Udine": [
+      "Apu Gsa Udine"
+    ],
+    "Virtus Bologna": [
+      "Virtus Granarolo Bologna",
+      "Granarolo Bologna"
+    ]
+  },
+  "XBB0047": {
+    "BC Aris Thessaloniki": [
+      "Aris Thessaloniki"
+    ],
+    "BC Kolossos Rhodes": [
+      "Kolossos Rodou"
+    ],
+    "Olympiakos Piraeus": [
+      "Olympiacos SFP Pireus"
+    ]
+  },
+  "XBB0049": {
+    "Avtodor Saratov": [
+      "Avtodor"
+    ],
+    "BK Uralmash Yekaterinburg": [
+      "Uralmash"
+    ],
+    "Parma Permsky Kray": [
+      "Parma Perm"
+    ],
+    "Zenit": [
+      "Zenit Saint-Petersburg"
+    ]
+  },
+  "XBB0116": {
+    "Earthfriends Tokyo Z": [
+      "Earth Friends Tokyo Z"
+    ],
+    "Rizing Fukuoka": [
+      "Rizing Zephyr Fukuoka"
+    ],
+    "Tokyo United": [
+      "Tokyo United Basketball Club"
+    ]
+  },
+  "XBB0167": {
+    "Canberra Capitals (Women)": [
+      "UC Capitals Women"
+    ],
+    "Tasmania Jewels (Women)": [
+      "Tasmania Jewels W"
+    ]
+  },
+  "XBB0218": {
+    "A.D.Sousas Ourense": [
+      "Ourense"
+    ],
+    "Alimerka Oviedo Baloncesto": [
+      "Oviedo"
+    ],
+    "Caja 87s": [
+      "Caja 87 Baloncesto"
+    ],
+    "Cordoba": [
+      "Coto Cordoba"
+    ],
+    "Gipuzkoa Basket": [
+      "Gipuzkoa"
+    ],
+    "Lucentum Alicante": [
+      "CB Lucentum Alicante"
+    ],
+    "Movistar Estudiantes": [
+      "Estudiantes Madrid"
+    ]
+  },
+  "XBB0219": {
+    "CD Leonesa Basket": [
+      "CD Leonesa"
+    ],
+    "Melilla Baloncesto": [
+      "Melilla"
+    ],
+    "Spanish BKB Academy": [
+      "Spanish Basketball Academy"
+    ],
+    "UDEA Algeciras": [
+      "Algeciras"
+    ]
+  },
+  "XBB0222": {
+    "Avellino Basket": [
+      "Avellino"
+    ],
+    "Edilizia Moderna Rimini": [
+      "Rinascita Rimini"
+    ],
+    "Fortitudo Bologna": [
+      "Fortitudo Pallacanestro Bologna"
+    ],
+    "MiroRadici Finance Vigevano": [
+      "Vigevano 1955"
+    ],
+    "Montecatiniterme Basketball": [
+      "Montecatini Terme"
+    ],
+    "Victoria Libertas Pesaro": [
+      "Consultinvest VL Libertas Pesaro"
+    ]
+  },
+  "XBB0228": {
+    "Bochum": [
+      "SparkassenStars Bochum"
+    ],
+    "Medi Bayreuth": [
+      "BBC Bayreuth"
+    ]
+  },
+  "XBB0240": {
+    "Olympiacos": [
+      "Olympiacos SFP Pireus"
+    ],
+    "Partizan Belgrade": [
+      "KK Partizan"
+    ],
+    "Virtus Bologna": [
+      "Virtus Granarolo Bologna"
+    ]
+  },
+  "XBB0241": {
+    "San Pablo Burgos": [
+      "Burgos"
+    ]
+  },
+  "XBB0243": {
+    "Girona": [
+      "Basquet Girona"
+    ]
+  },
+  "XBB0244": {
+    "KK Cibona": [
+      "Cibona",
+      "Cibona Zagreb"
+    ],
+    "KK Crvena Zvezda MTS": [
+      "Crvena Zvezda",
+      "Crvena Zvezda Belgrade"
+    ],
+    "Partizan Belgrade": [
+      "KK Partizan",
+      "Partizan Mozzart Bet Beograd"
+    ]
+  },
+  "XVB0007": {
+    "Barkom-Kazhany Lviv": [
+      "Barkom"
+    ],
+    "Exact Systems Norwid Czestochowa": [
+      "Norwid Czestochowa"
+    ],
+    "KS Arka Tempo Chelm": [
+      "CHKS Chelm",
+      "Arka Chelm"
+    ],
+    "Trefl Gdansk": [
+      "Gdansk"
+    ]
+  },
+  "XVB0008": {
+    "Aluprof Bielsko-Biala (W)": [
+      "BKS Bielsko-Biala (Women)"
+    ],
+    "Budowlani Lodz (W)": [
+      "Budowlani Lodz Women"
+    ],
+    "Commercecon Lodz (W)": [
+      "LKS Commercecon Lodz (Women)"
+    ],
+    "Energa Mks Kalisz (W)": [
+      "MKS Kalisz (Women)"
+    ],
+    "Radomka Radom (W)": [
+      "Radomka Radom (Women)"
+    ],
+    "UNI Opole (W)": [
+      "UNI Opole (Women)"
+    ]
+  },
+  "XVB0011": {
+    "Alanya": [
+      "Alanya Belediye"
+    ],
+    "Halkbank Ankara": [
+      "Halkbank"
+    ],
+    "Istanbul Genclik Spor": [
+      "Istanbul GSK"
+    ]
+  },
+  "XVB0012": {
+    "Afyon Bld (W)": [
+      "Afyon Bld. Yuntas Women"
+    ],
+    "Besiktas Istanbul (W)": [
+      "Beşiktaş Women"
+    ],
+    "Fenerbahce Grundig (W)": [
+      "Fenerbahce (Women)"
+    ],
+    "Galatasaray Istanbul (W)": [
+      "Galatasaray Women"
+    ],
+    "Goztepe (W)": [
+      "Goztepe (Women)"
+    ],
+    "Manisa Buyuksehir Belediyesi (W)": [
+      "Manisa BB Women"
+    ],
+    "Nilufer Belediye Bursa (W)": [
+      "Nilufer Bld. Women"
+    ],
+    "Zeren Spor (W)": [
+      "Zeren Spor Women"
+    ]
+  },
+  "XVB0013": {
+    "Fenerbahce Istanbul II": [
+      "Fenerbahce 2"
+    ],
+    "Melikgazi Belediye": [
+      "Melikgazi Bld"
+    ],
+    "Sanliurfa Buyuksehir Bld": [
+      "Sanliurfa B.Sehir Bld."
+    ],
+    "Ziraat Bankası Ankara II": [
+      "Ziraat Bankasi 2"
+    ]
+  },
+  "XVB0015": {
+    "Belogorie Belgorod": [
+      "Belogorie"
+    ],
+    "Dinamo Moscow": [
+      "Dynamo Moscow"
+    ],
+    "Dinamo-Lo": [
+      "Dynamo-LO"
+    ],
+    "Dynamo-Ural": [
+      "Dynamo Ural Ufa"
+    ],
+    "FK Yenisey Krasnoyarsk": [
+      "Enisey Krasnoyarsk"
+    ],
+    "Lokomotiv Novosibirsk": [
+      "Novosibirsk"
+    ],
+    "Nova Novokuybyishevsk": [
+      "Novokuybyshevsk"
+    ],
+    "Orenburg": [
+      "Orenburzhye"
+    ],
+    "Yaroslavich Yaroslavl": [
+      "Yaroslavich",
+      "Yaroslavl"
+    ],
+    "Zenit St. Petersburg": [
+      "Zenit Saint Petersburg"
+    ]
+  },
+  "XVB0016": {
+    "Dinamo-AK BARS (W)": [
+      "Dinamo-Ak Bars Kazan (Women)"
+    ],
+    "Uralochka (W)": [
+      "Uralochka-NTMK Women"
+    ],
+    "Yenisey Krasnoyarsk (W)": [
+      "Yenisey Women"
+    ]
+  },
+  "XVB0023": {
+    "Barock Volleys MTV Ludwigsburg": [
+      "Ludwigsburg"
+    ],
+    "Berlin RV": [
+      "Berlin Recycling Volleys"
+    ],
+    "Bitterfeld-Wolfen": [
+      "Bitterfeld"
+    ],
+    "Friedrichshafen": [
+      "VfB Friedrichshafen"
+    ],
+    "Giesen Grizzlys": [
+      "Giesen"
+    ],
+    "Karlsruhe": [
+      "SSC Karlsruhe"
+    ],
+    "Netzhoppers KW Bestensee": [
+      "Netzhoppers KW",
+      "Netzhoppers"
+    ],
+    "SVG Lüneburg": [
+      "Luneburg"
+    ],
+    "SWD Powervolleys Duren": [
+      "Duren"
+    ],
+    "TV Rottenburg": [
+      "Rottenburg"
+    ]
+  },
+  "XVB0027": {
+    "AO Kifisias": [
+      "Kifisias"
+    ],
+    "Aris Marmouris": [
+      "Aris Volleyball Club"
+    ],
+    "Kalamata 80": [
+      "Kalamata",
+      "AO Kalamata"
+    ],
+    "Olympiakos": [
+      "Olympiacos S.C."
+    ],
+    "PAOK Thessaloniki": [
+      "P.A.O.K. Thessaloniki"
+    ]
+  },
+  "XVB0032": {
+    "Asterix Kieldrecht (W)": [
+      "Asterix Avo Women"
+    ],
+    "Helchteren (W)": [
+      "Helchteren Women"
+    ]
+  },
+  "XVB0040": {
+    "Leixoes SC (W)": [
+      "LeixõesSC Women"
+    ],
+    "Porto (W)": [
+      "AJM/FC Porto Women"
+    ]
+  },
+  "XVB0049": {
+    "Panvita Pomgrad": [
+      "Pomgrad"
+    ],
+    "Volley Ljubljana": [
+      "ACH Ljubljana"
+    ]
+  },
+  "XVB0051": {
+    "Fino Kaposvar SE": [
+      "Kaposvar SE"
+    ],
+    "MAV Elore SC": [
+      "Mav Elore"
+    ]
+  },
+  "XVB0052": {
+    "Diamant Kaposvar (W)": [
+      "MCM Kaposvari Women"
+    ],
+    "Linamar Bekescsaba (W)": [
+      "Bekescsabai Women"
+    ],
+    "Vasas Obuda Budapest (W)": [
+      "Vasas Women"
+    ]
+  },
+  "XVB0099": {
+    "JTEKT Stings": [
+      "JTEKT"
+    ],
+    "Osaka Blazers Sakai": [
+      "Osaka Sakai"
+    ]
+  },
+  "XVB0100": {
+    "Denso Airybees Women": [
+      "Denso Airybees (W)"
+    ],
+    "NEC Red Rockets Women": [
+      "NEC Red Rockets (W)"
+    ]
+  },
+  "XVB0201": {
+    "Goias": [
+      "Goias EC"
+    ],
+    "SESI": [
+      "Sesi Bauru"
+    ]
+  },
+  "XVB0292": {
+    "Al Ahly (W)": [
+      "Al Ahly Cairo (Women)"
+    ],
+    "NEC Red Rockets (W)": [
+      "NEC Red Rockets (Women)"
+    ],
+    "Osasco (W)": [
+      "Osasco (Women)"
+    ],
+    "Vc Zhetysu (W)": [
+      "Zhetysu (Women)"
+    ]
+  },
+  "XVB0293": {
+    "ACH Volley Ljubljana": [
+      "Volley Ljubljana"
+    ],
+    "Berlin Recycling": [
+      "Berlin RV"
+    ],
+    "Dinamo Bucuresti": [
+      "CS Dinamo Bucuresti"
+    ],
+    "Karlovarsko": [
+      "CEZ Karlovarsko"
+    ],
+    "Maaseik": [
+      "Greenyard Maaseik"
+    ],
+    "Projekt Warsaw": [
+      "Projekt Warszawa"
+    ],
+    "Sir Susa Scai Perugia": [
+      "Perugia Umbria Volley"
+    ],
+    "Tours": [
+      "Tours Volley-Ball"
+    ],
+    "Verona": [
+      "Verona Volley"
+    ]
+  },
+  "XVB0294": {
+    "Mulhouse Women": [
+      "Mulhouse (W)"
+    ],
+    "Opole Women": [
+      "UNI Opole (W)"
+    ]
+  },
+  "XVB0296": {
+    "Herceg Novi (W)": [
+      "Gerceg-Novy (Women)"
+    ],
+    "Zeren Spor (W)": [
+      "Zeren Spor (Women)"
+    ]
+  }
+}

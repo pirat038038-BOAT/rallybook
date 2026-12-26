@@ -111,7 +111,13 @@ LABELS.update({'ASEAN': 'อาเซียน',
  'Zambia': 'แซมเบีย',
  'Zimbabwe': 'ซิมบับเว'})
 FEDERATIONS = {'CEV','FIVB','AVC','NORCECA','CSV','CAVB','MEVZA','BVA','WEVZA','CAVA'}
+LABELS.update({'Bermuda':'เบอร์มิวดา','Burundi':'บุรุนดี','Cape Verde Islands':'กาบูเวร์ดี','Comoros Islands':'คอโมโรส',
+    'Congo':'สาธารณรัฐคองโก','Eswatini':'เอสวาตินี','French Guiana':'เฟรนช์เกียนา','Gabon':'กาบอง','Gambia':'แกมเบีย',
+    'Guinea':'กินี','Guinea-Bissau':'กินีบิสเซา','Lesotho':'เลโซโท','Liechtenstein':'ลิกเตนสไตน์','Niger':'ไนเจอร์',
+    'San Marino':'ซานมารีโน','Sint Maarten':'ซินต์มาร์เติน','South Sudan':'ซูดานใต้','Togo':'โตโก'})
 COUNTRIES = {v:k for k,v in LABELS.items()}
+COUNTRIES.update({'Republic of Ireland':'Ireland','Irak':'Iraq','Congo DR':'DR Congo','Congo (Kinshasa)':'DR Congo',
+                  'Congo (Brazzaville)':'Congo','Hong Kong, China':'Hong Kong'})
 COUNTRIES.update({'Asian':'Asia','United States':'USA','United States of America':'USA',
     'United States / Canada':'USA / Canada','Czech':'Czechia','Czech Republic':'Czechia',
     'Bosnia & Herzegovina':'Bosnia and Herzegovina','Türkiye':'Turkey','UAE':'United Arab Emirates',

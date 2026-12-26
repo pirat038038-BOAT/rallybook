@@ -26,13 +26,14 @@ pages=('index.html','style.css','hub.css','sports-research.html','research-sourc
 assert set(pages)<=required
 basketball=('basketball-center.js','basketball-api/league-master-priority-a.json','basketball-api/hourly-health.json','sports-daily/basketball/2026-12-17.json.gz')
 assert set(basketball[:2])<=required
-plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in (*pages,*basketball)}}
+plan={'origin':'https://rallybook-sports.example.workers.dev','commit':'a'*40,'runId':'123','samples':{p:hashlib.sha256(p.encode()).hexdigest() for p in (*pages,*basketball,'sports-center.html')}}
 seen=[]
 def mock_fetch(origin,route):
  assert origin==plan['origin']
  p=route.split('?')[0];seen.append(p)
  if p=='/api/updates/status':
   return json.dumps({'commit':plan['commit'],'runId':'123','site':origin,'workRequired':False}).encode()
+ if p in ('/football-standings.html','/basketball-center.html'):return b'sports-center.html'
  return p.removeprefix('/api/data/').removeprefix('/').encode()
 v.__globals__['fetch']=mock_fetch
 v(plan)

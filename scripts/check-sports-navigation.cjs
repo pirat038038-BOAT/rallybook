@@ -2,8 +2,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
 const root=path.resolve(__dirname,'../dist'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const ids=['football','tennis','basketball','volleyball','badminton','beachvolleyball','futsal','baseball','hockey','americanfootball','snooker','tabletennis','chess'];
 const home=read('sports-home.html'),center=read('sport-center.html'),nav=read('sports-navigation.js');
+const unified={football:'FB',basketball:'BB',volleyball:'VB'};
+for(const source of [home,center,nav]){
+ assert(!/\b(?:football(?:-standings|-leagues)?|basketball-center|volleyball-league-center)\.html\b|League Center V13/.test(source),'Unretired team sport link');
+ assert(!/\b(?:sports|sport-center)\.html\?sport=(?:football|basketball|volleyball)\b/.test(source),'Old daily or center link');
+}
 for(const id of ids){
- assert(home.includes('href="sport-center.html?sport='+id+'"'),id+' missing homepage link');
+ const target=unified[id]?'sports-center.html?sport='+unified[id]:'sport-center.html?sport='+id;
+ assert(home.includes('href="'+target+'"'),id+' missing homepage link');
  assert(center.includes('<section id="'+id+'" class="center"'),id+' missing center');
  assert(center.includes('<option value="'+id+'"'),id+' missing selector');
  assert(nav.includes("['"+id+"',"),id+' missing shared navigation');
@@ -14,7 +20,11 @@ function check(raw,source){
  if(url.origin!=='https://test.invalid')return;
  const file=url.pathname.startsWith('/api/data/')?url.pathname.slice('/api/data/'.length):url.pathname.slice(1);
  assert(fs.existsSync(path.join(root,file)),source+' -> '+raw+' missing file');
- if(url.hash){const anchor=decodeURIComponent(url.hash.slice(1));assert(read(file).includes('id="'+anchor+'"'),source+' -> '+raw+' missing anchor')}
+ if(file==='sports-center.html'){
+  const sport=url.searchParams.get('sport');
+  assert(Object.values(unified).includes(sport),raw+' invalid sport');
+  if(url.hash)assert(['#overview','#league','#team','#h2h','#odds','#catalog?sport='+sport].includes(url.hash),raw+' invalid center route');
+ }else if(url.hash){const anchor=decodeURIComponent(url.hash.slice(1));assert(read(file).includes('id="'+anchor+'"'),source+' -> '+raw+' missing anchor')}
  if(file==='sport-center.html')assert(ids.includes(url.searchParams.get('sport')),raw+' invalid sport');
  if(file==='sports.html'&&url.searchParams.has('sport'))assert(ids.includes(url.searchParams.get('sport'))&&!['chess','tennis'].includes(url.searchParams.get('sport')),raw+' invalid daily sport');
  checked.add(source+' -> '+raw);

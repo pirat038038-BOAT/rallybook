@@ -228,7 +228,7 @@ function overlay(s,d,base,feedData,target){
  }
  const matched=new Set()
  const rows=base.rows.map(m=>{
-  if(m.date!==d)return m
+  if(m.date!==d||m.sourceStatus==='unconfirmed'||m.sourceStatus==='cancelled'||m.sourceStatus==='postponed')return m
   try{
    const ref=typeof m.eventRef==='string'&&m.eventRef.startsWith(m.code+':')?m.eventRef.split(':')[1]:''
    let candidates=ref?arr(byID.get(ref)).filter(r=>!competition(r,s)||competition(r,s)===m.code):[]
@@ -247,7 +247,7 @@ function overlay(s,d,base,feedData,target){
  // Add newly published events only with confirmed competition, season and member identities.
  for(const r of updates){
   try{
-   if(matched.has(r.id)||r.kickoffConfirmed===false)continue
+   if(matched.has(r.id)||base.sourceIds?.[r.id]||base.moved?.[r.id]||r.kickoffConfirmed===false)continue
    const code=competition(r,s),event=espnID(r,s)
    if(!event||!code||target&&target.code!==code||byID.get(event).length!==1)continue
    const meta=target?.meta||base.leagues?.[code]
@@ -302,5 +302,5 @@ if(typeof module!=='undefined'&&module.exports)module.exports={
   return result.rows.filter(m=>m.ft&&pending.some(p=>p.id===m.id))
  }
 }
-if(typeof window!=='undefined')window.hourly={day,league,invalidate:()=>memory.clear()}
+if(typeof window!=='undefined')window.hourly={day,league,competition,equalTeam,invalidate:()=>memory.clear()}
 })()

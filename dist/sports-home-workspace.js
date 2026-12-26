@@ -1,4 +1,4 @@
-// The fixture board has an independent daily schedule. Research opens on its own page.
+// The three team sports share the daily board with the full sport center.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -6,7 +6,6 @@
   const shortcuts = [$('league-quick'),$('dashboard-quick')].filter(Boolean);
   const centers = new Map();
   for(const a of document.querySelectorAll('#main-sports [data-league]')){
-    a.hash='overview';
     centers.set(a.dataset.league,a.href);
   }
   const gamesDay = $('games-day'), day = $('home-date');
@@ -93,11 +92,13 @@
     for(const quick of shortcuts)if(!quick.hidden&&centers.has(sport)){
       const href=new URL(centers.get(sport));
       href.searchParams.set('day',date);
+      href.hash=quick.id==='league-quick'?'catalog?sport='+href.searchParams.get('sport'):'overview';
       quick.href=href.href;
     }
     $('all-games').hidden=false;
-    $('all-games').href=sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date;
-    $('sport-center').href='sport-center.html?sport='+sport+'&date='+date;
+    const base=centers.has(sport)?centers.get(sport)+'&day='+date:'';
+    $('all-games').href=base||(sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date);
+    $('sport-center').href=base?base+'#overview':'sport-center.html?sport='+sport+'&date='+date;
     status('กำลังโหลดรายการแข่งขัน');
     try {
       const data=await window.RallybookHomeGames.read(sport,date,current.signal);
@@ -112,12 +113,28 @@
         const time=document.createElement('b');
         time.textContent=match.time||'ไม่ระบุเวลา';
         heading.append(time);
-        if(match.competition)heading.append(' · '+match.competition);
+        const game=base&&match.id?base+'&game='+encodeURIComponent(match.id):'';
+        const season=match.seasonRoute;
+        function link(text,href){
+          const a=document.createElement('a');
+          a.textContent=text;
+          a.href=href;
+          return a;
+        }
+        if(match.competition)heading.append(' · ',season?link(match.competition,base+'#competition/'+season):match.competition);
         heading.title=heading.textContent;
         const body=document.createElement('div');
         const a=document.createElement('strong'), b=document.createElement('strong'), score=document.createElement('span');
-        a.textContent=match.a;b.textContent=match.b;
-        score.textContent=match.score||'–';
+        if(game){
+          a.append(link((match.unverifiedSides?'A · ':'')+match.a,season?base+'#team/'+season+'/'+encodeURIComponent(match.a):game+'&side=a'));
+          b.append(link((match.unverifiedSides?'B · ':'')+match.b,season?base+'#team/'+season+'/'+encodeURIComponent(match.b):game+'&side=b'));
+          const detail=link(match.score||'VS',game);
+          detail.setAttribute('aria-label','รายละเอียด '+match.a+' พบ '+match.b+' '+match.score);
+          score.append(detail);
+        }else{
+          a.textContent=match.a;b.textContent=match.b;
+          score.textContent=match.score||'–';
+        }
         score.className='game-score';
         if(!match.score)score.setAttribute('aria-label','ยังไม่มีสกอร์ยืนยัน');
         const state=document.createElement('span');
@@ -157,11 +174,12 @@
     }
     const title=tabs.get(sport).querySelector('strong').textContent;
     $('games-heading').textContent='การแข่งขัน'+title;
+    $('sport-center').textContent=centers.has(sport)?'ภาพรวม →':'ศูนย์กีฬา →';
     for(const quick of shortcuts){
       quick.hidden=!centers.has(sport);
       if(quick.hidden){quick.removeAttribute('href');quick.textContent='';continue;}
       quick.href=centers.get(sport);
-      quick.textContent=quick.id==='league-quick'?'ศูนย์ลีก'+title:'ศูนย์ลีก'+title+' · ตารางคะแนนและ H2H';
+      quick.textContent=quick.id==='league-quick'?'ประเทศและลีก':'ภาพรวม'+title+' · ตารางคะแนนและ H2H';
     }
     standalone.href='sports-research.html?sport='+sport;
     if(updateAddress){
@@ -186,7 +204,13 @@
     day.dispatchEvent(new Event('change',{bubbles:true}));
   });
   day.addEventListener('change',()=>{gamesDay.value=day.value;refresh();});
-  $('games-reload').addEventListener('click',refresh);
+  $('games-reload').addEventListener('click',()=>{
+    if(centers.has(selected)){
+      window.rbArchive?.invalidate();
+      window.hourly?.invalidate();
+    }
+    refresh();
+  });
   function resetDay(){
     if(!document.hidden && day.value!==gamesDay.value){gamesDay.value=day.value;refresh();}
   }
@@ -210,209 +234,18 @@
   });
 })();
 
-// Keep the dashboard, selected filters and scroll position
-// intact while one same-origin league page is open. Ordinary links still work
-// when scripting is disabled or when the visitor requests a separate tab.
+// Resolve old dashboard bookmarks in the same tab, keeping their day and team.
 (() => {
-  'use strict';
-  const pane=document.getElementById('league-pane');
-  if(!pane || window.parent!==window)return;
-  const byId=id=>document.getElementById(id);
-  const view=byId('league-view'), loading=byId('league-loading'), fallback=byId('league-fallback');
-  const exit=byId('league-exit'), back=byId('league-back'), toggle=byId('league-toggle');
-  const links=Array.from(pane.querySelectorAll('[data-pane-sport]'));
-  const names=new Map(links.map(a=>[a.dataset.paneSport,a.textContent.trim()]));
-  const homeTitle=document.title, path='/sports-center.html';
-  let embedded=null, previous=null, current=null, timer=0;
-  const paused=new Set();
-
-  function centerURL(raw){
-    try{
-      const u=new URL(raw,location.href);
-      if(u.origin!==location.origin || u.pathname!==path || u.username || u.password ||
-        !names.has(u.searchParams.get('sport')))return null;
-      return u;
-    }catch{return null;}
-  }
-  function hashFor(u){
-    const query=new URLSearchParams(u.search);
-    query.delete('sport');
-    query.set('view',u.hash.slice(1));
-    return '#center/'+u.searchParams.get('sport')+'?'+query;
-  }
-  function fromHash(){
+  function follow(){
     const route=/^#center\/(FB|BB|VB)(?:\?(.*))?$/.exec(location.hash);
-    if(!route)return null;
-    const u=new URL(path,location.origin);
-    const params=new URLSearchParams(route[2]);
-    u.searchParams.set('sport',route[1]);
-    for(const k of ['day','game'])if(params.get(k))u.searchParams.set(k,params.get(k));
-    u.hash=params.get('view')??'overview';
-    return u;
+    if(!route)return;
+    const target=new URL('sports-center.html',location.href);
+    const old=new URLSearchParams(route[2]);
+    target.searchParams.set('sport',route[1]);
+    for(const k of ['day','game','side'])if(old.get(k))target.searchParams.set(k,old.get(k));
+    target.hash=old.get('view')??'overview';
+    location.replace(target.href);
   }
-  function remember(origin){
-    if(previous)return;
-    const deep=!!fromHash();
-    previous={
-      url:deep?location.pathname+location.search+'#home-dashboard':location.href,
-      state:history.state, origin:origin || document.activeElement,
-      x:window.scrollX,y:window.scrollY,deep, pushed:false
-    };
-  }
-  function label(u){
-    current=u;
-    const sport=u.searchParams.get('sport'),title='ศูนย์ลีก'+names.get(sport);
-    for(const a of links){
-      const dest=new URL(path,location.origin);
-      dest.searchParams.set('sport',a.dataset.paneSport);
-      if(u.searchParams.get('day'))dest.searchParams.set('day',u.searchParams.get('day'));
-      dest.hash='overview';
-      a.href=dest.href;
-      if(a.dataset.paneSport===sport)a.setAttribute('aria-current','true');
-      else a.removeAttribute('aria-current');
-    }
-    embedded.title=title;
-    fallback.href=u.href;
-    document.title=title+' · Rallybook';
-    toggle.textContent=view.hidden?'กลับไปที่'+title:'ย่อ';
-  }
-  function dock(collapsed){
-    if(!embedded)return;
-    pane.classList.toggle('is-docked',collapsed);
-    view.hidden=collapsed;
-    toggle.setAttribute('aria-expanded',String(!collapsed));
-    document.documentElement.classList.toggle('rb-center-active',!collapsed);
-    // Use inert instead of removing the old dashboard or resetting its inputs.
-    if(collapsed){
-      for(const node of paused)node.removeAttribute('inert');
-      paused.clear();
-    }else{
-      for(const node of document.body.children){
-        if(node===pane || node.hasAttribute('inert') || node.tagName==='SCRIPT')continue;
-        node.setAttribute('inert','');
-        paused.add(node);
-      }
-    }
-    label(current);
-  }
-  function restore(){
-    if(!embedded)return;
-    const before=previous;
-    dock(true);
-    clearTimeout(timer);
-    embedded.remove();
-    embedded=null;previous=null;current=null;
-    pane.hidden=true;
-    document.title=homeTitle;
-    if(before.origin?.isConnected)before.origin.focus({preventScroll:true});
-    if(before.deep)byId('home-dashboard')?.scrollIntoView({block:'start'});
-    else window.scrollTo(before.x,before.y);
-  }
-  function close(){
-    if(!embedded)return;
-    const before=previous;
-    restore();
-    // Child navigation can add its own entries to the shared session history.
-    // Never traverse an unknown number of steps to close a nested view.
-    if(before.pushed && !before.childNavigation && history.state?.rbCenter)history.back();
-    else history.replaceState(before.deep ? null : before.state,'',before.url);
-  }
-  function failed(){
-    clearTimeout(timer);
-    loading.hidden=false;
-    loading.textContent='ยังเปิดศูนย์ลีกในหน้านี้ไม่ได้';
-    fallback.hidden=false;
-  }
-  function loaded(frame){
-    if(frame!==embedded)return;
-    let url;
-    try{url=centerURL(frame.contentWindow.location.href);}catch{}
-    if(!url || !frame.contentDocument?.getElementById('layout')){
-      frame.hidden=true;
-      failed();
-      return;
-    }
-    clearTimeout(timer);
-    loading.hidden=fallback.hidden=true;
-    frame.hidden=false;
-    const sync=()=>{
-      if(frame!==embedded)return;
-      let next;
-      try{next=centerURL(frame.contentWindow.location.href);}catch{}
-      if(!next)return;
-      label(next);
-      const hash=hashFor(next);
-      if(hash!==location.hash)history.replaceState(history.state,'',hash);
-    };
-    if(frame.dataset.loaded)previous.childNavigation=true;
-    frame.dataset.loaded='true';
-    const changed=()=>{
-      if(frame!==embedded)return;
-      previous.childNavigation=true;
-      sync();
-    };
-    frame.contentWindow.addEventListener('hashchange',changed);
-    frame.contentWindow.addEventListener('popstate',changed);
-    sync();
-  }
-  function open(url,origin){
-    remember(origin);
-    if(origin){
-      const state={...history.state,rbCenter:true};
-      if(!embedded){
-        history.pushState(state,'',hashFor(url));
-        previous.pushed=true;
-      }else history.replaceState(state,'',hashFor(url));
-    }
-    const change=!embedded || current?.href!==url.href;
-    if(change){
-      clearTimeout(timer);
-      const frame=document.createElement('iframe');
-      frame.hidden=true;
-      frame.addEventListener('load',()=>loaded(frame));
-      frame.addEventListener('error',()=>{if(frame===embedded)failed();});
-      frame.src=url.href;
-      embedded?.remove();
-      embedded=frame;
-      loading.hidden=false;
-      loading.textContent='กำลังเปิดศูนย์ลีก'+names.get(url.searchParams.get('sport'))+'…';
-      fallback.hidden=true;
-      timer=setTimeout(()=>{if(frame===embedded)failed();},18000);
-      view.append(frame);
-    }
-    current=url;
-    pane.hidden=false;
-    dock(false);
-    back.focus({preventScroll:true});
-  }
-  document.addEventListener('click',event=>{
-    if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey ||
-        event.shiftKey || event.altKey)return;
-    const a=event.target.closest?.('a[href]');
-    if(!a || a===fallback || a.hasAttribute('download') || (a.target && a.target!=='_self'))return;
-    const url=centerURL(a.href);
-    if(!url)return;
-    event.preventDefault();
-    open(url,a);
-  });
-  back.addEventListener('click',close);
-  exit.addEventListener('click',close);
-  toggle.addEventListener('click',()=>dock(!view.hidden));
-  pane.addEventListener('keydown',event=>{
-    if(event.key==='Escape' && !event.defaultPrevented)close();
-  });
-  window.addEventListener('message',event=>{
-    if(embedded && event.origin===location.origin && event.source===embedded.contentWindow &&
-       event.data?.type==='rb-center-close')close();
-  });
-  function followLocation(){
-    const link=fromHash();
-    if(link){
-      if(!embedded || hashFor(current)!==location.hash)open(link);
-    }else restore();
-  }
-  window.addEventListener('popstate',followLocation);
-  window.addEventListener('hashchange',followLocation);
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',followLocation,{once:true});
-  else followLocation();
+  window.addEventListener('hashchange',follow);
+  follow();
 })();

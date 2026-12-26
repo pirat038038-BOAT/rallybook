@@ -10,7 +10,25 @@
     "html_handling": "none",
     "not_found_handling": "none",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/sports.html",
+      "/sport-center.html",
+      "/sports-match.html",
+      "/football.html",
+      "/football-leagues.html",
+      "/football-standings.html",
+      "/basketball-center.html",
+      "/volleyball-league-center.html",
+      "/football-league-center.html",
+      "/sports",
+      "/sport-center",
+      "/sports-match",
+      "/football",
+      "/football-leagues",
+      "/football-standings",
+      "/basketball-center",
+      "/volleyball-league-center",
+      "/football-league-center"
     ]
   },
   "durable_objects": {

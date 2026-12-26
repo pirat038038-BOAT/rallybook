@@ -7,6 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPORTS = {'FB':'football','BB':'basketball','VB':'volleyball'}
 
 
+join_daily = runpy.run_path(str(ROOT/'scripts/center-daily.py'))['join']
 canonicalize = runpy.run_path(str(ROOT/'scripts/center-canonical.py'))['canonicalize']
 
 
@@ -84,7 +85,7 @@ def rank_index(dest, sport, prices, candidates):
     # No approximate match, reverse pairing or date-only match is sufficient.
     index = {}
     for month in sorted({x['date'][:7] for x in candidates.values()}):
-        if not re.fullmatch(r'20\d\d-\d\d',month):
+        if not re.fullmatch(r'(?:19|20)\d\d-\d\d',month):
             continue
         path = dest/'months'/(month+'.json.gz')
         if not path.exists():
@@ -141,7 +142,7 @@ def propagate_rank(sport, match, detail, prices, candidates, index, patches):
 def stage_packets(public, additions, odds, capacity):
     dest = public/'center/data'
     days = defaultdict(lambda:defaultdict(list))
-    patches = {}
+    patches, locators, moved, review = {}, {}, {}, {}
     catalogs, summary = {}, {}
     initial = len(list(dest.rglob('*.json.gz')))
     samples = []
@@ -160,10 +161,14 @@ def stage_packets(public, additions, odds, capacity):
         known = set(cat['leagues'])
         seen, used = set(), {}
         packets = defaultdict(dict)
+        finished_index,dates = [],{}
         stats = dict(originalRegistry=base_count,newLeagues=0,newMatches=0,matches=0,finished=0,
                      seasons=0,linkedQuotes=0,linkedMatches=0,timedMatches=0,verifiedRanks=0,verifiedRankMatches=0,primaryRankUpdates=0)
         original_countries = {code:l['country'] for code,l in cat['leagues'].items()}
         canonicalize(cat,new,prices,stats)
+        supplemental,locators[sport],moved[sport],review[sport] = join_daily(public,sport,cat,new,prices,provider_id,stats)
+        for date in locators[sport].keys()|moved[sport].keys()|review[sport].keys():
+            days[date[:7]].setdefault((date,sport),[])
         for row in new['registry']:
             previous = registry.get(row['id'])
             if row['sport'] != sport or row['code'] not in new['leagues'] or (previous and previous.get('code')):
@@ -183,11 +188,17 @@ def stage_packets(public, additions, odds, capacity):
                 if not re.fullmatch(r'\d{4}',y):
                     raise ValueError('Invalid year')
                 key = code+'/'+y
-                fixture = new['seasons'][key] if extra else read(dest/'league'/(key+'.json.gz'))
+                path = dest/'league'/(key+'.json.gz')
+                fixture = new['seasons'][key] if extra else read(path) if path.exists() else dict(
+                    code=code,season=y,asOf=cat['asOf'],label=season['label'],rows=[],clubs={},checked=None,partial=True)
+                if key in supplemental:
+                    fixture['rows'].extend(supplemental[key])
+                    fixture['rows'].sort(key=lambda m:(m['date'],m['utc'] or '~',m['id']))
                 details_file = dest/'details'/(key+'.json.gz')
-                details = {'games':{},'books':{}} if extra else read(details_file)
+                details = {'games':{},'books':{}} if extra or not details_file.exists() else read(details_file)
                 season_new = 0
-                dirty = ranked = False
+                dirty = key in supplemental
+                ranked = False
                 season.update(timed=0, rosters=0, stats=0, ranked=0, priced=0, timelines=0)
                 season['profiles'] = len(fixture.get('clubs') or {})
                 stats['seasons'] += 1
@@ -197,9 +208,15 @@ def stage_packets(public, additions, odds, capacity):
                     seen.add(match['id'])
                     stats['matches'] += 1
                     stats['finished'] += int(bool(match.get('ft')))
+                    if match.get('ft'):
+                        comp = meta['country']+' / '+meta['name']
+                        if meta.get('gender')=='Women':comp+=' · หญิง'
+                        finished_index.append([match['date'],match['home'],match['away'],*match['ft'],
+                            *(match.get('ht') or [None,None]),match['id'],comp,match.get('provider') or 'Rallybook'])
+                    dates[match['id']]=match['date']
                     if not extra and meta['country']!=original_countries[code]:
                         days[match['date'][:7]].setdefault((match['date'],sport),[])
-                    if extra:
+                    if extra or match.get('dailyOnly'):
                         days[match['date'][:7]][(match['date'],sport)].append(match)
                         stats['newMatches'] += 1
                     added = attach(sport,match,details['games'],prices,used)
@@ -234,7 +251,7 @@ def stage_packets(public, additions, odds, capacity):
                 else:
                     if dirty:
                         write(dest/'league'/(key+'.json.gz'),fixture)
-                    if ranked or season_new:
+                    if ranked or season_new or not details_file.exists():
                         write(details_file,details)
             if extra:
                 meta['seen'] = sum(len(packets[meta['pack']][code+'/'+y]['league']['rows']) for y in meta['seasons'])
@@ -243,13 +260,23 @@ def stage_packets(public, additions, odds, capacity):
         stats['registry'] = len(cat['registry'])
         cat['detailDays'] = sorted(detail_days,reverse=True)
         cat['coverage'] = summary[sport] = stats
+        # Derived from the same records as the daily and seasonal boards.
+        refs={source:[date,key] for date,lut in locators[sport].items() for source,key in lut.items()}
+        for date,lut in moved[sport].items():
+            for old,ref in lut.items():refs.setdefault(old,ref)
+        for date,lut in review[sport].items():
+            for old in lut:refs.setdefault(old,[date,old])
+        for old,key in cat['matchAliases'].items():
+            if key in dates:refs[old]=[dates[key],key]
+        write(dest/'refs'/name,refs)
+        write(dest/'history'/name,{'sport':sport,'rows':finished_index,'asOf':cat['asOf']})
         write(dest/'catalog'/name,cat)
         for pack, contents in sorted(packets.items()):
             write(dest/'pack'/(pack+'.json.gz'),contents)
         if packets:
             samples.append('center/data/pack/'+sorted(packets)[0]+'.json.gz')
     for month, additions_by_day in days.items():
-        if not re.fullmatch(r'20\d\d-\d\d',month):
+        if not re.fullmatch(r'(?:19|20)\d\d-\d\d',month):
             raise ValueError('Invalid month')
         path = dest/'months'/(month+'.json.gz')
         data = read(path) if path.exists() else {}
@@ -268,6 +295,14 @@ def stage_packets(public, additions, odds, capacity):
                 if game['id'] in patches:
                     game['rank'],game['rankSource'] = patches[game['id']]
             board['rows'].extend(events)
+            if date in review[sport]:
+                board['review']=review[sport][date]
+            if date in moved[sport]:
+                board['moved']=moved[sport][date]
+            if date in locators[sport]:
+                board['sourceIds']=locators[sport][date]
+                if not set(board['sourceIds'].values()) <= {m['id'] for m in board['rows']}:
+                    raise ValueError('Invalid daily match link '+date)
             board['rows'].sort(key=lambda r:(r.get('utc') or '~',r['id']))
             if len({r['id'] for r in board['rows']}) != len(board['rows']):
                 raise ValueError('Duplicate daily record')

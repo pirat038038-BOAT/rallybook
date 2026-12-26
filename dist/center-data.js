@@ -173,7 +173,7 @@
   return profiles(currentSport,await overlay(currentSport,data,await update))
  }
  async function daily(s,d){
-  if(!/^(FB|BB|VB)$/.test(s)||!/^20\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
+  if(!/^(FB|BB|VB)$/.test(s)||!/^(?:19|20)\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
   const update=changes(s,d)
   const key=d.slice(0,7)
   const month=await cached(months,key,()=>read('data/months/'+key,true),2)
@@ -196,7 +196,12 @@
   if(kind==='details'&&valid(a,b))return dataset('details',a,b,s)
   throw Error('Unknown sports dataset')
  }
- window.rbArchive={daily,catalog,pictures,query,invalidate(){
+ async function resolveGame(s,id){
+  if(!/^(FB|BB|VB)$/.test(s)||!id)return
+  const refs=await cached(bundles,'refs/'+s,()=>read('data/refs/'+s),20)
+  return Object.hasOwn(refs,id)?refs[id]:null
+ }
+ window.rbArchive={daily,catalog,pictures,query,resolveGame,invalidate(){
   for(const map of [months,indexes,packets,bundles])map.clear()
  }}
 })()

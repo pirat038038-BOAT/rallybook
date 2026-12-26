@@ -68,7 +68,7 @@ function makeSummaryCache(limit=8,ttl=120000,clock=Date.now){
  }};
 }
 if(typeof module!=='undefined'&&module.exports){module.exports={tennisIndex,summarize,pathFor,aggregate,detailSummary,detailPath,makeSummaryCache};return}
-const query=new URLSearchParams(location.search),id=query.get('sport'),section=document.getElementById(id||'');if(!section?.classList.contains('center'))return;
+const query=new URLSearchParams(location.search),id=query.get('sport'),section=document.getElementById(id||'');if(!section?.classList.contains('center')||['football','basketball','volleyball'].includes(id))return;
 const path=pathFor(id),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 let selectedDay=validDay(query.get('date'))?query.get('date'):today;
 const panel=document.createElement('section');panel.className='sc-dashboard';panel.setAttribute('aria-label','Dashboard ภาพรวมกีฬา');panel.innerHTML='<h2>Dashboard · ภาพรวมข้อมูล</h2><p role="status"></p><div class="sc-metrics"></div><p class="sc-note">ยอดตามดัชนีหลักที่บันทึกไว้ ไม่รวมข้อมูลเสริม MoviOdds และไม่ใช่จำนวนทั่วโลก · — คือไม่ทราบ</p>';

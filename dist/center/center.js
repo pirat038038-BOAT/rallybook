@@ -41,9 +41,9 @@ q('#navQuery').oninput=filter
 function nav(route,code,season,a,b,round){
  const base=code?'/'+encodeURIComponent(code)+'/'+encodeURIComponent(season):''
  const href=view=>{
-  if(view==='all')return '#tool/all'
   if(view==='day')return '#'
   if(['overview','catalog','database','saved','archive'].includes(view))return '#'+view
+  if(view==='results'&&!code)return '#archive'
   if(['results','upcoming'].includes(view))return '#league'+base+'?view='+(view==='results'?'past':'next')
   let extra=''
   if(['team','h2h','research','players'].includes(view)&&a)extra='/'+encodeURIComponent(a)+(view==='h2h'&&b?'/'+encodeURIComponent(b):'')
@@ -162,7 +162,7 @@ function coverage(c,k){
  const path="/sports-center.html?sport="+k+"&day="+day
  const n=v=>Number(v||0).toLocaleString('en')
  return `<section class="rb-stats"><a href="${path}#catalog"><small>${sports[k]} · รายการที่มีข้อมูลแข่ง</small><strong>${n(c.leagues)}</strong><span>ค้นหาลีกและประเทศ ›</span></a>
- <a href="${path}#league?view=past"><small>ผลจบการแข่งขัน</small><strong>${n(c.finished)}</strong><span>จาก ${n(c.matches)} นัดในคลัง</span></a>
+ <a href="${path}#archive"><small>ผลจบการแข่งขัน</small><strong>${n(c.finished)}</strong><span>จาก ${n(c.matches)} นัดในคลัง</span></a>
  <a href="${path}#odds"><small>นัดที่มีเวลาบันทึกราคา</small><strong>${n(c.timedMatches)}</strong><span>ดูประวัติราคา ›</span></a></section>`
 }
 function overview(container,reports){
@@ -172,15 +172,15 @@ function overview(container,reports){
  const url='/sports-center.html?sport='+k+'&day='+day
  const list=rep?.rows||[],n=list.filter(m=>m.ft).length,live=list.filter(m=>classify(m)===1).length
  return `<article class="card"><h2>${ball(k)} ${sports[k]}</h2>
- <a class="total-link" href="${url}">ดูผลและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
+ <a class="total-link" href="${url}">ดูผลรายวันและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
  <div class="quick-topics"><a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
- <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
- <a href="${url}#catalog?sport=${k}&amp;connected=yes">ฐานข้อมูล</a><a href="${url}#archive">คลังประวัติทั่วโลก</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a><a href="${url}#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
+ <a href="${url}#archive">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
+ <a href="${url}#catalog?sport=${k}&amp;connected=yes">ฐานข้อมูล</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
  ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage,k):'').join('')}
- <h2 class="topic">คู่แข่งขันในศูนย์ลีก</h2>
- ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<a class="mini-game" href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><small>${time(m.utc)}</small><span>${esc(m.home)}</span><b>${digits(m.ft||m.live)}</b><span>${esc(m.away)}</span></a>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
+ <h2 class="topic">การแข่งขันรายวัน</h2>
+ ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<div class="mini-game"><small>${time(m.utc)}</small><a href="/sports-center.html?sport=${k}&amp;day=${day}${teamPath(m,m.home)}">${esc(m.home)}</a><a href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><b>${digits(m.ft||m.live)}</b></a><a href="/sports-center.html?sport=${k}&amp;day=${day}${teamPath(m,m.away)}">${esc(m.away)}</a></div>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
 }
 function quality(node,games,map,l,info){
  const n=games.length,items=games.map(m=>{

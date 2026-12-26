@@ -68,7 +68,7 @@
     const table = new Map()
     const finals = []
     for (const m of games) {
-      if (m.knockout) continue
+      if (m.dailyOnly || m.knockout) continue
       for (const t of [m.home, m.away]) {
         if (!table.has(t)) table.set(t, blank(t))
       }
@@ -104,7 +104,7 @@
   if(!games.some(m=>m.ft&&end(m)>cutoff))return
   const groups=new Map()
   for(const m of games){
-   if(m.knockout||!m.group&&kind!=='League')continue
+   if(m.dailyOnly||m.knockout||!m.group&&kind!=='League')continue
    const key=m.group||'all'
    if(!groups.has(key))groups.set(key,[])
    groups.get(key).push(m)

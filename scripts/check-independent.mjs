@@ -7,7 +7,7 @@ assert.equal(assetPath('/'),'/index.html');assert.equal(assetPath('/season-2025/
 for(const p of ['/../secret.json','/.env.json','/api/a.json','/server/a.js','/a/%2e%2e/b.json','/x%5cy.json','//x.json'])assert.equal(assetPath(p),null);
 assert.equal(await (await call('/api/data/daily/index.json?x=1')).text(),'/daily/index.json');
 assert.equal((await call('/api/data/daily/dates/2026-11-27.json.gz')).headers.get('content-type'),'application/gzip');
-assert.equal(await (await call('/sports?sport=football')).text(),'/sports.html');
+assert.equal((await call('/sports?sport=football')).headers.get('location'),origin+'/sports-center.html?sport=FB#day');
 assert.equal((await call('/missing')).status,404);assert.equal((await call('/api/updates/start','POST')).status,405);assert.equal((await call('/api/updates/manifest')).status,404);
 const status=await (await call('/api/updates/status')).json();assert.equal(status.commit,commit);assert.equal(status.workRequired,false);assert.equal(status.status,'served');assert.equal(await (await call('/api/updates/status','HEAD')).text(),'');
 console.log('PASS independent read-only routes, gzip, release identity, missing files and path protection.');

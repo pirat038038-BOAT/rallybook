@@ -94,3 +94,17 @@ header .wrap{height:68px}
 .mc .clubmark:not([src]){visibility:hidden}
 @media(max-width:1090px){.rb-index article.card{grid-template-columns:1fr;gap:12px}}
 @media(max-width:440px){.rb-index article.card{padding:12px}.rb-counts{gap:3px}.rb-counts small{font-size:10px}}
+
+.daily-hint{font-size:13px;color:#48675c;margin:4px 0 13px}
+#board .match{cursor:pointer;align-items:center}
+#board .match .team,.mini-game a{font-weight:600;color:#174639;overflow-wrap:anywhere}
+#board .match .team:hover,.mini-game a:hover{color:#007761;text-decoration:underline}
+#board .match .score{min-height:36px;padding:5px 2px;background:#e4f4ed;border-radius:8px;color:#075e4c}
+#board .match .score.scheduled{background:#f2f6f4;color:#4d6a60}
+#board .match.live .score{color:#b51a42;background:#fff0f4}
+#board .match .score:hover{background:#ccebe0}
+#board .match .status{overflow-wrap:anywhere}
+#filters{flex-wrap:wrap}
+.mini-game a:nth-child(2){text-align:right}
+.mini-game a:nth-child(3){text-align:center}
+@media(max-width:760px){#filters{gap:3px}#filters button{padding:8px 5px}#board .match .status{align-self:start;font-size:11px}}

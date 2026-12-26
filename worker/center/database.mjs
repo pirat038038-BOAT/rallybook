@@ -6,7 +6,7 @@ import {combineFacts,enrich,plan,historicalDay} from './jobs.mjs'
 const {fixtureIndex,temporary,resolveSeason}=fixtures
 const sports=['FB','BB','VB'], dayMs=86400000
 const dateOf=stamp=>new Date(stamp+25200000).toISOString().slice(0,10)
-const dateValid=s=>/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
+const dateValid=s=>/^(?:19|20)\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
 const json=(x,status=200)=>Response.json(x,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}})
 const absent=()=>json({error:'Not found'},404)
 const catalogs=new Map()
@@ -18,7 +18,7 @@ async function read(env,path,optional=false){
  if(data[0]===31&&data[1]===139)return new Response(new Response(data).body.pipeThrough(new DecompressionStream('gzip'))).json()
  return JSON.parse(new TextDecoder().decode(data))
 }
-async function catalog(env,s){
+export async function catalog(env,s){
  const prev=catalogs.get(s)
  if(prev&&Date.now()-prev.at<600000)return prev.value
  const value=await read(env,'catalog/'+s)
@@ -166,7 +166,7 @@ export async function sportAPI(request,env,ctx){
   if(!env.SPORT_CENTER)return json({offline:true},503)
   return getStub(env,status[1]).fetch('https://center/'+status[1]+'/status')
  }
- const updates=path.match(/^\/api\/center-state\/(FB|BB|VB)\/(20\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
+ const updates=path.match(/^\/api\/center-state\/(FB|BB|VB)\/((?:19|20)\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
  if(updates){
   const s=updates[1]
   let key=updates[2]
@@ -179,7 +179,7 @@ export async function sportAPI(request,env,ctx){
  }
  const index=path.match(/^\/api\/catalog\/(FB|BB|VB)$/)
  if(index)return json(await catalog(env,index[1]))
- const day=path.match(/^\/api\/day\/(FB|BB|VB)\/(20\d\d-\d\d-\d\d)$/)
+ const day=path.match(/^\/api\/day\/(FB|BB|VB)\/((?:19|20)\d\d-\d\d-\d\d)$/)
  if(day&&dateValid(day[2])){
   const [,s,d]=day
   const [base,cat,patch]=await Promise.all([daily(env,s,d),catalog(env,s),changes(env,s,d,ctx)])

@@ -40,7 +40,7 @@
   let chosen=teams.includes(options.get('team'))?options.get('team'):''
   let mode=Object.hasOwn(labels,options.get('status'))?options.get('status'):'all'
   const expanded=new Set()
-  const hasTable=games.some(m=>!m.knockout&&(m.group||league.kind==='League'))
+  const hasTable=games.some(m=>!m.dailyOnly&&!m.knockout&&(m.group||league.kind==='League'))
   const links=[...(hasTable?[['league','ตารางคะแนน']]:[]),['team','รายทีม'],['h2h','H2H'],['players','ผู้เล่น'],['odds','อัตราต่อรอง'],['research','วิเคราะห์ย้อนหลัง'],['quality','ความครบถ้วน']]
   const nav=links.map(([key,label])=>{
    const href=path(key,code,year)
@@ -64,7 +64,7 @@
   const panel=root.querySelector('.rs-season'),counts=panel.querySelector('.rs-counts'),lists=panel.querySelector('.rs-panels')
   const anchor=t=>`<a href="${esc(path('team',code,year,t))}">${center.badge(t,code)}<span>${esc(t)}</span></a>`
   const stamp=m=>checked(m.checkedAt||m.observed?.checkedAt||m.updatedAt)
-  const details=m=>m.ft?'จบแล้ว':m.live?m.clock||'สด':matchStatus(m)==='next'?'รอแข่ง':'รอผล'
+  const details=m=>m.ft?'จบแล้ว':m.live?m.clock||'สด':({postponed:'เลื่อนแข่ง',cancelled:'ยกเลิก',unconfirmed:'รอยืนยัน'})[m.sourceStatus]||(matchStatus(m)==='next'?'รอแข่ง':'รอผล')
   const row=({m,i})=>{
    const value=m.ft||m.live
    const vs=path('h2h',code,year,m.home,m.away)

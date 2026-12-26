@@ -4,7 +4,7 @@ const root=$('#explore'), menu=$('#views'), links={day:'ผลรายวัน
 const kinds={League:'ลีก',Cup:'ถ้วย',Tournament:'ทัวร์นาเมนต์',Friendly:'กระชับมิตร'}, genders={Men:'ชาย',Women:'หญิง',Unknown:'ไม่ระบุ',Mixed:'ผสม'}
 const regions={Unknown:'ไม่ระบุ',Europe:'ยุโรป',Asia:'เอเชีย','North America':'อเมริกาเหนือ','South America':'อเมริกาใต้',Oceania:'โอเชียเนีย',Africa:'แอฟริกา',World:'โลก',Americas:'อเมริกา',ASEAN:'อาเซียน','Europe / Asia':'ยุโรป / เอเชีย'}
 Object.assign(country,{Unknown:'ไม่ระบุประเทศ','USA / Canada':'สหรัฐฯ / แคนาดา',Canada:'แคนาดา',Mexico:'เม็กซิโก',Netherlands:'เนเธอร์แลนด์',China:'จีน',Portugal:'โปรตุเกส',Korea:'เกาหลี',Argentina:'อาร์เจนตินา',Belgium:'เบลเยียม',Turkey:'ตุรกี',Scotland:'สกอตแลนด์',Indonesia:'อินโดนีเซีย',Vietnam:'เวียดนาม','South Korea':'เกาหลีใต้',World:'นานาชาติ',Malaysia:'มาเลเซีย'})
-const venueNames={all:'ทุกสนาม',home:'เหย้า',away:'เยือน',neutral:'สนามกลาง'}
+const venueNames={all:'ทุกสนาม',home:'เหย้า',away:'เยือน',neutral:'สนามกลาง',unknown:'ไม่ระบุเหย้าเยือน'}
 const uniq=a=>[...new Set(a.filter(Boolean))]
 const encode=x=>encodeURIComponent(x), decode=x=>{try{return decodeURIComponent(x)}catch{return ''}}
 const url=(...args)=>'#'+args.map(encode).join('/')
@@ -77,7 +77,7 @@ function ladder(games,l,q){
 }
 const side=(m,t=a)=>m.home===t?0:1
 const result=m=>m.ft[side(m)]===m.ft[1-side(m)]?'D':m.ft[side(m)]>m.ft[1-side(m)]?'W':'L'
-const venue=m=>m.neutral?'neutral':side(m)?'away':'home'
+const venue=m=>m.unverifiedSides?'unknown':m.neutral?'neutral':side(m)?'away':'home'
 const rank=(m,i)=>{
  const proof=m.rankSource?.[i]
  if(!proof)return Number(m.rank?.[i])||'–'
@@ -142,15 +142,16 @@ async function view(){
  const ticket=++turn
  if(modal.open)modal.close()
  let [parts,params]=location.hash.slice(1).split('?'),[tab,k,y,t,u]=parts.split('/').map(decode)
- if(tab==='tool'&&['tables','leagues'].includes(k)){
-  tab=k==='tables'?'league':'catalog';k=''
+ if(tab==='tool'){
+  tab=({tables:'league',leagues:'catalog',base:'overview'})[k]||'day';k=''
   history.replaceState(history.state,'',url(tab)+(params?'?'+params:''))
  }
  const options=new URLSearchParams(params)
- route=tab==='tool'?'tool':Object.hasOwn(links,tab)?tab:'day'
+ if(tab==='league'&&!k&&options.get('view')==='past'){tab='archive';history.replaceState(history.state,'','#archive')}
+ route=Object.hasOwn(links,tab)?tab:'day'
  page=0
- if(!k||['catalog','database','overview','archive','tool','day'].includes(route))rbDirectory.current()
- if(['catalog','database','overview','archive','tool','day'].includes(route)){code='';year='';a='';b=''}
+ if(!k||['catalog','database','overview','archive','day'].includes(route))rbDirectory.current()
+ if(['catalog','database','overview','archive','day'].includes(route)){code='';year='';a='';b=''}
  nav()
  root.hidden=route==='day';$('#daily').hidden=!root.hidden
  if(route==='day'){if(location.hash)history.replaceState(null,'',link());if(ticket>1||!rows.length&&serial===0)load();return}
@@ -158,7 +159,6 @@ async function view(){
  root.innerHTML=empty('กำลังโหลด'+links[route]+'…')
  $('#summary').innerHTML='';$('h1').textContent=links[route];$('#sub').textContent=sports[sport]
  try{
-  if(route==='tool')return rbWorkspace.drawTool(k)
   if(route==='archive'){
    hero('คลังประวัติทั่วโลก','ผลและรายการย้อนหลัง · '+sports[sport],[])
    root.innerHTML='<div id="archiveContent"></div>'
@@ -170,7 +170,6 @@ async function view(){
    const reports=await Promise.all((combined?[sport,...Object.keys(sports).filter(k=>k!==sport)]:[sport]).map(k=>Promise.all([k,get('/api/day/'+k+'/'+day).catch(()=>null),get('/api/catalog/'+k).catch(()=>null)])))
    if(ticket!==turn)return
    const all=reports.flatMap(([,r])=>r?.rows||[])
-   showDailyTotal(reports[0][1])
    hero(combined?'ภาพรวมทั้ง 3 กีฬา':'ภาพรวม'+sports[sport],'เฉพาะรายการในศูนย์ลีก · เวลาไทย',[[all.length,'ทั้งหมด'],[all.filter(m=>classify(m)===1).length,'กำลังแข่ง'],[all.filter(m=>m.ft).length,'จบแล้ว']])
    center.overview(root,reports)
    root.querySelector('.today-head').insertAdjacentHTML('beforeend',combined?'<a class="compare" href="#overview">เฉพาะ'+sports[sport]+'</a>':'<a class="compare" href="#overview?scope=all">ภาพรวมทั้ง 3 กีฬา</a>')
@@ -184,7 +183,9 @@ async function view(){
   if(route==='catalog'||route==='database'){
    await rbDirectory.load()
    if(ticket!==turn)return
-   return rbDirectory.directory(root,hero,k,options,route==='database')
+   rbDirectory.directory(root,hero,k,options,route==='database')
+   rbSnapshots.mount(root.querySelector('.ct-filter'),{sport:$('#ct-game').value==='all'?sport:$('#ct-game').value})
+   return
   }
   const alias=k&&Object.hasOwn(book.leagueAliases||{},k)?book.leagueAliases[k]:null
   if(alias){
@@ -205,7 +206,9 @@ async function view(){
   if(route==='competition'){
    a='';b='';nav()
    hero(l.name,[sports[sport],info(l),l.seasons[year].label].join(' · '),[[teams.length,'ทีม'],[ys.length,'ฤดูกาล']])
-   return rbSeason.render(root,{sport,code,year,league:l,data,day})
+   rbSeason.render(root,{sport,code,year,league:l,data,day})
+   rbSnapshots.mount(root.querySelector('.rs-tools'),{sport,code,year,league:l,teams})
+   return
   }
   if(['players','odds','saved','quality','research'].includes(route)){
    const played=games.filter(m=>m.ft).length
@@ -246,11 +249,11 @@ async function view(){
    return window.markets.page(target,games,map,route)
   }
   const focus=route!=='league',vs=route==='h2h',groups=uniq(games.filter(m=>!m.knockout).map(m=>m.group).filter(Boolean)).sort()
-  const hasTable=!!(groups.length||l.kind==='League'&&games.some(m=>!m.knockout))
+  const hasTable=!!(groups.length||l.kind==='League'&&games.some(m=>!m.knockout&&!m.dailyOnly))
   a=teams.includes(t)?t:teams[0]
   const last=games.filter(m=>m.ft&&(m.home===a||m.away===a)).at(-1)
   b=teams.includes(u)&&u!==a?u:last?(last.home===a?last.away:last.home):teams.find(v=>v!==a)
-  round=options.get('view')==='next'?'next':!focus&&hasTable&&options.get('view')!=='past'?'table':games.some(m=>m.ft)||options.get('view')==='past'?'past':'next'
+  round=options.get('view')==='next'?'next':!focus&&hasTable&&options.get('view')!=='past'?'table':games.some(m=>m.ft&&(!focus||[m.home,m.away].includes(a)&&(!vs||[m.home,m.away].includes(b))))||options.get('view')==='past'?'past':'next'
   group=groups.includes(options.get('group'))?options.get('group'):groups[0]||''
   const stored=formState.get(code)||{}
   limit=['0','5','10','15','20','25'].includes(options.get('n'))?options.get('n'):stored.n||'10'
@@ -260,7 +263,8 @@ async function view(){
   hero(vs?'H2H · '+sports[sport]:focus?a:l.name,[focus?l.name:'',info(l),l.seasons[year].label].filter(Boolean).join(' · '),[[teams.length,'ทีมในรายการ'],[n,'จบแล้ว'],[games.length-n,'ยังไม่จบ']])
   nav()
   root.innerHTML=configure(l,ys,teams,hasTable,groups)
-  if(l.partial)$('#result').insertAdjacentHTML('beforebegin','<p class="scope cover-note">ข้อมูลจากรายการรายวัน · ครอบคลุมเฉพาะนัดที่บันทึกได้ อันดับและสถิติเป็นค่าคำนวณจากนัดเหล่านี้</p>')
+  if(route==='league')rbSnapshots.mount(root.querySelector('.config'),{sport,code,year,league:l,teams})
+  if(l.partial||l.seasons[year].dailyAdded)$('#result').insertAdjacentHTML('beforebegin','<p class="scope cover-note">ข้อมูลจากรายการรายวัน · ครอบคลุมเฉพาะนัดที่บันทึกได้ อันดับคำนวณจากผลในลีกที่ยืนยันแล้ว ไม่นำนัดเพิ่มเติมที่รอตรวจสอบมาคิดคะแนน</p>')
   if(route==='team'&&Object.hasOwn(data.clubs||{},a))$('#result').insertAdjacentHTML('beforebegin',club(data.clubs[a],l))
   if(route==='team')window.rbClub.insert($('#result'),{sport,code,year,league:l,rows:games,team:a,clubs:data.clubs})
   function toHash(){
@@ -350,12 +354,6 @@ window.rbAuto.start({sport,catalog:()=>book||rbArchive.catalog(sport),async refr
  }
  center.invalidate(release)
  if(route==='day')return load(true)
- if(route==='tool'){
-  if(!release)return
-  const doc=root.querySelector('iframe')?.contentDocument
-  const refresh=doc?.getElementById('sports-refresh')
-  if(refresh){refresh.click();return}
- }
  await view()
  return !root.querySelector('#again,#tryDetails')
 }})
