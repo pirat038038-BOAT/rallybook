@@ -45,12 +45,18 @@ assert.ok(html.includes('sports-daily.js?v='));count++;
      assert.equal(cells.length,h.length,sport+' column alignment');count++;
      assert.ok(cells[h.indexOf('ราคา A')].includes('1.50'));count++;
      assert.ok(cells[h.indexOf('ราคา B')].includes('2.50'));count++;
-     if(showDraw){assert.ok(cells[h.indexOf('ราคา X')].includes('3.00'));count++;}
+     const hasDraw=showDraw&&sport!=='basketball';
+     assert.equal(h.includes('ราคา X'),hasDraw);count++;
+     if(sport==='basketball'){
+       assert.ok(h.includes('Win % ทีมA')&&h.includes('Win % ทีมB'));
+       assert.ok(!h.some(label=>label.startsWith('เสมอ ทีม')));count+=2;
+     }
+     if(hasDraw){assert.ok(cells[h.indexOf('ราคา X')].includes('3.00'));count++;}
      for(const value of [null,undefined,NaN,Infinity,-Infinity,0,1,-2,'2.5']){
        const bad={...fixture,prices:[value,value],priceInfo:{...fixture.priceInfo,draw:value}};
        assert.ok(actual.priceCell(bad,0,sport).includes('sports-unknown'));count++;
        assert.ok(actual.teamPrice(bad,1,sport).includes('sports-unknown'));count++;
-       if(showDraw){const draw=actual.rowCells(bad,sport,showDraw)[h.indexOf('ราคา X')];
+       if(hasDraw){const draw=actual.rowCells(bad,sport,showDraw)[h.indexOf('ราคา X')];
          if(sport==='football')assert.ok(draw.includes('sports-unknown')&&draw.includes('ยังไม่มีราคาเสมอยืนยัน'));
          else assert.equal(draw,'—');count++;}
      }
