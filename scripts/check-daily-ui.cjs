@@ -1623,3 +1623,26 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert(api.dailyRankReviewHTML([linked]).includes('data-rank-study="lta-tennis-878"'));
  assert.strictEqual(api.dailyRankReviewHTML([]),'');
 }
+
+// A same-edition team roster supplies profile links only. It cannot carry
+// match statistics or prices from a different fixture.
+{
+ const day='2026-12-24',id='mo-tennis-412-aaaa',start=day+'T06:00:00Z';
+ const raw={id,date:day,start,time:'13:00',competition:'W35 Example WD',a:'West/North',b:'South/East',provider:'MoviOdds'};
+ const row=api.supplementalTennisRow(raw,day,'MoviOdds');
+ const entry={ids:['west','north',null,null],date:day,start,title:raw.competition,
+  a:raw.a,b:raw.b,gender:'women',draw:'doubles'};
+ const bind=patch=>api.bindDailyProfiles(row,{byName:{},byId:{west:'women',north:'women'},
+  sourceMembers:{[day+'|'+id]:{...entry,...patch}},cards:{west:{ranks:{doubles:{date:day,rank:123}}}}});
+ const linked=bind({}),html=api.supplementalTennisCells(linked);
+ assert.strictEqual((html.match(/data-daily-profile/g)||[]).length,2);
+ assert.strictEqual((html.match(/data-player-search/g)||[]).length,2);
+ assert(html.includes('source=rb%3Anorth')&&html.includes('fixture='+id+'&amp;side=a&amp;member=1'));
+ assert.strictEqual(linked.a.members[0].localRank,null);
+ assert(!html.includes('#123'));
+ for(const patch of [{a:raw.b,b:raw.a},{date:'2026-12-23'},{start:day+'T07:00:00Z'},
+   {title:'W35 Different WD'},{gender:'men'},{draw:'singles'},{ids:['west','west',null,null]}]){
+  assert(!api.supplementalTennisCells(bind(patch)).includes('data-daily-profile'));
+ }
+ console.log('PASS exact Daily source listing, side/member links, conflicting roster, unlinked search and rank isolation');
+}
