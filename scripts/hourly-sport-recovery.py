@@ -208,6 +208,10 @@ def football_future_row(row, reports, stamp):
 
 
 def badminton_board_receipt(report, day, now):
+    if isinstance(report, dict) and report.get('provider') == 'AiScore':
+        if RECEIPTS['aiscore_receipt'](report, day, now):
+            return 'AiScore', report['matches']
+        return None
     # Persist the actual dated collector evidence, never a timestamp from
     # publication, a cached observation, or a per-fixture detail response.
     if isinstance(report, dict) and report.get('provider') == 'Badminton API':
@@ -302,7 +306,7 @@ def verified_row(row, sport, day, providers, now):
     provider = row.get('provider')
     url = urlsplit(row['source']) if isinstance(row.get('source'), str) else None
     a, b = native_key(sport, row, 'a'), native_key(sport, row, 'b')
-    if provider == 'AiScore' and sport != 'basketball':
+    if provider == 'AiScore' and sport not in ('basketball', 'badminton'):
         return False
     if provider == 'SportsAPI':
         if (sport != 'badminton' or not re.fullmatch('sportsapi-badminton-[1-9][0-9]*', str(row.get('id')))
@@ -380,6 +384,8 @@ def fill_periods(sport, old, new, result):
     evidence = dict(result.get('fieldEvidence') or {})
     if not all(len(side)==len(parts) and None not in side for side in existing):
         result['periodScores'] = new['periodScores']
+        if sport == 'badminton' and new.get('provider') == 'AiScore' and new.get('gamePointTarget'):
+            result.update(gamePointTarget=new['gamePointTarget'], bestOf=new['bestOf'])
         evidence['periodScores'] = supplied
         result['fieldEvidence'] = evidence
     if sport != 'basketball' or result.get('halfScores') or result.get('halfScoreBasis'):
@@ -475,6 +481,9 @@ def integrate(old, new, sport=None):
         if old is None:
             return None
     elif any(old.get(key) != new.get(key) for key in ('gender', 'discipline')):
+        return None
+    if sport == 'badminton' and new.get('provider') == 'AiScore' and any(
+            old.get(k) != new.get(k) for k in ('source', 'sourceLeagueId', 'aMemberIds', 'bMemberIds')):
         return None
     def contexts(row):
         return {c['tableKey'] for c in (row.get('sourceContexts') or []) if isinstance(c,dict)
@@ -583,7 +592,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         reports.extend(r for r in football_reports(meta, day, stamp) if r.get('sourceBoardDate'))
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
-    if sport != 'basketball':
+    if sport not in ('basketball', 'badminton'):
         proven_reports = [r for r in proven_reports if r.get('provider') != 'AiScore']
     providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
     crossings = set()
@@ -624,6 +633,10 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     recovered, advanced = {}, {}
     review = []
     for mid, row in new.items():
+        if (sport == 'badminton' and row.get('provider') == 'AiScore'
+                and not RECEIPTS['aiscore_bound'](row, proven_reports)):
+            withheld += 1
+            continue
         if row.get('provider') == 'BWF import' and mid not in approved:
             withheld += 1
             continue
@@ -656,7 +669,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             withheld += 1
             continue
         if sport == 'badminton' and prev is None:
-            hit = next((r for r in merged.values() if RECEIPTS['collision'](row, r)), None)
+            hit = next((r for r in merged.values() if RECEIPTS['collision'](row, r)
+                        and not RECEIPTS['separate_aiscore_rubbers'](row, r, proven_reports)), None)
             if hit:
                 # Do not duplicate a scheduled row even if a new provider
                 # reverses sides, partner order or supplies another round.
@@ -765,6 +779,8 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                                  for p in sorted({r['provider'] for r in merged.values()})}
         doc['matches'].sort(key=lambda r: r.get('time') or '99:99')
     if sport == 'badminton':
+        doc['providerCounts'] = {p: sum(r['provider'] == p for r in doc['matches'])
+                                 for p in sorted(set(prior.get('providerCounts', {})) | {r['provider'] for r in doc['matches']})}
         doc['sourceHealth'] = proven_reports
         doc['fixtureReview'] = review[:100]
         doc['sourcePipeline'] = [dict(item) for item in candidate.get('sourcePipeline', [])]
@@ -889,6 +905,7 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
     sampled = None
+    cooldown_changed = False
     assets, status = {}, {'checkedAt': now.isoformat(), 'mode': 'independent_hourly_recovery',
                           'tennis': outage, 'sports': {}}
     for sport in SPORTS:
@@ -913,7 +930,7 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 if sampled and sampled not in days:
                     days.append(sampled)
         yesterday = (today - dt.timedelta(days=1)).isoformat()
-        if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') == 'Badminton API'
+        if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') in ('Badminton API', 'AiScore')
                                        and badminton_board_receipt(r, yesterday, now) for r in meta.get('sources', [])):
             days.append(yesterday)
         for day in days:
@@ -951,12 +968,28 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
             last = instant(old_meta.get('lastAttemptAt'))
             if not last or last < instant(stamp):
                 new_meta['lastAttemptAt'] = stamp
+        if sport == 'badminton':
+            # Carry only a newly observed denial, never shorten an existing pause.
+            cooldown = meta.get('publicAiScoreCooldown') or {}
+            if isinstance(cooldown, dict) and cooldown.get('reason') == 'http_403':
+                denied, until = instant(cooldown.get('deniedAt')), instant(cooldown.get('retryAt'))
+                saved = old_meta.get('publicAiScoreCooldown')
+                old_until = instant(saved.get('retryAt')) if isinstance(saved, dict) else None
+                if (denied and until and denied <= now < until and until-denied == dt.timedelta(hours=6)
+                        and (not old_until or old_until < until)):
+                    new_meta['publicAiScoreCooldown'] = {k: cooldown[k] for k in ('reason','deniedAt','retryAt')}
+                    cooldown_changed = True
+            if any(v.get('state') == 'recovered' for v in outcomes.values()):
+                stamps = [v['observedAt'] for v in outcomes.values() if v.get('state') == 'recovered']
+                latest = max(stamps, key=instant)
+                if not instant(old_meta.get('lastAttemptAt')) or instant(old_meta['lastAttemptAt']) < instant(latest):
+                    new_meta.update(lastAttemptAt=latest, connectionStatus='partial')
         if new_meta != old_meta:
             prior['sports'][sport] = new_meta
         if history != initial_history:
             assets[history_path] = gzip.compress(encoded(history), mtime=0)
     # A failed rotating slot consumes its turn without changing any fixture clock.
-    if assets or sampled:
+    if assets or sampled or cooldown_changed:
         assets[INDEX] = encoded(prior)
         assets[HEALTH] = encoded(status)
     return assets, status

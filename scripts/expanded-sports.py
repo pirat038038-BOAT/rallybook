@@ -2,7 +2,7 @@
 import concurrent.futures,datetime as dt,gzip,hashlib,json,math,pathlib,re,runpy,threading,time,urllib.request,urllib.error,urllib.parse,email.utils
 from lxml import html
 from zoneinfo import ZoneInfo
-ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
+ROOT=pathlib.Path(__file__).resolve().parents[1];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));TZ=ZoneInfo('Asia/Bangkok');AI='https://www.aiscore.com';BETA='https://stats.betapilive.com';SPORT_IDS={'football':1,'basketball':3,'volleyball':6,'badminton':16};AI_IDS={'football':1,'basketball':2,'volleyball':10,'badminton':24};HTTP_LIMIT=threading.BoundedSemaphore(8);CACHE=pathlib.Path('/tmp/rally-expanded-sports');CACHE.mkdir(exist_ok=True)
 SOURCE_STATE=ROOT/'data/sports-source-backoff.json';SOURCE_LOCK=threading.Lock();BETA_WIRE_LOCK=threading.Lock();SOURCE_ERRORS={}
 def source_state():return json.loads(SOURCE_STATE.read_text()) if SOURCE_STATE.exists() else {}
 def save_source_state(state):
@@ -76,6 +76,151 @@ def outcome(sport,status,scores,explicit=None):
  if explicit in (1,2) and winner!=explicit:return 'unconfirmed',None
  return status,winner
 
+def badminton_aiscore_result(row,match,link):
+ # Public FT, winner marker, native status, aggregate and individual
+ # games must agree. An awarded tie or a walkover isn't a played final.
+ container=link.getparent()
+ labels=container.xpath('./div[contains(concat(" ",normalize-space(@class)," ")," status ")]')
+ label=text(labels[0]) if len(labels)==1 else ''
+ row.update(status='unconfirmed',statusDetail=label,winner=None,score=[None,None],periodScores=[[],[]])
+ ms=match.get('matchStatus')
+ if type(ms) is not int or len(labels)!=1:return
+ if ms in (2,3) and dt.datetime.fromisoformat(row['start'])>dt.datetime.fromisoformat(row['checkedAt']):return
+ if re.search('postp|suspend',label,re.I):row['status']='postponed';return
+ if re.search('cancel|abandon',label,re.I):row['status']='cancelled';return
+ if re.search('retir|walk.?over|award|withdraw|forfeit',label,re.I):return
+ board=match.get('bmScores')
+ if not isinstance(board,dict):return
+ if ms==1:
+  if label in ('','-') and not board:row['status']='scheduled'
+  return
+ nodes=link.xpath('./span[contains(concat(" ",normalize-space(@class)," ")," t1 ")]')
+ scores=board.get('ft')
+ valid=lambda v:isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=30 for x in v)
+ if not valid(scores) or [str(x) for x in scores]!=[text(node) for node in nodes]:return
+ if ms==2:
+  if label!='FT' and max(scores)<=2:row.update(status='live',score=list(map(str,scores)))
+  return
+ if ms!=3 or label!='FT' or match.get('statusId')!=100 or max(scores) not in (2,3) or scores[0]==scores[1]:return
+ winner=1 if scores[0]>scores[1] else 2
+ if [i+1 for i,x in enumerate(nodes) if 'on' in (x.get('class') or '').split()]!=[winner]:return
+ keys=['p'+str(i+1) for i in range(sum(scores))]
+ if {k for k in board if re.fullmatch(r'p\d+',k)}!=set(keys):return
+ games=[board[k] for k in keys]
+ if not all(valid(game) for game in games):return
+ # This league's native FT rows provide 15-point games. Do not apply
+ # that scoring scheme to matches with an unrelated league label.
+ targets={21}
+ if row['competition'].startswith('China Badminton Super League, '):targets.add(15)
+ wins=[0,0]
+ for a,b in games:
+  if max(wins)>=max(scores) or a==b:return
+  wins[int(a<b)]+=1
+  hi,lo=max(a,b),min(a,b)
+  if not (hi==15 and lo<=13):targets.discard(15)
+  if not (hi==21 and lo<=19 or 21<hi<30 and hi-lo==2 or hi==30 and lo in (28,29)):targets.discard(21)
+ if not targets or wins!=scores:return
+ row.update(status='completed',score=list(map(str,scores)),winner=winner,periodScores=[list(x) for x in zip(*games)],
+            gamePointTarget=targets.pop(),bestOf=max(scores)*2-1)
+
+def badminton_aiscore_board(payload,doc,checked):
+ # Native badminton rows differ from the other sports on the same site.
+ # Pair anchors contain no href ID. The native pair registry, both member
+ # IDs, exact two-part DOM names and match URL must bind to the same sides.
+ def ident(v):
+  if not isinstance(v,str) or not re.fullmatch('[a-z0-9]{15}',v):raise ValueError('Invalid AiScore ID')
+  return v
+ def registry(items):
+  result={}
+  for item in items:
+   key=ident(item['id'])
+   if key in result and result[key]!=item:raise ValueError('Ambiguous AiScore registry ID')
+   result[key]=item
+  return result
+ teams=registry(payload.get('teams',[]));leagues=registry(payload.get('competitions',[]))
+ countries={c['id']:c['name'] for c in payload.get('countries',[])}
+ links={}
+ for node in doc.xpath('//a[contains(@href,"/match-")]'):
+  key=node.get('href').rstrip('/').split('/')[-1]
+  links[key]=node if key not in links else None
+ rows=[];rejected=[];ties=[];counts={};matches=payload['matches'];ids={}
+ for m in matches:
+  if isinstance(m,dict) and isinstance(m.get('id'),str):ids[m['id']]=ids.get(m['id'],0)+1
+ for m in matches:
+  mid=m.get('id') if isinstance(m,dict) else None
+  try:
+   if type(m.get('matchTime')) is not int or m['matchTime']<=0:raise ValueError('Invalid native kickoff')
+   start=dt.datetime.fromtimestamp(m['matchTime'],TZ);day=start.date().isoformat()
+   counts[day]=counts.get(day,0)+1
+   if ids[ident(mid)]!=1:raise ValueError('Repeated AiScore event ID')
+   comp=leagues[ident(m['competition']['id'])];league=comp['name']
+   if not isinstance(league,str) or not league.strip() or [x['id'] for x in comp['matches']].count(mid)!=1:
+    raise ValueError('Unconfirmed competition binding')
+   link=links.get(mid)
+   if link is None or not re.fullmatch('/badminton/match-[a-z0-9-]+/'+mid,link.get('href')):
+    raise ValueError('Unconfirmed native badminton match URL')
+   sides=[m['homeTeam'],m['awayTeam']];a,b=[teams[ident(side['id'])] for side in sides]
+   if any(type(obj.get('sportId')) is not int or obj['sportId']!=AI_IDS['badminton'] for obj in (m,comp,a,b)):
+    raise ValueError('Wrong badminton sport ID')
+   if a['id']==b['id']:raise ValueError('Repeated badminton participant')
+   disc={s.lower() for s in re.findall(r'\b(singles|doubles)\b',league,re.I)}
+   if not disc and league=='China Badminton Super League' and comp['id']=='9gklz8c021et37x':
+    ties.append(dict(id=mid,discipline='teams',date=day));continue
+   if len(disc)!=1:raise ValueError('Unknown badminton discipline')
+   discipline=disc.pop();g=gender(league)
+   if (g=='mixed' and discipline=='singles' or
+       len(set(re.findall(r'\b(?:men|women|mixed)\b',league.lower())))>1):raise ValueError('Conflicting badminton category')
+   row=dict(id='aiscore-badminton-'+mid,date=day,time=start.strftime('%H:%M'),start=start.isoformat(),
+            aId=a['id'],bId=b['id'],competition=league,country=countries.get(comp.get('country',{}).get('id'),''),
+            countryBasis='league',gender=g,discipline=discipline,categoryBasis='explicit_native_competition',
+            sourceLeagueId=comp['id'],provider='AiScore',checkedAt=checked,source=AI+link.get('href'),prices=[None,None])
+   members=set();names=set()
+   for key,side,obj,cls in zip(('a','b'),sides,(a,b),('home','away')):
+    anchors=link.getparent().xpath('./div[contains(concat(" ",normalize-space(@class)," ")," '+cls+' ")]/a')
+    if len(anchors)!=1 or text(anchors[0])!=obj['name']:raise ValueError('Unconfirmed participant name')
+    name=row[key]=obj['name'];parts=[x.strip() for x in name.split('/')]
+    if any(x.casefold() in ('','-','unknown','tba','tbd','bye','n/a') or x.casefold() in names for x in parts):
+     raise ValueError('Unconfirmed badminton participants')
+    names.update(x.casefold() for x in parts)
+    href=anchors[0].get('href','')
+    if discipline=='singles':
+     if obj.get('isDouble') or side.get('doubleTeams') or len(parts)!=1 or not re.fullmatch('/badminton/player-[a-z0-9-]+/'+obj['id'],href):
+      raise ValueError('Unconfirmed singles ID')
+    else:
+     member_ids=[ident(x['id']) for x in side['doubleTeams']]
+     if (obj.get('isDouble') is not True or href!='javascript:;' or len(parts)!=2 or len({x.casefold() for x in parts})!=2
+         or len(member_ids)!=2 or len(set(member_ids))!=2 or set(member_ids)&(members|{a['id'],b['id']})):
+      raise ValueError('Unconfirmed doubles members')
+     for player,part in zip(member_ids,parts):
+      if player in teams and (teams[player]['name']!=part or teams[player].get('isDouble') or teams[player].get('sportId')!=24):
+       raise ValueError('Doubles member conflicts with native player ID')
+     members.update(member_ids);row[key+'MemberIds']=member_ids
+   badminton_aiscore_result(row,m,link)
+   rows.append(row)
+  except (KeyError,TypeError,ValueError,AttributeError,IndexError,OverflowError,OSError) as exc:
+   rejected.append(dict(id=mid,error=str(exc) if isinstance(exc,ValueError) else 'Missing or invalid native field'))
+ # A repeated player or pair ID must retain its identity across the whole
+ # observation. Quarantine all conflicting rows, independent of input order.
+ identities={};ambiguous=set()
+ for row in rows:
+  if row['discipline']!='doubles':continue
+  for key in ('a','b'):
+   ids=row[key+'MemberIds'];names=[n.strip() for n in row[key].split('/')]
+   for identifier,value in [(row[key+'Id'],tuple(sorted(ids))),*zip(ids,names)]:
+    if identities.setdefault(identifier,value)!=value:ambiguous.add(identifier)
+ if ambiguous:
+  kept=[]
+  for row in rows:
+   if ambiguous.intersection([row['aId'],row['bId'],*row.get('aMemberIds',[]),*row.get('bMemberIds',[])]):
+    rejected.append(dict(id=row['id'].split('-')[-1],error='Conflicting member or pair ID across board'))
+   else:kept.append(row)
+  rows=kept
+ report=dict(provider='AiScore',sourceSportId=24,status='partial' if rejected or ties else 'ok',
+             events=len(rows),matches=len(rows),received=len(matches),receivedByDay=counts,validated=len(rows),
+             listedMatches=len(matches),rejected=rejected,teamTies=ties,identicalDuplicates=0,
+             source=AI+'/en/today-matches/badminton',checkedAt=checked,coverage='Public individual events only, team ties excluded')
+ return rows,report
+
 def aiscore_extract(body,sport,checked):
  doc=html.fromstring(body);title=' '.join(doc.xpath('//title/text()')).lower()
  if sport not in title or 'error' in title:raise ValueError('Sport/page identity not confirmed')
@@ -85,6 +230,7 @@ def aiscore_extract(body,sport,checked):
  if sport=='badminton' and not isinstance(payload.get('matches'),list):raise ValueError('Missing badminton fixture list')
  declared=re.search(r'Total:\s*(\d+)\s*Matches',text(doc),re.I)
  if not declared or int(declared[1])!=len(data):raise ValueError('Visible/hydrated fixture count differs')
+ if sport=='badminton':return badminton_aiscore_board(payload,doc,checked)
  teams={p['id']:p for p in payload.get('teams',[])};competitions={c['id']:c for c in payload.get('competitions',[])};countries={str(c['id']):c['name'] for c in payload.get('countries',[])};links={a.get('href').rstrip('/').split('/')[-1]:a for a in doc.xpath('//a[contains(@href,"/match-")]')};rows=[];rejected=[];league_links={a.get('href').rstrip('/').split('/')[-1]:AI+a.get('href') for a in doc.xpath('//a[contains(@href,"tournament-")]') if (a.get('href') or '').startswith('/')}
  for m in data:
   try:

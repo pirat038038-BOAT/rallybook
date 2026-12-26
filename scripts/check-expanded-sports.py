@@ -389,3 +389,68 @@ assert report['tournamentCategoryEvidence']['candidateCategories']=={'WS':1}
 assert report['tournamentCategoryEvidence']['requestsAttempted']==0
 assert rows[0]['gender']=='' and rows[0]['discipline']==''
 print('PASS: automatic badminton refresh reuses one existing request for tournament review; no category writes')
+
+# AiScore badminton uses a non-navigating pair label, unlike its linked
+# singles identities. The two player IDs are in the same match's Nuxt data.
+def badminton_ai_fixture(change=None,*,singles=False,tie=False,visible=None):
+ mid='0123456789abcde';lid='9gklz8c021et37x' if tie else 'abcde0123456789'
+ team_ids=['aa0123456789abc','bb0123456789abc']
+ doubles=not (singles or tie)
+ names=['Alpha/Beta','Gamma/Delta'] if doubles else ['Alpha','Gamma']
+ teams=[dict(id=i,sportId=24,name=n,isDouble=doubles) for i,n in zip(team_ids,names)]
+ competition=dict(id=lid,sportId=24,name='China Badminton Super League'+('' if tie else ', Singles' if singles else ', Mixed Doubles'),matches=[{'id':mid}])
+ match=dict(id=mid,sportId=24,competition={'id':lid},matchTime=1798263000,matchStatus=3,statusId=100,
+            homeTeam={'id':team_ids[0]},awayTeam={'id':team_ids[1]},bmScores=dict(ft=[0,2],p1=[6,15],p2=[3,15]))
+ if doubles:
+  for side,letters in zip(('homeTeam','awayTeam'),('ab','cd')):
+   match[side]['doubleTeams']=[{'id':letter+'0123456789abcd'} for letter in letters]
+ data=dict(matches=[match],competitions=[competition],teams=teams,countries=[])
+ if change:change(match,teams,competition,data)
+ def player(k):
+  href='javascript:;' if doubles else '/badminton/player-test/'+team_ids[k]
+  return '<a href="'+href+'">'+names[k]+'</a>'
+ board=('<div><div class="home">'+player(0)+'</div><div class="status">FT</div>'
+        '<a href="/badminton/match-test/'+mid+'"><span class="t1">0</span><span class="t1 on">2</span></a>'
+        '<div class="away">'+player(1)+'</div></div>')
+ if visible:board=visible(board)
+ raw=json.dumps(dict(data=[dict(matchesData=data)]))
+ page=('<title>Badminton</title><p>Total: '+str(len(data['matches']))+' Matches</p>'+board+
+       '<script>window.__NUXT__=(function(){return '+raw+'}());</script>')
+ return E['aiscore_extract'](page.encode(),'badminton','2026-12-26T14:07:28+07:00')
+
+rows,receipt=badminton_ai_fixture()
+assert receipt['receivedByDay']=={'2026-12-26':1} and receipt['sourceSportId']==24 and receipt['matches']==1
+row=rows[0]
+assert row['gender']=='mixed' and row['discipline']=='doubles' and row['time']=='12:30'
+assert row['sourceLeagueId']=='abcde0123456789' and len(set(row['aMemberIds']+row['bMemberIds']))==4
+assert row['score']==['0','2'] and row['periodScores']==[[6,3],[15,15]] and row['winner']==2
+assert row['gamePointTarget']==15 and row['bestOf']==3
+rows,receipt=badminton_ai_fixture(singles=True)
+assert rows[0]['discipline']=='singles' and rows[0]['gender']=='' and 'aMemberIds' not in rows[0]
+rows,receipt=badminton_ai_fixture(tie=True)
+assert not rows and receipt['teamTies'][0]['discipline']=='teams' and receipt['status']=='partial'
+for change in [lambda m,t,c,d:m.update(sportId=1),lambda m,t,c,d:c.update(sportId=3),
+               lambda m,t,c,d:c.update(matches=[]),lambda m,t,c,d:c.update(name='Mixed Singles Doubles'),
+               lambda m,t,c,d:t[1].update(isDouble=False),lambda m,t,c,d:m['homeTeam'].pop('doubleTeams'),
+               lambda m,t,c,d:m['awayTeam']['doubleTeams'].pop(),lambda m,t,c,d:d['matches'].append(m),
+               lambda m,t,c,d:m['awayTeam']['doubleTeams'].__setitem__(0,m['homeTeam']['doubleTeams'][1]),
+               lambda m,t,c,d:t.append(dict(id=m['homeTeam']['doubleTeams'][0]['id'],name='Mismatch',sportId=24))]:
+ rows,receipt=badminton_ai_fixture(change)
+ assert not rows and receipt['rejected'] and receipt['receivedByDay']['2026-12-26']==receipt['received']
+for before,after in [('Alpha/Beta','Beta/Alpha'),('Gamma/Delta','Gamma/Other'),('badminton/match-','football/match-')]:
+ assert not badminton_ai_fixture(visible=lambda board:board.replace(before,after))[0]
+for change in [lambda m,t,c,d:m.update(statusId=23),lambda m,t,c,d:m['bmScores'].update(ft=[2,0]),
+               lambda m,t,c,d:m['bmScores'].update(p1=[15,12]),lambda m,t,c,d:m['bmScores'].pop('p2'),
+               lambda m,t,c,d:c.update(name='Other Mixed Doubles')]:
+ row=badminton_ai_fixture(change)[0][0]
+ assert row['status']=='unconfirmed' and row['winner'] is None and row['score']==[None,None]
+row=badminton_ai_fixture(visible=lambda board:board.replace('FT','P2-Walkover'))[0][0]
+assert row['status']=='unconfirmed' and not row['winner'] and row['periodScores']==[[],[]]
+row=badminton_ai_fixture(lambda m,t,c,d:m.update(matchTime=1798270200))[0][0]
+assert row['time']=='14:30' and row['status']=='unconfirmed' and row['score']==[None,None]
+rows,receipt=badminton_ai_fixture(lambda m,t,c,d:m.update(matchTime=1798304400,sportId=2))
+assert not rows and receipt['receivedByDay']=={'2026-12-27':1}
+row=badminton_ai_fixture(lambda m,t,c,d:m.update(bmScores=dict(ft=[0,3],p1=[16,21],p2=[17,21],p3=[19,21])),
+                         visible=lambda board:board.replace('>2</span>','>3</span>'))[0][0]
+assert row['bestOf']==5 and row['winner']==2 and row['gamePointTarget']==21
+print('PASS: public badminton native sport, team tie exclusion, both partner IDs, FT proof and walkover quarantine')

@@ -51,6 +51,7 @@
     });
   }
   function badmintonSummary(data) {
+    if (data.badminton.notice) details.insertAdjacentHTML('beforeend',data.badminton.notice);
     const rows=data.matches;
     const prices=rows.map(m=>m.badminton.price).filter(Boolean);
     const count=state=>rows.filter(m=>m.state===state).length;
@@ -129,7 +130,7 @@
       games.hidden=!data.matches.length;
       games.scrollTop=0;
       const checked=data.checkedAt && new Date(data.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-      const count=data.matches.length?data.matches.length.toLocaleString('th-TH')+' คู่':'ไม่พบคู่แข่งในไฟล์วันที่เลือก';
+      const count=data.matches.length?data.matches.length.toLocaleString('th-TH')+' คู่':data.badminton?'รอตารางรายคู่':'ไม่พบคู่แข่งในไฟล์วันที่เลือก';
       status([count,data.partial?'ข้อมูลบางส่วน':'',data.provider,checked?'ตรวจ '+checked:''].filter(Boolean).join(' · '),data.partial);
     } catch(error) {
       if(current!==request)return;
