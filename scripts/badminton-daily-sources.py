@@ -106,6 +106,8 @@ def aiscore_fingerprint(row):
     # Bind ordered partners, competition, game format and result before merging.
     fields = ('sourceLeagueId', 'aMemberIds', 'bMemberIds', 'gamePointTarget',
               'bestOf', 'statusDetail', 'categoryBasis')
+    if row.get('categoryBasis') == 'native_league_stage':
+        fields += ('sourceStage', 'stageEvidence', 'clubEvidence')
     return hashlib.sha256(json.dumps([crossing_proof(row)] + [row.get(k) for k in fields],
                                      sort_keys=True).encode()).hexdigest()
 
@@ -202,6 +204,11 @@ def separate_aiscore_rubbers(row, prior, reports):
     if not any(aiscore_bound(row, [r]) and aiscore_bound(prior, [r]) for r in reports):
         return False
 
+    return distinct_club_members(row, prior)
+
+
+def distinct_club_members(row, prior):
+    """Compare both partnerships only after validating each native record."""
     def players(m):
         return {pid: normalized(name)
                 for side in ('a','b')

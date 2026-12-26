@@ -55,7 +55,7 @@
     if (window.RallybookSports?.badmintonDailyBoard) return window.RallybookSports;
     if (!dailyScript) dailyScript=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src='/api/data/sports-daily.js?v=20261226-badminton-days';
+      script.src='/api/data/sports-daily.js?v=20261226-club-finals';
       script.onload=()=>window.RallybookSports?.badmintonDailyBoard ? resolve(window.RallybookSports) : reject(Error('Daily unavailable'));
       script.onerror=()=>reject(Error('Daily unavailable'));
       document.head.append(script);

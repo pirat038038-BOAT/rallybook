@@ -1020,3 +1020,16 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!escaped.includes('<script>'));
  console.log('PASS: separate Badmintok result dates, source allowlist, escaping and row count');
 }
+
+{
+ const match={...qaRow,provider:'AiScore',competition:'China Badminton Super League, Women Doubles',
+  status:'completed',statusDetail:'FT',gamePointTarget:15,bestOf:3,winner:2,score:['1','2'],
+  periodScores:[[17,10,10],[15,15,15]]};
+ const missing=r=>S.badmintonColumnGaps([r],qaNow).find(x=>x.field==='คะแนนรายเกม').missing;
+ assert.equal(missing(match),0);
+ assert.equal(missing({...match,periodScores:[[20,10,10],[18,15,15]]}),0);
+ for(const change of [{competition:'Other Singles'},{provider:'Scores24'},{bestOf:5},
+                      {periodScores:[[17,10,10],[16,15,15]]},{periodScores:[[15,10,10],[14,15,15]]}])
+  assert.equal(missing({...match,...change}),1);
+ console.log('PASS: deuce scores are restricted to verified 15-point club finals');
+}

@@ -226,6 +226,17 @@ def check_rolling_badminton():
     hist = dict(sport='badminton',lookup={},matches=[])
     board,_,details,_,result = H['merge_day']('badminton',day,when,old,cand,meta,hist)
     assert result['added']==2 and len(details['lookup'])==2 and board['providerCounts']['AiScore']==2
+    unresolved = dict(pair, status='unconfirmed', score=[None,None], winner=None,
+                      start=day+'T13:18:00+07:00', time='13:18', periodScores=[[],[]],
+                      checkedAt=(when-dt.timedelta(minutes=12)).isoformat())
+    retained,_,_,_,stats = H['merge_day']('badminton',day,when,dict(old,matches=[unresolved]),cand,meta,hist)
+    assert stats['withheld']==1 and unresolved in retained['matches']
+    assert retained['fixtureReview'][0]['reason']=='conflicting_kickoff'
+    assert retained['fixtureReview'][0]['retainedCheckedAt']==unresolved['checkedAt']
+    live = dict(unresolved, status='live', statusDetail='S2', score=['0','1'])
+    game3 = dict(live, statusDetail='S3', score=['1','1'], checkedAt=stamp)
+    assert H['integrate'](live, game3, 'badminton')['statusDetail']=='S3'
+    assert H['integrate'](live, dict(game3,score=['1','0']), 'badminton')['statusDetail']=='S2'
     assert H['merge_day']('badminton',day,when,old,dict(cand,matches=[single,dict(pair,bId='other')]),meta,hist)[4]['withheld']==1
     try:
         H['merge_day']('badminton',day,when,board,cand,meta,details)
@@ -237,3 +248,5 @@ def check_rolling_badminton():
 
 check_rolling_badminton()
 print('PASS: Bangkok rolling feed, partner identities, distinct club events, 15-point results, retained and tampered evidence')
+
+runpy.run_path(str(HERE / 'check-badminton-club-results.py'))
