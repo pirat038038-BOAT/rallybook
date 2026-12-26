@@ -3,7 +3,7 @@ import datetime as dt,gzip,hashlib,json,os,pathlib,re,shutil,subprocess,sys,runp
 from urllib.parse import urlsplit
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OUT=ROOT/'.rallybook-deploy'
-REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sports-home-games.js','sports-home-workspace.js','sports-home-workspace.css','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-workspace.js','research-workspace.css','research-source-center.html','research-catalog.js','research-catalog.css','research-data/sources.json','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json','basketball-center.html','basketball-center.js','basketball-api/league-master-priority-a.json'}
+REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-navigation.css','sports-home-dashboard.js','sports-home-games.js','sports-home-workspace.js','sports-home-workspace.css','sport-center-dashboard.js','sports-dashboard-quality.js','sports-research.html','research-workspace.js','research-workspace.css','research-source-center.html','research-catalog.js','research-recent.js','research-catalog.css','research-data/sources.json','rallybook-systems.html','hub-core.js','excel-export.js','index.html','daily-overview.html','sports.html','odds-history.html','runtime-data.js','daily.js','tournament-timeline.js','career-high-resolver.js','career-high.json','style.css','hub.css','mobile-tools.js','sports-daily.js','odds-history.js','daily/index.json','sports-daily/index.json','basketball-center.html','basketball-center.js','basketball-api/league-master-priority-a.json'}
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
@@ -20,8 +20,8 @@ def inventory(root,tracked):
   if src.stat().st_size>25*1024*1024:raise ValueError('Static asset exceeds 25 MiB: '+raw)
   files[str(p)]=src
  if not REQUIRED<=files.keys():raise ValueError('Required files missing: '+str(sorted(REQUIRED-files.keys())))
- if {'release-status.json','career-high.json.gz','daily/tournament-master.json','sports-detail/football/standings-quality.json.gz'} & files.keys():raise ValueError('Reserved generated path')
- if len(files)+2>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
+ if {'research-recent.json.gz','release-status.json','career-high.json.gz','daily/tournament-master.json','sports-detail/football/standings-quality.json.gz'} & files.keys():raise ValueError('Reserved generated path')
+ if len(files)+3>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
  return files,excluded
 def stage_profile(public):
  raw=(public/'career-high.json').read_bytes()
@@ -226,7 +226,7 @@ def main():
  if not check and (os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main'):raise SystemExit('Authorized main workflow only')
  tracked=subprocess.check_output(['git','ls-files','-z','dist'],cwd=ROOT).decode().strip('\0').split('\0')
  files,excluded=inventory(ROOT,tracked)
- print(json.dumps({'files':len(files)+2,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
+ print(json.dumps({'files':len(files)+3,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
  if check:return
  origin=site_url(os.environ.get('RALLYBOOK_SITE_URL',''))
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -238,8 +238,8 @@ def main():
   dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
  if 'center/hourly.js' in files:
   subprocess.run(['node',str(ROOT/'scripts/build-center-finals.cjs'),str(public)],cwd=ROOT,check=True,timeout=90)
- center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,20000-len(files)-2) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
- total=len(files)+center['addedFiles']
+ center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,20000-len(files)-3) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
+ total=len(files)+center['addedFiles']+1  # generated research-recent.json.gz
  stage_profile(public)
  master=stage_tournament_master(public,total+3<=20000)
  master_ready=master['status'] in ('ready','partial')
@@ -282,10 +282,12 @@ def main():
    status['sportFreshness']['tennis']['latestAttemptStatus']='failed'
    status['sportFreshness']['tennis']['lastFailedAttemptAt']=failed.isoformat()
    status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
+ from research_sources import primary
+ status['recentResearch']=primary.stage(public,today,public/primary.TARGET)
  status['sportFreshnessDate']=today
  status['archiveFormRecovery']=stage_prior_forms(public,(today,tomorrow))
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
- names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
+ names=set(REQUIRED)|{primary.TARGET,'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(n for n in ('sports-center.html','center-data.js','center/hourly.js','center/data/catalog/FB.json.gz','center/data/catalog/BB.json.gz','center/data/catalog/VB.json.gz') if n in files)
  names.update(center['samples'])
  names.update(live_sidecars)

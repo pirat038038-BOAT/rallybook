@@ -10,6 +10,8 @@ on:
       - 'worker/independent.mjs'
       - 'wrangler.independent.json'
       - 'scripts/prepare-independent.py'
+      - 'scripts/research_sources/primary*.py'
+      - 'dist/research-data/**'
       - 'scripts/build-football-standings-quality.cjs'
       - 'scripts/audit-football-standings-target.cjs'
       - 'scripts/build-tennis-tournament-master.mjs'

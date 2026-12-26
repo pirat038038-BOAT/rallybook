@@ -32,14 +32,21 @@
     return {bars, step, days, observed:observed.size, last, from, to};
   }
 
-  function pairs(rows) {
+  function pairs(rows, preferred) {
     // Rows are chronological. Keep the latest meeting per unordered pair.
     const byPair = new Map();
     for (const r of rows) {
       const key = JSON.stringify([r.aKey,r.bKey].sort());
       byPair.set(key, {row:r, count:(byPair.get(key)?.count || 0)+1});
     }
-    return [...byPair.values()].sort((a,b)=>b.count-a.count || b.row.date.localeCompare(a.row.date)).slice(0,30);
+    // A linked match can be older than the last meeting, or outside the top 30.
+    const pinned=[];
+    if(preferred && rows.includes(preferred)){
+      const key=JSON.stringify([preferred.aKey,preferred.bKey].sort());
+      pinned.push({row:preferred,count:byPair.get(key).count,pinned:true});
+      byPair.delete(key);
+    }
+    return pinned.concat([...byPair.values()].sort((a,b)=>b.count-a.count || b.row.date.localeCompare(a.row.date))).slice(0,30);
   }
 
   function draw(data, choices, scope) {
@@ -76,7 +83,7 @@
     choices.forEach(({row:r,count},i)=>select.add(new Option(r.a+' – '+r.b+' ('+count+')',i)));
     if (!choices.length) select.add(new Option('ยังไม่มีคู่ให้เลือก',''));
     select.disabled=$('research-compare').disabled=!choices.length;
-    $('research-pair-scope').textContent=scope ? JSON.parse(scope).map(k=>({unknown:'ไม่ระบุ',men:'ชาย',women:'หญิง',mixed:'ผสม',teams:'ทีม',singles:'เดี่ยว',doubles:'คู่'})[k]||k).join(' / ')+' · เรียงตามจำนวนครั้งที่พบกัน' : 'เลือกกลุ่มข้อมูลในโมดูล 01';
+    $('research-pair-scope').textContent=scope ? JSON.parse(scope).map(k=>({unknown:'ไม่ระบุ',men:'ชาย',women:'หญิง',mixed:'ผสม',teams:'ทีม',singles:'เดี่ยว',doubles:'คู่'})[k]||k).join(' / ')+(choices[0]?.pinned?' · คู่จากลิงก์ ตามด้วยคู่ที่พบกันบ่อย':' · เรียงตามจำนวนครั้งที่พบกัน') : 'เลือกกลุ่มข้อมูลในโมดูล 01';
   }
   const aliases = 'ช่วงวันที่ เลือกทีม นักกีฬา|ฟอร์ม|พบกัน h2h|ประวัติ|คะแนน ลีก|อันดับ|ทดสอบย้อนหลัง|ฟอร์มหลายช่วง|คุณภาพข้อมูล ความครบถ้วน|พบกัน h2h|คลัง ลีก|การกระจายคะแนน|ความแข็งแกร่ง|สอบเทียบ|ราคา|สุ่มตัวอย่าง|อัปเดต|รายงาน|ระหว่างแข่งขัน|บันทึกงาน|นำเข้าไฟล์|ประวัตินำเข้า|ส่งออกรายงาน|สถิติ|จำลองคะแนน|คะแนนรายช่วง รายเซต ควอเตอร์ ครึ่งเวลา|แจกแจงรายช่วง|จำลองรายช่วง|แนวโน้มรายช่วง|ความผิดปกติ|สหสัมพันธ์|ถดถอย|ตรวจสอบโมเดล|เปรียบเทียบโมเดล|ความคลาดเคลื่อน|อธิบายโมเดล|ลงทะเบียนการทดลอง|สำรองการทดลอง|พื้นที่ทำงาน|นำเข้าอัตโนมัติ|สถิติอัตโนมัติ|ตรวจคุณภาพ|ความครบถ้วน|หลายแหล่ง|กู้ข้อมูล|โหลดใหม่|ตั้งเวลา|จับคู่รหัส|ความน่าเชื่อถือ|จับคู่อัตโนมัติ|บันทึกรหัส|ชื่อใกล้เคียง|ตรวจอนุมัติ'.split('|');
   function readiness(){

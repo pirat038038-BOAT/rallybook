@@ -7,6 +7,8 @@ on:
       - 'dist/sports-research.html'
       - 'dist/research-workspace.*'
       - 'dist/research-catalog.*'
+      - 'dist/research-recent.js'
+      - 'scripts/test-research-match-link.cjs'
       - 'dist/research-data/**'
       - 'scripts/research_sources/**'
       - 'scripts/test-research-catalog.cjs'
@@ -21,6 +23,8 @@ on:
       - 'dist/sports-research.html'
       - 'dist/research-workspace.*'
       - 'dist/research-catalog.*'
+      - 'dist/research-recent.js'
+      - 'scripts/test-research-match-link.cjs'
       - 'dist/research-data/**'
       - 'scripts/research_sources/**'
       - 'scripts/test-research-catalog.cjs'
@@ -69,6 +73,7 @@ jobs:
       - run: node tests/tennis-research-archive.cjs
       - run: node scripts/test-sport-research-browser.cjs
       - run: node scripts/test-research-catalog.cjs
+      - run: node scripts/test-research-match-link.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
