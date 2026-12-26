@@ -64,7 +64,10 @@ def fetch(url,ttl=1800):
   limits=json.loads(SOURCE_BACKOFF.read_text())if SOURCE_BACKOFF.exists()else {}
   if limits.get(host,{}).get('retryAfter',0)>time.time():raise TimeoutError('Source Retry-After is active; retaining previous evidence')
  try:
-  with urllib.request.urlopen(url,timeout=9)as r:body=r.read(10000001)
+  request=url
+  if host=='en.wikipedia.org':
+   request=urllib.request.Request(url,headers={'User-Agent':'RallybookFootball/1.0 (https://github.com/pirat038038-BOAT/rallybook)'})
+  with urllib.request.urlopen(request,timeout=9)as r:body=r.read(10000001)
  except urllib.error.HTTPError as error:
   until=source_access_pause(host,error.code,error.headers.get('Retry-After'),time.time())
   if until is not None:
