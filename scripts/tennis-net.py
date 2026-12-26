@@ -4,6 +4,7 @@ from itertools import islice
 import datetime as dt
 import gzip
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -477,6 +478,22 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
     yield from eligible(range(2,8))
 
 
+def report_profile_checks(checks):
+    if not checks:
+        return
+    lines=['### Tennis profiles · Bangkok · before display deduplication']
+    for day, counts in checks.items():
+        positions=counts['positions']
+        result=f"{counts['linked']}/{positions}" if positions else 'no eligible positions'
+        lines.append(f"- {day} · {result} · reviewed {counts['reviewed']} · unresolved {len(counts['missing'])} · excluded rows {counts['excluded']}")
+        if counts['missing']:
+            lines.append('  - '+', '.join(f"`{mid}` {side.upper()}{i+1}" for mid,side,i in counts['missing'][:50]))
+    print('\n'.join(lines))
+    if os.getenv('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as summary:
+            print('\n'.join(lines),file=summary)
+
+
 def refresh_profiles(read,now,request,pause,attempt,staged):
     today = now.astimezone(TH).date()
     day = today.isoformat()
@@ -485,6 +502,8 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
     board = staged.get(BASE+day+'.json.gz')
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
                                extra_board=json.loads(gzip.decompress(board)) if board else None,check_profiles=True)
+    # Recheck both Bangkok days even if every profile is in cooldown.
+    report_profile_checks(directory.get('profileChecks'))
     # Persist only validated identity receipts. The independent builder
     # replays them against source IDs before every deployment.
     proof_path=BASE+day+'-edition-teams.json.gz'

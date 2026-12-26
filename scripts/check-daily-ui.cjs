@@ -1647,5 +1647,20 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
    {title:'W35 Different WD'},{gender:'men'},{draw:'singles'},{ids:['west','west',null,null]}]){
   assert(!api.supplementalTennisCells(bind(patch)).includes('data-daily-profile'));
  }
+ const enrich=patch=>api.bindDailyProfiles(row,{
+  byId:{west:'women',north:'women',south:'women',east:'women'},byName:{},
+  sourceMembers:{[day+'|'+id]:entry},cards:{south:{ranks:{doubles:{date:day,rank:55}}}},
+  reviewedMembers:{[day+'|'+id]:{...entry,provider:'MoviOdds',sourceId:'net-20',priorRounds:['net-10','net-11','net-12'],
+    ids:[null,null,'south','east'],...patch}}});
+ const reviewed=enrich({});
+ assert.equal(reviewed.b.members[1].binding,'reviewed');
+ assert.equal(reviewed.b.members[1].dailyOrigin.member,1);
+ assert.equal(reviewed.b.members[0].localRank,null);
+ assert.equal(reviewed.b.members[0].currentRank,null);
+ for(const invalid of [{provider:'LiveTennisAPI'},{start:day+'T12:00:00Z'},{gender:'men'},
+  {a:raw.b,b:raw.a},{priorRounds:['net-10','net-11','net-10']},
+  {ids:[null,null,'west','east']},{ids:['south',null,null,'east']}]){
+  assert(!enrich(invalid).b.members[1].url);
+ }
  console.log('PASS exact Daily source listing, side/member links, conflicting roster, unlinked search and rank isolation');
 }

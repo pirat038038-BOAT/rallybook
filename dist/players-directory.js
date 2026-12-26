@@ -115,7 +115,7 @@ function dailyOrigin(params,player,tour,recent,listings){
   '<div><strong>'+esc(row.event)+'</strong> · '+esc(when)+'</div>'+
   '<div>ฝั่ง A · '+esc(row.a)+' &nbsp; / &nbsp; ฝั่ง B · '+esc(row.b)+'</div>'+
   '<div>เลือก '+esc(player.name)+' · ฝั่ง '+side.toUpperCase()+(members.length===2?' คนที่ '+(row.member+1):'')+'</div>'+
-  '<small>'+esc(row.provider||'Rallybook')+(offer?' · รายการจากราคาต่อรอง ยังไม่ใช้ยืนยันผลการแข่งขัน':'')+'</small>'+
+  '<small>'+esc(row.provider||'Rallybook')+(row.profileOnly?' · ยืนยันตัวผู้เล่นจากใบสมัครและคู่แข่งสามรอบก่อนหน้า':'')+(offer?' · รายการจากราคาต่อรอง ยังไม่ใช้ยืนยันผลการแข่งขัน':'')+'</small>'+
   '<a href="'+esc(dailyFixtureLink(row))+'">กลับไปยังคู่ที่เลือกในตารางรายวัน ↗</a></aside>';
 }
 // Some Daily archives predate the reverse profile index. Read only the requested
@@ -162,6 +162,14 @@ async function archivedDailyOrigin(params,player,tour,recent,listings){
  return dailyOrigin(params,player,tour,[{...selected,id,date:day,time:row[1],event,draw,
   gender:gender==='unconfirmed'?null:gender,a:teams[0],b:teams[1],provider:'Rallybook'}],[]);
 }
+function reviewedListingsHTML(items,year){
+ const rows=items.filter(r=>r.date?.slice(0,4)===year);
+ if(!rows.length)return '';
+ return '<details class="box" id="player-reviewed-listings"><summary>รายการที่ตรวจสอบชื่อข้ามแหล่ง · '+esc(year)+'</summary>'+
+  '<p>แยกตามแหล่งและเวลาในตารางรายวัน ไม่นับซ้ำในสถิติการแข่งขัน</p><ul>'+
+  rows.map(r=>'<li><a href="'+esc(dailyFixtureLink(r))+'">'+esc([r.date,r.time,r.event,r.provider].filter(Boolean).join(' · '))+
+   '</a> · '+esc(r.a)+' / '+esc(r.b)+'</li>').join('')+'</ul></details>';
+}
 function sourceListingsHTML(listings,year){
  const rows=listings.filter(r=>r.provider==='MoviOdds'&&r.date?.slice(0,4)===year);
  if(!rows.length)return '';
@@ -204,6 +212,8 @@ async function showProfile(initialTour,initialData){let tour=initialTour,data=in
  const retained=slug?await H.get('careers/index.json.gz').catch(()=>null):null;
  const recent=Array.isArray(retained?.dailyByAthlete?.[slug])?retained.dailyByAthlete[slug]:[];
  const listings=Array.isArray(retained?.sourceListings?.[slug])?retained.sourceListings[slug]:[];
+ const reviewed=Array.isArray(retained?.reviewedByAthlete?.[slug])?
+  retained.reviewedByAthlete[slug].filter(r=>r?.profileOnly===true&&['LiveTennisAPI','MoviOdds'].includes(r.provider)):[];
  const latest=retained?.latestRanks?.[slug];
  const singles=latest?.singles,doubles=latest?.doubles;
  const net=retained?.netProfiles?.[slug];
@@ -220,7 +230,8 @@ async function showProfile(initialTour,initialData){let tour=initialTour,data=in
  const status=document.getElementById('player-status');if(!p){status.textContent='ยังไม่มีโปรไฟล์ที่ยืนยันตัวตนได้สำหรับรายชื่อนี้';return}const [highs]=await Promise.all([loadProfileHighs().catch(()=>null),ensureCareerHighResolver()]);const recovered=recoveredProfileIdentity(highs,p,tour);tour=recovered.tour;p=applyProfileSupplement(highs,{...p,birthDate:recovered.birthDate}).player;if(p.birthDate){const b=new Date(p.birthDate+'T00:00:00Z'),now=new Date(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date())+'T00:00:00Z');if(Number.isFinite(b.getTime())&&b<=now)p.age=now.getUTCFullYear()-b.getUTCFullYear()-(now.getUTCMonth()<b.getUTCMonth()||(now.getUTCMonth()===b.getUTCMonth()&&now.getUTCDate()<b.getUTCDate())?1:0)}p={...p,name:expandedDailyName(p,tour,retained?.dailyNames?.[slug])};
  document.title=p.name+' · ประวัตินักเทนนิส';const year=q.get('year')||data.statsYear;status.textContent=(tour==='men'?'นักเทนนิสชาย':tour==='women'?'นักเทนนิสหญิง':'นักเทนนิส · ยังไม่ยืนยันประเภท')+(p.archiveWeek?' · มีข้อมูลจากอันดับในคลัง '+p.archiveWeek+' · ประวัติแสดงเฉพาะที่ยืนยันได้':' · ข้อมูลอันดับเดี่ยวประกาศ '+data.rankDate);const bio=[['ประเทศ',F.countryLabel(F.country(p.country))],['วันเกิด',p.birthDate],['ส่วนสูง',p.heightCm!=null?p.heightCm+' ซม.':null],['น้ำหนัก',p.weightKg!=null?p.weightKg+' กก.':null],['มือถนัด',hand(p.hand)],['อายุ',p.age!=null?p.age+' ปี':null],['อันดับเดี่ยว',p.rank!=null?'#'+p.rank:unknown],['คะแนนเดี่ยว',p.points],['แข่งเดี่ยวในคลังปี '+data.statsYear,p.stats?.played],['ชนะ',p.stats?.wins],['แพ้',p.stats?.losses],['ชนะ (%)',p.stats?.winRate],['อันดับคู่ล่าสุด',doubleRank?.rank>0?'#'+doubleRank.rank+' · '+doubleRank.date:null]];if(!tour){const category=highs?.competitionCategoryEvidence?.[p.url];const key=x=>String(x||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.sort().join(' ')||'';if(category?.source===p.url&&key(p.name)&&key(p.name)===key(category.name)&&['men','women'].includes(category.category)&&Number.isInteger(category.distinctEvents)&&category.distinctEvents>=2)bio.push(['ประเภทการแข่งขันที่พบในคลัง',(category.category==='men'?'ชาย':'หญิง')+' · '+category.distinctEvents+' รายการ (ยังไม่ยืนยันโปรไฟล์)']);}bio.push(...careerHighBio(highs,p,tour));
  const originalParams=new URLSearchParams(location.search);
- const origin=dailyOrigin(originalParams,p,tour,recent,listings);
+ const origin=dailyOrigin(originalParams,p,tour,[...recent,...reviewed.filter(r=>r.provider==='LiveTennisAPI')],
+  [...listings,...reviewed.filter(r=>r.provider==='MoviOdds')]);
  document.getElementById('player-profile').innerHTML=origin+'<section class="box"><h1>'+esc(p.name)+'</h1>'+
   (net?'<p><a data-net-profile target="_blank" rel="noopener" href="'+esc(net.source)+'">โปรไฟล์ TennisExplorer.net ↗</a> · ตรวจ '+esc(net.checkedAt.slice(0,10))+
    (net.countryConflict?' · ประเทศตามโปรไฟล์ต่างจากคลังเดิม':'')+
@@ -233,8 +244,8 @@ async function showProfile(initialTour,initialData){let tour=initialTour,data=in
       new URLSearchParams(location.search).toString()===originalParams.toString())host.insertAdjacentHTML('afterbegin',html);
   }).catch(()=>{ /* Keep the working profile on a missing or corrupt archive. */ });
  }
- const years=[...new Set([year,...(cp?.years||[]),...[...recent,...listings].map(r=>r.date.slice(0,4))])].sort().reverse();
- target.innerHTML='<label>ปีประวัติการแข่งขัน<select id="profile-year">'+years.map(y=>'<option value="'+esc(y)+'"'+(y===year?' selected':'')+'>'+esc(y)+'</option>').join('')+'</select></label><div id="profile-recent"></div><div id="profile-matches"></div>';async function historyYear(selected){const recentHost=document.getElementById('profile-recent');if(recentHost)recentHost.innerHTML=recentMatches(recent,selected)+sourceListingsHTML(listings,selected)+'<div id="profile-net-history"></div>';netHistory(slug,selected,net);const box=document.getElementById('profile-matches');box.innerHTML=window.RallybookCareerMatches.placeholder(p.url,selected,p.name);await window.RallybookCareerMatches.mount(box)}document.getElementById('profile-year').onchange=e=>historyYear(e.target.value);await historyYear(year);
+ const years=[...new Set([year,...(cp?.years||[]),...[...recent,...listings,...reviewed].map(r=>r.date.slice(0,4))])].sort().reverse();
+ target.innerHTML='<label>ปีประวัติการแข่งขัน<select id="profile-year">'+years.map(y=>'<option value="'+esc(y)+'"'+(y===year?' selected':'')+'>'+esc(y)+'</option>').join('')+'</select></label><div id="profile-recent"></div><div id="profile-matches"></div>';async function historyYear(selected){const recentHost=document.getElementById('profile-recent');if(recentHost)recentHost.innerHTML=recentMatches(recent,selected)+sourceListingsHTML(listings,selected)+reviewedListingsHTML(reviewed,selected)+'<div id="profile-net-history"></div>';netHistory(slug,selected,net);const box=document.getElementById('profile-matches');box.innerHTML=window.RallybookCareerMatches.placeholder(p.url,selected,p.name);await window.RallybookCareerMatches.mount(box)}document.getElementById('profile-year').onchange=e=>historyYear(e.target.value);await historyYear(year);
 }
 
 function profileCoverageHTML(report,group='all'){

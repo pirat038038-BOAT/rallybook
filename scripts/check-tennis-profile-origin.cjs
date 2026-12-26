@@ -11,8 +11,8 @@ const record = {date:query.day,id:query.fixture,time:"13:00",event:"ITF <Tour>",
 const offer = {...record,provider:"MoviOdds",id:"mo-tennis-4321-fcab",draw:"singles",a:"Example A.",b:"Two",side:1,member:0};
 const card = {name:"Example Albert",gender:"men"};
 const offerQuery = {fixture:offer.id,side:"a",member:"0"};
-async function render({params={},extra="",history=[record],offers=[offer],name=card,archive}={}) {
-  const index = {players:{},dailyByAthlete:{[slug]:history},sourceListings:{[slug]:offers},dailyNames:{[slug]:name}};
+async function render({params={},extra="",history=[record],offers=[offer],name=card,archive,reviewed=[]}={}) {
+  const index = {players:{},reviewedByAthlete:{[slug]:reviewed},dailyByAthlete:{[slug]:history},sourceListings:{[slug]:offers},dailyNames:{[slug]:name}};
   const elements = Object.fromEntries(["player-status","player-profile","player-history","profile-year","profile-recent","profile-matches"]
     .map(id=>[id,{innerHTML:"",insertAdjacentHTML(position,text){this.innerHTML += text}}]));
   const url = `https://www.tennisexplorer.com/player/${slug}/`;
@@ -39,6 +39,12 @@ async function render({params={},extra="",history=[record],offers=[offer],name=c
   assert.match(recent,link);
   assert.match(recent,/มีผลยืนยัน 1 นัด · ชนะ 1/);
   assert.match(recent,/id="player-source-listings"/);
+  const navigation={...record,profileOnly:true,score:null,winner:null};
+  const only=await render({history:[],reviewed:[navigation]});
+  assert.match(only.profile,panel);
+  assert.match(only.recent,/player-reviewed-listings/);
+  assert.doesNotMatch(only.recent,/player-live-records|1-2/);
+  assert.doesNotMatch((await render({history:[],reviewed:[{...navigation,side:1}]})).profile,panel);
   const market=await render({params:offerQuery,history:[]});
   assert.match(market.profile,/รายการจากราคาต่อรอง/);
   assert.match(market.profile,/fixture=mo-tennis-4321-fcab/);
