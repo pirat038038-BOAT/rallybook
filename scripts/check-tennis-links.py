@@ -126,3 +126,36 @@ with tempfile.TemporaryDirectory() as temp:
     else:
         raise AssertionError('Conflicting profile initial')
 print('PASS exact player path, name order, profile expansion and conflicting initial')
+
+short=dict(live,competition='W35 Pune 2',status='scheduled')
+long=dict(live,id='lta-tennis-2',competition='W35 Pune (India)',roundCode='SF',
+          matchFields={'draw':'singles'},a='Maiko Uchijima',b='Victoria Milovanova',status='scheduled')
+event=dict(receipt,title='Pune 2 ITF',final=None,a=live['a'],b=live['b'],playerIds=['maiko','victoria'])
+def joined(extras):
+    rows=[dict(short),*extras]
+    receipts=profiles['net_merge'](rows,dict(matches=[event]),day)
+    profiles['reconcile_listings'](rows,receipts)
+    return rows,receipts
+same,details=joined([long])
+assert len(same)==1 and details[0]['alternate']['roundCode']=='SF'
+for change in (dict(start='2026-12-24T04:32:00+00:00'),dict(status='completed'),
+               dict(b='Victoria Other'),dict(competition='W35 Pune 3'),dict(isQualifying=True)):
+    assert len(joined([dict(long,**change)])[0])==2
+assert len(joined([long,dict(long,id='lta-tennis-3')])[0])==3
+# An absent current source must not overwrite a retained day or mark it checked.
+assert 'validated:'+day not in json.loads(state[net['STATE']])
+tz=net['TH']
+def calendar_only(path):
+    if path.startswith(('/matches/','/results/')):
+        local=int(path.split('day=')[-1])
+        return f'<div id="center"><span class="tab">{local}. 12. 2026</span></div>'.encode()
+    raise OSError()
+def no_profiles(path):
+    if path==net['STATE']:
+        return json.dumps({'profiles':now.isoformat()}).encode()
+    raise FileNotFoundError()
+seen=net['refresh'](no_profiles,now,calendar_only,lambda seconds:None)
+clocks=json.loads(seen[net['STATE']])
+assert all('validated:2026-12-'+str(day) in clocks for day in (21,22,23,24))
+assert not any(f.startswith('dist/tennis-net/') for f in seen)
+print('PASS one-to-one tournament alias, delayed results window, missing board and dated empty response')

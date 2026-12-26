@@ -51,12 +51,29 @@ def main():
     files=feed['refresh'](read,now)
     verify(files)
     today=feed['BASE']+now.date().isoformat()+'.json.gz'
+    state=json.loads(files[feed['STATE']]) if feed['STATE'] in files else feed['load'](read,feed['STATE'])
+    attempted=state.get('daily')==now.isoformat()
+    failed=attempted and state.get('validated:'+now.date().isoformat())!=now.isoformat()
     if today in files:
         report=json.loads(gzip.decompress(files[today]))
         print('Thai day',report['date'],'matches',len(report['matches']),'final scores',
               sum(bool(r.get('final')) for r in report['matches']))
-    elif feed['STATE'] in files:
+    elif attempted:
         print('::warning::No new Thai-day board. Keeping last verified data.')
+    if failed:
+        print('::warning::Current TennisExplorer.net page unavailable. Check provider status and retained boards.')
+    with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as summary:
+        print('### TennisExplorer.net ·',now.date(),file=summary)
+        print(('ไม่ได้รับข้อมูลใหม่จากหน้าวันนี้' if failed else
+               'ตรวจหน้าวันนี้แล้ว' if attempted else 'อยู่ในช่วงพักระหว่างการดึงข้อมูล'),file=summary)
+        for path,raw in sorted(files.items()):
+            if re.fullmatch(r'dist/tennis-net/20[0-9-]{8}\.json\.gz',path):
+                doc=json.loads(gzip.decompress(raw))
+                print('-',doc['date'],'ตรวจใหม่',doc['accepted'],'แมตช์ · เก็บข้อมูลเดิม',doc['retained'],
+                      '· มีผลจบ',sum(bool(m.get('final')) for m in doc['matches']),file=summary)
+    if failed:
+        with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as out:
+            print('source_missing=true',file=out)
     if not files:
         print('Collection interval already covered')
         return

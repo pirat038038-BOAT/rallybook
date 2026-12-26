@@ -235,6 +235,16 @@ function dailySupplementRows(overlays,date){
    rows.push(r);
   }
   const venue=net.venues?.[m.tournament];
+  const alt=m.alternate;
+  if(alt&&alt.date===date&&alt.start===m.liveStart&&alt.gender===m.gender){
+   const duplicate=rows.find(x=>x.provider==='LiveTennisAPI'&&x.id===alt.id&&x.id!==r.id&&x.start===alt.start&&
+     x.event.title===alt.competition&&x.event.gender===alt.gender&&x.a.name===alt.a&&x.b.name===alt.b&&
+     x.discipline==='singles'&&['scheduled','unconfirmed'].includes(x.status)&&!x.finalResult);
+   if(duplicate){
+    r.round=r.round||duplicate.round;r.alternateId=duplicate.id;
+    rows.splice(rows.indexOf(duplicate),1);
+   }
+  }
   r.net=m;
   r.start=m.start;r.time=m.time;
   r.event.country=m.country||r.event.country;
@@ -604,7 +614,8 @@ function bindTennisWinnerPrices(rows,now=Date.now()){
  const shape=(r,movi)=>{
   const start=Date.parse(r.start);
   if(!Number.isFinite(start)||r.dateBasis)return null;
-  const title=r.event?.title||'';
+  const linked=!movi?savedFixture(r):null;
+  const title=linked?.book&&linked.bookCompetition||r.event?.title||'';
   const tag=title.match(/\s+(MS|WS|MD|WD|XD)$/i)?.[1].toUpperCase();
   const matchDraw={MS:['men','singles'],WS:['women','singles'],MD:['men','doubles'],WD:['women','doubles'],XD:['mixed','doubles']}[tag];
   const event=supplementEdition(movi&&tag?title.slice(0,-(tag.length+1)).trim():title);
@@ -1003,7 +1014,7 @@ function supplementalTennisCells(r){
  const result=final?'<small>ผู้ชนะ: '+esc(final.winnerSide===1?(r.a.displayName||r.a.name):(r.b.displayName||r.b.name))+'</small>':'';
  const score=final?esc(final.line)+'<small>ผลจบจาก '+esc(final.source||'LiveTennisAPI')+' · ตรวจ '+esc(dailyEvidenceDate.format(new Date(final.at)))+' เวลาไทย</small>':snapshot?esc(snapshot.line)+'<small>'+esc(snapshot.source||'LiveTennisAPI')+' · สกอร์ขณะตรวจ '+esc(dailyEvidenceDate.format(new Date(snapshot.at)))+' เวลาไทย · ไม่ใช่ผลสุดท้าย</small>':provider==='LiveTennisAPI'?'ไม่มีผลยืนยัน':'—';
  const end=[esc(statusNames[r.status]||r.status)+result+(r.verification?.retained?'<small>ข้อมูลเดิม · ยังไม่ยืนยันรอบนี้</small>':''),score,'ยังไม่มีผลวิเคราะห์ที่ยืนยัน',(provider!=='MoviOdds'?'':'<a href="'+esc(url)+'">ประวัติราคา / Export</a>')+'<small>'+provider+' · ข้อมูลแมตช์</small>'+compactTennisEvidence(r,r.source)].map(cell).join('');
- return '<tr data-tennis-source="'+provider+'" data-fixture-id="'+esc(r.id)+'" data-fixture-status="'+esc(r.status)+'">'+head+body+prices+end+'</tr>';
+ return '<tr data-tennis-source="'+provider+'" data-alternate-id="'+esc(r.alternateId||'')+'" data-fixture-id="'+esc(r.id)+'" data-fixture-status="'+esc(r.status)+'">'+head+body+prices+end+'</tr>';
 }
 function liveDailyFieldCoverage(rows){
  const fixtures=rows.filter(r=>r.supplemental&&['LiveTennisAPI','TennisExplorer.net'].includes(r.provider)).map(r=>bindDailyProfiles(r));

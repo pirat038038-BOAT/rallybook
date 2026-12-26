@@ -179,6 +179,46 @@ def net_merge(rows, board, day):
     return receipts
 
 
+def reconcile_listings(rows, receipts):
+    """Resolve a full-name listing repeated under a numbered ITF edition."""
+    by_id={r['id']:r for r in rows}
+    linked={r['id'] for r in receipts}
+    candidates=defaultdict(list)
+    for item in receipts:
+        if item['draw']!='singles' or item['id'].startswith('net-') or not item.get('liveStart'):
+            continue
+        numbered=re.fullmatch(r'([MW]\d+ .+) ([1-9]\d{0,2})',item['competition'])
+        if not numbered or not item['title'].endswith(' ITF'):
+            continue
+        short=by_id[item['id']]
+        if short.get('isQualifying') or short.get('dateBasis'):
+            continue
+        for other in rows:
+            if (other['id'] in linked or other.get('provider')!='LiveTennisAPI'
+                    or other.get('status') not in ('scheduled','unconfirmed') or other.get('finalResult')
+                    or other.get('dateBasis') or other.get('isQualifying') is not False
+                    or (other.get('matchFields') or {}).get('draw')!='singles'
+                    or other['date']!=item['date'] or other.get('start')!=item['liveStart']
+                    or other.get('gender')!=item['gender'] or not other.get('roundCode')
+                    or short.get('roundCode') not in (None,other['roundCode'])
+                    or re.sub(r'\s+\([^()]+\)$','',other['competition'])!=numbered[1]):
+                continue
+            if all(initials(item[k]) and names_fit(item[k],other[k]) for k in 'ab'):
+                candidates[other['id']].append(item)
+    counts=defaultdict(int)
+    for options in candidates.values():
+        for item in options:
+            counts[item['id']]+=1
+    removed=set()
+    for mid,options in candidates.items():
+        if len(options)!=1 or counts[options[0]['id']]!=1:
+            continue
+        item=options[0]
+        item['alternate']={k:by_id[mid][k] for k in ('id','competition','start','a','b','roundCode','gender','date')}
+        removed.add(mid)
+    rows[:]=[r for r in rows if r['id'] not in removed]
+
+
 def archive_match(rows, receipts, archive, day, by_id, history):
     """Use verified stored player IDs and keep the original archive in place."""
     original = {x[0]:x for x in archive.get('matches',[]) if len(x)>=16}
@@ -467,9 +507,21 @@ def build(public, today, *, stage=False, extra_board=None):
         rows = [r for r in live.get('matches', []) if r.get('date') == day and r.get('provider') == 'LiveTennisAPI']
         board = docs.get('tennis-net', {})
         receipts = net_merge(rows,board,day)
+        reconcile_listings(rows,receipts)
         old = optional(public/'daily/dates'/(day+'.json.gz')) if receipts else {}
         previous,prior_links = archive_match(rows,receipts,old,day,by_id,history)
         if receipts and stage:
+            # Same exact tournament URL and week: a prize verified later can
+            # complete a past fixture without assigning it to another edition.
+            venues=board.setdefault('venues',{})
+            dates=dt.date.fromisoformat(day)
+            for offset in range(1,7-dates.weekday()):
+                later=(dates+dt.timedelta(days=offset)).isoformat()
+                src=boards.get(later,{}).get('tennis-net',{}).get('venues',{})
+                for r in receipts:
+                    key=r.get('tournament','')
+                    if key and key not in venues and src.get(key,{}).get('source')=='https://tennisexplorer.net'+key:
+                        venues[key]=dict(src[key],verifiedOn=src[key].get('verifiedOn',later))
             # Deployment-only projection. Preserve the source receipts and attach
             # the validated orientation for both the table and dashboard.
             path = public / 'tennis-net' / (day+'.json.gz')
@@ -478,6 +530,21 @@ def build(public, today, *, stage=False, extra_board=None):
             path.write_bytes(gzip.compress(json.dumps(board,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
         odds = docs.get('moviodds-daily', {}).get('matches', [])
         proof = {r['id']: pair_proof(r, odds) for r in rows}
+        # Require a unique numbered edition, full ordered names and an exact
+        # scheduled instant before associating a book that omits the suffix.
+        editions=defaultdict(set)
+        for r in rows:
+            m=re.fullmatch(r'([MW]\d+ .+) ([1-9]\d{0,2})',r['competition'])
+            if m:
+                editions[m[1]].add(m[2])
+        for r in rows:
+            m=re.fullmatch(r'([MW]\d+ .+) ([1-9]\d{0,2})',r['competition'])
+            if not m or len(editions[m[1]])!=1 or proof[r['id']]:
+                continue
+            choice=pair_proof(dict(r,competition=m[1]),odds)
+            if choice:
+                proof[r['id']]=choice
+                r['bookCompetition']=m[1]
         for r in rows:
             if not proof[r['id']] and r.get('firstStart') and r['firstStart']!=r.get('start'):
                 proof[r['id']]=pair_proof(dict(r,start=r['firstStart']),odds)
@@ -542,7 +609,7 @@ def build(public, today, *, stage=False, extra_board=None):
                 edition[monday, gender, event].update(i for i in ids if i)
             linked += all(ids)
             bindings[day+'|'+mid] = dict(date=day, start=row.get('start'), title=event, a=row['a'], b=row['b'],
-                                 gender=gender, ids=ids, firstStart=row.get('firstStart'), book=evidence[0] if evidence and all(ids) else None,
+                                 gender=gender, ids=ids, firstStart=row.get('firstStart'), bookCompetition=row.get('bookCompetition'), book=evidence[0] if evidence and all(ids) else None,
                                  names=evidence[1] if evidence and all(ids) else None)
             for pos, slug in enumerate(ids):
                 if not slug:

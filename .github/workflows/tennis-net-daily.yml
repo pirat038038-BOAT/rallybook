@@ -25,6 +25,7 @@ jobs:
       contents: write
     outputs:
       commit: ${{ steps.update.outputs.commit }}
+      source_missing: ${{ steps.update.outputs.source_missing }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,3 +69,11 @@ jobs:
           site-url: ${{ vars.RALLYBOOK_SITE_URL }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  verify_source:
+    needs: collect
+    if: needs.collect.outputs.source_missing == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '::error::The scheduled check did not receive the requested TennisExplorer.net date. Previous records were retained.'
+          exit 1

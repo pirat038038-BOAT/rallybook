@@ -236,6 +236,10 @@ def listing(raw, local, now):
             m = re.fullmatch(r'/player/([a-z0-9-]+)/',href)
             players.append(m[1] if m and event['draw']=='singles' else None)
         outcome=result(tr,other) if moment<=now else None
+        # These ITF draws are best-of-three. Do not turn a malformed third
+        # straight set into an invented final score.
+        if outcome and event['title'].endswith(' ITF') and max(outcome['sets'])!=2:
+            outcome=None
         current=None
         notices=tr.xpath('.//td[contains(@class,"time")]//span/text()')
         status=next((s for t,s in [('Retired','retired'),('Cancelled','cancelled'),('Postponed','postponed'),
@@ -392,6 +396,24 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
         staged.update({p:packed(data) for p,data in batches.items()})
 
 
+def retained_venues(read,day):
+    """Exact provider tournament key in the same calendar week only."""
+    d=dt.date.fromisoformat(day)
+    catalog={}
+    for distance in range(1,d.weekday()+1):
+        prior=(d-dt.timedelta(days=distance)).isoformat()
+        doc=load(read,BASE+prior+'.json.gz')
+        if doc.get('provider')!='TennisExplorer.net' or doc.get('date')!=prior:
+            continue
+        for key,value in doc.get('venues',{}).items():
+            if (key.startswith('/live-tournament/?') and value.get('source')==NET+key
+                    and type(value.get('prize')) is int and value['prize']>0
+                    and value.get('currency') in ('USD','EUR','GBP')
+                    and value.get('surface') in ('hard','clay','grass','carpet')):
+                catalog.setdefault(key,dict(value,verifiedOn=value.get('verifiedOn',prior)))
+    return catalog
+
+
 def refresh(read, now, request=fetch, pause=time.sleep):
     state=load(read,STATE)
     today=now.astimezone(TH).date()
@@ -420,8 +442,12 @@ def refresh(read, now, request=fetch, pause=time.sleep):
     due_in=.5 if load(read,today_path).get('matches') else .15
     if attempt('daily',due_in):
         groups=defaultdict(dict)
-        # Include the European evening that rolls into the Thai morning.
-        for local in [today,today-dt.timedelta(days=1)]:
+        # Retry two extra results pages once in six hours. Yesterday's early
+        # Thai fixtures were on the previous European date.
+        local_dates=[today,today-dt.timedelta(days=1)]
+        if attempt('reconcile',6):
+            local_dates.extend(today-dt.timedelta(days=n) for n in (2,3))
+        for local in local_dates:
             try:
                 endpoint='results' if local<today else 'matches'
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
@@ -430,6 +456,7 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                     raise ValueError('Conflicting fixture identifiers')
                 for row in batch:
                     groups[row['date']][row['id']]=row
+                state['validated:'+local.isoformat()]=now.isoformat()
             except errors as exc:
                 print('::warning::Listing kept',local,type(exc).__name__)
         remaining=12
@@ -438,6 +465,8 @@ def refresh(read, now, request=fetch, pause=time.sleep):
             old=load(read,path)
             records={r['id']:r for r in old.get('matches',[])}
             venues=old.get('venues',{})
+            catalogue=retained_venues(read,day)
+            accepted=0
             for mid, row in fresh.items():
                 prior=records.get(mid)
                 if prior and any(prior.get(k)!=row.get(k) for k in ('a','b','tournament','date','gender','draw')):
@@ -454,7 +483,10 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                     if not row['prices'] and prior.get('prices'):
                         row.update(prices=prior['prices'],priceAt=prior.get('priceAt',prior['checkedAt']))
                 records[mid]=row
+                accepted+=1
                 key=row['tournament']
+                if key not in venues and key in catalogue:
+                    venues[key]=catalogue[key]
                 if remaining and key.startswith('/live-tournament/?') and key not in venues and day==today.isoformat() and attempt('event:'+key,24):
                     remaining-=1
                     try:
@@ -464,9 +496,10 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                             venues[key]=proof
                     except errors as exc:
                         print('::warning::Tournament details unavailable',type(exc).__name__)
-            if fresh:
+            if accepted:
                 staged[path]=packed(dict(date=day,provider='TennisExplorer.net',checkedAt=now.isoformat(),
-                                         matches=list(records.values()),venues=venues))
+                                         matches=list(records.values()),venues=venues,
+                                         accepted=accepted,retained=len(records)-accepted))
     if attempt('profiles',1):
         try:
             refresh_profiles(read,now,request,pause,attempt,staged)

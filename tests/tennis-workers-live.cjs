@@ -49,7 +49,7 @@ async function verify(day){
   assert((await page.locator('#daily-range').innerText()).includes('TennisExplorer (คลังย้อนหลัง)'));
   const heading=await summary.innerText();
   assert(heading.includes('LiveTennisAPI')&&heading.includes(doc.scope.pagesRead===2?'2 หน้า':'หน้าแรก')&&heading.includes('เวลาไทย'));
-  const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,status:el.dataset.fixtureStatus,
+  const rows=await page.locator('#daily-results tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(r=>r.map(el=>({id:el.dataset.fixtureId,alternate:el.dataset.alternateId,status:el.dataset.fixtureStatus,
    round:el.cells[2].dataset.exportRound,time:el.cells[0].dataset.exportTime,dateLabel:el.cells[0].textContent,resultLabel:el.cells[10].textContent,results:el.cells[11].textContent,prices:[el.cells[8].textContent,el.cells[9].textContent]})));
   // Independently check additional scores and unbranded prices against the
   // exact, side-aligned .net receipt for this release. Never accept plain text.
@@ -62,10 +62,21 @@ async function verify(day){
    for(const m of net.bindings)receipts.set(m.id,m);
   }
   const observed=new Map(rows.map(row=>[row.id,row]));
-  assert.equal(rows.length,doc.matches.length);
+  for(const row of rows.filter(x=>x.alternate)){
+   const n=receipts.get(row.id),alt=n?.alternate;
+   assert(alt&&alt.id===row.alternate&&!observed.has(alt.id));
+   const raw=doc.matches.find(x=>x.id===alt.id);
+   assert(raw&&['scheduled','unconfirmed'].includes(raw.status)&&!raw.finalResult);
+   for(const k of ['start','date','gender','competition','a','b','roundCode'])assert.equal(raw[k],alt[k]);
+   assert.equal(alt.start,n.liveStart);
+   assert(row.round);
+   observed.set(alt.id,{merged:true});
+  }
+  assert.equal(observed.size,doc.matches.length);
   for(const match of doc.matches){
    const row=observed.get(match.id);
    assert(row,'Missing rendered fixture '+match.id);
+   if(row.merged)continue;
    const n=receipts.get(match.id);
    if(n){
     assert.equal(n.a,match.a);assert.equal(n.b,match.b);assert.equal(n.liveStart||n.start,match.start);
