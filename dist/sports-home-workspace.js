@@ -245,3 +245,210 @@
     nav.prepend(menu);
   });
 })();
+
+// Keep the dashboard, selected filters, scroll position and Research workspace
+// intact while one same-origin league page is open. Ordinary links still work
+// when scripting is disabled or when the visitor requests a separate tab.
+(() => {
+  'use strict';
+  const pane=document.getElementById('league-pane');
+  if(!pane || window.parent!==window)return;
+  const byId=id=>document.getElementById(id);
+  const view=byId('league-view'), loading=byId('league-loading'), fallback=byId('league-fallback');
+  const exit=byId('league-exit'), back=byId('league-back'), toggle=byId('league-toggle');
+  const links=Array.from(pane.querySelectorAll('[data-pane-sport]'));
+  const names=new Map(links.map(a=>[a.dataset.paneSport,a.textContent.trim()]));
+  const homeTitle=document.title, path='/sports-center.html';
+  let embedded=null, previous=null, current=null, timer=0;
+  const paused=new Set();
+
+  function centerURL(raw){
+    try{
+      const u=new URL(raw,location.href);
+      if(u.origin!==location.origin || u.pathname!==path || u.username || u.password ||
+        !names.has(u.searchParams.get('sport')))return null;
+      return u;
+    }catch{return null;}
+  }
+  function hashFor(u){
+    const query=new URLSearchParams(u.search);
+    query.delete('sport');
+    query.set('view',u.hash.slice(1));
+    return '#center/'+u.searchParams.get('sport')+'?'+query;
+  }
+  function fromHash(){
+    const route=/^#center\/(FB|BB|VB)(?:\?(.*))?$/.exec(location.hash);
+    if(!route)return null;
+    const u=new URL(path,location.origin);
+    const params=new URLSearchParams(route[2]);
+    u.searchParams.set('sport',route[1]);
+    for(const k of ['day','game'])if(params.get(k))u.searchParams.set(k,params.get(k));
+    u.hash=params.get('view')??'overview';
+    return u;
+  }
+  function remember(origin){
+    if(previous)return;
+    const deep=!!fromHash();
+    previous={
+      url:deep?location.pathname+location.search+'#home-dashboard':location.href,
+      state:history.state, origin:origin || document.activeElement,
+      x:window.scrollX,y:window.scrollY,deep, pushed:false
+    };
+  }
+  function label(u){
+    current=u;
+    const sport=u.searchParams.get('sport'),title='ศูนย์ลีก'+names.get(sport);
+    for(const a of links){
+      const dest=new URL(path,location.origin);
+      dest.searchParams.set('sport',a.dataset.paneSport);
+      if(u.searchParams.get('day'))dest.searchParams.set('day',u.searchParams.get('day'));
+      dest.hash='overview';
+      a.href=dest.href;
+      if(a.dataset.paneSport===sport)a.setAttribute('aria-current','true');
+      else a.removeAttribute('aria-current');
+    }
+    embedded.title=title;
+    fallback.href=u.href;
+    document.title=title+' · Rallybook';
+    toggle.textContent=view.hidden?'กลับไปที่'+title:'ย่อ';
+  }
+  function dock(collapsed){
+    if(!embedded)return;
+    pane.classList.toggle('is-docked',collapsed);
+    view.hidden=collapsed;
+    toggle.setAttribute('aria-expanded',String(!collapsed));
+    document.documentElement.classList.toggle('rb-center-active',!collapsed);
+    // Use inert instead of removing the old dashboard or resetting its inputs.
+    if(collapsed){
+      for(const node of paused)node.removeAttribute('inert');
+      paused.clear();
+    }else{
+      for(const node of document.body.children){
+        if(node===pane || node.hasAttribute('inert') || node.tagName==='SCRIPT')continue;
+        node.setAttribute('inert','');
+        paused.add(node);
+      }
+    }
+    label(current);
+  }
+  function restore(){
+    if(!embedded)return;
+    const before=previous;
+    dock(true);
+    clearTimeout(timer);
+    embedded.remove();
+    embedded=null;previous=null;current=null;
+    pane.hidden=true;
+    document.title=homeTitle;
+    if(before.origin?.isConnected)before.origin.focus({preventScroll:true});
+    if(before.deep)byId('home-dashboard')?.scrollIntoView({block:'start'});
+    else window.scrollTo(before.x,before.y);
+  }
+  function close(){
+    if(!embedded)return;
+    const before=previous;
+    restore();
+    // Child navigation can add its own entries to the shared session history.
+    // Never traverse an unknown number of steps to close a nested view.
+    if(before.pushed && !before.childNavigation && history.state?.rbCenter)history.back();
+    else history.replaceState(before.deep ? null : before.state,'',before.url);
+  }
+  function failed(){
+    clearTimeout(timer);
+    loading.hidden=false;
+    loading.textContent='ยังเปิดศูนย์ลีกในหน้านี้ไม่ได้';
+    fallback.hidden=false;
+  }
+  function loaded(frame){
+    if(frame!==embedded)return;
+    let url;
+    try{url=centerURL(frame.contentWindow.location.href);}catch{}
+    if(!url || !frame.contentDocument?.getElementById('layout')){
+      frame.hidden=true;
+      failed();
+      return;
+    }
+    clearTimeout(timer);
+    loading.hidden=fallback.hidden=true;
+    frame.hidden=false;
+    const sync=()=>{
+      if(frame!==embedded)return;
+      let next;
+      try{next=centerURL(frame.contentWindow.location.href);}catch{}
+      if(!next)return;
+      label(next);
+      const hash=hashFor(next);
+      if(hash!==location.hash)history.replaceState(history.state,'',hash);
+    };
+    if(frame.dataset.loaded)previous.childNavigation=true;
+    frame.dataset.loaded='true';
+    const changed=()=>{
+      if(frame!==embedded)return;
+      previous.childNavigation=true;
+      sync();
+    };
+    frame.contentWindow.addEventListener('hashchange',changed);
+    frame.contentWindow.addEventListener('popstate',changed);
+    sync();
+  }
+  function open(url,origin){
+    remember(origin);
+    if(origin){
+      const state={...history.state,rbCenter:true};
+      if(!embedded){
+        history.pushState(state,'',hashFor(url));
+        previous.pushed=true;
+      }else history.replaceState(state,'',hashFor(url));
+    }
+    const change=!embedded || current?.href!==url.href;
+    if(change){
+      clearTimeout(timer);
+      const frame=document.createElement('iframe');
+      frame.hidden=true;
+      frame.addEventListener('load',()=>loaded(frame));
+      frame.addEventListener('error',()=>{if(frame===embedded)failed();});
+      frame.src=url.href;
+      embedded?.remove();
+      embedded=frame;
+      loading.hidden=false;
+      loading.textContent='กำลังเปิดศูนย์ลีก'+names.get(url.searchParams.get('sport'))+'…';
+      fallback.hidden=true;
+      timer=setTimeout(()=>{if(frame===embedded)failed();},18000);
+      view.append(frame);
+    }
+    current=url;
+    pane.hidden=false;
+    dock(false);
+    back.focus({preventScroll:true});
+  }
+  document.addEventListener('click',event=>{
+    if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey ||
+        event.shiftKey || event.altKey)return;
+    const a=event.target.closest?.('a[href]');
+    if(!a || a===fallback || a.hasAttribute('download') || (a.target && a.target!=='_self'))return;
+    const url=centerURL(a.href);
+    if(!url)return;
+    event.preventDefault();
+    open(url,a);
+  });
+  back.addEventListener('click',close);
+  exit.addEventListener('click',close);
+  toggle.addEventListener('click',()=>dock(!view.hidden));
+  pane.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !event.defaultPrevented)close();
+  });
+  window.addEventListener('message',event=>{
+    if(embedded && event.origin===location.origin && event.source===embedded.contentWindow &&
+       event.data?.type==='rb-center-close')close();
+  });
+  function followLocation(){
+    const link=fromHash();
+    if(link){
+      if(!embedded || hashFor(current)!==location.hash)open(link);
+    }else restore();
+  }
+  window.addEventListener('popstate',followLocation);
+  window.addEventListener('hashchange',followLocation);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',followLocation,{once:true});
+  else followLocation();
+})();

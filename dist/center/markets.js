@@ -48,7 +48,12 @@
    const data={'0':d.odds?.[0],'1':d.odds?.[1],now:!g.ft&&d.currentOdds,pre:d.markets?.pre,live:d.markets?.live}
    for(const [phase,sheet] of Object.entries(data))add(phase,d.priceTimes?.[phase],sheet)
    for(const r of d.priceTrail||[])add(r.phase,r.at,r.quotes,true)
-   return {g:publicGame(g),records}
+   const seen=new Set()
+   return {g:publicGame(g),records:records.filter(r=>{
+    const key=JSON.stringify([r.p,stamp(r.at),r.b,r.v])
+    if(seen.has(key))return false
+    seen.add(key);return true
+   })}
  }
 
  // A missing side or line stays missing. No synthetic draw-no-bet or double chance.
@@ -95,7 +100,7 @@
    const {v,line}=values(r,k,g.sport),labels=heads(k,g),delta=grades(g,k,line)
    return '<span class="rm-chips">'+v.map((n,i)=>{
      const score=n==null?null:delta[i],status=result(score)
-     const cls=status?(score>0?'rm-win':score<0?'rm-lose':'rm-push'):''
+     const cls=status?(score===.25?'rm-win rm-half':score===-.25?'rm-lose rm-half':score>0?'rm-win':score<0?'rm-lose':'rm-push'):''
      const marker=focus&&k!=='ou'&&k!=='dc'&&focus===(i===0?g.home:i===v.length-1?g.away:'')?' rm-focus':''
      const mid=i===1&&line!=null?'<span class="rm-line">'+(k==='ah'?signed(line):line)+'</span>':''
      return mid+'<span class="rm-quote '+cls+marker+'" title="'+status+'"><span>'+labels[i]+'</span>'+(n==null?'—':decimal(n))+(Math.abs(score)===.25?'½':'')+'<span class="rm-sr">'+status+'</span></span>'
@@ -151,6 +156,36 @@
      <div>${[...new Set([dated[0],dated.at(-1)])].map(r=>'<span>'+escape(simultaneous?phases[r.p]:moment(r.at))+'</span>').join('')}</div>
      <p class="rm-muted">${caption}</p></figure>`
  }
+ // Compare only like-for-like lines, with explicit observation times.
+ function movements(g,k,rows){
+   const lines=new Map()
+   for(const r of rows){
+    if(stamp(r.at)==null)continue
+    const {line,v}=values(r,k,g.sport)
+    const id=line??'–'
+    if(!lines.has(id))lines.set(id,[])
+    lines.get(id).push({v,at:r.at})
+   }
+   if(!lines.size)return ''
+   const data=[]
+   for(const [line,quotes] of lines){
+    for(const [i,label] of heads(k,g).entries()){
+     const points=quotes.filter(x=>price(x.v[i]))
+     if(!points.length)continue
+     const nums=points.map(x=>x.v[i]),first=nums[0],last=nums.at(-1)
+     const delta=Number((last-first).toFixed(4))
+     const direction=delta>0?'↑ +':delta<0?'↓ ':''
+     const count=new Set(points.map(x=>stamp(x.at))).size
+     data.push(`<tr><th>${label}${line==='–'?'':' '+signed(line)}</th><td>${decimal(first)}</td><td>${decimal(Math.min(...nums))}</td><td>${decimal(Math.max(...nums))}</td><td>${decimal(last)}</td><td>${count<2?'—':direction+delta.toFixed(2)}</td></tr>`)
+    }
+   }
+   if(!data.length)return ''
+   const timed=rows.filter(r=>r.at)
+   return `<div class="rm-range"><small>${moment(timed[0].at)}${timed.length>1?' ถึง '+moment(timed.at(-1).at):''}</small>
+    <div><table><thead><tr><th>ฝั่ง / เส้น</th><th>แรก</th><th>ต่ำสุด</th><th>สูงสุด</th><th>ล่าสุด</th><th>เปลี่ยน</th></tr></thead>
+    <tbody>${data.join('')}</tbody></table></div></div>`
+ }
+
  const panelModels=new WeakMap()
  function detail(d,k,b=''){
    const options=available(d)
@@ -172,7 +207,8 @@
      ${chart(g,grouped[0],k)}
      <div class="rm-tools"><span>เวลาที่ระบบบันทึก (ไทย)</span>${exportsUI()}</div>
      ${grouped.map(rs=>`<section class="rm-group"><h4>${escape(book(rs[0].b))} <small>${rs.length} ชุด</small></h4>
-       ${rs.map(r=>`<div class="rm-row"><div>${phases[r.p]}${r.past?' · ก่อนหน้า':''}<small>${moment(r.at)}</small></div>${chips(g,k,r)}${pin(g,k,r)}</div>`).join('')}</section>`).join('')}
+       ${movements(g,k,rs)}
+       ${rs.map(r=>`<div class="rm-row"><div>${phases[r.p]}${r.past?' · เก็บย้อนหลัง':''}<small>${moment(r.at)}</small></div>${chips(g,k,r)}${pin(g,k,r)}</div>`).join('')}</section>`).join('')}
      <p class="rm-muted">ราคาแรกที่มีอาจต่างจากราคาเปิดจริง เวลาบันทึกอาจต่างจากเวลาที่แหล่งราคาเผยแพร่</p><span class="rm-status" role="status"></span>`
  }
  function panel(d,k,b=''){
@@ -236,13 +272,14 @@
    const filters=allowed.length?`<div class="rm-controls">
      ${select('market','ตลาด',options,options[0][0])}${select('book','แหล่งราคา',bookList(included))}
      ${select('phase','ช่วงราคา',stageList)}
+     ${favorites?'':select('volume','ประวัติราคา',[['','ทั้งหมด'],['dated','มีวันเวลาบันทึก'],['moves','มีมากกว่าหนึ่งเวลา']])}
      ${favorites?'':select('status','การแข่งขัน',[['','ทั้งหมด'],['future','ยังไม่จบ'],['live','กำลังแข่ง'],['done','จบแล้ว']])}
      <label>ค้นหาทีม<input type="search" data-rm-field="team" placeholder="ชื่อทีม"></label>
      <label>วันแข่ง (ไทย)<input type="date" data-rm-field="day"></label></div>`:''
    container.innerHTML=`<section class="rm rm-page"><div class="rm-center"><h2>${title}</h2><p class="rm-muted">${subtitle}</p>
      ${filters}${allowed.length?legend:''}<span class="rm-status" role="status"></span></div><div class="rm-results"></div></section>`
    const el=container.querySelector('.rm-page'),out=el.querySelector('.rm-results')
-   let limit=24,exported=[]
+   let limit=24,exported=[],allData=()=>[]
    const field=k=>el.querySelector('.rm-center [data-rm-field="'+k+'"]')?.value||''
    function render(reset=false){
      if(reset)limit=24
@@ -258,15 +295,26 @@
        found=k?list.filter(d=>fits(d.g)).map(d=>({d,r:pick(d,k,b,phase)})).filter(x=>x.r):[]
        const status=g=>g.live?0:g.ft?2:1
        found.sort(({d:{g:a}},{d:{g:b}})=>status(a)-status(b)||(a.ft?-1:1)*String(a.utc||a.date).localeCompare(String(b.utc||b.date)))
+       const observations=d=>d.records.filter(r=>(!b||r.b===b)&&(!phase||r.p===phase)&&values(r,k,d.g.sport))
+       if(field('volume'))found=found.filter(({d})=>{
+         const byBook=new Map()
+         for(const r of observations(d)){
+           if(!r.at)continue
+           if(!byBook.has(r.b))byBook.set(r.b,new Set())
+           byBook.get(r.b).add(stamp(r.at))
+         }
+         return [...byBook.values()].some(group=>group.size>=(field('volume')==='moves'?2:1))
+       })
        exported=found.map(({d,r})=>({g:d.g,k,r}))
+       allData=()=>found.flatMap(({d})=>observations(d).map(r=>({g:d.g,k,r})))
        content=found.slice(0,limit).map(({d,r})=>listing(d.g,preview(d,k,r))).join('')
      }
      const empty=favorites&&!cache().length?'ยังไม่มีราคาที่บันทึกสำหรับกีฬานี้':!allowed.length?'ยังไม่มีราคาจากแหล่งข้อมูลฟรีในฤดูกาลนี้':'ไม่พบราคาตามตัวกรองที่เลือก'
-     out.innerHTML=`<div class="rm-tools"><span aria-live="polite">${found.length} ${favorites?'ชุดราคา':'นัด'} · ราคาทศนิยม</span>${found.length?exportsUI():''}</div>
+     out.innerHTML=`<div class="rm-tools"><span aria-live="polite">${found.length} ${favorites?'ชุดราคา':'นัด'} · ราคาทศนิยม</span>${found.length?exportsUI()+(!favorites?button('timeline','CSV ทุกเวลา'):''):''}</div>
        ${content||'<div class="rm-empty">'+empty+'</div>'}
        ${found.length>limit?button('more','แสดงเพิ่ม · เหลือ '+(found.length-limit)+' รายการ'):''}`
    }
-   pages.set(el,{render,more:()=>{limit+=24;render()},exported:()=>exported,favorites})
+   pages.set(el,{render,more:()=>{limit+=24;render()},exported:()=>exported,allData:()=>allData(),favorites})
    render()
  }
  const stateOf=box=>{
@@ -328,6 +376,9 @@
    }
    const action=btn.dataset.rmDo,controller=pages.get(btn.closest('.rm-page'))
    if(action==='more')return controller?.more()
+   if(action==='timeline'){
+    try{return download(controller.allData(),'csv')}catch{return message(btn,'ส่งออกไม่ได้ โปรดลองเลือกช่วงหรือทีมที่ต้องการ')}
+   }
    if(action!=='csv'&&action!=='xlsx')return
    const box=btn.closest('.rm-panel')
    try{

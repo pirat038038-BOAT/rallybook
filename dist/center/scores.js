@@ -20,18 +20,15 @@ const btn=(a,v,title,on)=>`<button data-${a}="${esc(v)}" class="${on?'active':''
 const fullSchedule=()=>'/sports.html?'+new URLSearchParams({sport:({FB:'football',BB:'basketball',VB:'volleyball'})[sport],date:day})
 function showDailyTotal(data){
  const link=$('#sectionPaths a')
- link.href=fullSchedule()
- link.textContent='รายวันทุกลีก'+(Number.isInteger(data?.dailyCount)?' · '+data.dailyCount.toLocaleString('th-TH')+' นัด':'')+' ↗'
+ link.href='#tool/all'
+ link.textContent='รายวันทุกลีก'+(Number.isInteger(data?.dailyCount)?' · '+data.dailyCount.toLocaleString('th-TH')+' นัด':'')
 }
 function controls(){
- const type={FB:'football',BB:'basketball',VB:'volleyball'}[sport]
- const home=sport==='BB'?'basketball-center.html':'sport-center.html?sport='+type
- $('#sectionLink').href=home
+ $('#sectionLink').href='#overview'
  $('#sectionLink').textContent=sports[sport]
  $('.eyebrow').innerHTML=ball(sport)+' '+sports[sport]+' · RALLYBOOK'
  $('.menutop b').textContent='เมนู'+sports[sport]
- const paths={FB:[['football-leagues.html','ศูนย์ลีก'],['football-standings.html','อันดับรายลีก']],BB:[['basketball-center.html','ศูนย์บาสเกตบอล']],VB:[['volleyball-league-center.html','ศูนย์ลีกวอลเลย์บอล']]}
- $('#sectionPaths').innerHTML=[[fullSchedule(),'รายวันทุกลีก ↗'],...paths[sport],['#overview','ภาพรวม'+sports[sport]],['#quality','ตรวจสอบข้อมูล']].map(([href,t])=>`<a href="${href}">${t}</a>`).join('')
+ window.rbWorkspace?.paths('ผลรายวัน')
  $('h1').textContent='ผล'+sports[sport]+'ในศูนย์ลีก'
  $('#sub').textContent=fmt(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · เวลาไทย'
  $('#month').textContent=fmt(day,{month:'long',year:'numeric'})
@@ -75,7 +72,8 @@ function showGame(m,l){
  modal.innerHTML=`<button class="close" aria-label="ปิด">×</button><h2>${esc(l.name)}</h2><p>${fmt(m.date||day,{month:'long',year:'numeric',day:'numeric'})} · ${time(m.utc)} · ${labels[classify(m)]} ${esc(m.clock)}</p><div class="duel"><span>${center.badge(m.home,m.code)}${esc(m.home)}</span><span class="score">${digits(m.ft||m.live)}</span><span>${center.badge(m.away,m.code)}${esc(m.away)}</span></div>
  ${ps.length?`<table><tr><th>ช่วง</th><th>ฝั่งแรก</th><th>ฝั่งที่สอง</th></tr>${ps.map((p,i)=>`<tr><td>${name(i)}</td><td>${esc(p[0])}</td><td>${esc(p[1])}</td></tr>`).join('')}</table>`:m.ht&&sport==='FB'?'<p>ครึ่งแรก '+digits(m.ht)+'</p>':''}
  <p>${sport==='FB'?'ผลในเวลาปกติเมื่อมีข้อมูล':sport==='BB'?'ผลรวมช่วงต่อเวลา':'ผลรวมเป็นจำนวนเซตที่ชนะ'}</p><p class="context">${esc([m.stage,m.group&&'กลุ่ม '+m.group,m.neutral&&'สนามกลาง'].filter(Boolean).join(' · '))}</p>
- ${m.rank?.some(Boolean)?`<p>${m.ft?'อันดับก่อนแข่งโดยประมาณ':'อันดับจากผลที่มี'} &nbsp; ${m.rank.map(v=>Number(v)||'–').join(' / ')}</p>`:''}
+ ${m.rank?.some(Boolean)?`<p>${m.rankSource?'อันดับที่บันทึกไว้ก่อนแข่ง':m.ft?'อันดับก่อนแข่งโดยประมาณ':'อันดับจากผลที่มี'} &nbsp; ${m.rank.map(v=>Number(v)||'–').join(' / ')}</p>`:''}
+ ${m.rankSource?.map((r,i)=>r?`<p class="rb-witness">${esc(i?m.away:m.home)} · #${Number(m.rank[i])} · ${esc(r.provider)} · ${esc(r.scope)} · ${fmt(r.checkedAt,{day:'numeric',month:'short',year:'numeric'})} ${time(r.checkedAt)} น.</p>`:'').join('')||''}
  <div class="jump"><a href="#league/${k}/${s}">ดูรายการ</a><a href="#h2h/${k}/${s}/${a}/${b}">H2H</a><a href="#team/${k}/${s}/${a}">${esc(m.home)}</a><a href="#team/${k}/${s}/${b}">${esc(m.away)}</a></div>
  <button class="copy">แชร์คู่นี้</button><div id="advancedMatch"><p>กำลังโหลดข้อมูลการแข่งขัน…</p></div>`
  if(!modal.open){modal.showModal();modal.scrollTop=0}

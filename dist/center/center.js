@@ -15,7 +15,7 @@ const symbols={
 }
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${symbols[k]}"/></svg>`
 const sections=[
- ['การแข่งขัน',[['overview','ภาพรวม','grid'],['day','ผลรายวัน / สด','day'],['upcoming','โปรแกรมล่วงหน้า','clock'],['results','ผลย้อนหลัง','stats']]],
+ ['การแข่งขัน',[['overview','ภาพรวม','grid'],['day','ผลรายวัน / สด','day'],['all','รายวันทุกลีก','stats'],['upcoming','โปรแกรมล่วงหน้า','clock'],['results','ผลย้อนหลัง','stats']]],
  ['ลีกและสถิติ',[['catalog','ลีกและทัวร์นาเมนต์','cup'],['league','ตารางคะแนน','rank'],['team','ทีมและสโมสร','team'],['players','ผู้เล่น','player'],['h2h','เปรียบเทียบ H2H','h2h']]],
  ['วิเคราะห์',[['odds','อัตราต่อรอง','trend'],['saved','ราคาที่บันทึก','saved'],['quality','ตรวจสอบข้อมูล','check']]]
 ]
@@ -41,6 +41,7 @@ q('#navQuery').oninput=filter
 function nav(route,code,season,a,b,round){
  const base=code?'/'+encodeURIComponent(code)+'/'+encodeURIComponent(season):''
  const href=view=>{
+  if(view==='all')return '#tool/all'
   if(view==='day')return '#'
   if(['overview','catalog','saved'].includes(view))return '#'+view
   if(['results','upcoming'].includes(view))return '#league'+base+'?view='+(view==='results'?'past':'next')
@@ -48,7 +49,7 @@ function nav(route,code,season,a,b,round){
   if(['team','h2h'].includes(view)&&a)extra='/'+encodeURIComponent(a)+(view==='h2h'&&b?'/'+encodeURIComponent(b):'')
   return '#'+view+base+extra
  }
- const current=route==='league'&&round!=='table'?(round==='past'?'results':'upcoming'):route
+ const current=location.hash==='#tool/all'?'all':route==='league'&&round!=='table'?(round==='past'?'results':'upcoming'):route
  q('#destinations').innerHTML=sections.map(([name,items])=>`<section><h3>${name}</h3>${items.map(([key,label,art])=>`<a data-view="${key}" href="${href(key)}" ${key===current?'aria-current="page"':''}>${icon(art)}${label}</a>`).join('')}</section>`).join('')
  filter()
 }
@@ -144,6 +145,12 @@ async function history(scope,list,focus){
   }
  }
 }
+function coverage(c){
+ const n=v=>Number(v||0).toLocaleString('en')
+ return `<section class="rb-stats"><a href="#catalog"><small>รายการที่มีข้อมูลแข่ง</small><strong>${n(c.leagues)}</strong><span>ค้นหาลีกและประเทศ ›</span></a>
+ <a href="#league?view=past"><small>ผลจบการแข่งขัน</small><strong>${n(c.finished)}</strong><span>จาก ${n(c.matches)} นัดในคลัง</span></a>
+ <a href="#odds"><small>นัดที่มีเวลาบันทึกราคา</small><strong>${n(c.timedMatches)}</strong><span>ดูประวัติราคา ›</span></a></section>`
+}
 function overview(container,reports){
  const date=fmt(day,{day:'numeric',month:'long',year:'numeric',weekday:'long'})
  container.innerHTML=`<div class="today-head"><b>${esc(date)}</b><input id="overviewDate" type="date" aria-label="วันที่ในภาพรวม" value="${esc(day)}"></div>
@@ -151,14 +158,13 @@ function overview(container,reports){
  const url='/sports-center.html?sport='+k+'&day='+day
  const list=rep?.rows||[],n=list.filter(m=>m.ft).length,live=list.filter(m=>classify(m)===1).length
  return `<article class="card"><h2>${ball(k)} ${sports[k]}</h2>
- <a class="total-link" href="${url}"><b>${rep?list.length:'–'}</b> นัดในศูนย์ลีก</a>
- <p>กำลังแข่ง ${live} · จบแล้ว ${n}</p>
- <div class="quick-topics"><a href="${esc(fullSchedule())}">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''} ↗</a><a href="${url}#catalog">ลีกและถ้วยที่มีข้อมูล · ${cat?Object.keys(cat.leagues).length:'–'}</a>
- <a href="${url}#league">ตารางคะแนน</a>
- <a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
- <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#team">ข้อมูลทีม</a><a href="${url}#players">ผู้เล่น</a><a href="${url}#h2h">H2H</a><a href="${url}#odds">อัตราต่อรอง</a><a href="${url}#saved">ราคาที่บันทึก</a></div>
+ <a class="total-link" href="${url}">ดูผลและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
+ <div class="quick-topics"><a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
+ <a href="${url}#league?view=past">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
+ <a href="#tool/all">รายวันทุกลีก${Number.isInteger(rep?.dailyCount)?' · '+rep.dailyCount+' นัด':''}</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
+ ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage):'').join('')}
  <h2 class="topic">คู่แข่งขันในศูนย์ลีก</h2>
  ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<a class="mini-game" href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><small>${time(m.utc)}</small><span>${esc(m.home)}</span><b>${digits(m.ft||m.live)}</b><span>${esc(m.away)}</span></a>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
 }

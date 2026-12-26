@@ -238,11 +238,13 @@ def main():
   dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
  if 'center/hourly.js' in files:
   subprocess.run(['node',str(ROOT/'scripts/build-center-finals.cjs'),str(public)],cwd=ROOT,check=True,timeout=90)
+ center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,20000-len(files)-2) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
+ total=len(files)+center['addedFiles']
  stage_profile(public)
- master=stage_tournament_master(public,len(files)+3<=20000)
+ master=stage_tournament_master(public,total+3<=20000)
  master_ready=master['status'] in ('ready','partial')
- weekly=stage_football_weekly(public,20000-len(files)-2-int(master_ready))
- quality=stage_football_quality(public,20000-len(files)-2-int(master_ready)-weekly['addedFiles'])
+ weekly=stage_football_weekly(public,20000-total-2-int(master_ready))
+ quality=stage_football_quality(public,20000-total-2-int(master_ready)-weekly['addedFiles'])
  index=json.loads((public/'daily/index.json').read_text())
  source=index.get('lastSuccessAt') or index.get('updatedAt')
  if not source:raise RuntimeError('Missing source timestamp')
@@ -253,7 +255,7 @@ def main():
  (public/'daily/index.json').write_text(json.dumps(index,ensure_ascii=False,sort_keys=True,separators=(',',':')),encoding='utf-8')
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
- status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'fileCount':len(files)+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
+ status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'leagueCenters':center['sports'],'fileCount':total+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
  # Each sport keeps its own evidence clock. A partial release must not
  # assign the deployment timestamp to a retained source.
  audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))
@@ -285,6 +287,7 @@ def main():
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(n for n in ('sports-center.html','center-data.js','center/hourly.js','center/data/catalog/FB.json.gz','center/data/catalog/BB.json.gz','center/data/catalog/VB.json.gz') if n in files)
+ names.update(center['samples'])
  names.update(live_sidecars)
  names.update(n for n in files if n in {'tennis-net/'+today+'.json.gz','tennis-net/'+tomorrow+'.json.gz'})
  if 'daily/entry-ranks.json.gz' in files:names.add('daily/entry-ranks.json.gz')
