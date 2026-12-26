@@ -7,6 +7,8 @@ import gzip
 import pathlib
 import re
 import runpy
+from volleyball_previous_cache_v670 import (RETRY_FIELD, decision as volleyball_cache_decision,
+    espn_retry_key as volleyball_espn_retry_key, retry_due as volleyball_retry_due, volleyball_key)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'data/previous-league-tables.json.gz'
@@ -140,18 +142,29 @@ def refresh():
     if retry:
         keys.append(retry)
         cache[retry]['basketballRetryAttemptedAt']=now.isoformat()
+    # At most one existing ESPN retry across basketball and volleyball.
+    if not keys:
+        vb_retry=volleyball_espn_retry_key(tables,cache,now)
+        if vb_retry:
+            keys.append(vb_retry)
+            if isinstance(cache[vb_retry],dict):cache[vb_retry][RETRY_FIELD]=now.isoformat()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         tasks = {pool.submit(fetch_previous, k): k for k in keys}
         for key, table in tables.items():
             if key.startswith('Scores24|') and table.get('sport') in ('football','basketball','volleyball') and table.get('rows'):
-                checked = cache.get(key, {}).get('checkedAt')
-                if checked and (dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(checked)).days < 7:
-                    continue
+                if volleyball_key(key):
+                    if not volleyball_retry_due(cache.get(key),now):continue
+                    if isinstance(cache.get(key),dict):cache[key][RETRY_FIELD]=now.isoformat()
+                else:
+                    checked = cache.get(key, {}).get('checkedAt')
+                    if checked and (dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(checked)).days < 7:
+                        continue
                 tasks[pool.submit(scores_previous,key,table)] = key
         for future in concurrent.futures.as_completed(tasks):
             try:
                 key=tasks[future];incoming=future.result()
-                decision=basketball_previous_cache_decision(key,cache.get(key),incoming,dt.datetime.now(dt.timezone.utc))
+                decide=volleyball_cache_decision if volleyball_key(key) else basketball_previous_cache_decision
+                decision=decide(key,cache.get(key),incoming,dt.datetime.now(dt.timezone.utc))
                 if decision=='replace':cache[key]=incoming
                 else:print(key,decision,flush=True)
             except (ValueError, OSError, KeyError, TypeError) as error:
