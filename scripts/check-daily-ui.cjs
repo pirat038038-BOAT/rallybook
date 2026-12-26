@@ -1508,3 +1508,54 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(!merge(null,{...duplicate,a:alt.b,b:alt.a})[0].a.providerRank);
  console.log('PASS alternate ranks, retained entry display and stale fixture guards');
 }
+
+// Replay an open tab over Bangkok midnight without downloading provider data.
+async function checkBangkokBoard(){
+ const before=Date.parse('2026-12-31T16:59:59Z'),after=before+1000;
+ const board={dates:{},updatedAt:'2026-12-31T16:59:00Z'};
+ function boot(search='',read=async()=>({ok:true,json:async()=>board})){
+  const fields={'section-select':{value:'history'},'daily-date':{value:'2026-12-31'},'daily-range':{},'daily-results':{dataset:{}}};
+  const calls=[];
+  const env={window:{addEventListener(){}},document:{getElementById:id=>fields[id]},calls,
+   location:{search},Intl,Date,URLSearchParams,setInterval(){},fetch:read,board,before};
+  const probe=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace(
+   "window.addEventListener('rallybook:view'",`
+    index=board;lastDailyAutoCheck=before;
+    refreshCareerHigh=()=>{};
+    renderDaily=async()=>{renderSeq++;calls.push(value('daily-date'))};
+    window.clockTest={bangkokDay,dailyRolloverDue,selectDailyDate,refreshDailyAssets};
+    window.addEventListener('rallybook:view'`);
+  vm.runInNewContext(probe,env);
+  fields['section-select'].value='daily';
+  return {...env.window.clockTest,calls,fields};
+ }
+ const live=boot();
+ assert.strictEqual(live.bangkokDay(before),'2026-12-31');
+ assert.strictEqual(live.bangkokDay(after),'2027-01-01');
+ await live.refreshDailyAssets(before);
+ assert.deepStrictEqual(live.calls,[]);
+ await live.refreshDailyAssets(after);
+ assert.deepStrictEqual(live.calls,['2027-01-01']);
+ await live.selectDailyDate('2026-12-31');
+ assert(!live.dailyRolloverDue(after));
+ await live.selectDailyDate('2027-01-01',true);
+ assert(live.dailyRolloverDue(after+86400000));
+ const pinned=boot('?day=2026-12-31');
+ await pinned.refreshDailyAssets(after);
+ assert.deepStrictEqual(pinned.calls,[]);
+ // A date with no published shard yet can acquire matches even under the same index.
+ await pinned.refreshDailyAssets(after+120000);
+ assert.deepStrictEqual(pinned.calls,['2026-12-31']);
+ const offline=boot('',async()=>({ok:false,status:503}));
+ await offline.refreshDailyAssets(after);
+ assert.deepStrictEqual(offline.calls,['2027-01-01']);
+ let release;
+ const race=boot('',()=>new Promise(resolve=>{release=resolve}));
+ const pending=race.refreshDailyAssets(after);
+ await race.selectDailyDate('2027-01-05');
+ release({ok:true,json:async()=>board});
+ await pending;
+ assert.deepStrictEqual(race.calls,['2027-01-05']);
+ console.log('PASS Bangkok midnight, pinned dates, unchanged index retry, outage and manual selection during refresh');
+}
+checkBangkokBoard().catch(err=>{console.error(err);process.exitCode=1});
