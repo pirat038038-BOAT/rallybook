@@ -1054,6 +1054,19 @@ function sourceMemberRecord(r,dir){
   (rec.draw===r.discipline||(!r.discipline&&rec.draw==='singles'))&&
   rec.ids?.length===(rec.draw==='doubles'?4:2)?rec:null;
 }
+// Additional IDs authorize profile navigation only. The original binding is
+// still the only input for odds, results and rank calculations.
+function reviewedPositions(row,base,dir){
+ const receipt=dir?.reviewedMembers?.[row.date+'|'+row.id];
+ if(!base||!receipt||receipt.provider!==row.provider||!['LiveTennisAPI','MoviOdds'].includes(row.provider)||
+    !['date','start','title','gender','a','b'].every(k=>receipt[k]===base[k])||
+    receipt.draw!==(row.discipline||'singles')||!Array.isArray(receipt.ids)||receipt.ids.length!==base.ids.length||
+    !Array.isArray(receipt.priorRounds)||new Set(receipt.priorRounds).size<3||
+    ![receipt.sourceId,...receipt.priorRounds].every(s=>/^net-[1-9]\d*$/.test(s))||
+    receipt.priorRounds.includes(receipt.sourceId)||receipt.ids.some((id,i)=>id&&(base.ids[i]||dir.byId?.[id]!==base.gender)))return [];
+ const ids=[...base.ids,...receipt.ids].filter(Boolean);
+ return new Set(ids).size===ids.length?receipt.ids:[];
+}
 function bindDailyProfiles(row,dir=index?.tennisProfiles){
  if(row.teamTie)return row;
  const issues={identity:'ยังยืนยันตัวผู้เล่นไม่ได้',missing:'ไม่พบโปรไฟล์ในฐาน Rallybook',directory:'ยังไม่มีดัชนีโปรไฟล์'};
@@ -1061,9 +1074,11 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   {displayName:p.displayName||p.name,name:p.name,providerRank:p.providerRank,entryRank:p.entryRank,profileIssue:issues[why]}:
   {...p,profileIssue:issues[why]};
  const participants=[],fixture=savedFixture(row,dir),listing=sourceMemberRecord(row,dir);
+ const reviewed=reviewedPositions(row,fixture||listing,dir);
  function resolve(p,side,position=0){
   const slot=side===row.b?(row.discipline==='doubles'?2:1):0;
   const saved=fixture?.ids[slot+position],listed=listing?.ids[slot+position];
+  const alias=reviewed[slot+position];
   const keySide=side===row.a?'a':'b';
   const entry=fixture?.entryReference,entryValue=entry?.ranks?.[slot];
   const expected={men:'atp',women:'wta'}[row.event?.gender];
@@ -1074,12 +1089,13 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   const name=p.displayName||p.name,key=supplementNameKey(name);
   const direct=!row.supplemental&&supplementProfile.test(p.url||'');
   const explicit=direct?p.url.split('/')[4]:null;
-  if(!direct&&((!key&&!saved&&!listed)||/\bteams?\b/i.test(row.event?.title||'')))return failed(p,'identity');
+  if(!direct&&((!key&&!saved&&!listed&&!alias)||/\bteams?\b/i.test(row.event?.title||'')))return failed(p,'identity');
   if(!dir?.byId||!dir?.byName)return failed(p,'directory');
   if(explicit&&dir.byName[key]&&dir.byName[key]!==explicit)return failed(p,'identity');
   if(saved&&key&&Object.hasOwn(dir.byName,key)&&dir.byName[key]!==saved)return failed(p,'identity');
   if(listed&&(dir.byId[listed]!==listing.gender||key&&dir.byName[key]!==listed))return failed(p,'identity');
-  const id=explicit||saved||listed||dir.byName[key];
+  if(alias&&((key&&Object.hasOwn(dir.byName,key)&&dir.byName[key]!==alias)||explicit))return failed(p,'identity');
+  const id=explicit||saved||listed||alias||dir.byName[key];
   if(id===null||dir.byId[id]===null)return failed(p,'identity');
   if(!id||!Object.hasOwn(dir.byId,id))return failed(p,'missing');
   const url='https://www.tennisexplorer.com/player/'+id+'/';
@@ -1087,7 +1103,7 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   const tours=new Set([dir.byId[id],p.gender,side.gender,row.event?.gender].filter(t=>supplementGender.includes(t)));
   if(tours.size>1)return failed(p,'identity');
   const [profileTour]=tours;
-  const card=dir.cards?.[id],local=listed&&!key?null:card?.ranks?.[row.discipline];
+  const card=dir.cards?.[id],local=alias||listed&&!key?null:card?.ranks?.[row.discipline];
   const usable=Number.isSafeInteger(local?.rank)&&local.rank>0&&local.date<=TODAY&&local.date<=row.date;
   const current=usable&&local.date<=row.date&&local.date>=supplementWeek(row.date);
   const resolved={...p,url,profileTour,gender:profileTour||p.gender,directoryWeek:dir.weeks?.[id]||p.directoryWeek,
@@ -1096,11 +1112,11 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
    netProfile:card?.net,localRank:usable?local:null,currentRank:current?local:null,
    profileObservation:!current&&!p.weeklyRank&&!p.providerRank&&saved?
     preMatchProfileRank(row,id,profileTour,card?.net):null,
-   dailyOrigin:saved||listed||direct?{day:row.date,fixture:row.id,side:keySide,member:position}:null,
+   dailyOrigin:saved||listed||direct||alias?{day:row.date,fixture:row.id,side:keySide,member:position}:null,
    listingOnly:!!(listed&&!key),
    editionProof:!!(saved&&fixture.editionTeams?.[keySide]),
    partnerProof:!!(saved&&fixture.previousTeams?.[side===row.a?'a':'b']),
-   binding:direct?'id':listed?'listing':saved?fixture.book?'paired':'roster':p.url?'archive':'directory'};
+   binding:alias?'reviewed':direct?'id':listed?'listing':saved?fixture.book?'paired':'roster':p.url?'archive':'directory'};
   // Provider observations are never backdated into a historical publication.
   if(current&&['WTA','TennisExplorer.net'].includes(local.source)&&!resolved.weeklyRank){
    resolved.weeklyRank=local.rank;resolved.weeklyDate=local.date;
