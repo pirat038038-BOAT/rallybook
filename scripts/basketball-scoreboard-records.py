@@ -1,4 +1,4 @@
-"""Fill empty basketball standing sides from a fixture's ESPN overall W/L.
+"""Fill a verified basketball fixture's ESPN stage and overall W/L.
 
 The scoreboard is a season-record fallback. It does not supply a league
 position. Keeping observations separate avoids attributing a rank to this
@@ -103,8 +103,24 @@ def update(row, ctx, candidates):
     return changed
 
 
+def fill_event_stage(row, season, comp):
+    """The existing round column accepts a match stage, including Regular Season."""
+    if (season.get('slug') != 'regular-season' or season.get('type') != 2
+            or comp.get('series') or comp.get('round') or comp.get('tournamentId')
+            or row.get('round') or row.get('roundConflict') or row.get('roundBasis')
+            or not isinstance(row.get('fieldEvidence', {}), dict)
+            or 'round' in row.get('fieldEvidence', {})):
+        return
+    row['round'] = 'Regular Season'
+    row['roundBasis'] = 'explicit_espn_event_stage'
+    row.setdefault('fieldEvidence', {})['round'] = dict(
+        provider='ESPN', source=row['source'], sourceMatchId=row['id'],
+        sourceTeamIds=[row['aId'], row['bId']], checkedAt=row['checkedAt'],
+        basis=row['roundBasis'], stage=season['slug'], seasonYear=season['year'])
+
+
 def apply_records(row, event):
-    """Apply the original source event after context enrichment. Return side count."""
+    """Use only the original event after context enrichment. Return W/L side count."""
     ctx = context(row)
     if (not ctx or not isinstance(event, dict) or event.get('id') != row['id'].rsplit('-', 1)[1]
             or instant(event.get('date')) != instant(row['start'])):
@@ -140,6 +156,7 @@ def apply_records(row, event):
         totals = [r for r in records if isinstance(r, dict) and r.get('type') == 'total'] if isinstance(records, list) else []
         summary = totals[0].get('summary') if len(totals) == 1 else None
         candidates.append(observation(row, ctx, i, summary, row['checkedAt']))
+    fill_event_stage(row, season, comp)
     return update(row, ctx, candidates)
 
 
