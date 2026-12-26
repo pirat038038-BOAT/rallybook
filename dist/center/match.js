@@ -58,7 +58,8 @@
  }
  function lists(ctx,history){
   const {m}=ctx
-  const games=history.filter(g=>matches(g,m.home)&&matches(g,m.away))
+  const period=window.rbCompare.h2hPeriod()
+  const games=history.filter(g=>period.contains(g)&&matches(g,m.home)&&matches(g,m.away))
   if(!games.length)return message('ไม่มีผลการพบกันก่อนนัดนี้ในข้อมูลที่เลือก')
   const diff=games.map(x=>x.ft[side(x,m.home)]-x.ft[1-side(x,m.home)])
   return `<section class="mc-card"><h3>พบกันก่อนวันแข่ง · ${games.length} นัด</h3>
@@ -124,9 +125,9 @@
    el.innerHTML=ctx.season?restPanel(m,history)+'<div class="mc-comparison"></div>':ctx.loading?loading:missing('ฟอร์ม')
    if(ctx.season)window.rbCompare.render(el.querySelector('.mc-comparison'),history,sport,m.home,m.away,{n:'10',venue:'all'})
   }else if(tab==='h2h'){
-   el.innerHTML=`<div class="mc-choice"><b>สถิติ H2H</b><label>ฤดูกาล <select aria-label="ฤดูกาล H2H" data-mc-scope><option value="one">ฤดูกาลนี้</option><option value="all" ${ctx.all?'selected':''}>ทุกฤดูกาลในรายการ</option></select></label></div>`+
+   el.innerHTML=`<div class="mc-choice"><b>สถิติ H2H</b><label>ฤดูกาล <select aria-label="ฤดูกาล H2H" data-mc-scope><option value="one">ฤดูกาลนี้</option><option value="all" ${ctx.all?'selected':''}>ข้ามฤดูกาลในรอบ 1 ปี</option></select></label></div>`+
     (ctx.pending?loading:ctx.season?lists(ctx,ctx.all?ctx.previous:history):ctx.loading?loading:missing('นัดก่อนหน้า'))+
-    message('ใช้เฉพาะผลที่จบก่อนวันแข่งขัน ไม่นับนัดนี้หรือผลในอนาคต')+
+    message('H2H ย้อนหลังไม่เกิน 1 ปีจากวันนี้ตามเวลาไทย เฉพาะนัดที่จบก่อนวันแข่งขันนี้')+
     (ctx.incomplete?message('โหลดบางฤดูกาลไม่สำเร็จ'):'' )
   }
  }
@@ -138,7 +139,8 @@
   try{
    const {m}=ctx
    const meta=(await rbArchive.catalog(sport)).leagues[m.code]
-   const keys=Object.entries(meta.seasons).filter(([y,v])=>v.first<m.date&&v.teams.includes(m.home)&&v.teams.includes(m.away))
+   const {from}=window.rbCompare.h2hPeriod()
+   const keys=Object.entries(meta.seasons).filter(([y,v])=>(!v.last||v.last>=from)&&v.first<m.date&&v.teams.includes(m.home)&&v.teams.includes(m.away))
    const result=await Promise.allSettled(keys.map(([y])=>y===m.season&&ctx.season?ctx.season:rbArchive.query('/api/league/'+m.code+'/'+y,sport)))
    ctx.incomplete=result.some(r=>r.status==='rejected')
    ctx.previous=prior(result.flatMap(r=>r.value?.rows||[]),m)

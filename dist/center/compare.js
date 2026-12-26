@@ -31,8 +31,25 @@
       opponent:i ? game.home : game.away, venue:place(game,team)}
   }
 
-  function teamGames(games, team, venue) {
-    return games.filter(m => complete(m) && has(m,team) &&
+  // Only direct meetings have a rolling cutoff. Match dates are Bangkok
+  // calendar dates; include today and the anniversary (Feb 28 for Feb 29).
+  function h2hPeriod(through=now()) {
+    const start = new Date(through+'T00:00:00Z')
+    const month = start.getUTCMonth()
+    start.setUTCFullYear(start.getUTCFullYear()-1)
+    if (start.getUTCMonth() !== month) start.setUTCDate(0)
+    const from = start.toISOString().slice(0,10)
+    return {from, through, contains: m => m.date>=from && m.date<=through}
+  }
+
+  // A season ID may look exactly like a calendar year (e.g. NBA 2025).
+  function inPeriod(m, key) {
+    if (key==='all') return true
+    return key.startsWith('season:') ? String(m.season)===key.slice(7) : m.date?.slice(0,4)===key
+  }
+
+  function teamGames(games, team, venue, period='all') {
+    return games.filter(m => complete(m) && has(m,team) && inPeriod(m,period) &&
       (venue === 'all' || place(m,team) === venue)).sort(newest)
   }
 
@@ -43,11 +60,12 @@
     const [a,b] = teams
     const played = teams.map(t => teamGames(allGames,t,venue))
     const samples = played.map((list,i) => list.slice(0,cap).map(m => perspective(m,teams[i])))
-    const meetings = played[0].filter(m => has(m,b)).slice(0,cap).map(m => perspective(m,a))
+    const period = opts.period || h2hPeriod()
+    const meetings = played[0].filter(m => has(m,b) && period.contains(m)).slice(0,cap).map(m => perspective(m,a))
     // H2H uses team A's venue, just like the match list. Independent form
     // samples apply the same choice from each team's own perspective.
     const seasons = [...new Set(allGames.map(m => m?.season).filter(Boolean))].sort().join(', ')
-    return {samples, meetings, venue, cap, seasons}
+    return {samples, meetings, venue, cap, seasons, period}
   }
 
   const average = (matches, measure) => {
@@ -137,10 +155,10 @@
   function headToHead(teams,meetings,venue) {
     const [a,b] = teams.map(esc)
     const scope = venue === 'all' || venue === 'neutral' ? venues[venue] : a+' เล่น'+venues[venue]
-    if (!meetings.length) return `<div class="rc-h2h"><strong>H2H</strong> ไม่พบผลการพบกัน · ${scope}</div>`
+    if (!meetings.length) return `<div class="rc-h2h"><strong>H2H</strong> ไม่พบผลการพบกันในรอบ 1 ปี · ${scope}</div>`
     const [w,d,l] = tally(meetings)
     return `<section class="rc-h2h" aria-label="ผลการพบกันโดยตรง">
-      <div><strong>H2H · ${meetings.length} นัด</strong><small>${scope}</small></div>
+      <div><strong>H2H ในรอบ 1 ปี · ${meetings.length} นัด</strong><small>${scope}</small></div>
       <div class="rc-duel"><span>${a} <b>ชนะ ${w}</b></span><span>เสมอ <b>${d}</b></span><span>${b} <b>ชนะ ${l}</b></span></div>
     </section>`
   }
@@ -171,7 +189,7 @@
     })
     const pair=teams.join(' vs ')
     tally(meetings).forEach((count,i) => rows.push([sport,pair,teams[0]+' · '+venues[venue],
-      cap===Infinity?'ทั้งหมด':cap+' นัดล่าสุด','H2H',[teams[0]+' ชนะ','เสมอ',teams[1]+' ชนะ'][i],count,meetings.length]))
+      cap===Infinity?'ทั้งหมด':cap+' นัดล่าสุด',`H2H · ${data.period.from} – ${data.period.through}`,[teams[0]+' ชนะ','เสมอ',teams[1]+' ชนะ'][i],count,meetings.length]))
     rows[0].push('ฤดูกาลในขอบเขต')
     for (const row of rows.slice(1)) row.push(data.seasons)
     return rows
@@ -224,5 +242,5 @@
     }
   }
 
-  window.rbCompare={render,teamGames}
+  window.rbCompare={render,teamGames,inPeriod,h2hPeriod}
 })()

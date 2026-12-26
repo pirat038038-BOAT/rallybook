@@ -40,7 +40,7 @@ async function get(path){
  return dataCache.get(path).p
 }
 const formState=new Map()
-let turn=0,saved=[],route,book,code='',year='',a='',b='',round='table',where='all',limit='10',full=false,group='',page=0
+let turn=0,saved=[],route,book,code='',year='',a='',b='',round='table',where='all',limit='10',group='',page=0
 function hero(title,description,stats){
  $('h1').textContent=title
  $('#sub').textContent=description
@@ -125,6 +125,19 @@ function matches(ms,l,focus,review){
  ${!ms.length?empty('ไม่พบนัดที่ตรงกับเงื่อนไข ลองเปลี่ยนฤดูกาลหรือสนาม'):`${matchCards(ms.slice(0,(page+1)*30),focus?a:'')}${more(ms.length)}`}
  <p class="hint">เวลาไทย · แตะสกอร์เพื่อดูรายละเอียด · # คืออันดับก่อนแข่ง · เครื่องหมาย ✓ ระบุอันดับที่มีการบันทึกก่อนเริ่มแข่ง ส่วนอันดับอื่นคำนวณจากผลที่มีหรือวันที่จัดทำข้อมูลสำหรับนัดล่วงหน้า อาจต่างจากอันดับทางการ ช่องว่างหมายถึงไม่มีข้อมูล</p>`
 }
+// The same selector drives the team page and the A/B panel. Keep season IDs
+// separate from calendar years, even for a season that spans New Year.
+function historyPeriods(select,games,l,team,value){
+ const played=window.rbCompare.teamGames(games,team,'all')
+ const ids=new Set(played.map(m=>String(m.season)))
+ const seasons=years(l).filter(id=>ids.has(id)).map(id=>['season:'+id,'ฤดูกาล '+(l.seasons[id].label||id)])
+ const calendar=uniq(played.map(m=>m.date?.slice(0,4))).sort().reverse().map(y=>[y,'ปี '+y])
+ select.innerHTML=opt([['all','ทุกปี']],value)+
+  `<optgroup label="ฤดูกาลแข่งขัน">${opt(seasons,value)}</optgroup>`+
+  `<optgroup label="ปีปฏิทิน (ค.ศ.)">${opt(calendar,value)}</optgroup>`
+ return select.value
+}
+
 // A separate list keeps the direct encounters, their exports and their odds intact.
 function mountHistory(box,games,l,choices,state,sync){
  const fixed=route==='h2h'
@@ -134,13 +147,13 @@ function mountHistory(box,games,l,choices,state,sync){
  panel.id='teamHistory'
  panel.setAttribute('aria-labelledby','historyTitle')
  const options=choices.map(t=>[t,t])
- const scope=fixed&&full&&round==='past'?'ทุกฤดูกาลในรายการ':l.seasons[year].label
  panel.innerHTML=`<div class="card config">
   <h2 id="historyTitle">ประวัติการแข่งขันรายทีม</h2>
-  <p>ทุกคู่แข่ง · ${esc(scope)}${!fixed&&group?' · กลุ่ม '+esc(group):''} · เรียงจากใหม่ไปเก่า</p>
+  <p>ทุกคู่แข่งใน ${esc(l.name)} · เลือกฤดูกาลหรือปีปฏิทิน · เรียงจากใหม่ไปเก่า</p>
   <div class="selectors">
    ${fixed?'':pick('historyA','ทีม A',options,pair[0])+(pair[1]?pick('historyB','ทีม B',options,pair[1]):'')}
-   ${countPick('historyCount','ดูย้อนหลัง',state.count||limit)}
+   ${pick('historyYear','ฤดูกาล / ปีปฏิทิน',[],state.year)}
+   ${countPick('historyCount','ดูย้อนหลัง',state.count)}
    ${pick('historyVenue','สนามของทีมที่เลือก',grounds,state.venue||where)}
   </div>
   <div class="tabs" role="group" aria-label="เลือกทีมเพื่อดูประวัติ">
@@ -150,6 +163,7 @@ function mountHistory(box,games,l,choices,state,sync){
  box.append(panel)
  const list=panel.querySelector('.history-list')
  const count=panel.querySelector('#historyCount'),ground=panel.querySelector('#historyVenue')
+ const periodPick=panel.querySelector('#historyYear')
  const switches=panel.querySelectorAll('[data-side]')
  const picks=panel.querySelectorAll('#historyA,#historyB')
  function render(){
@@ -160,11 +174,13 @@ function mountHistory(box,games,l,choices,state,sync){
    button.textContent='ทีม '+(i?'B':'A')+' · '+pair[i]
   })
   picks.forEach((select,i)=>select.value=pair[i])
-  const results=window.rbCompare.teamGames(games,team,ground.value)
+  const choice=historyPeriods(periodPick,games,l,team,state.year)
+  if(choice!==state.year){state.year=choice;sync()}
+  const results=window.rbCompare.teamGames(games,team,ground.value,state.year)
   const selected=+count.value?results.slice(0,+count.value):results
   const wins=selected.filter(m=>result(m,team)==='W').length
   const draws=selected.filter(m=>result(m,team)==='D').length
-  list.innerHTML=`<p class="scope"><b>${esc(team)}</b> · ${venueNames[ground.value]} · ${selected.length} นัด · ชนะ ${wins}${sport==='FB'||draws?' · เสมอ '+draws:''} · แพ้ ${selected.length-wins-draws}</p>`
+  list.innerHTML=`<p class="scope"><b>${esc(team)}</b> · ${esc(periodPick.selectedOptions[0].textContent)} · ${venueNames[ground.value]} · ${selected.length} นัด · ชนะ ${wins}${sport==='FB'||draws?' · เสมอ '+draws:''} · แพ้ ${selected.length-wins-draws}</p>`
   if(!selected.length){
    list.insertAdjacentHTML('beforeend',empty('ไม่พบผลการแข่งขันในสนามและช่วงที่เลือก'))
    return
@@ -193,12 +209,12 @@ function mountHistory(box,games,l,choices,state,sync){
  }
  switches.forEach((button,i)=>button.onclick=()=>selectTeam(i,pair[i]))
  picks.forEach((select,i)=>select.onchange=()=>selectTeam(i,select.value))
+ periodPick.onchange=()=>{state.year=periodPick.value;sync();render()}
  count.onchange=()=>{state.count=count.value;sync();render()}
  ground.onchange=()=>{state.venue=ground.value;sync();render()}
  for(const button of box.querySelectorAll('[data-form-team]')){
   button.onclick=()=>{
    const team=button.dataset.formTeam
-   count.value=state.count=limit
    ground.value=state.venue=where
    selectTeam(team===pair[1]?1:0,team)
    panel.scrollIntoView({block:'start'})
@@ -223,7 +239,7 @@ function configure(l,ys,teams,hasTable,groups){
  ${round==='table'&&groups.length?pick('pool','กลุ่ม',groups.map(g=>[g,'กลุ่ม '+g]),group):''}
  ${round==='table'||focus?venuePick():''}
  ${round==='table'?countPick('last','ฟอร์มล่าสุด',limit):''}
- ${focus&&round==='past'?countPick('last','ดูย้อนหลัง',limit)+(ys.length>1?pick('range','ขอบเขต',[['one','ฤดูกาลที่เลือก'],['all','ทุกฤดูกาลในรายการ']],full?'all':'one'):''):''}
+ ${focus&&round==='past'?countPick('last','ดูย้อนหลัง',limit)+(!vs||ys.length>1?pick('range',vs?'ขอบเขต H2H':'ฤดูกาล / ปีปฏิทิน',[],''):''):''}
  ${!vs?search(round==='table'?'ค้นหาทีม':'ค้นหาทีมหรือรอบแข่ง'):''}
  </div></section><section id="result" aria-live="polite"></section>`
 }
@@ -355,10 +371,11 @@ async function view(){
   round=options.get('view')==='next'?'next':!focus&&hasTable&&options.get('view')!=='past'?'table':games.some(m=>m.ft&&(!focus||[m.home,m.away].includes(a)&&(!vs||[m.home,m.away].includes(b))))||options.get('view')==='past'?'past':'next'
   group=groups.includes(options.get('group'))?options.get('group'):groups[0]||''
   const stored=formState.get(code)||{}
-  limit=counts.includes(options.get('n'))?options.get('n'):stored.n||(focus?'10':'5')
+  limit=counts.includes(options.get('n'))?options.get('n'):route==='team'?'0':stored.n||(focus?'10':'5')
   where=options.get('venue')||stored.venue||'all'
   if(!Object.hasOwn(venueNames,where)||route!=='team'&&!grounds.some(([v])=>v===where))where='all'
-  full=focus&&ys.length>1&&(options.get('years')==='all'||vs&&!options.has('years'))
+  const period=window.rbCompare.h2hPeriod()
+  let range=options.get('years')||'all'
   const n=games.filter(m=>m.ft).length
   hero(vs?'H2H · '+sports[sport]:focus?a:l.name,[focus?l.name:'',info(l),l.seasons[year].label].filter(Boolean).join(' · '),[[teams.length,'ทีมในรายการ'],[n,'จบแล้ว'],[games.length-n,'ยังไม่จบ']])
   nav()
@@ -370,13 +387,14 @@ async function view(){
   const recent={
    teamA:options.get('teamA'),teamB:options.get('teamB'),
    side:options.get('side')==='B'?'B':null,
-   count:counts.includes(options.get('count'))?options.get('count'):null,
+   year:options.get('historyYear')||'all',
+   count:counts.includes(options.get('count'))?options.get('count'):'0',
    venue:grounds.some(([v])=>v===options.get('ground'))?options.get('ground'):null
   }
   function toHash(){
    formState.set(code,{n:limit,venue:where})
    const p=new URLSearchParams({view:round})
-   if(focus&&ys.length>1)p.set('years',full?'all':'one')
+   if(focus)p.set('years',range)
    if(focus||round==='table')p.set('n',limit)
    if(where!=='all')p.set('venue',where)
    if(group&&round==='table')p.set('group',group)
@@ -384,22 +402,41 @@ async function view(){
     if(!vs&&recent.teamA)p.set('teamA',recent.teamA)
     if(!vs&&recent.teamB)p.set('teamB',recent.teamB)
     if(recent.side==='B')p.set('side','B')
-    if(recent.count)p.set('count',recent.count)
+    if(recent.year!=='all')p.set('historyYear',recent.year)
+    if(recent.count!=='0')p.set('count',recent.count)
     if(recent.venue)p.set('ground',recent.venue)
    }
    return url(route,code,year,...(focus?[a,...(vs?[b]:[])]:[]))+'?'+p
   }
   history.replaceState(null,'',toHash())
   $('#comp').onchange=e=>location.hash=url(route,e.target.value)
-  $('#season').onchange=e=>location.hash=url(route,code,e.target.value,...(focus?[a,...(vs?[b]:[])]:[]))
+  $('#season').onchange=e=>{
+   const next=e.target.value
+   const params=route==='team'&&round==='past'?'?view=past&years=season:'+encode(next)+'&n='+limit+'&venue='+where:''
+   location.hash=url(route,code,next,...(focus?[a,...(vs?[b]:[])]:[]))+params
+  }
   if(focus)$('#first').onchange=e=>{a=e.target.value;location.hash=toHash()}
   if(vs){
    $('#second').onchange=e=>{b=e.target.value;location.hash=toHash()}
    $('#swap').onclick=()=>{[a,b]=[b,a];location.hash=toHash()}
   }
   root.querySelectorAll('[data-round]').forEach(el=>el.onclick=()=>{round=el.dataset.round;location.hash=toHash()})
-  let source=games
+  // Share the full league archive between the A/B panel and team view.
+  // Selecting a calendar year can span two different seasons.
+  let archive=games,incomplete=false,loading=false,pendingTeam=''
+  function setRange(){
+   if(!focus||round!=='past')return
+   const select=$('#range')
+   if(!select){range='all';return}
+   if(vs){
+    select.innerHTML=opt([['all','ข้ามฤดูกาลในรอบ 1 ปี'],['one','ฤดูกาลที่เลือก']],range)
+    range=select.value
+   }else{
+    range=historyPeriods(select,archive,l,a,range==='one'?'season:'+year:range)
+   }
+  }
   function update(){
+   if(loading&&round!=='table')return
    const q=lookup($('#find')?.value||''),check=m=>!q||lookup([m.home,m.away,m.stage].join(' ')).includes(q)
    const box=$('#result')
    const sync=()=>history.replaceState(null,'',toHash())
@@ -410,23 +447,38 @@ async function view(){
     const choices=standings.map(x=>x.t)
     if(!choices.includes(recent.teamA))recent.teamA=choices[0]
     if(!choices.includes(recent.teamB)||recent.teamB===recent.teamA)recent.teamB=choices.find(t=>t!==recent.teamA)
-    if(standings.some(x=>lookup(x.t).includes(q)))mountHistory(box,pool,l,choices.sort((x,y)=>x.localeCompare(y)),recent,sync)
+    if(loading){
+     box.insertAdjacentHTML('beforeend',empty('กำลังรวมประวัติรายทีม…'))
+     for(const button of box.querySelectorAll('[data-form-team]')){
+      button.onclick=()=>{pendingTeam=button.dataset.formTeam;box.querySelector('.empty')?.scrollIntoView({block:'nearest'})}
+     }
+    }else if(standings.some(x=>lookup(x.t).includes(q))){
+     mountHistory(box,archive,l,choices.sort((x,y)=>x.localeCompare(y)),recent,sync)
+     if(pendingTeam){
+      box.querySelector('[data-form-team="'+CSS.escape(pendingTeam)+'"]')?.click()
+      pendingTeam=''
+     }
+    }
    }else{
     const past=round==='past'
-    let ms=source.filter(m=>!!m.ft===past&&check(m)&&(!focus||((m.home===a||m.away===a)&&(!vs||m.home===b||m.away===b)&&(where==='all'||where===venue(m)))))
+    const source=!past||range==='one'?games:archive
+    const inScope=m=>!past||!focus||(vs?period.contains(m):window.rbCompare.inPeriod(m,range))
+    let ms=source.filter(m=>!!m.ft===past&&inScope(m)&&check(m)&&(!focus||((m.home===a||m.away===a)&&(!vs||m.home===b||m.away===b)&&(where==='all'||where===venue(m)))))
     ms.sort((x,y)=>x.date.localeCompare(y.date)||(x.utc||'~').localeCompare(y.utc||'~'))
     if(past)ms.reverse()
     if(focus&&past&&+limit)ms=ms.slice(0,+limit)
-    box.innerHTML=(focus&&past?`<p class="scope">ผลจากมุมมองของ <b>${esc(a)}</b> · ${full?'ทุกฤดูกาลที่มีข้อมูลในรายการนี้':esc(l.seasons[year].label)}</p>`:'')+matches(ms,l,focus,past)
+    const scope=range==='one'?esc(l.seasons[year].label):range==='all'?(vs?'ข้ามฤดูกาล':'ทุกปีในรายการ'):esc($('#range')?.selectedOptions[0]?.textContent)
+    box.innerHTML=(focus&&past?`<p class="scope">ผลจากมุมมองของ <b>${esc(a)}</b> · ${scope}${vs?` · H2H ย้อนหลังไม่เกิน 1 ปี · ${dayLabel(period.from)} – ${dayLabel(period.through)} (เวลาไทย)`:''}</p>`:'')+matches(ms,l,focus,past)
     if(vs&&past){
      const holder=document.createElement('div')
      box.prepend(holder)
-     window.rbCompare.render(holder,source,sport,a,b,{n:limit,venue:where})
+     window.rbCompare.render(holder,source,sport,a,b,{n:limit,venue:where,period})
     }
     if(focus&&past&&ms.length)window.rbTrends.mount(box.querySelector('#teamTrends'),ms,a,l,sport)
     bindCards(box,ms,l,focus?a:'')
-    if(vs)mountHistory(box,source,l,[],recent,sync)
+    if(vs)mountHistory(box,archive,l,[],recent,sync)
    }
+   if(incomplete)box.insertAdjacentHTML('afterbegin','<p class="hint" role="status">โหลดบางฤดูกาลไม่สำเร็จ ประวัติอาจไม่ครบ</p>')
    box.insertAdjacentHTML('beforeend',`<p class="hint">ชุดข้อมูล ${dayLabel(data.asOf)}${data.checked?' · ตรวจการเปลี่ยนแปลงล่าสุด '+dayLabel(data.checked)+' '+time(data.checked):''} · บางรายการอาจมีผลไม่ครบ</p>`)
    if($('#more'))$('#more').onclick=()=>{page++;update()}
   }
@@ -434,19 +486,25 @@ async function view(){
    const el=$('#'+id);if(!el)continue
    el.onchange=()=>{
     if(id==='venue'){where=el.value;recent.venue=null}
-    if(id==='last'){limit=el.value;recent.count=null}
+    if(id==='last')limit=el.value
     if(id==='pool')group=el.value
-    if(id==='range'){full=el.value==='all';location.hash=toHash();return}
+    if(id==='range')range=el.value
     page=0;history.replaceState(null,'',toHash());update()
    }
   }
   if($('#find'))$('#find').oninput=()=>{page=0;update()}
-  if(full&&round==='past'){
-   $('#result').innerHTML=empty('กำลังรวมผลจากทุกฤดูกาลในรายการนี้…')
-   const list=await Promise.all(ys.map(y=>fetchYear(code,y)))
+  if(ys.length>1&&(round==='table'||vs||focus&&round==='past')){
+   loading=true
+   if(round==='table')update()
+   else $('#result').innerHTML=empty('กำลังรวมประวัติการแข่งขันในรายการนี้…')
+   const list=await Promise.allSettled(ys.map(y=>y===year?data:fetchYear(code,y)))
    if(ticket!==turn)return
-   source=list.flatMap(r=>r.rows)
+   loading=false
+   incomplete=list.some(r=>r.status==='rejected')
+   archive=list.flatMap(r=>r.value?.rows||[])
   }
+  setRange()
+  history.replaceState(null,'',toHash())
   update()
  }catch(err){
   if(ticket!==turn)return

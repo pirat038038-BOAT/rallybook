@@ -42,3 +42,33 @@ test('combined form includes draws and excludes unfinished games and knockout ro
   for (const row of window.leagueTable(list,'FB','all',0)) assert.deepEqual(row.last,['D'])
   assert.deepEqual(window.rbCompare.teamGames([game],'A','away'),[])
 })
+
+test('direct meetings use an inclusive Bangkok calendar year, including a leap-day anniversary', () => {
+  const period=window.rbCompare.h2hPeriod('2026-12-26')
+  assert.equal(period.from,'2025-12-26')
+  assert.equal(window.rbCompare.h2hPeriod('2024-02-29').from,'2023-02-28')
+  assert.equal(window.rbCompare.h2hPeriod('2024-03-01').from,'2023-03-01')
+  const dates=['2025-12-25','2025-12-26','2026-12-26','2026-12-27']
+  assert.deepEqual(dates.filter(date=>period.contains({date})),dates.slice(1,3))
+})
+
+for (const sport of ['FB','BB','VB']) {
+  test(sport+' direct encounters are capped at one year but team history spans seasons and years', () => {
+    const period=window.rbCompare.h2hPeriod('2026-12-26')
+    const rows=['2024-10-05','2025-01-01','2025-12-25','2025-12-26','2026-12-26'].map((date,i)=>({
+      date,season:i<2?'2024':'2025',home:'A',away:'B',ft:i===4?[0,3]:[3,0]
+    }))
+    const {teamGames,render}=window.rbCompare
+    assert.deepEqual(teamGames(rows,'B','away','season:2025'),[rows[4],rows[3],rows[2]])
+    assert.deepEqual(teamGames(rows,'B','all','season:2024'),[rows[1],rows[0]])
+    assert.deepEqual(teamGames(rows,'A','all'),rows.slice().reverse())
+    assert.deepEqual(teamGames(rows,'B','away','2025'),[rows[3],rows[2],rows[1]])
+    assert.deepEqual(teamGames(rows,'B','home','2025'),[])
+    assert.equal(window.leagueTable(rows,sport,'all',0)[0].last.length,5)
+    const container={querySelectorAll:()=>[]}
+    render(container,rows,sport,'A','B',{n:'0',venue:'all',period})
+    assert.match(container.innerHTML,/H2H ในรอบ 1 ปี · 2 นัด/)
+    assert.match(container.innerHTML,/5 นัด<\/small>/)
+    assert.equal((container.innerHTML.match(/<li>/g)||[]).length,10)
+  })
+}

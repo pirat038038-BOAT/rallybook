@@ -83,10 +83,12 @@ div.entry .glyph{color:#8c96a9;background:#f2f3f6}
 #teamHistory{margin-top:24px;scroll-margin-top:68px}
 #teamHistory h2{margin:0;font-size:19px}
 #teamHistory .config p{margin:4px 0 14px;color:var(--muted);font-size:14px}
+#teamHistory .tabs{align-items:stretch}
 #teamHistory .tabs button{flex:1;min-width:0;overflow-wrap:anywhere;white-space:normal}
 #teamHistory .history-more{display:block;margin:14px auto;background:white;color:var(--purple);border:1px solid var(--line)}
 #teamHistory .game{content-visibility:auto;contain-intrinsic-size:auto 140px}
 @media(max-width:760px){
  .ladder .form{max-width:106px}
+ #teamHistory .selectors label:has(#historyYear){grid-column:1/-1}
  #teamHistory .tabs button{padding:10px 6px}
 }
