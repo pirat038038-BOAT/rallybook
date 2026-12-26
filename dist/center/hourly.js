@@ -291,6 +291,7 @@ async function league(code,season,base,meta){
 // Reuse the exact matching and regulation rules in the offline deployment
 // stage. No network, store or browser dependency on this execution path.
 if(typeof module!=='undefined'&&module.exports)module.exports={
+ competition,equalTeam,espnID,
  reconcile(s,date,rows,doc,boxes){
   if(!doc||doc.sport!==folders[s]||doc.date!==date||!Array.isArray(doc.matches))return []
   const pending=rows.filter(m=>!m.ft&&m.date===date)

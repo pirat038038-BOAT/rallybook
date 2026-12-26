@@ -74,3 +74,10 @@
  .rm-strip .rm-quote,.rm-row .rm-quote{flex-direction:column;gap:0}
  .rm-strip>div{flex-basis:50%}
 }
+.rm-range{margin:0 0 7px;padding:8px 10px;background:#f4f8f6;border-radius:9px}
+.rm-range>div{overflow:auto}
+.rm-range table{font-size:12px!important;font-variant-numeric:tabular-nums;width:100%;white-space:nowrap;border-collapse:collapse}
+.rm-range th,.rm-range td{text-align:right!important;padding:6px 7px!important;color:#1d493e;background:none!important}
+.rm-range th:first-child{text-align:left!important}
+.rm-win.rm-half{background:#ebf7ff;color:#125195}
+.rm-lose.rm-half{background:#fff0f6;color:#a21e54}

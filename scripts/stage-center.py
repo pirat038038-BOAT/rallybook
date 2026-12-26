@@ -1,0 +1,181 @@
+"""Join public daily observations at release time. Only writes to the staging copy."""
+from datetime import datetime
+import gzip, hashlib, json, pathlib, re, subprocess, sys, tempfile
+from collections import defaultdict
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SPORTS = {'FB':'football','BB':'basketball','VB':'volleyball'}
+
+
+def read(path):
+    with gzip.open(path, 'rt') as f:
+        return json.load(f)
+
+
+def write(path, data):
+    raw = json.dumps(data, ensure_ascii=False, separators=(',',':'), allow_nan=False).encode()
+    packed = gzip.compress(raw, compresslevel=6, mtime=0)
+    if len(packed) >= 25_000_000:
+        raise ValueError('Oversize sports packet ' + path.name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(packed)
+
+
+def provider_id(sport, row, prices):
+    if row.get('nativeId'):
+        return row['nativeId']
+    if row['id'] in prices.get('byGame', {}):
+        return prices['byGame'][row['id']]
+    ref = row.get('eventRef','')
+    if sport != 'VB' and ref.startswith(row['code'] + ':') and ref.split(':',1)[1].isdigit():
+        return 'espn-' + SPORTS[sport] + '-' + ref.split(':',1)[1]
+
+
+def attach(sport, row, games, prices, used):
+    native = provider_id(sport, row, prices)
+    record = prices['rows'].get(native)
+    if not record or record['date'] != row['date'] or not record.get('quotes'):
+        return 0
+    key = row['id']
+    if native in used and used[native] != key:
+        return 0
+    game = games.get(key)
+    if game is not None and any(game.get(k) != row[k] for k in ('home','away','date')):
+        return 0
+    used[native] = key
+    if game is None:
+        game = games[key] = {k:row[k] for k in ('date','home','away','id','code','season','ft')}
+    trail = game.setdefault('priceTrail', [])
+    before = len(trail)
+    def identity(item):
+        return json.dumps(item, sort_keys=True, separators=(',',':'))
+    seen = set(map(identity, trail))
+    for quote in record['quotes']:
+        if not quote.get('at') or not quote.get('quotes') or identity(quote) in seen:
+            continue
+        seen.add(identity(quote))
+        trail.append(quote)
+    def instant(x):
+        try:
+            return datetime.fromisoformat(x['at'].replace('Z','+00:00')).timestamp()
+        except (TypeError,KeyError,AttributeError,ValueError):
+            return 0
+    trail.sort(key=instant)
+    return len(trail)-before
+
+
+def stage_packets(public, additions, odds, capacity):
+    dest = public/'center/data'
+    days = defaultdict(lambda:defaultdict(list))
+    catalogs, summary = {}, {}
+    initial = len(list(dest.rglob('*.json.gz')))
+    samples = []
+    for sport in SPORTS:
+        name = sport + '.json.gz'
+        new = read(additions/name)
+        prices = read(odds/name)
+        if prices.get('sport') != sport:
+            raise ValueError('Wrong odds feed ' + sport)
+        cat = catalogs[sport] = read(dest/'catalog'/name)
+        registry = {r['id']:r for r in cat['registry']}
+        base_count = len(registry)
+        known = set(cat['leagues'])
+        seen, used = set(), {}
+        packets = defaultdict(dict)
+        stats = dict(originalRegistry=base_count,newLeagues=0,newMatches=0,matches=0,finished=0,
+                     seasons=0,linkedQuotes=0,linkedMatches=0,timedMatches=0)
+        for row in new['registry']:
+            previous = registry.get(row['id'])
+            if row['sport'] != sport or row['code'] not in new['leagues'] or (previous and previous.get('code')):
+                raise ValueError('Overlapping competition '+row['id'])
+            registry[row['id']] = row
+        for code, meta in new['leagues'].items():
+            if code in known or not re.fullmatch('[A-Z0-9]{1,12}',code) or meta['sport'] != sport:
+                raise ValueError('Invalid source league '+code)
+            shard = sport + hashlib.sha256(code.encode()).hexdigest()[0]
+            cat['leagues'][code] = {**meta,'pack':shard,'partial':True}
+            stats['newLeagues'] += 1
+        cat['registry'] = list(registry.values())
+
+        for code, meta in cat['leagues'].items():
+            extra = code not in known
+            for y, season in meta['seasons'].items():
+                if not re.fullmatch(r'\d{4}',y):
+                    raise ValueError('Invalid year')
+                key = code+'/'+y
+                fixture = new['seasons'][key] if extra else read(dest/'league'/(key+'.json.gz'))
+                details_file = dest/'details'/(key+'.json.gz')
+                details = {'games':{},'books':{}} if extra else read(details_file)
+                season_new = 0
+                season['timed'] = 0
+                stats['seasons'] += 1
+                for match in fixture['rows']:
+                    if match['id'] in seen or match['code'] != code or match['season'] != y:
+                        raise ValueError('Ambiguous match '+match['id'])
+                    seen.add(match['id'])
+                    stats['matches'] += 1
+                    stats['finished'] += int(bool(match.get('ft')))
+                    if extra:
+                        days[match['date'][:7]][(match['date'],sport)].append(match)
+                        stats['newMatches'] += 1
+                    added = attach(sport,match,details['games'],prices,used)
+                    season_new += added
+                    stats['linkedMatches'] += int(added > 0)
+                    detail = details['games'].get(match['id']) or {}
+                    if any(x.get('at') for x in detail.get('priceTrail',[])) or any((detail.get('priceTimes') or {}).values()):
+                        stats['timedMatches'] += 1
+                        season['timed'] += 1
+                stats['linkedQuotes'] += season_new
+                if extra:
+                    packets[meta['pack']][key] = {'league':fixture,'details':details}
+                elif season_new:
+                    write(details_file,details)
+            if extra:
+                meta['seen'] = sum(len(packets[meta['pack']][code+'/'+y]['league']['rows']) for y in meta['seasons'])
+        stats['registeredConnected'] = sum(bool(r.get('code')) for r in cat['registry'][:base_count])
+        stats['leagues'] = len(cat['leagues'])
+        stats['registry'] = len(cat['registry'])
+        cat['coverage'] = summary[sport] = stats
+        write(dest/'catalog'/name,cat)
+        for pack, contents in sorted(packets.items()):
+            write(dest/'pack'/(pack+'.json.gz'),contents)
+        if packets:
+            samples.append('center/data/pack/'+sorted(packets)[0]+'.json.gz')
+    for month, additions_by_day in days.items():
+        if not re.fullmatch(r'20\d\d-\d\d',month):
+            raise ValueError('Invalid month')
+        path = dest/'months'/(month+'.json.gz')
+        data = read(path) if path.exists() else {}
+        for (date,sport), events in additions_by_day.items():
+            cat = catalogs[sport]
+            board = data.setdefault(date,{}).setdefault(sport,{'asOf':cat['asOf'],'checked':None,'leagues':{},'rows':[]})
+            bycode = board['leagues']
+            for m in events:
+                code = m['code']
+                if code not in bycode:
+                    bycode[code] = {k:v for k,v in cat['leagues'][code].items() if k != 'seasons'}
+            board['rows'].extend(events)
+            board['rows'].sort(key=lambda r:(r.get('utc') or '~',r['id']))
+            if len({r['id'] for r in board['rows']}) != len(board['rows']):
+                raise ValueError('Duplicate daily record')
+        write(path,data)
+    added = len(list(dest.rglob('*.json.gz'))) - initial
+    if added > capacity:
+        raise ValueError('Sports archive exceeds available release capacity')
+    return {'sports':summary,'addedFiles':added,'samples':samples}
+
+
+def build(public, capacity):
+    if public.resolve() != ROOT/'.rallybook-deploy/public':
+        raise ValueError('Use staging copy only')
+    with tempfile.TemporaryDirectory(prefix='center-stage-') as tmp:
+        additions, odds = (pathlib.Path(tmp)/key for key in ('leagues','odds'))
+        additions.mkdir()
+        odds.mkdir()
+        subprocess.run([sys.executable,str(ROOT/'scripts/build-center-leagues.py'),
+                        '--root',str(public),'--out',str(additions)], check=True,timeout=120)
+        subprocess.run(['node',str(ROOT/'scripts/build-center-odds.cjs'),str(public),str(odds)],
+                       check=True,timeout=360)
+        result = stage_packets(public,additions,odds,capacity)
+        print('Sports centers',json.dumps(result))
+        return result
