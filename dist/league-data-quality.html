@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<script src="/runtime-data.js?v=github-20261127"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คุณภาพข้อมูลลีก · Rallybook</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sports-match.css?v=20261116">
+<link rel="stylesheet" href="sports-navigation.css?v=2">
+<script defer src="/api/data/sports-navigation.js?v=18"></script>
+<style>
+.quality main,.quality>header{width:min(100%,1440px);max-width:1440px;margin:auto;padding:16px clamp(12px,3vw,32px)}
+.quality>header{gap:14px;flex-wrap:wrap}.quality header a{font-size:14px}
+.quality [hidden]{display:none!important}
+.quality .hero{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:clamp(20px,3.5vw,40px)}
+.quality h1{font-size:clamp(28px,4vw,42px)}.quality .hero p{margin:6px 0;font-size:15px}
+.quality .hero label{min-width:200px;font-weight:600}
+.quality .hero select{color:#163f31}
+.quality .match-nav{gap:8px}.quality .match-nav a{font-size:15px;text-decoration:none}
+.quality .match-nav a[aria-current=page],.quality button:not(:disabled):hover{color:white;background:#164837;border-color:#164837}
+.quality .match-nav a:hover{box-shadow:0 0 0 1px #487b61}
+.quality .box{padding:clamp(12px,2.8vw,28px)}
+.quality .box h3,.quality .box h4{font-size:20px;margin:22px 0 10px}
+.quality .box :is(h3,h4):first-child{margin-top:0}
+.quality .box p{font-size:15px;line-height:1.7;color:#456351}
+.quality .box summary{cursor:pointer;font-weight:650;padding:10px 0}
+.quality .match-scroll{max-height:65vh;margin:14px 0;overscroll-behavior-x:contain}
+.quality .detail-table{font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
+.quality .detail-table th{position:sticky;top:0;z-index:1}
+.quality .detail-table tr:hover td{background:#f2f6ec}
+.quality button{font:inherit;font-size:14px;min-height:39px;border:1px solid #b3c6ae;background:#fff;border-radius:8px;padding:6px 12px;color:#164837;cursor:pointer}
+.quality button:disabled{opacity:.55;cursor:default}.quality [data-recovery-export]{background:#e6f3d2;font-weight:650}
+.quality [data-recovery-filters],.quality [data-league-trend-controls],.quality .ltFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin:12px 0 18px}
+.quality .box label{display:block;min-width:0;font-size:14px;font-weight:600}
+.quality .box :is(select,input){font-weight:400;min-width:0;max-width:100%}
+.quality .box [data-league-trend-days]{max-width:220px}
+.quality [data-recovery-status]{font-size:14px;display:inline-block;margin:6px}
+.quality .box svg{max-width:100%}
+@media(max-width:600px){.quality .hero label{width:100%}.quality .match-nav a{flex:1 0 42%;padding:10px 6px;text-align:center;font-size:14px}.quality .box h4{font-size:18px}.quality .box{overflow-wrap:anywhere}.quality header b{font-size:24px}}
+</style>
+</head>
+<body class="quality">
+<header><b>◉ Rallybook</b><a href="coverage.html">ตรวจความครบถ้วนข้อมูล</a><a id="quality-back" href="sports.html?sport=football">กลับไปตารางแข่งขัน</a></header>
+<main id="league-quality-page">
+<section class="hero"><div><small>RALLYBOOK / DATA QUALITY</small><h1>คุณภาพข้อมูล<em>ลีก</em></h1>
+<p id="quality-status" role="status">กำลังโหลดรายงาน…</p></div>
+<label>กีฬา<select id="quality-sport"><option value="football">ฟุตบอล</option><option value="basketball">บาสเกตบอล</option><option value="volleyball">วอลเลย์บอล</option></select></label></section>
+<nav class="match-nav" aria-label="รายงานคุณภาพข้อมูลลีก">
+<a href="#overview">ภาพรวมทั้งคลัง</a><a href="#targets">เป้าหมาย 90% รายลีก</a><a href="#trends">แนวโน้มรายลีก</a><a href="#priority">ลำดับการกู้ข้อมูล</a><a href="#recovery">คิวตรวจอันดับย้อนหลัง</a>
+</nav>
+<div id="rallybook-rank-coverage" class="box" hidden>
+<div data-report="overview" hidden></div>
+<div data-report="targets" hidden></div>
+<div data-report="trends" hidden></div>
+<div data-report="priority" hidden></div>
+<div data-report="recovery" hidden></div>
+</div>
+</main>
+<script src="/api/data/hub-core.js"></script>
+<script src="/api/data/sports-match.js?v=separate-league-quality-1"></script>
+</body>
+</html>
