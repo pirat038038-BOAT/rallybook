@@ -13,8 +13,9 @@ function setup(handler) {
     paths.push(path);const data=await handler(path,options);
     return typeof data==='number'?new Response('',{status:data}):new Response(Buffer.isBuffer(data)?data:JSON.stringify(data));
   };
+  vm.runInNewContext(fs.readFileSync('dist/sports-daily.js','utf8'),{window,URL,URLSearchParams,Date,Intl});
   vm.runInNewContext(script,{window,fetch,Response,Blob,DecompressionStream,TextDecoder});
-  return {read:window.RallybookHomeGames.read,paths};
+  return {...window.RallybookHomeGames,paths};
 }
 test('five sports only, strict dates, incorrect responses and aborts',async()=>{
   const {read,paths}=setup(()=>daily);
@@ -67,9 +68,48 @@ test('all five actual daily files are readable from the checkout',async()=>{
     for(const file of dates){
       const data=await read(sport,file.slice(0,10));
       if(!data.matches.length)continue;
-      for(const m of data.matches)assert(m.a && m.b && ['scheduled','live','completed','other'].includes(m.state));
+      for(const m of data.matches)assert(m.a && m.b && (['scheduled','live','completed','other'].includes(m.state)||sport==='badminton'&&['unconfirmed','cancelled','postponed','abandoned'].includes(m.state)));
       n=data.matches.length;break;
     }
     assert.ok(n>0,sport);
   }
+});
+test('badminton uses Daily result evidence and checked archive pairs on the new home',async()=>{
+  const {read}=setup(path=>fs.existsSync('dist/'+path)?fs.readFileSync('dist/'+path):404);
+  const r=await read('badminton','2026-12-10');
+  assert.ok(r.matches.length>=145);
+  assert.ok(r.matches.every(m=>!['scheduled','live'].includes(m.state)));
+  assert.ok(r.matches.some(m=>m.badminton.walkover?.includes('W/O') && m.state==='completed' && !m.score));
+  const prices=r.matches.map(m=>m.badminton.price).filter(p=>p?.archived);
+  assert.ok(prices.length>=8);
+  assert.ok(prices.every(p=>p.checkedAt && p.book && p.provider && !p.fresh && /^\d+\.\d{2} \/ \d+\.\d{2}$/.test(p.values)));
+  assert.ok(r.matches.every(m=>!m.badminton.eligible));
+  assert.match(r.badminton.sources,/data-badminton-sources/);
+});
+test('badminton retains the last observation, ignores hasOdds and distinguishes cancelled matches',async()=>{
+  const board={date,sport:'badminton',matches:['scheduled','live','cancelled'].map((status,id)=>
+    ({...fixture,id:'m'+id,checkedAt:at,status,hasOdds:true}))};
+  const {read}=setup(path=>path.startsWith('sports-daily/')?board:503);
+  const r=await read('badminton',date);
+  assert.ok(r.partial);
+  assert.equal(r.matches.filter(m=>m.state==='unconfirmed').length,2);
+  assert.equal(r.matches.filter(m=>m.state==='cancelled').length,1);
+  assert.ok(r.matches.every(m=>m.badminton.checkedAt===at && !m.score && !m.badminton.price));
+  await assert.rejects(setup(()=>404).read('badminton',date),/404/);
+  const c=new AbortController();
+  await assert.rejects(setup(path=>{
+    if(!path.startsWith('sports-daily/')) c.abort();
+    return board;
+  }).read('badminton',date,c.signal),{name:'AbortError'});
+});
+test('badminton dashboard measures the primary file only, with Daily status and quote checks',async()=>{
+  const doc={date,sport:'badminton',matches:[{...fixture,checkedAt:at,status:'live',prices:[1.5,2.6],priceInfo:{}}]};
+  const {badmintonPrimary,paths}=setup(()=>doc);
+  const board=await badmintonPrimary(date);
+  assert.deepEqual(paths,['sports-daily/badminton/'+date+'.json.gz']);
+  assert.equal(board.matches[0].status,'unconfirmed');
+  assert.equal(board.matches[0].checkedAt,at);
+  assert.equal(board.matches[0].priceInfo,null);
+  await assert.rejects(badmintonPrimary('2026-12-02'));
+  await assert.rejects(badmintonPrimary('../'));
 });

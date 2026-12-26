@@ -159,9 +159,15 @@ function mountQuality(){
  }
  date.addEventListener('change',clearTargets);
  const show=(results,day)=>{grid.replaceChildren();body.replaceChildren();const good=results.filter(x=>x.value),t=api.combine(good.map(x=>x.value));for(const [label,value] of [['กีฬาที่โหลดสำเร็จ',good.length+' / '+results.length],['แมตช์ที่โหลดได้',fmt(good.length?t.rows:null)],['รอแข่งขัน',fmt(good.length?t.states.scheduled:null)],['จบการแข่งขัน',fmt(good.length?t.states.completed:null)],['Coverage ราคา A/B',t.coverage===null?'—':t.coverage.toFixed(2)+'%']]){const card=el('div','');card.append(el('small',label),el('strong',value));grid.append(card)}
- for(const x of results){const tr=el('tr',''),th=el('th','');th.scope='row';const a=el('a',sports.find(y=>y[0]===x.id)?.[1]||x.id);a.href='sport-center.html?sport='+x.id+'&date='+day;th.append(a);const m=x.value;tr.append(th,el('td',fmt(m?.rows??null)),el('td',fmt(m?.states.scheduled??null)),el('td',fmt(m?.states.live??null)),el('td',fmt(m?.states.completed??null)),el('td',fmt(m?.eligible?m.prices.both:null)),el('td',m?.coverage!=null?m.coverage.toFixed(2)+'%':'—'),el('td',m?'โหลดสำเร็จ':x.error||'กำลังโหลด'));body.append(tr)}};
+ for(const x of results){const tr=el('tr',''),th=el('th','');th.scope='row';const a=el('a',sports.find(y=>y[0]===x.id)?.[1]||x.id);a.href='sport-center.html?sport='+x.id+'&date='+day;th.append(a);const m=x.value;tr.append(th,el('td',fmt(m?.rows??null)),el('td',fmt(m?.states.scheduled??null)),el('td',fmt(m?.states.live??null)),el('td',fmt(m?.states.completed??null)),el('td',fmt(m?.eligible?m.prices.both:null)),el('td',m?.coverage!=null?m.coverage.toFixed(2)+'%':'—'),el('td',m?(x.id==='badminton'?'โหลดสำเร็จ · รอยืนยันผล '+fmt(x.pending)+' · เฉพาะไฟล์หลัก':'โหลดสำเร็จ'):x.error||'กำลังโหลด'));body.append(tr)}};
  async function loadQuality(coreOnly){const day=date.value;if(!validDay(day))return;const gen=++generation,indexRows=rows(feeds,day);button.disabled=coreButton.disabled=true;clearBreakdown();clearResults();clearPrices();clearTargets();grid.replaceChildren();body.replaceChildren();const results=(coreOnly?api.supported.slice(0,5):api.supported).map(id=>({id}));let cursor=0,finished=0;message.textContent='กำลังโหลด 0 / '+results.length;
- async function worker(){while(gen===generation&&cursor<results.length){const x=results[cursor++];try{x.value=await api.readSnapshot(x.id,day)}catch(e){x.error='โหลดไม่ได้: '+e.message}if(gen!==generation)return;finished++;message.textContent='กำลังโหลด '+finished+' / '+results.length}}
+ async function worker(){while(gen===generation&&cursor<results.length){const x=results[cursor++];try{
+   if(x.id==='badminton'){
+    const board=await window.RallybookHomeGames.badmintonPrimary(day);
+    x.value=api.summarize(board,x.id);
+    x.pending=board.matches.filter(m=>m.status==='unconfirmed').length;
+   }else x.value=await api.readSnapshot(x.id,day);
+  }catch(e){x.error='โหลดไม่ได้: '+e.message}if(gen!==generation)return;finished++;message.textContent='กำลังโหลด '+finished+' / '+results.length}}
  await Promise.all(Array.from({length:3},worker));if(gen!==generation)return;show(results,day);setBreakdown(results,day);drawResults(results);setPrices(results);drawTargets(results,indexRows,day);message.textContent='วันที่ '+day+' · โหลดสำเร็จ '+results.filter(x=>x.value).length+' / '+results.length+' กีฬา'+(coreOnly?' · เฉพาะ 5 กีฬาหลัก':' · หมากรุกยังไม่เชื่อมข้อมูล');button.disabled=coreButton.disabled=false}
  button.onclick=()=>loadQuality(false);coreButton.onclick=()=>loadQuality(true);
 }

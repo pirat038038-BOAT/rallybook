@@ -70,3 +70,14 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
  #all-games{padding:8px 10px}
  #home-dashboard{padding:12px}
 }
+#home-badminton{background:#f0f8f5;border-top:1px solid var(--rule);padding:9px 14px;font-size:13px}
+#home-badminton small{font-size:inherit;display:block}
+#home-badminton .bm-total{font-weight:700;color:#12493f;font-size:14px}
+#home-badminton .bm-count{margin:2px 0;color:#3d5e5b}
+#home-badminton summary{color:var(--accent);font-weight:600;cursor:pointer}
+#home-badminton .sports-scroll{overflow:auto;max-height:245px}
+#home-badminton table{font-size:12px;background:white;width:max-content}
+#home-badminton th,#home-badminton td{text-align:left;padding:5px 7px;max-width:145px}
+#home-badminton ul{padding-inline-start:18px;max-height:145px;overflow:auto}
+#games-list li .bm-checked,#games-list li .bm-price,#games-list li .bm-profile{white-space:normal;line-height:1.45;margin:4px 0 0;font-size:12px}
+#games-list li .bm-price{font-size:13px;color:var(--accent);font-weight:650}

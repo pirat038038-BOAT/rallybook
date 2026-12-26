@@ -48,29 +48,108 @@
     return (n===2||n===3) && wins[2-m[6]]<n ? raw : '';
   }
 
-  async function read(sport,date,signal) {
+  // Load the same projection as sports.html only when this tab is opened.
+  // Its page initializers require #sports-date, absent on the home page.
+  let dailyScript;
+  function badmintonEngine() {
+    if (window.RallybookSports?.badmintonDailyBoard) return window.RallybookSports;
+    if (!dailyScript) dailyScript=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='/api/data/sports-daily.js?v=badminton-home-1';
+      script.onload=()=>window.RallybookSports?.badmintonDailyBoard ? resolve(window.RallybookSports) : reject(Error('Daily unavailable'));
+      script.onerror=()=>reject(Error('Daily unavailable'));
+      document.head.append(script);
+    }).catch(error=>{dailyScript=null;throw error;});
+    return dailyScript;
+  }
+
+  async function badmintonDay(board,date,options,missing) {
+    let partial=missing;
+    async function optional(path) {
+      try {
+        const response=await fetch(path,options);
+        if (response.status===404) return null;
+        return await decode(response);
+      } catch (error) {
+        if (options.signal?.aborted || error.name==='AbortError') throw error;
+        partial=true;
+        return null;
+      }
+    }
+    const file=date+'.json.gz';
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
+    const [api,overlay,backup,ranks,archive,receipts]=await Promise.all([
+      badmintonEngine(),optional('moviodds-daily/badminton/'+file),optional('badminton-fixtures/oddspapi.json'),
+      optional('sports-detail/badminton/ranks/'+file),
+      date<today && board.matches.length ? optional('odds-history/badminton/'+file) : null,
+      optional('badminton-fixtures/sources.json')
+    ]);
+    options.signal?.throwIfAborted();
+    const now=Date.now();
+    const view=api.badmintonDailyBoard({board,date,overlay,backup,ranks,archive,now});
+    if (missing && !view.rows.length) throw Error('HTTP 404');
+    return {api,now,today,view,partial:partial||view.review.length>0||view.rows.length<board.matches.length,
+      sources:api.badmintonSourcePanel(board,receipts,date,view,now)};
+  }
+
+  function badmintonInfo(row,{api,now,today}) {
+    const history=row.badmintonArchivePair;
+    const quote=history||row.priceInfo;
+    const prices=history?.prices||row.prices;
+    const eligible=row.date>=today&&['scheduled','live'].includes(row.status)&&!row.sourceConflicts;
+    const fresh=eligible&&!history&&api.badmintonFreshPair(row,now);
+    const price=quote ? {
+      label:history?'ราคาย้อนหลัง':fresh?'ราคาภายใน 60 นาที':'ราคารายวัน',
+      values:prices.map(n=>n.toFixed(2)).join(' / '),book:history?.bookmaker||quote.sides[0].bookmaker,
+      provider:quote.provider,checkedAt:quote.checkedAt,archived:!!history,fresh
+    } : null;
+    return {price,eligible,checkedAt:stamp(row.checkedAt)?row.checkedAt:'',
+      walkover:row.status==='completed'&&row.statusDetail==='walkover'?api.result(row,'badminton'):'',
+      sides:[0,1].map(i=>({rank:row.bwfRanks[i]?.rank,links:api.badmintonProfileLinks(row,i)}))};
+  }
+
+  function validateDay(sport,date) {
     if (!sports.has(sport) || typeof date!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date)
       throw Error('กีฬา / วันที่ไม่ถูกต้อง');
+  }
+
+  // Dashboard coverage is intentionally measured against the stored index.
+  // Apply Daily's status and quote checks without adding the archives or extra rows.
+  async function badmintonPrimary(date) {
+    validateDay('badminton',date);
+    const board=await decode(await fetch('sports-daily/badminton/'+date+'.json.gz',{cache:'no-store',redirect:'error'}));
+    if (board?.date!==date || board.sport!=='badminton' || !Array.isArray(board.matches) ||
+        board.matches.some(m=>m?.date!==date || m.sport!=null && m.sport!=='badminton'))
+      throw Error('ข้อมูลรายวันไม่ตรงกับกีฬาและวันที่');
+    const api=await badmintonEngine();
+    return {...board,matches:api.badmintonDailyBoard({board,date}).rows};
+  }
+
+  async function read(sport,date,signal) {
+    validateDay(sport,date);
     const tennis=sport==='tennis', options={cache:'no-store',redirect:'error',signal};
     signal?.throwIfAborted();
     let response=await fetch((tennis?'daily/dates/':'sports-daily/'+sport+'/')+date+'.json.gz',options);
     const supplement=tennis && response.status===404;
     if (supplement) response=await fetch('live-tennis-daily/tennis/'+date+'.json.gz',options);
-    const doc=await decode(response), legacy=tennis&&!supplement;
+    const missing=sport==='badminton' && response.status===404;
+    const doc=missing?{date,sport,matches:[]}:await decode(response), legacy=tennis&&!supplement;
     signal?.throwIfAborted();
     if (doc?.date!==date || ((!legacy || doc.sport!=null) && doc.sport!==sport) ||
         (supplement && doc.provider!=='LiveTennisAPI') || !Array.isArray(doc.matches))
       throw Error('ข้อมูลรายวันไม่ตรงกับกีฬาและวันที่');
     const matches=[], ids=new Map(), providers=new Set();
     let partial=!!(supplement || doc.partial || doc.errors?.length || doc.connectionStatus==='partial');
+    const daily=sport==='badminton' ? await badmintonDay(doc,date,options,missing) : null;
+    if (daily?.partial) partial=true;
     let registry;
     if (legacy && doc.matches.some(m=>Array.isArray(m) && (!doc.players?.[m[3]]?.name || !doc.players?.[m[4]]?.name || !doc.events?.[m[2]]?.title))) {
       try {registry=await decode(await fetch('daily/upcoming-registry.json',options));}
       catch (err) {if (signal?.aborted || err.name==='AbortError') throw err;partial=true;}
     }
     signal?.throwIfAborted();
-    for (const m of doc.matches) {
+    for (const m of daily?.view.rows || doc.matches) {
       if (legacy ? !Array.isArray(m)||m.length<6 : !m||typeof m!=='object'||Array.isArray(m) ||
           (m.date!=null && m.date!==date) || (m.sport!=null && m.sport!==sport) ||
           (supplement && (m.provider!=='LiveTennisAPI' || m.date!==date))) {partial=true;continue;}
@@ -90,16 +169,21 @@
       }
       if (!time || !competition) partial=true;
       const status=legacy?m[5]:m.status;
-      const state=['live','completed','scheduled'].includes(status)?status:'other';
+      const state=daily && ['unconfirmed','cancelled','postponed','abandoned'].includes(status)?status:
+        ['live','completed','scheduled'].includes(status)?status:'other';
       const score=supplement?'':legacy?tennisScore(m):teamScore(m,sport);
       if (!legacy && text(m.provider)) providers.add(m.provider.trim());
-      ids.set(id,{a,b,competition,time,state,score});
+      const item={a,b,competition,time,state,score};
+      if (daily) item.badminton=badmintonInfo(m,daily);
+      ids.set(id,item);
     }
     for (const row of ids.values()) if(row) matches.push(row);
     matches.sort((x,y)=>(x.time||'99:99').localeCompare(y.time||'99:99'));
     const provider=legacy?'Rallybook Tennis':text(doc.provider)||(providers.size===1?[...providers][0]:'Rallybook Daily');
     const checkedAt=[doc.checkedAt,doc.updatedAt,doc.generatedAt,doc.attemptedAt].find(stamp)||'';
-    return {matches,provider,checkedAt,partial};
+    const result={matches,provider,checkedAt,partial};
+    if (daily) result.badminton={hasPrimary:daily.view.hasPrimary,sources:daily.sources,review:daily.view.review.length};
+    return result;
   }
-  window.RallybookHomeGames={read};
+  window.RallybookHomeGames={read,badmintonPrimary};
 })();

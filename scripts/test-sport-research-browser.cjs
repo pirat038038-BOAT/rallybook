@@ -380,10 +380,34 @@ async function testCombinedHome(page) {
   assert.equal(await app.locator('#rb-sidebar').isVisible(),false);
   await app.locator('#research-module-3').waitFor({state:'visible'});
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  // A failed or empty refresh of the same badminton day must keep the last board.
+  const day=await page.locator('#games-day').inputValue();
+  const rows=await page.locator('#games-list li').count();
+  assert(rows>0 && await page.locator('#home-badminton').isVisible());
+  const path='**/sports-daily/badminton/'+day+'.json.gz*';
+  for(const status of [503,200]){
+    await page.route(path,route=>route.fulfill({status,json:{date:day,sport:'badminton',matches:[]}}));
+    await page.locator('#games-reload').click();
+    await page.waitForFunction(()=>!document.getElementById('games-state').textContent.includes('กำลังโหลด'));
+    assert.match(await page.locator('#games-state').innerText(),/คงตาราง/);
+    assert.equal(await page.locator('#games-list li').count(),rows);
+    await page.unroute(path);
+  }
+  await page.goto(origin+'/sports.html?sport=badminton&date='+day);
+  await page.waitForFunction(n=>document.querySelectorAll('#sports-results table tbody tr').length===n,rows);
+  await page.route(path,route=>route.fulfill({json:{date:day,sport:'badminton',matches:[]}}));
+  await page.locator('#sports-refresh').click();
+  await page.waitForFunction(()=>document.getElementById('sports-status').textContent.includes('คงตาราง'));
+  assert.equal(await page.locator('#sports-results table tbody tr').count(),rows);
+  assert.equal(await page.locator('#sports-enrichment [data-badminton-sources]').count(),1);
+  await page.unroute(path);
+  await page.goto(origin+'/sports-home.html?sport=badminton&date='+day);
+  await page.locator('#games-list li').first().waitFor();
   // A missing fixture day must not retain the previous sport's matches.
   await page.locator('#games-day').fill('2001-01-01');
   await page.waitForFunction(()=>document.getElementById('games-state').textContent.includes('ยังไม่มีไฟล์'));
   assert.equal(await page.locator('#games-list li').count(),0);
+  assert(await page.locator('#home-badminton').isHidden());
   assert.equal(await app.locator('#sport').inputValue(),'badminton');
   report.combinedHome='Five daily schedules + same-sport research, anonymous desktop/mobile, menu, missing date';
 }
