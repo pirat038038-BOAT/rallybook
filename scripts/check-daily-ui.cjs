@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const elements={'section-select':{value:'history'},'daily-range':{textContent:''}};
 const mainTournamentTable=html=>{const start=html.indexOf('<table data-level-tournament-table');assert(start>=0);return html.slice(start,html.indexOf('</table>',start)+8)};
-const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={tennisPricePairs,priorMeetings,tennisHorizon,bindDailyProfiles,enrichEntryRanks,entryCalendar,dailySupplementRows,officialSupplementRank,dailySourceHealthModel,dailySourceHealthHTML,tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tennisLevelGroups,levelLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,bindTennisWinnerPrices,supplementalTennisRow,supplementalTennisCells,liveDailyFieldCoverage,liveDailyFieldCoverageHTML,enrichSupplementRows,liveTennisDailySummary,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
+const source=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8').replace("window.addEventListener('rallybook:view'", "window.dailyTest={upcomingEntryHTML,tennisPricePairs,priorMeetings,tennisHorizon,bindDailyProfiles,enrichEntryRanks,entryCalendar,dailySupplementRows,officialSupplementRank,dailySourceHealthModel,dailySourceHealthHTML,tennisGroupCoverageComparison,tennisGroupCoverageHTML,tennisGroupCoverageControl,providerHistoryDay,providerHistoryLoad,providerHistoryHTML,providerEvidenceModel,providerEvidenceHTML,providerEvidenceFields,levelTournamentPriorYearEnd,levelTournamentYearComparison,levelTournamentYearComparisonHTML,levelTournamentHistoryExportSheets,levelTournamentCourtHistoryDay,levelTournamentHistorySurfaceKey,levelTournamentLevelHistoryDay,levelTournamentCountryHistoryDay,levelTournamentGapDashboard,levelTournamentGapDashboardHTML,levelTournamentPrizeBands,levelTournamentPrizeBandsHTML,levelTournamentQualityRows,levelTournamentQualityHTML,levelTournamentHistoryPeriods,levelTournamentHistoryChart,levelTournamentHistoryEdition,levelTournamentHistoryDates,levelTournamentHistoryDay,levelTournamentHistoryHTML,levelTournamentSurfaceStats,levelTournamentSurfaceStatsHTML,levelTournamentCountryStats,levelTournamentCountryStatsHTML,levelTournamentDashboard,levelTournamentDashboardHTML,levelTournamentCoverage,levelTournamentExportSheets,levelTournamentSelection,levelTournamentDetails,levelTournamentDetailsHTML,renderLevelSummary,verifiedStatus,linkPlayer,age,rank,filterRows,levelMatches,dailyLevel,dailyLevelSummary,tennisLevelGroups,levelLabel,tournamentGroups,tournamentListHTML,tournamentSearch,tournamentTotals,tournamentSelection,unpack,refreshDailyAssets,bindTennisWinnerPrices,supplementalTennisRow,supplementalTennisCells,liveDailyFieldCoverage,liveDailyFieldCoverageHTML,enrichSupplementRows,liveTennisDailySummary,table,dailyPrizeCourtCoverage,dailyPrizeCourtCoverageHTML,dailyCareerHigh,buildCareerHighWtaIndex,dailyCareerHighCoverage,dailyCareerHighCoverageHTML,ensure,ensureUpcoming,ensureCalendar,fetchDailyInputs,progressivelyLoadDaily,needsDailySummary,sortDaily,dailyAutoRefreshDue,dailySupplementSignature,careerHighPatchPlan,dailyFetchPriority,refreshCareerHigh};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>elements[id]},location:{search:''},URLSearchParams,Intl,Date,Response,Blob,TextDecoder,Uint8Array,DecompressionStream,setInterval(){},RallybookPlayerLinks:{resolve:(g,y,id)=>id===42?{id}:null},fetch:async()=>{throw Error('offline')}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/career-high-resolver.js','utf8'),context);vm.runInContext(source,context);
 const api=context.window.dailyTest;
@@ -1371,6 +1371,14 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
   checkedAt:'2026-12-19T09:00:00+07:00',events:[{date:day,title,surface:'HARD',players:[['Alpha One',19],['Beta Two',106]]}]};
  const doc={schema:1,lists:{men:list}};
  const fill=(row=base,source=list)=>api.enrichEntryRanks([row],{schema:1,lists:{men:source}},day)[0];
+ const preview=events=>api.upcomingEntryHTML({schema:1,lists:{men:{...list,events}}},day,Date.parse(day+'T14:00:00Z'));
+ const itf={...list.events[0],level:'ITF M15'};
+ const challenger={...itf,title:'City (CH 75)',level:'ATP Challenger',date:'2026-12-28'};
+ const html=preview([itf,challenger,{...itf,date:'2027-02-01',title:'Too late'}]);
+ assert(html.includes('ITF 1 รายการ · Challenger 1 รายการ')&&html.includes('#106')&&!html.includes('Too late'));
+ assert(!preview([itf,itf]).includes('#19'));
+ assert(!preview([{...itf,players:[['Alpha One',0],['Beta Two',null]]}]).includes('entry-draw'));
+ assert(!preview([{...itf,title:'<script>bad</script>'}]).includes('<script>'));
  const enriched=fill();
  assert.equal(enriched.a.entryRank.rank,19);assert.equal(enriched.b.entryRank.rank,106);
  assert.equal(fill({...base,a:base.b,b:base.a}).a.entryRank.rank,106);
@@ -1473,4 +1481,30 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal(quality.find(r=>r.label==='อันดับ A').eligible,0);
  assert.equal(quality.find(r=>r.label==='วันและเวลาไทย').eligible,1);
  console.log('PASS upcoming dates, paired price phases, timestamps, duplicates, reversed odds and H2H teams');
+}
+
+{
+ const day='2026-12-26',time='14:00',start=day+'T07:00:00Z';
+ const raw={id:'lta-tennis-987',a:'B. Two',b:'A. One',gender:'women',competition:'W35 Pune 2',time,start,status:'scheduled'};
+ const r=api.supplementalTennisRow(raw,day,'LiveTennisAPI');
+ const entryReference={ranks:[414,55],source:'https://entries.ticktocktennis.com/wta',date:'2026-12-16',checkedAt:'2026-12-16T09:00:00Z'};
+ const rec={date:day,title:raw.competition,gender:raw.gender,ids:[null,'one'],start,a:raw.a,b:raw.b,entryReference};
+ const bind=(v,row=r)=>api.bindDailyProfiles(row,{fixtures:{[day+'|'+raw.id]:v},byName:{},byId:{one:'women'},cards:{}});
+ const linked=bind(rec);
+ assert(!linked.a.url&&!linked.a.currentRank&&!linked.a.weeklyRank&&!linked.b.entryRank);
+ assert(api.supplementalTennisCells(linked).includes('อันดับตอนสมัคร #414'));
+ assert(!bind({...rec,start:day+'T07:01:00Z'}).a.entryRank);
+ assert(!bind({...rec,entryReference:{...entryReference,source:'javascript:alert(1)'}}).a.entryRank);
+ assert(!bind({...rec,entryReference:{...entryReference,checkedAt:day+'T07:01:00Z'}}).a.entryRank);
+ const alt={...raw,date:day,id:'lta-tennis-988',competition:'W35 Pune (India)',a:'Bea Two',b:'Ayana One',provider:'LiveTennisAPI'};
+ const fields=rank=>({draw:'singles',observedAt:day+'T06:00:00Z',ranks:[{rank,checkedAt:day+'T05:00:00Z'},null]});
+ const board={date:day,sport:'tennis',provider:'LiveTennisAPI'};
+ const link={...raw,date:day,liveStart:start,draw:'singles',alternate:alt,source:'https://tennisexplorer.net/live-match-detail/?id=987'};
+ const merge=(primary,other)=>api.dailySupplementRows([{...board,matches:[{...raw,date:day,provider:board.provider,matchFields:primary},other]},
+  {...board,provider:'TennisExplorer.net',bindings:[link]}],day);
+ const duplicate={...alt,matchFields:fields(33)};
+ assert.equal(merge(null,duplicate)[0].a.providerRank.rank,33);
+ assert.equal(merge(fields(21),duplicate)[0].a.providerRank.rank,21);
+ assert(!merge(null,{...duplicate,a:alt.b,b:alt.a})[0].a.providerRank);
+ console.log('PASS alternate ranks, retained entry display and stale fixture guards');
 }
