@@ -116,9 +116,9 @@ class PreviousSeason(unittest.TestCase):
                 raise FileNotFoundError
             return gzip.compress(json.dumps(doc).encode())
         ctx = {'fetch':lambda url, ttl: (json.dumps(response()).encode(), now.isoformat())}
-        tables, current = h['basketball_tables_for_window'](read, {}, now, ctx)
+        tables, current, international, divisions = h['basketball_tables_for_window'](read, {}, now, ctx)
         self.assertEqual(list(tables), ['ESPN|basketball/nbl|2026'])
-        self.assertEqual(current, {})
+        self.assertEqual((current, international, divisions), ({}, {}, {}))
         instant = now + dt.timedelta(minutes=1)
         row.update(time=None, kickoffConfirmed=False, score=[None,None])
         def recover(target, history_row, saved=None):

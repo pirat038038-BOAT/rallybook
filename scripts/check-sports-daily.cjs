@@ -1020,3 +1020,29 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  assert(!escaped.includes('<script>'));
  console.log('PASS: separate Badmintok result dates, source allowlist, escaping and row count');
 }
+
+{
+ const slug='womens-college-basketball',feed='basketball/'+slug;
+ const base='https://sports.core.api.espn.com/v2/sports/basketball/leagues/'+slug+'/seasons/';
+ const proof=y=>({provider:'ESPN',feed,teamId:'22',seasonYear:y,season:(y-1)+'-'+String(y).slice(-2),
+  groupId:'51',groupName:'Non-NCAA Division I',groupSource:base+y+'/types/2/groups/51',
+  source:base+y+'/types/2/groups/51/teams?limit=1000&page=1',checkedAt:'2025-12-24T10:00Z'});
+ const source='https://www.espn.com/'+slug+'/game/_/gameId/123';
+ const m={...rows[0],id:'espn-basketball-123',source,provider:'ESPN',aId:'11',bId:'22',standings:[null,null],
+  sourceContexts:[{provider:'ESPN',feed,seasonYear:2027,teamIds:['11','22'],source}],
+  basketballDivisionEvidence:[null,{current:proof(2027),previous:proof(2026)}]};
+ const render=obj=>S.rowCells(obj,'basketball');
+ const matched=obj=>render(obj).filter(s=>s.includes('นอกดิวิชัน 1'));
+ assert.equal(render(m).length,21);
+ assert.equal(matched(m).length,2);
+ assert.equal(matched({...m,bId:'11'}).length,0);
+ assert.equal(matched({...m,standings:[null,{rank:2}]}).length,1);
+ assert.equal(matched({...m,form:{previous:[null,{rank:2}]}}).length,1);
+ assert.equal(matched({...m,basketballDivisionEvidence:[null,{current:{...proof(2027),source:'https://example.org/'}}]}).length,0);
+ const past={...m,status:'live',score:['8','7'],checkedAt:new Date(Date.now()-3700000).toISOString()};
+ assert(render(past).join('').includes('คะแนนครั้งล่าสุดที่ตรวจได้'));
+ assert(render(past).join('').includes('รอยืนยันผล'));
+ for(const row of [{...past,status:'completed'},{...past,checkedAt:new Date().toISOString()}])
+  assert(!render(row).join('').includes('คะแนนครั้งล่าสุดที่ตรวจได้'));
+ console.log('PASS NCAA division evidence, ordered binding and stale basketball scores');
+}

@@ -44,6 +44,10 @@ BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'
 BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
 BASKETBALL_PREVIOUS = runpy.run_path(str(ROOT/'scripts/basketball-previous-season.py'))
 BASKETBALL_SCORES24 = runpy.run_path(str(ROOT/'scripts/basketball-scores24-tables.py'))
+BASKETBALL_FINALS = runpy.run_path(str(ROOT/'scripts/basketball-past-finals.py'))
+BASKETBALL_INTERNATIONAL = runpy.run_path(str(ROOT/'scripts/basketball-international-tables.py'))
+BASKETBALL_DIVISION = runpy.run_path(str(ROOT/'scripts/basketball-espn-division.py'))
+BASKETBALL_ARCHIVE = runpy.run_path(str(ROOT/'scripts/basketball-archive-form.py'))
 PREVIOUS_FILE = 'data/previous-league-tables.json.gz'
 SPORT_CONTEXT = runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 FOOTBALL_RULES = runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
@@ -506,6 +510,11 @@ def integrate(old, new, sport=None):
             return None
     if old_status == 'live' and new_status in ('scheduled', 'unconfirmed'):
         return None
+    if sport == 'basketball' and old_status == 'live' and new_status == 'live':
+        # Never advance the display clock on a score we had to retain.
+        before, after = score_pair(old.get('score')), score_pair(new.get('score'))
+        if before and (not after or any(a > b for a, b in zip(before, after))):
+            return None
     result = {**old, 'checkedAt': new['checkedAt']}
     if (sport in SPORTS and old.get('source') == new.get('source') and
             all(isinstance(r.get('fieldEvidence',{}),dict) for r in (old,new))) and not (
@@ -898,10 +907,14 @@ def recover_form(sport, doc, prior, history, previous, now):
                     stats['previousRankSides'] += 1
         if records != base['records'] or saved != base['previous']:
             matches[mid] = {**base, 'records': records, 'previous': saved, 'hourlyFormEvidence': proof}
-    return {**prior, 'matches': matches}, stats
+    form = {**prior, 'matches': matches}
+    if sport == 'basketball':
+        stats['archiveSides'] += BASKETBALL_ARCHIVE['extend'](doc, history, form, now)
+    return form, stats
 
 
-def bundle(read_old, read_new, now, outage, previous=None, order=None, basketball_tables=None):
+def bundle(read_old, read_new, now, outage, previous=None, order=None, basketball_tables=None,
+           international=None, divisions=None):
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
     sampled = None
@@ -919,6 +932,9 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
         if sport == 'basketball':
             week = (str(today + dt.timedelta(days=i)) for i in range(2, BASKETBALL_WINDOW['HORIZON'] + 1))
             days.extend(day for day in week if day in meta.get('dates', {}))
+            # Complete verified prior-day results before evaluating today's team form.
+            past = [str(today - dt.timedelta(days=n)) for n in (2, 1)]
+            days = [d for d in past if d in meta.get('dates', {}) and d in old_meta['dates']] + days
         if sport == 'football':
             # The collector already rotates a single ESPN request. Publish only
             # the week dates it actually attempted plus its validated distant slot.
@@ -938,16 +954,29 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
             try:
                 old = optional(read_old, path, True) or {'sport': sport, 'date': day, 'matches': []}
                 new = load(read_new(path), True)
-                doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
+                past_basketball = sport == 'basketball' and day < str(today)
+                if past_basketball:
+                    doc, entry, history, reports, outcome = BASKETBALL_FINALS['recover'](
+                        day, now, old, new, meta, history,
+                        dict(TZ=TZ, BASKETBALL_WINDOW=BASKETBALL_WINDOW, merge_day=merge_day, receipt=receipt,
+                             instant=instant, score_pair=score_pair, periods=periods))
+                else:
+                    doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
 
                 if sport == 'basketball' and day == str(today):
                     new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'])
-                if sport == 'basketball' and basketball_tables:
+                if sport == 'basketball' and basketball_tables and not past_basketball:
                     outcome['scores24UpdatedSides'] = BASKETBALL_SCORES24['apply'](doc['matches'], basketball_tables, now)
+                if sport == 'basketball' and not past_basketball:
+                    if international:
+                        outcome['internationalRankSides'] = BASKETBALL_INTERNATIONAL['apply'](
+                            doc['matches'], international, now)
+                    if divisions:
+                        outcome['divisionEvidenceSides'] = BASKETBALL_DIVISION['apply'](doc['matches'], divisions, now)
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
-                if sport != 'badminton':
+                if sport != 'badminton' and not past_basketball:
                     form_path = f'sports-detail/{sport}/form/{day}.json.gz'
                     try:
                         prior_form = optional(read_old, form_path, True)
@@ -1166,7 +1195,10 @@ def basketball_tables_for_window(read_new, previous, now, context):
         return load(context['fetch'](url, 0)[0])
     additions = (BASKETBALL_PREVIOUS['update'](previous, rows, now, fetch)
                  if isinstance(previous, dict) else {})
-    return additions, BASKETBALL_SCORES24['refresh'](rows, now, context)
+    scores = BASKETBALL_SCORES24['refresh'](rows, now, context)
+    divisions = BASKETBALL_DIVISION['refresh'](rows, now, fetch, {**(previous or {}), **additions})
+    international = BASKETBALL_INTERNATIONAL['refresh'](rows, now, context)
+    return additions, scores, international, divisions
 
 
 def main():
@@ -1199,18 +1231,19 @@ def main():
         previous = optional(read_committed, PREVIOUS_FILE, True)
     except (OSError, ValueError, EOFError):
         previous = None
-    additions, tables = {}, {}
+    additions, tables, international, divisions = {}, {}, {}, {}
     if args.apply and args.tennis_archive_only:
         try:
             context = runpy.run_path(str(ROOT / 'scripts/refresh-sports-context.py'))
-            additions, tables = basketball_tables_for_window(read_new, previous, now, context)
+            additions, tables, international, divisions = basketball_tables_for_window(read_new, previous, now, context)
             if additions:
                 previous = {**previous, **additions}
             now = dt.datetime.now(TZ)
         except (ImportError, OSError, KeyError, IndexError, TypeError, ValueError, AttributeError, EOFError) as error:
             print('::warning::Retaining prior basketball standings due to', type(error).__name__)
     order, _ = ORDER['load'](ROOT/'data/badminton-order-of-play.json', now)
-    assets, status = bundle(read_old, read_new, now, outage, previous, {r['id']: r for r in order}, tables)
+    assets, status = bundle(read_old, read_new, now, outage, previous, {r['id']: r for r in order},
+                            tables, international, divisions)
     print(json.dumps(status, ensure_ascii=False))
     refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
