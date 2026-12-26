@@ -160,6 +160,11 @@ jobs:
         run: python3 scripts/tennis-hourly-schedule-gate.py --tennis-archive-only --event "$EVENT_NAME" --requested-scope "$REQUESTED_SCOPE"
 
   refresh:
+    # Both collectors read the same provider cooldowns and write the same
+    # tennis snapshots. Acquire before checkout and release before deployment.
+    concurrency:
+      group: tennis-net-source
+      cancel-in-progress: false
     needs: schedule_gate
     if: github.ref == 'refs/heads/main' && needs.schedule_gate.outputs.due == 'true'
     runs-on: ubuntu-latest

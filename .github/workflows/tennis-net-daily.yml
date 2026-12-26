@@ -14,10 +14,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tennis-net-source
+  group: tennis-net-daily-main
   cancel-in-progress: false
 jobs:
   collect:
+    # Both collectors read the same provider cooldowns and write the same
+    # tennis snapshots. Acquire before checkout and release before deployment.
+    concurrency:
+      group: tennis-net-source
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 18
