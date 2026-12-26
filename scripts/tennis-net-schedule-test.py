@@ -194,3 +194,85 @@ q=list(net['profile_queue'](directory,{'alpha':dict(checkedAt=stamp)},today,
 assert q==[('bravo',set(),''),('charlie',set(),'')]
 assert claimed==[('profile:bravo',24),('profile:charlie',24)]
 print('PASS no alias injection, existing candidate exclusion and profile lookup ceiling')
+
+# The per-player receipt outlives an evicted scheduler checkpoint. Even a
+# repeated name on another court or in the candidate list gets one claim.
+directory=dict(fixtures={}, cards={}, byId={}, probes={'aya':dict(name='Akan A.')})
+fixture('aya',0)
+directory['cards']['aya'].update(name='Akan A.',country='JP',birthDate='2000-01-01')
+directory['fixtures']['second']=dict(directory['fixtures']['aya'])
+def claims_for(timestamp):
+    seen=[]
+    list(net['profile_queue'](directory,{'aya':dict(checkedAt=timestamp)},now.date(),
+                              now=now,attempt=lambda key,hours:seen.append((key,hours)) or True))
+    return seen
+
+
+saved=now-dt.timedelta(days=7)
+assert claims_for(saved.isoformat())==[('profile:aya',168)]
+for timestamp in ((saved+dt.timedelta(seconds=1)).astimezone(dt.timezone.utc).isoformat(),
+                  (now+dt.timedelta(days=1)).isoformat(),now.replace(tzinfo=None).isoformat(),'bad'):
+    assert claims_for(timestamp)==[]
+print('PASS profile cooldown independent of scheduler checkpoint, clock skew and overlapping probes')
+
+
+def profile_html(name='Akan Aya', born='1. 1. 2000', singles='41. / 28.', doubles='82. / 60.',
+                 hand='right', country='Japan', extra=''):
+    fields=['Sex: woman','Country: '+country,'Age: 26 ('+born+')','Plays: '+hand,
+            'Current/Highest rank - singles: '+singles,'Current/Highest rank - doubles: '+doubles]
+    if extra:
+        fields.append(extra)
+    details=''.join('<div class="date">'+item+'</div>' for item in fields)
+    return ('<table class="plDetail"><tr><td><h3>'+name+'</h3>'+details+'</td></tr></table>').encode()
+
+
+directory.pop('probes')
+prior,_=net['profile'](profile_html(),'aya',directory['cards']['aya'],'women',saved)
+prior.update(history=1)
+profiles_path=net['BASE']+'profiles.json.gz'
+history_path=net['BASE']+'history-a.json.gz'
+match_key='/match-detail/?id=1'
+old_match=dict(date='2026-01-12',event='Test Cup',draw='singles',a='Akan Aya',b='Test Player',score='2:0',round='SF')
+archive={profiles_path:net['packed']({'aya':prior}),history_path:net['packed']({'aya':{match_key:old_match}})}
+
+
+def recheck(body, source=archive):
+    staged={}
+    net['refresh_profiles'](lambda path:source[path] if path in source else missing(path),now,
+                            lambda url:body,lambda _:None,lambda *a:True,staged)
+    return staged
+
+
+for raw in (profile_html(name='Akan Ari'),profile_html(born='1. 1. 2001'),profile_html(country='France'),
+            profile_html(hand='left'),profile_html(hand=''),profile_html(doubles=''),profile_html(singles=''),
+            profile_html(singles='0. / 28.'),profile_html(singles='10. / 28.'),profile_html(singles='41. / 29.'),
+            profile_html(extra='Sex: man'),profile_html(extra='Current/Highest rank - singles: 10. / 9.')):
+    assert not recheck(raw)
+assert not recheck(profile_html(),{profiles_path:archive[profiles_path]})
+for timestamp in (saved.isoformat(),(saved-dt.timedelta(days=1)).isoformat(),saved.replace(tzinfo=None).isoformat()):
+    try:
+        net['verified_profile_update'](prior,dict(prior,checkedAt=timestamp))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('accepted old or undated profile')
+print('PASS reject different identity, partial profile, invalid rank, conflicting fields and missing archive')
+
+# Explicit unranking keeps the dated old observation out of the current field.
+# A later different score for an old path cannot alter its archived outcome.
+section=b'''<div id="matches-2026-1-data"><table>
+<tr class="head"><td class="t-name"><a>Test Cup</a></td></tr>
+<tr><td class="first time">12.1.</td><td class="t-name"><a href="/player/aya/">Akan Aya</a></td>
+<td class="t-name"><a href="/player/test/">Test Player</a></td>
+<td class="tl"><a href="/match-detail/?id=1">0:2</a></td></tr>
+</table></div>'''
+result=recheck(profile_html(singles='23. / 23.',doubles='- / 60.')+section+
+               section.replace(b'id=1',b'id=2').replace(b'12.1.',b'13.1.'))
+updated=net['load'](result.__getitem__,profiles_path)['aya']
+past=net['load'](result.__getitem__,history_path)['aya']
+assert updated['history']==len(past)==2 and past[match_key]==old_match
+assert updated['reported']=={'singles':23} and updated['high']=={'singles':23,'doubles':60}
+assert updated['checkedAt']==now.isoformat()
+assert updated['lastRanked']=={'doubles':dict(rank=82,checkedAt=saved.isoformat())}
+assert not recheck(profile_html()+section+section.replace(b'0:2',b'2:0'))
+print('PASS dated inactive rank, genuine improvement, archived result retention, new history and collision rejection')
