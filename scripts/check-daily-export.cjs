@@ -37,6 +37,11 @@ assert.deepEqual(E.dailyCSV([first,second]).slice(1).split('\r\n'),[
  '"2026-11-27","","Beta","2.1","3.1","4.1"']);
 const unrelated=table('history-table',[combined,'ข้อมูล'],[[a,cell('keep')]]);
 assert.equal(E.fromTable(unrelated,0).rows[0][0],combined);
+// A collapsed history grid can have empty innerText but still contributes blank CSV rows.
+const detail=table('history-table',['',''],[[cell(''),cell('')],[cell(''),cell('')]]);
+detail.parentElement={closest:selector=>selector.includes('table.sports-table')?first:null};
+assert.equal(E.dailyCSV([first,detail,second]),E.dailyCSV([first,second]));
+assert.equal(E.dailyCSV([detail]).split('\r\n').length,3);
 for(const file of ['dist/daily.js','dist/sports-daily.js']) {
  const src=fs.readFileSync(file,'utf8');
  new vm.Script(src);
