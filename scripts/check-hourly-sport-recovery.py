@@ -31,6 +31,8 @@ def game(mid, day, checked, **kw):
 for sport in sports:
     history_path = 'sports-detail/'+sport+'/history.json.gz'
     base = game(sport+'-saved', day, previous, prices=[1.48, 2.63])
+    if sport == 'football':
+        base['start'] = day+'T09:00:00+07:00'
     history = {'sport': sport, 'matches': [base], 'lookup': {base['id']: base['id']}, 'coverage': {'records': 1}}
     archive(history_path, history, old_assets)
     source, meta = {}, {}
@@ -84,7 +86,10 @@ for sport in ('football', 'basketball', 'volleyball'):
     old_history = json.loads(gzip.decompress(old_assets[f'sports-detail/{sport}/history.json.gz']))
     history = json.loads(gzip.decompress(assets[f'sports-detail/{sport}/history.json.gz']))
     targets = {row['id']: row for row in history['matches']}
-    assert targets[old_history['matches'][0]['id']] == old_history['matches'][0]
+    if sport == 'football':
+        assert targets[old_history['matches'][0]['id']] == first['matches'][0]
+    else:
+        assert targets[old_history['matches'][0]['id']] == old_history['matches'][0]
     for date in (day, tomorrow):
         mid = sport+'-new-'+date
         assert history['lookup'][mid] == mid and targets[mid]['date'] == date
@@ -172,6 +177,75 @@ for provider, prefix in [('Scores24', 'https://scores24.live/en/soccer/'),
     assert football_week(2, source_patch=page, row_patch=fixture)[0]
     assert not football_week(2, source_patch=dict(page, source=prefix+day), row_patch=fixture)[0]
 print('PASS football D+2 through D+7 and bounded rotation, failed attempts, exact source and stale row rejection')
+
+
+def football_past(offset=1, *, provider='ESPN', row_change=None, source_change=None, target_change=None):
+    date = (now.date()-dt.timedelta(days=offset)).isoformat()
+    path = f'sports-daily/football/{date}.json.gz'
+    detail = 'sports-detail/football/history.json.gz'
+    before, after = dict(old_assets), dict(new_assets)
+    base = dict(game(provider.lower()+'-football-123',date,previous),status='live',score=[0,0],prices=[1.7,2.1],
+                provider=provider)
+    if provider == 'Betapilive':
+        base['source'] = 'https://stats.betapilive.com/football/match/a-b-123'
+    if provider == 'Scores24':
+        base['source'] = 'https://scores24.live/en/soccer/m-a-b'
+        base['sourceContexts'] = [dict(provider=provider,source=base['source'],providerMatchId='123',teamIds=['1','2'])]
+    final = dict(base,status='completed',statusDetail='finished',score=['0','0'],winner='draw',checkedAt=observed,
+                 prices=[None,None])
+    fields = ('start','checkedAt','aId','bId','source','score','winner')
+    proof = {key:final.get(key) for key in fields}
+    receipt = dict(provider='ESPN',date=date,feed='soccer/all',accepted=1,status='ok',checkedAt=observed,
+                   eventStarts={base['id']:base['start']},footballFinals={base['id']:proof},
+                   source='https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates='
+                          + date.replace('-', '') + '&limit=1000')
+    if provider != 'ESPN':
+        prefix = 'https://stats.betapilive.com/football/' if provider == 'Betapilive' else 'https://scores24.live/en/soccer/'
+        receipt = dict(provider=provider,date=date,matches=1,status='partial',source=prefix+date,
+                       pageProofs=[dict(page=1,checkedAt=observed)],footballFinals={base['id']:proof})
+    receipt.update(source_change or {})
+    final.update(row_change or {})
+    for files,row,clock in ((before,base,previous),(after,final,observed)):
+        index = json.loads(files[MODULE['INDEX']])
+        football = index['sports']['football']
+        football['dates'][date] = dict(checkedAt=clock,matches=1)
+        if files is after:
+            football['lastAttemptAt'] = clock
+            football['sources'].append(receipt)
+        files[MODULE['INDEX']] = MODULE['encoded'](index)
+        archive(path,dict(sport='football',date=date,matches=[row],attemptedAt=clock,connectionStatus='ok'),files)
+    archive(detail,dict(sport='football',matches=[dict(base,**(target_change or {}))],
+                        lookup={base['id']:base['id']}),before)
+    results, status = MODULE['bundle'](getter(before),getter(after),now,{})
+    if path not in results:
+        return False
+    doc = MODULE['load'](results[path], True)
+    game_detail = next(r for r in MODULE['load'](results[detail], True)['matches'] if r['id']==base['id'])
+    assert doc['matches'] == [game_detail] and game_detail['prices']==base['prices']
+    assert game_detail['score']==['0','0'] and game_detail['winner']=='draw' and game_detail['status']=='completed'
+    assert status['sports']['football'][date]['recoveredFields']=={'finalResults':1}
+    assert 'footballFinals' not in results[MODULE['INDEX']].decode()
+    return True
+
+
+assert football_past(1) and football_past(2) and not football_past(3)
+assert football_past(provider='Betapilive') and football_past(provider='Scores24')
+assert not football_past(provider='Betapilive',source_change={'pageProofs':[dict(page=1,checkedAt=previous)]})
+assert not football_past(provider='Scores24',row_change={'sourceContexts':[]})
+for change in ({'aId':'9'}, {'a':'someone else'}, {'score':[1,0]}, {'winner':1},
+               {'start':'2026-12-16T18:00:00Z'}, {'checkedAt':previous}, {'supplemental':True}):
+    assert not football_past(row_change=change)
+for change in ({'status':'failed'}, {'footballFinals':{}}, {'retainedObservation':True},
+               {'eventStarts':{}}, {'source':'https://site.api.espn.com/other'}):
+    assert not football_past(source_change=change)
+for change in ({'aliasIds':['other']},{'score':[1,0]},{'sourceConflicts':['a']},{'aId':'other'}):
+    assert not football_past(target_change=change)
+fixture = dict(game('espn-football-123',day,previous),start=day+'T09:00:00+07:00',statusDetail='Scheduled')
+live = dict(fixture,checkedAt=observed,status='live',score=[1,0],statusDetail="52'")
+assert MODULE['integrate'](fixture,live,'football')['statusDetail']=="52'"
+assert MODULE['integrate'](dict(live,checkedAt=previous,score=[1,1]),live,'football') is None
+assert not MODULE['verified_row'](dict(live,start=day+'T13:00:00+07:00'),'football',day,{'ESPN'},now)
+print('PASS football prior finals, result-only synchronized history, ambiguous identity and live clock guards')
 
 # A dated zero source response is distinct from a confirmed empty schedule or an outage.
 sport = 'badminton'

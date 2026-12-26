@@ -50,6 +50,39 @@ with tempfile.TemporaryDirectory() as temp:
     assert second['fixtures'][day+'|'+live['id']]['ids'] == ['maiko','victoria']
     assert len(profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']['maiko']) == 2
     assert build(root,day,stage=True) == second
+    assert second['linkAudit'] == {'fixtures':6,'sourceMembers':0}
+    reverse=profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']
+    for edit in ('side','member','duplicate','missing','gender'):
+        tampered=json.loads(json.dumps(reverse))
+        group=tampered['maiko']
+        if edit=='duplicate':
+            group.append(group[0])
+        elif edit=='missing':
+            group.pop()
+        elif edit=='gender':
+            group[0]['gender']='men'
+        else:
+            group[0][edit]=99
+        try:
+            profiles['audit_profile_links'](second,tampered,{})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Accepted invalid reverse profile '+edit)
+    put('live-tennis-daily/tennis/'+day,dict(date=day,matches=[live,dict(live,a=live['b'],b=live['a'])]))
+    assert day+'|'+live['id'] not in build(root,day)['fixtures']
+    before=(root/'careers/index.json.gz').read_bytes()
+    put('tennis-net/profiles',{})
+    for damaged in (gzip.compress(b'{}'),b'truncated'):
+        (root/'tennis-net/profiles.json.gz').write_bytes(damaged)
+        try:
+            build(root,day,stage=True)
+        except (OSError,ValueError):
+            pass
+        else:
+            raise AssertionError('Corrupt profile registry accepted for publication')
+        assert (root/'careers/index.json.gz').read_bytes()==before
+    print('PASS: profile publication, side/member, duplicates, missing origins and damaged snapshots')
     tie=dict(live,contestKind='team',time='11:30',status='scheduled',id='lta-tennis-fixture-3')
     stopped=dict(live,status='cancelled')
     put('live-tennis-daily/tennis/'+day,dict(date=day,matches=[tie,stopped]))

@@ -95,7 +95,7 @@ def verified_previous(prior, now):
     if not isinstance(prior, dict):
         return out
     for key, table in prior.items():
-        m = re.fullmatch(r'ESPN\|soccer/([a-z]{3}\.[1-9])\|([0-9]{4})', key)
+        m = re.fullmatch(r'ESPN\|soccer/' + TABLES['SLUG'] + r'\|([0-9]{4})', key)
         if not m or m[1] not in TABLES['TITLES'] or not isinstance(table, dict):
             continue
         year = int(m[2])
@@ -103,11 +103,47 @@ def verified_previous(prior, now):
                         f'?season={year-1}&groups=50&limit=1000')
         names = {f'{year-1}-{year % 100:02} {title}' for title in TABLES['TITLES'][m[1]]}
         end, checked = (AUDIT['stamp'](table.get(k)) for k in ('end', 'checkedAt'))
+        # Some closed editions give only an end date. Wait until that entire
+        # date has elapsed, including the westernmost local timezone.
+        if not end and isinstance(table.get('end'), str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', table['end']):
+            parsed = AUDIT['stamp'](table['end'] + 'T00:00:00-12:00')
+            if parsed:
+                end = parsed + dt.timedelta(days=1)
         if (table.get('currentSeason', False) is False and table.get('source') == expected_url
                 and isinstance(table.get('season'), str) and table['season'] in names
-                and end and checked and end < checked <= now):
+                and end and checked and end.year == year and end < checked <= now):
             out[key] = dict(table, currentSeason=False)
     return out
+
+
+def closed_ranks(row, prior, now):
+    """Use the current native pair to select a closed edition of that same league."""
+    empty = [None, None]
+    snapshot = TABLES['bound_snapshot'](row, row['date'], now, prior_only=True)
+    if not snapshot:
+        return empty
+    context = snapshot['sourceContexts'][0]
+    table = prior.get(context['tableKey'])
+    if not table or not isinstance(table.get('teams'), dict):
+        return empty
+    checked = AUDIT['stamp'](table.get('checkedAt'))
+    if not checked or checked >= AUDIT['stamp'](row['start']):
+        return empty
+    if context['leagueSlug'] != 'aus.w.1':
+        return FORMS['football_previous_from_standings'](snapshot, prior, now)
+    # Keep the women's competition in its own ESPN namespace. The shared
+    # domestic helper intentionally accepts men's divisions only.
+    result = []
+    for tid in context['teamIds']:
+        places = table['teams'].get(tid)
+        if (isinstance(places, list) and len(places) == 1 and isinstance(places[0], list)
+                and len(places[0]) == 2 and places[0][1] == 'Regular Season'
+                and type(places[0][0]) is int and 0 < places[0][0] <= len(table['teams'])):
+            result.append(dict(rank=places[0][0], scope=places[0][1], season=table['season'],
+                               source=table['source'], basis='verified_current_espn_domestic_pair'))
+        else:
+            result.append(None)
+    return empty if result[0] == result[1] else result
 
 
 def fill_form(board, form, history, prior, recent, now):
@@ -127,7 +163,7 @@ def fill_form(board, form, history, prior, recent, now):
         ranks = stored.get('previous', [None, None])
         if (row.get('provider') == 'ESPN' and isinstance(ranks, list) and len(ranks) == 2
                 and None in ranks and row.get('standings') and all(row['standings']) and prior):
-            checked = FORMS['football_previous_from_standings'](row, prior, now)
+            checked = closed_ranks(row, prior, now)
             filled = [new if old is None else old for old, new in zip(ranks, checked)]
             if filled != ranks:
                 changes['previousRankSides'] += ranks.count(None) - filled.count(None)
@@ -155,6 +191,7 @@ def process(board, form, tables, retained, rounds, history, prior, recent, now):
         retained = dict(retained, tables=[t for t in retained['tables']
                                          if isinstance(t,dict) and t.get('key') not in keys])
     archived = TABLES['apply'](rows, retained, day, now)
+    bridged = TABLES['fill_same_fixture'](rows, day, now)
     metadata = RECOVERY['META']['apply'](rows, day, now)['appliedByField']
     round_report = ROUNDS['apply'](rows, rounds, day, now) if rounds else {}
     form_report = fill_form(board, form, history, prior, recent, now)
@@ -163,7 +200,7 @@ def process(board, form, tables, retained, rounds, history, prior, recent, now):
              if v['available'] != before[k]['available']}
     if any(n < 0 for n in gains.values()):
         raise ValueError('Existing coverage regressed')
-    return dict(fixtures=len(rows), standings=paired, retainedStandings=archived,
+    return dict(fixtures=len(rows), standings=paired, retainedStandings=archived, sameFixtureStandings=bridged,
                 metadata=metadata, rounds=round_report, form=form_report, gains=gains)
 
 

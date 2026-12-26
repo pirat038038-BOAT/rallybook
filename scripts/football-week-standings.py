@@ -8,8 +8,17 @@ import runpy
 RULES = runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))
 TZ = RULES["TZ"]
 instant = RULES["instant"]
-TITLES = RULES["ESPN_GENDER_TITLES"]
-DISPLAY = RULES["ESPN_GENDER_DISPLAY_ALIASES"]
+TITLES = {**RULES["ESPN_GENDER_TITLES"], "aus.1": {"Australian A-League Men"},
+          "aus.w.1": {"Australian A-League Women"}, "bel.1": {"Belgian Pro League"},
+          "ksa.1": {"Saudi Pro League"}}
+DISPLAY = {**RULES["ESPN_GENDER_DISPLAY_ALIASES"], "aus.w.1": {"A-League Women"},
+           "por.1": {"Liga Portugal"}, "fra.1": {"Ligue 1"}, "fra.2": {"Ligue 2"}}
+# These short scoreboard titles are only useful alongside a verified league
+# table, venue country, event URL, both ESPN IDs and both exact names.
+COUNTRIES = {"aus.1": ("Australia", "New Zealand"), "aus.w.1": ("Australia", "New Zealand"),
+             "por.1": ("Portugal",), "fra.1": ("France", "Monaco"), "fra.2": ("France",),
+             "bel.1": ("Belgium",), "ksa.1": ("Saudi Arabia",)}
+SLUG = r"([a-z]{3}(?:\.w)?\.[1-9])"
 AGE_LIMIT = dt.timedelta(days=14)
 METRICS = {
     "rank": "rank", "played": "played", "wins": "wins", "draws": "draws",
@@ -35,7 +44,7 @@ def tables_by_title(doc, day, now):
         key = t.get("key")
         if not isinstance(key, str) or keys[key] != 1:
             continue
-        match = re.fullmatch(r"ESPN\|soccer/([a-z]{3}\.[1-9])\|" + str(year), key)
+        match = re.fullmatch(r"ESPN\|soccer/" + SLUG + r"\|" + str(year), key)
         if not match:
             continue
         code = match[1]
@@ -53,7 +62,7 @@ def tables_by_title(doc, day, now):
     return index
 
 
-def standing(table, year, team_id, name):
+def standing(table, year, team_id, name, gender):
     # teamKey is a cross-provider graph key. Only the native teamId identifies
     # the ESPN table entry. A competing owner of either ID or name is ambiguous.
     rows = [s for s in table["rows"] if str(s.get("teamId")) == team_id or s.get("name") == name]
@@ -63,7 +72,7 @@ def standing(table, year, team_id, name):
     season = f"{year}-{(year + 1) % 100:02} {table['leagueName']}"
     if (s.get("teamId") != team_id or s.get("name") != name or s.get("season") != season
             or not isinstance(s.get("scope"), str) or not s["scope"].strip()
-            or s.get("gender") not in (None, "men") or s.get("seasonYear", year) != year
+            or s.get("gender") not in (None, gender) or s.get("seasonYear", year) != year
             or any(s.get(k, table[k]) != table[k] for k in ("source", "provider", "checkedAt"))
             or s.get("league", table["leagueName"]) != table["leagueName"]):
         return
@@ -87,18 +96,24 @@ def standing(table, year, team_id, name):
                 views={"overall": {v: values[k] for k, v in METRICS.items()}})
 
 
-def recover_pair(row, candidates, day, now):
+def recover_pair(row, candidates, day, now, *, prior_only=False):
     if (len(candidates) != 1 or row.get("provider") != "ESPN" or row.get("date") != day
             or row.get("status") not in ("scheduled", "live", "completed")
-            or row.get("gender") not in (None, "", "men") or row.get("genderConflict")
+            or row.get("genderConflict") or row.get("competitionConflict") or row.get("countryConflict")
+            or row.get("kickoffConflict") or row.get("timeConflict") or row.get("identityVerified") is False
             or row.get("discipline") not in (None, "", "teams") or row.get("roundConflict")
             or row.get("sourceConflicts") or row.get("supplemental")
             or row.get("kickoffConfirmed") is not True
             or row.get("standings") not in (None, [None, None])):
         return
     table, code, year, observed = candidates[0]
+    gender = "women" if code == "aus.w.1" else "men"
+    if (row.get("gender") not in ("", None, gender) or (gender == "women" and row.get("gender") != gender)
+            or (code in COUNTRIES and row.get("country") not in COUNTRIES[code])):
+        return
     start, checked = instant(row.get("start")), instant(row.get("checkedAt"))
-    if (not start or not checked or checked > now or not dt.timedelta() < start - observed <= AGE_LIMIT
+    if (not start or not checked or checked > now or observed >= start
+            or (not prior_only and start - observed > AGE_LIMIT)
             or start.astimezone(TZ).strftime("%Y-%m-%d %H:%M") != f"{day} {row.get('time')}"):
         return
     event = re.fullmatch(r"espn-football-([1-9][0-9]*)", row["id"])
@@ -116,7 +131,7 @@ def recover_pair(row, candidates, day, now):
             or metadata.get("homeAwayVerified") is not True or metadata.get("teamIds") != ids
             or any(metadata.get(k) != row[k] for k in ("provider", "start", "source"))):
         return
-    pair = [standing(table, year, team, name) for team, name in zip(ids, names)]
+    pair = [standing(table, year, team, name, gender) for team, name in zip(ids, names)]
     a, b = pair
     if not a or not b or a["scope"] != b["scope"] or a["rank"] == b["rank"]:
         return
@@ -133,10 +148,17 @@ def recover_pair(row, candidates, day, now):
         return
     # Apply the existing competition and youth/reserve checks on a disposable
     # proposal. Leave classification and its evidence to the metadata pass.
-    probe = dict(row, sourceContexts=contexts, gender="", fieldEvidence={})
-    RULES["recover_verified_competition_type"](probe, now)
-    if probe.get("gender") != "men":
-        return
+    if code in COUNTRIES:
+        invalid = r"\b(?:youth|mixed|reserves?|virtual|simulated|esports?|u[- ]?\d{2}|tbd|tba|unknown)\b"
+        if gender == "men":
+            invalid += r"|\b(?:women|ladies|girls|female)\b|\(w\)"
+        if re.search(invalid, " ".join(names), re.I):
+            return
+    else:
+        probe = dict(row, sourceContexts=contexts, gender="", fieldEvidence={})
+        RULES["recover_verified_competition_type"](probe, now)
+        if probe.get("gender") != "men":
+            return
     row.update(standings=pair, sourceContexts=contexts)
     return code
 
@@ -160,3 +182,112 @@ def apply(rows, tables, day, now):
             additions += int(missing)
     n = sum(counts.values())
     return dict(fixtures=n, teamSides=2*n, contexts=additions, byLeague=dict(counts))
+
+
+def bound_snapshot(row, day, now, *, prior_only=False):
+    """Revalidate two archived standings for the exact original ESPN fixture.
+
+    Older pairs may establish membership for a closed season lookup. Never
+    project them as current ranks on a different fixture after the age limit.
+    """
+    pair = row.get("standings")
+    if (row.get("provider") != "ESPN" or not isinstance(pair, list) or len(pair) != 2
+            or not all(isinstance(s, dict) and s.get("provider") == "ESPN" for s in pair)):
+        return
+    a, b = pair
+    if any(s.get("teamId") != row.get(k + "Id") or s.get("name") != row.get(k)
+           for s, k in zip(pair, ("a", "b"))):
+        return
+    fields = ("source", "league", "seasonYear", "checkedAt")
+    if any(not a.get(k) or a[k] != b.get(k) for k in fields):
+        return
+    source = a["source"]
+    m = re.fullmatch(r"https://site\.api\.espn\.com/apis/v2/sports/soccer/" + SLUG
+                     + r"/standings\?season=(\d{4})&groups=50&limit=1000", source) if isinstance(source, str) else None
+    if not m or int(m[2]) != a["seasonYear"]:
+        return
+    table = dict(provider="ESPN", key=f"ESPN|soccer/{m[1]}|{m[2]}", source=source,
+                 checkedAt=a["checkedAt"], leagueName=a["league"], rows=pair)
+    doc = dict(sport="football", generatedAt=now.isoformat(), tables=[table])
+    candidates = tables_by_title(doc, dt.date.fromisoformat(day), now).get(row.get("competition"), [])
+    probe = dict(row, standings=[None, None])
+    if recover_pair(probe, candidates, day, now, prior_only=prior_only):
+        return probe
+
+
+# Exact, league-specific native display names. No fuzzy matching, prefix
+# removal, reversed fixtures or use of a price provider for team identities.
+BETA_LEAGUES = {
+    ("England", "England. National League"): ("eng.5", {
+        "Fylde": "AFC Fylde", "Halifax Town": "FC Halifax Town", "Hornchurch": "AFC Hornchurch"}),
+    ("Belgium", "Belgium. Jupiler League"): ("bel.1", {
+        "Kortrijk": "KV Kortrijk", "Cercle Brugge": "Cercle Brugge KSV", "R. Charleroi": "Royal Charleroi SC"}),
+    ("Australia", "Australia. A League"): ("aus.1", {"Western Sydney Wanderers": "Western Sydney Wanderers FC"}),
+}
+
+
+def beta_key(row, day, now):
+    league = BETA_LEAGUES.get((row.get("country"), row.get("competition")))
+    if (not league or row.get("provider") != "Betapilive" or row.get("countryBasis") != "league"
+            or row.get("date") != day or row.get("discipline") != "teams"
+            or row.get("gender") not in ("men", "", None) or row.get("kickoffConfirmed") is False
+            or row.get("sourceContexts") not in (None, []) or row.get("identityVerified") is False
+            or any(row.get(k) for k in ("sourceConflicts", "countryConflict", "competitionConflict",
+                                       "genderConflict", "timeConflict", "roundConflict", "supplemental",
+                                       "kickoffConflict", "mappingConflict"))
+            or not all(isinstance(row.get(k), str) for k in ("a", "b"))
+            or not RULES["eligible"](row)):
+        return
+    mid = re.fullmatch(r"betapilive-football-([0-9a-f]{24})", row["id"])
+    source = row.get("source")
+    if (not mid or not isinstance(source, str) or not re.fullmatch(
+            r"https://stats\.betapilive\.com/football/match/[A-Za-z0-9_-]+-" + mid[1], source)):
+        return
+    ids = [row.get("aId"), row.get("bId")]
+    if ids[0] == ids[1] or not all(isinstance(i, str) and re.fullmatch("[0-9a-f]{24}", i) for i in ids):
+        return
+    start, checked = instant(row.get("start")), instant(row.get("checkedAt"))
+    if not checked or checked > now or start.astimezone(TZ).strftime("%H:%M") != row.get("time"):
+        return
+    code, aliases = league
+    names = [aliases.get(row[k], row[k]) for k in ("a", "b")]
+    return (code, start, *names)
+
+
+def fill_same_fixture(rows, day, now):
+    """Bridge only a unique, independently bound ESPN counterpart on this board."""
+    ids = Counter(r["id"] for r in rows)
+    targets = defaultdict(list)
+    sources = defaultdict(list)
+    for r in rows:
+        if ids[r["id"]] != 1:
+            continue
+        if r.get("provider") == "Betapilive":
+            key = beta_key(r, day, now)
+            if key:
+                targets[key].append(r)
+        elif r.get("provider") == "ESPN":
+            codes = [c for c, _ in BETA_LEAGUES.values()
+                     if r.get("competition") in TITLES[c] | DISPLAY.get(c, set())]
+            for code in codes:
+                sources[code, instant(r.get("start")), r.get("a"), r.get("b")].append(r)
+    count = 0
+    for key, candidates in targets.items():
+        if len(candidates) != 1 or len(sources[key]) != 1:
+            continue
+        target, source = candidates[0], sources[key][0]
+        if (target.get("standings") not in (None, [None, None]) or target.get("standingsEvidence")
+                or target.get("status") != "scheduled" or source.get("status") != "scheduled"
+                or key[1] <= now or source.get("country") != target.get("country")):
+            continue
+        verified = bound_snapshot(source, day, now)
+        if not verified:
+            continue
+        target["standings"] = verified["standings"]
+        target["standingsEvidence"] = dict(
+            basis="verified_espn_fixture_exact_league_kickoff_ordered_names",
+            sourceMatchId=source["id"], source=source["source"], checkedAt=source["checkedAt"],
+            sourceTeamIds=[source["aId"], source["bId"]], sourceNames=[source["a"], source["b"]],
+            dailyBinding={k:target[k] for k in ("id","aId","bId","a","b","start","competition","country","source")})
+        count += 1
+    return count

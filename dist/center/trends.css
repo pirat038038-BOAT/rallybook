@@ -1,0 +1,52 @@
+#teamTrends{min-width:0;max-width:100%;margin:14px 0 22px;--rt-line:#147866;--rt-away:#7956be}
+#teamTrends .rt-chart{padding:17px 19px 13px;margin:10px 0;min-width:0;max-width:100%;overflow:hidden}
+.rt-tools,.rt-pan,.rt-legend,.rt-title,.rt-key,.rt-controls,.rt-info,.rt-help{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rt-tools,.rt-info,.rt-title,.rt-help{justify-content:space-between}
+.rt-tools,.rt-help{padding:0 2px;font-size:13px}
+.rt-legend{font-size:13px;font-weight:600}
+.rt-legend b{margin-right:6px;overflow-wrap:anywhere}
+.rt-legend span,.rt-count{white-space:nowrap}
+.rt-pan{flex-wrap:nowrap;color:#48675d;font-size:13px;font-weight:600}
+.rt-pan button,.rt-help button{font:inherit;color:#174e42;border-radius:8px;padding:5px 10px;border:1px solid #cddfd7;background:#fff;min-height:32px}
+.rt-pan button{font-size:19px;padding:1px 10px}
+.rt-tools button:enabled:hover,.rt-help button:hover{background:#e0f1eb}
+.rt-tools button:disabled{opacity:.4;cursor:default}
+.rt-title h3{margin:0;font-size:16px;color:#173b34;line-height:1.45;overflow-wrap:anywhere}
+.rt-count{font-size:13px;color:#57736a;font-weight:500}
+.rt-viewport{max-width:100%;min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#bed6cc #f0f6f3;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;margin-top:4px}
+.rt-canvas{position:relative;min-height:195px;isolation:isolate;max-width:none}
+.rt-canvas .rt-plot{position:absolute;inset:0;width:100%;height:171px;display:block;stroke:none;fill:none;pointer-events:none}
+.rt-plot .rt-line{fill:none;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
+.rt-series-0{stroke:var(--rt-line)}
+.rt-series-1{stroke:var(--rt-away);stroke-dasharray:6 5}
+.rt-plot .rt-grid{fill:none;stroke:#dfebe7;stroke-width:1}
+.rt-plot .rt-gap{fill:#98b2a7;font-size:14px}
+.rt-point text{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
+.rt-plot .rt-point circle:not([stroke]){stroke:none}
+.rt-track{display:flex;align-items:stretch}
+#teamTrends .rt-hit{display:flex;flex:1 0 0%;flex-direction:column;align-items:center;justify-content:flex-start;color:#36574f;font-size:12px;text-align:center;font-weight:500;min-width:0;max-width:none;white-space:normal;padding:170px 4px 8px;line-height:1.45;border:0;background:transparent;border-radius:7px;position:relative;overflow-wrap:anywhere}
+#teamTrends .rt-hit.rt-current::before{background:linear-gradient(0deg,#e9f6f1,#f2faf7aa);inset:8px 2px 2px;z-index:-1;border-radius:7px;position:absolute;content:''}
+#teamTrends .rt-hit:focus-visible{outline-offset:-2px;outline:2px solid #257e6a}
+#teamTrends .rt-hit:hover{background:#16837108}
+.rt-hit time{font-size:11.5px;white-space:nowrap;color:#4d6961}
+.rt-name,.rt-book,.rt-opponent{font-size:12px;font-weight:650;color:#20433a;margin:3px 0 1px}
+.rt-book{font-size:11px;font-weight:500;color:#5a726c}
+.rt-key{font-size:12px;margin-top:12px;gap:18px;color:#406057}
+.rt-key[hidden],.rt-info[hidden]{display:none}
+.rt-key span:before{display:inline-block;width:24px;margin-right:7px;vertical-align:middle;content:'';border-top:3px solid var(--rt-line)}
+.rt-key span+span:before{border-top:3px dashed var(--rt-away)}
+.rt-controls{margin-top:12px;gap:7px 12px}
+.rt-controls:empty{display:none}
+.rt-controls label{display:flex;gap:5px;flex-direction:column;font-size:12px;font-weight:550;color:#536f67;min-width:0}
+.rt-controls select{box-sizing:border-box;padding:6px 8px;min-height:36px;border:1px solid #c9ded5;border-radius:8px;font:inherit;font-size:13px;color:#134e42;background:#fff;max-width:100%}
+.rt-info{margin-top:9px;border-top:1px solid #e6efec;padding:10px 0 0;color:#537167;font-size:12px;gap:4px 12px;overflow-wrap:anywhere}
+.rt-info time{margin-right:7px}.rt-info b{font-weight:650}
+.rt-empty{background:#f6f9f8;color:#59766b;border:1px dashed #c9ddd4;padding:25px 16px;text-align:center;margin:12px 0 0;border-radius:10px;font-size:14px}
+.rt-help{font-size:12px;color:#58736b}
+@media(max-width:650px){
+ #teamTrends .rt-chart{padding:13px 10px 10px}
+ .rt-tools,.rt-title,.rt-legend{gap:6px 10px}.rt-legend b{flex-basis:100%}
+ .rt-title h3{font-size:14px}.rt-count,.rt-legend,.rt-info,.rt-help{font-size:12px}
+ .rt-pan{gap:6px}.rt-controls{display:grid;grid-template-columns:1fr 1fr}.rt-controls label:last-child{grid-column:1/-1}
+ .rt-info{min-height:57px}.rt-name{font-size:11.5px}
+}

@@ -158,16 +158,7 @@ function historyStats(ms){
  if(!ms.length)return ''
  const forms=ms.map(result),w=forms.filter(x=>x==='W').length,d=forms.filter(x=>x==='D').length
  const total=i=>ms.reduce((n,m)=>n+m.ft[(side(m)+i)%2],0)
- const ranks=ms.filter(m=>m.rank?.[side(m)]).reverse()
- let chart=''
- if(ranks.length>1){
-  const v=ranks.map(m=>m.rank[side(m)]),max=Math.max(...v,2)
-  const pts=v.map((n,i)=>[8+i*584/(v.length-1),10+(n-1)*72/(max-1)])
-  chart=`<div class="card chart"><div class="meta"><strong>อันดับก่อนแข่ง · ${esc(a)}</strong><span>${v.length} นัดที่มีอันดับ</span></div>
-  <svg role="img" aria-label="อันดับก่อนแข่งจากเก่าไปใหม่ อันดับหนึ่งอยู่บนสุด" viewBox="0 0 600 92" preserveAspectRatio="none"><path d="M8 10 H592 M8 46 H592 M8 82 H592"/><polyline points="${pts.join(' ')}"/>${pts.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${v.length>60?1:3}"><title>${esc(dayLabel(ranks[i].date))} · #${v[i]}</title></circle>`).join('')}</svg>
-  <div class="meta"><span>${dayLabel(ranks[0].date)} · #${v[0]}</span><span>${dayLabel(ranks.at(-1).date)} · #${v.at(-1)}</span></div></div>`
- }
- return `<div class="metrics">${[[w,'ชนะ'],[d,'เสมอ'],[ms.length-w-d,'แพ้'],[(w/ms.length*100).toFixed(1)+'%','อัตราชนะ'],[total(0)+' / '+total(1),tallyLabel+'ได้ / เสีย']].map(([v,t])=>`<div><small>${t}</small><strong>${v}</strong></div>`).join('')}</div>${chart}`
+ return `<div class="metrics">${[[w,'ชนะ'],[d,'เสมอ'],[ms.length-w-d,'แพ้'],[(w/ms.length*100).toFixed(1)+'%','อัตราชนะ'],[total(0)+' / '+total(1),tallyLabel+'ได้ / เสีย']].map(([v,t])=>`<div><small>${t}</small><strong>${v}</strong></div>`).join('')}</div><div id="teamTrends"></div>`
 }
 
 function matches(ms,l,focus,review){
@@ -356,6 +347,7 @@ async function view(){
      box.prepend(holder)
      window.rbCompare.render(holder,source,sport,a,b,{n:limit,venue:where})
     }
+    if(focus&&past&&ms.length)window.rbTrends.mount(box.querySelector('#teamTrends'),ms,a,l,sport)
     center.history(box,ms,focus?a:'')
    }
    box.insertAdjacentHTML('beforeend',`<p class="hint">ชุดข้อมูล ${dayLabel(data.asOf)}${data.checked?' · ตรวจการเปลี่ยนแปลงล่าสุด '+dayLabel(data.checked)+' '+time(data.checked):''} · บางรายการอาจมีผลไม่ครบ</p>`)

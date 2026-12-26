@@ -1,5 +1,5 @@
 """Project only routable, retained profiles into the existing Tennis Daily response."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 import datetime as dt
 import gzip
@@ -889,6 +889,64 @@ def profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,pe
     return result
 
 
+def audit_profile_links(directory, history, listings):
+    """Fail the staging build on a broken round trip, without logging player data."""
+    counts = {}
+    for field, reverse in (('fixtures', history), ('sourceMembers', listings)):
+        forward = directory[field]
+        origins = {}
+        for slug, rows in reverse.items():
+            for row in rows:
+                key = row['date']+'|'+row['id']
+                if key not in forward:
+                    # Historical primary matches have their own ordered archive.
+                    if field == 'fixtures' and row.get('provider') == 'Rallybook':
+                        continue
+                    raise ValueError('Unbound tennis profile receipt')
+                if (key, slug) in origins:
+                    raise ValueError('Duplicate tennis profile receipt')
+                origins[key, slug] = row
+        linked = 0
+        for key, fixture in forward.items():
+            ids = fixture['ids']
+            width = len(ids)//2
+            gender = fixture['gender']
+            if (len(ids) not in (2, 4) or not any(ids) or gender not in (*TOURS, 'mixed')
+                    or gender == 'mixed' and width != 2
+                    or not key.startswith(fixture['date']+'|')
+                    or any(len(fixture[side].split('/')) != width for side in 'ab')):
+                raise ValueError('Invalid tennis profile roster')
+            for pos, slug in enumerate(ids):
+                if slug is None:
+                    continue
+                tour = directory['byId'].get(slug)
+                row = origins.pop((key, slug), None)
+                if (tour not in TOURS or gender not in ('mixed', tour)
+                        or not directory['cards'].get(slug, {}).get('name')
+                        or not row or row['side'] != 1+pos//width or row['member'] != pos%width
+                        or row['draw'] != ('doubles' if width == 2 else 'singles')
+                        or row['event'] != fixture['title']
+                        or any(row[k] != fixture[k] for k in ('a', 'b', 'gender'))
+                        or (row.get('provider') == 'MoviOdds') != (field == 'sourceMembers')):
+                    raise ValueError('Tennis profile identity or position mismatch')
+                linked += 1
+        if origins:
+            raise ValueError('Extra tennis profile receipt')
+        counts[field] = linked
+    return counts
+
+
+def profile_snapshot(public, strict):
+    path = public / 'tennis-net/profiles.json.gz'
+    # A corrupt retained snapshot must not silently publish as an empty registry.
+    if strict and path.exists():
+        doc = read(path)
+        if not isinstance(doc, dict) or not doc:
+            raise ValueError('Invalid stored tennis profile snapshot')
+        return doc
+    return optional(path)
+
+
 def build(public, today, *, stage=False, extra_board=None, check_profiles=False):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
@@ -1084,9 +1142,16 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
     cards, bindings, history, days = {}, {}, defaultdict(list), {}
     verified = {}
     team_sources=[]
-    people=optional(public/'tennis-net/profiles.json.gz')
+    people=profile_snapshot(public, stage or check_profiles)
     expand_profile_names(people,by_id,by_name,wanted,labels,short_labels,births,flags,today)
     for slug, person in people.items():
+        try:
+            checked = dt.datetime.fromisoformat(person['checkedAt'])
+            if (not checked.tzinfo or checked.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat() > today
+                    or len(births[slug]) > 1):
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
         if (person.get('source') == 'https://tennisexplorer.net/player/'+slug+'/'
                 and by_id.get(slug) == person.get('gender')
                 and (name_key(person.get('name')) in labels[slug] or
@@ -1168,8 +1233,12 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                 used[evidence[0]] += 1
         monday = dt.date.fromisoformat(day).isocalendar()[:2]
         linked = prior_links
+        # Do not let the last same-ID row win while leaving two reverse records.
+        occurrences = Counter(r['id'] for r in rows)
         for row in sorted(rows, key=lambda r: '/' in r['a'] + r['b']):
             gender, event, mid = row.get('gender'), row['competition'], row['id']
+            if occurrences[mid] != 1:
+                continue
             if row.get('contestKind')=='team' or gender not in (*TOURS, 'mixed') or re.search(r'\bteams?\b', event, re.I):
                 continue
             sides = [[s.strip() for s in row[k].split('/')] for k in 'ab']
@@ -1353,6 +1422,7 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                          for day,docs in boards.items()}
     result.update(outlookDays=90, cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
     if stage:
+        result['linkAudit'] = audit_profile_links(result, history, listings)
         # Only the deployment copy is enriched. Preserve every original archive
         # row and keep the normalized LiveTennisAPI receipts byte-for-byte intact.
         target = public / 'careers/index.json.gz'

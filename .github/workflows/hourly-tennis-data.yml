@@ -536,6 +536,7 @@ jobs:
             echo 'Provider collection unavailable: free key or approval missing; project retained evidence only.'
           fi
           python scripts/enrich-football-week.py --fetch --write
+          python scripts/football-week-overlay.py --write
           git add -- dist/sports-detail/football/form data/sports-source-backoff.json
           python scripts/check-basketball-market-bindings.py
           python scripts/project-priority-daily-odds.py --self-test

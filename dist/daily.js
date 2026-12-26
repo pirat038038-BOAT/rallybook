@@ -1111,7 +1111,7 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   return resolved;
  }
  const sides=[row.a,row.b].map(side=>{
-  if(!row.supplemental&&side.members?.length)return {...side,members:side.members.map(m=>resolve(m,side))};
+  if(!row.supplemental&&side.members?.length)return {...side,members:side.members.map((m,i)=>resolve(m,side,i))};
   if(!row.supplemental&&row.discipline==='doubles')return failed(side,'identity');
   if(row.supplemental){
    const parts=(side.displayName||side.name||'').split('/').map(n=>n.trim());
