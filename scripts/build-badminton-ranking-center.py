@@ -1,5 +1,5 @@
 """Publish compact dated BWF snapshots and matched rank changes for the ranking center."""
-import bisect,collections,datetime as dt,gzip,json,pathlib,runpy
+import bisect,collections,datetime as dt,gzip,json,pathlib,re,runpy,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 R=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'))
 OUT=ROOT/'dist/badminton-ranking'
@@ -105,7 +105,93 @@ def publish_refresh(rows,source_health,out=OUT,**kwargs):
  # by the refresh caller. New fixture rank projections still fail closed.
  if source_health.get('storedObservations') is None:
   return {'status':'retained_previous','reason':'ranking_archive_unreadable'}
+ if not rows and (out/'index.json').exists():
+  # A missing inbox/archive on a runner must not publish empty histories
+  # over a previously verified collection of weekly observations.
+  try:
+   old=json.loads((out/'index.json').read_text(encoding='utf-8'))
+   if any(v.get('dates') for v in old['categories'].values()):
+    return {'status':'retained_previous','reason':'ranking_archive_empty'}
+  except (OSError,ValueError,TypeError,KeyError,AttributeError):
+   return {'status':'retained_previous','reason':'ranking_index_unreadable'}
  build(rows,out=out,**kwargs)
  return {'status':'rebuilt'}
+
+def hourly_assets(read_committed,scoped,now,root=ROOT):
+ """Project only approved BWF evidence onto the actual recovered boards.
+
+ The independent hourly publisher doesn't run the full sports detail build.
+ Use a temporary archive, then submit private history and public projections
+ together in its existing guarded commit. Never publish the inbox itself.
+ """
+ today=now.astimezone(dt.timezone(dt.timedelta(hours=7))).date()
+ def read(path):
+  return scoped[path] if path in scoped else read_committed(path)
+ def optional(path):
+  try:return read(path)
+  except FileNotFoundError:return None
+ changes={}
+ feed_path='data/badminton-ranking-feed-status.json'
+ feed=root/feed_path
+ if feed.is_file() and not feed.is_symlink():
+  # Keep the attempt fingerprint private so subsequent jobs respect the
+  # once-per-Bangkok-day quota. No endpoint or raw response enters Git.
+  state=json.loads(feed.read_bytes())
+  if state.get('checkedDay')==today.isoformat() and re.fullmatch('[a-f0-9]{64}',state.get('feedFingerprint','')):
+   changes[feed_path]=R['row_bytes']({k:state[k] for k in ('checkedDay','feedFingerprint')})+b'\n'
+ with tempfile.TemporaryDirectory() as directory:
+  base=pathlib.Path(directory)
+  store=base/'data'/R['STORE'].name
+  store.parent.mkdir()
+  archives=[store,R['backup_path'](store),R['previous_backup_path'](store)]
+  for p in archives:
+   raw=optional(p.relative_to(base).as_posix())
+   if raw is not None:p.write_bytes(raw)
+  observations,health=R['ingest_exports'](today,root/'data/badminton-ranking-inbox',store)
+  out=base/'dist/badminton-ranking'
+  atomic(out/'source-health.json',{'checkedAt':now.isoformat(),**health,
+         'categories':R['ranking_health'](observations,today),'source':'https://extranet-api.bwf.sport/'})
+  if observations:
+   for p in archives:
+    if p.exists():changes[p.relative_to(base).as_posix()]=p.read_bytes()
+   dates=json.loads(read('dist/sports-daily/index.json'))['sports']['badminton']['dates']
+   fixtures=[]
+   for day in dates:
+    R['date'](day)
+    doc=json.loads(gzip.decompress(read('dist/sports-daily/badminton/'+day+'.json.gz')))
+    if doc.get('sport')!='badminton' or doc.get('date')!=day:raise ValueError('badminton_board_scope')
+    fixtures.extend(r if r.get('date')==day else dict(r,sourceConflicts=True) for r in doc['matches'])
+   # Only exact provider keys or authorized native BWF member IDs can
+   # attach a rank. No inference from aliases, names or reversed players.
+   keys={'|'.join((r.get('provider') or '','badminton',r.get('gender') or '',
+                   r.get('discipline') or '',str(r[k]))) for r in fixtures for k in ('aId','bId') if r.get(k)}
+   history=optional('dist/sports-detail/badminton/history.json.gz')
+   matches=json.loads(gzip.decompress(history))['matches'] if history else []
+   keys.update(r[k] for r in matches for k in ('aKey','bKey') if r.get(k))
+   canonical={k:k for k in keys}
+   index=R['canonical_rank_index'](observations,canonical,today)
+   native=R['native_rank_index'](observations,today)
+   blocked=set()
+   days=R['daily_projection'](fixtures,index,canonical,today,native_index=native,quarantine=blocked)
+   for day in dates:
+    path='dist/sports-detail/badminton/ranks/'+day+'.json.gz'
+    projected=days.get(day,{})
+    previous=optional(path)
+    if previous:
+     existing=json.loads(gzip.decompress(previous))
+     projected=R['retain_daily_ranks'](existing,day,projected,native,blocked)
+     if projected==existing['matches']:continue
+    if projected:
+     atomic(base/path,{'sport':'badminton','date':day,'matches':projected},True)
+   published=build(observations,out,today,matches,canonical)
+   old=optional('dist/badminton-ranking/index.json')
+   if old:
+    for d,cat in json.loads(old)['categories'].items():
+     counts={r['date']:r['count'] for r in published['categories'][d]['dates']}
+     if any(counts.get(r['date'],0)<r['count'] for r in cat['dates']):
+      raise ValueError('ranking_history_would_shrink')
+  changes.update({p.relative_to(base).as_posix():p.read_bytes() for p in (base/'dist').rglob('*') if p.is_file()})
+ return changes
+
 if __name__=='__main__':
  print(json.dumps(build(R['read']()),ensure_ascii=False))

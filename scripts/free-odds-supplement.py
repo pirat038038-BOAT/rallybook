@@ -1162,11 +1162,33 @@ def badminton_category(row,source=False):
  categories={('men','singles'):'MS',('women','singles'):'WS',('men','doubles'):'MD',('women','doubles'):'WD',('mixed','doubles'):'XD'}
  field=categories.get((gender,discipline))
  code=explicit.group(1).upper() if explicit else None
+ if row.get('category') in categories.values():
+  if code and code!=row['category']:return None
+  code=row['category']
  if code and field and code!=field:return None
  if code:
   expected=next(k for k,v in categories.items() if v==code)
   if gender and gender!=expected[0] or discipline and discipline!=expected[1]:return None
  return code or field
+
+def badminton_mapping_context(m,r):
+ if not all(isinstance(v,str) and v.strip() for v in (m.get('league'),m.get('home'),m.get('away'),r.get('competition'),r.get('a'),r.get('b'))):return False
+ if m.get('roundConflict') or r.get('roundConflict'):return False
+ if m.get('round') and r.get('round') and textkey(m['round'])!=textkey(r['round']):return False
+ source=badminton_overlay_context(m)
+ target=badminton_overlay_context(dict(r,league=r.get('competition') or ''))
+ if source is None or target is None:return False
+ if any(a and b and a!=b for a,b in zip(source,target)):return False
+ sc=badminton_category(dict(m,gender=source[0],discipline=source[1]),True)
+ fc=badminton_category(dict(r,gender=target[0],discipline=target[1]))
+ if sc!=fc:
+  # Existing reviewed women's alias includes the explicit singles scope.
+  if league_key(m.get('league'),'badminton')!='welshinternationalwomensingles' or {sc,fc}!={None,'WS'}:return False
+ if sc in ('MD','WD','XD') or any(re.search(r'[/&+]',v or '') for v in (m.get('home'),m.get('away'),r.get('a'),r.get('b'))):
+  a=badminton_full_doubles_keys(m.get('home'),m.get('away'))
+  b=badminton_full_doubles_keys(r.get('a'),r.get('b'))
+  return sc in ('MD','WD','XD') and bool(a and b and sorted(a)==sorted(b))
+ return True
 
 def tennis_explicit_draw(m):
  # Explicit source draw context must agree with the canonical fixture.
@@ -1201,9 +1223,7 @@ def smart_bind(m,index,sport):
  for r in pool:
   if sport=='tennis' and (r.get('_tennisIdentityConflict') or not tennis_draw_context(m,r) or (r.get('catalogueSourceId') and str(m.get('id'))!=r['catalogueSourceId'])):continue
   if not compatible_context(m,r):continue
-  if sport=='badminton':
-   source_category=badminton_category(m,source=True);fixture_category=badminton_category(r)
-   if source_category and fixture_category and source_category!=fixture_category:continue
+  if sport=='badminton' and not badminton_mapping_context(m,r):continue
   if not football_qualifier_context(m,r,sport):continue
   t=instant(r.get('start'))
   if t and abs((t-start).total_seconds())<=3600:candidates.append(r)
@@ -1773,7 +1793,7 @@ def approved_bind(m,rows,approvals,sport):
  if not st or not rt or abs((st-rt).total_seconds())>86400:return None
  # Volleyball reviewed links are schedule-specific. No 24-hour reschedule allowance.
  if sport=='volleyball' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts')):return None
- if sport=='badminton' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts') or r.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False):return None
+ if sport=='badminton' and (st!=rt or r.get('sourceConflicts') or m.get('sourceConflicts') or r.get('kickoffConfirmed') is False or m.get('kickoffConfirmed') is False or not badminton_mapping_context(m,r)):return None
  return {**r,'_movioddsReversed':approval['reversed'],'_movioddsMappingMode':'reviewed_source_id'}
 def resolve_board(matches,rows,sport,approvals):
  # Build all proposed links before writing any price. A two-to-one mapping
@@ -2283,6 +2303,11 @@ def badminton_overlay_context(m):
   if (g and expected[0]!=g) or (d and expected[1]!=d):return None
   g,d=expected
  if g and d and (g,d) not in codes.values():return None
+ if m.get('category') and not isinstance(m['category'],str):return None
+ if isinstance(m.get('category'),str) and m['category'] in codes:
+  pair=codes[m['category']]
+  if g and pair[0]!=g or d and pair[1]!=d:return None
+  return pair
  return g,d
 
 def valid_supplemental(m,sport,stamp):
@@ -2308,6 +2333,9 @@ def valid_supplemental(m,sport,stamp):
   context=badminton_overlay_context(m)
   if context is None:return None
   row['gender'],row['discipline']=context
+  if m.get('round'):
+   if not isinstance(m['round'],str) or len(m['round'])>100 or re.search(r'[\x00-\x1f<>]',m['round']):return None
+   row['round']=m['round'].strip()
   if m.get('in_play') is True and t<=stamp and not m.get('periodScoreConflict'):
    games=badminton_live_games(m.get('score'))
    if games or m.get('score') in (None,''):
@@ -2323,12 +2351,18 @@ def duplicate_guard(rows,sport):
   if not t:continue
   k=tuple(sorted(team_key(r.get(x),sport,'') for x in ('a','b')))
   if all(k):pairs[k].append(r)
+  if sport=='badminton':
+   full=badminton_full_doubles_keys(r.get('a'),r.get('b'))
+   if full:pairs[tuple(sorted(full))].append(r)
   hours[int(t.timestamp()//3600)].append(r)
  return pairs,hours
 def possible_duplicate(row,guard,sport):
  t=instant(row.get('start'))
  if not t:return True
  pairs,hours=guard
+ if sport=='badminton':
+  full=badminton_full_doubles_keys(row.get('a'),row.get('b'))
+  if full and any(r['id']!=row['id'] and abs((instant(r['start'])-t).total_seconds())<=86400 for r in pairs.get(tuple(sorted(full)),[])):return True
  k=tuple(sorted(team_key(row.get(x),sport,'') for x in ('a','b')))
  for r in pairs.get(k,[]):
   if r['id']!=row['id'] and abs((instant(r['start'])-t).total_seconds())<=86400:return True
@@ -2762,6 +2796,10 @@ def import_board(payload,sport,stamp,dist=D):
   sid=str(m['id'])
   if sid not in links and sid not in link_errors:
    candidate=valid_supplemental(m,sport,stamp)
+   if candidate and sport=='badminton' and (candidate['discipline']=='doubles' or re.search(r'[/&+]',candidate['a']+candidate['b'])):
+    if candidate['discipline']!='doubles' or not badminton_full_doubles_keys(candidate['a'],candidate['b']):
+     link_errors[sid]='incomplete_doubles_identity'
+     continue
    if candidate:overlay_candidates[sid]=candidate
  # Guard against duplicates within the supplemental board too.
  board_guard=duplicate_guard(list(overlay_candidates.values()),sport)
@@ -2817,7 +2855,11 @@ def import_board(payload,sport,stamp,dist=D):
     if records:added[candidate['date']].extend(records)
     entry['state']='supplemental';entry['supplementalId']=candidate['id']
     counts['supplementalMatches']+=1;counts['supplementalQuotes']+=len(records)
-   else:counts['supplementalWithheld']+=1
+   else:
+    counts['supplementalWithheld']+=1
+    if sport=='badminton':
+     entry['state']='review_only'
+     if candidate:entry['reason']='possible_fixture_overlap'
    continue
   counts['matched']+=1
   old_mid=supplemental_id(sport,m);source_start=instant(m.get('kickoff_utc'))
@@ -2931,7 +2973,7 @@ def import_board(payload,sport,stamp,dist=D):
     # archive, including pre-match observations when a fixture enters play.
     if sport!='badminton' and not newer.get('priceInfo') and r.get('priceInfo'):
      for field in ('prices','priceInfo','priceQuotes'):newer[field]=r[field]
-   elif r.get('sourceMatchId') not in returned_ids and not possible_duplicate(r,primary_guard,sport) and not possible_duplicate(r,board_guard,sport):
+   elif (r.get('sourceMatchId') not in returned_ids or sport=='badminton' and r.get('sourceMatchId') in link_errors) and not possible_duplicate(r,primary_guard,sport) and not possible_duplicate(r,board_guard,sport):
     retained={**r,'status':'unconfirmed'}
     if sport=='badminton':retained.pop('inPlay',None)
     fresh.append(retained)
@@ -2987,6 +3029,21 @@ def import_board(payload,sport,stamp,dist=D):
   counts['rawSourceMatches']=len(payload['matches'])
   counts['excludedSimulated']=len(excluded)
   counts['realLeagueCount']=len({e['league'] for e in catalog if e.get('league')})
+ if sport=='badminton':
+  days={(day+dt.timedelta(days=n)).isoformat():dict(received=0,validated=0,deduplicated=0,review=0) for n in (0,1)}
+  for raw in source_matches:
+   kick=instant(raw.get('kickoff_utc')) if isinstance(raw,dict) else None
+   if not kick:counts['undatedRows']+=1
+   if kick and (d:=kick.astimezone(TZ).date().isoformat()) in days:days[d]['received']+=1
+  for item in catalog:
+   kick=instant(item.get('kickoffUtc'))
+   if not kick or (d:=kick.astimezone(TZ).date().isoformat()) not in days:continue
+   if item['state']=='matched' or item['sourceMatchId'] in overlay_candidates:days[d]['validated']+=1
+   if item['state']=='matched':days[d]['deduplicated']+=1
+   if item['state'] not in ('matched','supplemental'):days[d]['review']+=1
+  counts['days']=days
+  counts['checkedAt']=stamp.isoformat()
+  counts['rawSourceMatches']=len(source_matches)
  quote_audits=Counter(e['quoteAudit']['state'] for e in catalog if 'quoteAudit' in e)
  shape_counts=Counter()
  for e in catalog:shape_counts.update(e.get('quoteAudit',{}).get('rejectedMarketShapes',{}))

@@ -19,6 +19,18 @@ def entity(provider,sport,gender,team_id,discipline=''):
 def valid_id(value):
  return value is not None and str(value) not in ('','-1','-2','0','None')
 def row_keys(row,sport):return [entity(row['provider'],sport,row.get('gender'),row.get(k),row.get('discipline',''))for k in ['aId','bId']]
+def publish_badminton_ranks(path,day,projected,ranks,native,blocked):
+ # A failed or empty ranking import cannot delete a verified sidecar.
+ # Readers still require an exact binding to the current fixture and date.
+ if path.exists():
+  try:
+   old=read(path)
+   projected=ranks['retain_daily_ranks'](old,day,projected,native,blocked)
+   if projected==old['matches']:return projected
+  except (OSError,ValueError,AttributeError,TypeError,KeyError,IndexError,EOFError):return {}
+ save(path,{'sport':'badminton','date':day,'matches':projected})
+ return projected
+
 def badminton_game_evidence(batch,best):
  """Keep only compatible, side-aligned observations; incomplete reports cannot overwrite complete ones."""
  special=set();reports=[]
@@ -169,10 +181,10 @@ def build():
    # Preserve all raw daily observations until rank validation. The date/ID
    # dictionary has already collapsed duplicate same-day source rows.
    native_rank_index=ranks['native_rank_index'](ranking_rows,dt.datetime.now(TZ).date())
-   rank_days=ranks['daily_projection'](raw_bad_daily,rank_index,canonical,dt.datetime.now(TZ).date(),native_index=native_rank_index)
-   # Emit an empty projection for known empty dates as well, replacing stale ranks.
+   blocked_ranks=set()
+   rank_days=ranks['daily_projection'](raw_bad_daily,rank_index,canonical,dt.datetime.now(TZ).date(),native_index=native_rank_index,quarantine=blocked_ranks)
    for day in {p.name.removesuffix('.json.gz') for p in daily_paths if p.name.endswith('.json.gz')}:
-    save(OUT/sport/'ranks'/(day+'.json.gz'),{'sport':sport,'date':day,'matches':rank_days.get(day,{})})
+    rank_days[day]=publish_badminton_ranks(OUT/sport/'ranks'/(day+'.json.gz'),day,rank_days.get(day,{}),ranks,native_rank_index,blocked_ranks)
   fields=['tableKeys','prices','priceInfo','id','date','time','start','a','b','aId','bId','aKey','bKey','competition','country','round','gender','discipline','status','statusDetail','score','winner','provider','source','checkedAt','periodScores']
   for candidates in groups.values():
    # Multiple same-provider IDs remain separate; cross-provider evidence may combine.

@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - 'scripts/badminton-daily-column-check.py'
+      - 'scripts/badminton-visible-board.cjs'
+      - 'dist/sports-daily.js'
       - 'scripts/badminton-provider-board-health.py'
       - 'scripts/badminton-data-quality.py'
       - 'scripts/badminton-title-level.py'
@@ -121,6 +123,30 @@ jobs:
               echo "::warning::Baseline unavailable for $day"
             fi
           done
+      - name: Replay Daily with supplements and retained evidence
+        run: |
+          set -euo pipefail
+          for day in 2026-12-07 2026-12-10 "$(TZ=Asia/Bangkok date +%F)" "$(TZ=Asia/Bangkok date -d tomorrow +%F)"; do
+            if [[ -f "dist/sports-daily/badminton/$day.json.gz" ]]; then
+              python3 scripts/badminton-daily-column-check.py --visible --date "$day" > "visible-$day.json"
+            fi
+          done
+          python3 - <<'PYTHON'
+          import json, os, pathlib
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              for path in sorted(pathlib.Path('.').glob('visible-*.json')):
+                  r=json.loads(path.read_text())
+                  assert r['primaryRows']+r['supplementalRows']==sum(r['statusCounts'].values())==r['rows']
+                  print(f"## Visible Daily {r['date']} · {r['primaryRows']} primary + {r['supplementalRows']} supplemental · {r['reviewRows']} held",file=f)
+                  print('| Column | Available / eligible | Coverage | Additional to 90% |',file=f)
+                  print('|---|---:|---:|---:|',file=f)
+                  for c in r['columns']:
+                      a,n=c['available'],c['eligible']
+                      pct=f'{100*a/n:.2f}%' if n else 'N/A'
+                      need=max(0,(9*n+9)//10-a) if n else 'N/A'
+                      print(f"| {c['column']} | {a}/{n} | {pct} | {need} |",file=f)
+                  print(file=f)
+          PYTHON
       - name: Save aggregate report
         if: always()
         uses: actions/upload-artifact@v4
@@ -131,5 +157,6 @@ jobs:
             provider-board-health.json
             before-*.json
             after-*.json
+            visible-*.json
           if-no-files-found: ignore
           retention-days: 7

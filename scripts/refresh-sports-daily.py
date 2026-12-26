@@ -7,6 +7,7 @@ CONTEXT=runpy.run_path(str(ROOT/'scripts/sports-context.py'))
 EXPANDED=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 SCORES=runpy.run_path(str(ROOT/'scripts/scores24-sports.py'))
 BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
+BADMINTON_RECEIPTS=runpy.run_path(str(ROOT/'scripts/badminton-daily-sources.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
@@ -506,10 +507,13 @@ def badminton_exact_association(a,b):
  if not badminton_competition_key(a.get('competition')) or badminton_competition_key(a.get('competition'))!=badminton_competition_key(b.get('competition')):return False
  def category(v):
   return v.strip().casefold() if isinstance(v,str) and v.strip().casefold() not in ('','unknown','n/a','-','tbd','tba','none','null','ไม่ระบุ','ไม่มีข้อมูล') else None
+ if any(r.get('roundConflict') or r.get('kickoffConfirmed') is False for r in (a,b)):return False
+ if len({v for r in (a,b) if (v:=category(r.get('round')))})>1:return False
  def categories(r):
   _,gender,discipline=badminton_competition_key(r.get('competition'),with_category=True)
   explicit={'gender':gender,'discipline':discipline}
-  return {k:{x for x in (category(r.get(k)),explicit[k]) if x} for k in explicit}
+  draw={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}.get(str(r.get('category')).upper(),(None,None))
+  return {k:{x for x in (category(r.get(k)),explicit[k],draw[i]) if x} for i,k in enumerate(explicit)}
  ca,cb=categories(a),categories(b)
  merged={k:ca[k]|cb[k] for k in ca}
  return all(len(v)<=1 for v in merged.values()) and not ('mixed' in merged['gender'] and 'singles' in merged['discipline'])
@@ -600,6 +604,14 @@ def badminton_reported_sources(row):
  return {row.get('provider')}|{p.get('provider') for p in row.get('alsoReportedBy',[]) if isinstance(p,dict)}
 def badminton_can_merge(a,b):
  if not badminton_exact_association(a,b) or a.get('sourceConflicts') or b.get('sourceConflicts'):return False
+ # Concatenated doubles names can collide despite different partner boundaries.
+ if any(r.get('discipline')=='doubles' or r.get('category') in ('MD','WD','XD') or
+        badminton_competition_key(r.get('competition'),True)[2]=='doubles' or
+        any(re.search(r'[/&+]',r.get(s) or '') for s in ('a','b')) for r in (a,b)):
+  def teams(r):
+   return sorted(tuple(badminton_name_key(n) for n in re.split(r'[/&+]',r[s])) for s in ('a','b'))
+  sides=teams(a)
+  if sides!=teams(b) or any(len(side)!=2 for side in sides) or len({n for side in sides for n in side if n})!=4:return False
  # Avoid merging distinct fixtures from a source already represented.
  # A repeated observation of the identical source URL is safe.
  for r,s in ((a,b),(b,a)):
@@ -1593,6 +1605,15 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
+ # Preserve the delivery failure even when the authorized local export
+ # still has rows from a previous observation.
+ try:
+  delivery=read(ROOT/'data/badminton-order-feed-status.json')
+  stamp=BWF_IMPORT['stamp'](delivery['checkedAt'])
+  if dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=1):
+   state={'source_returned_zero_retained':'empty','http_error_retained':'failed','invalid_or_unavailable_retained':delivery.get('reason','invalid')}.get(delivery.get('status'))
+   if state in ('failed','stale','empty','invalid'):bwf_report['delivery']=dict(status=state,checkedAt=stamp.isoformat())
+ except (OSError,ValueError,KeyError,TypeError,AttributeError):pass
  # Do not reinsert a rescheduled source ID on another day without reconciling
  # the existing archive. Surface the conflict instead of duplicating it.
  # Only badminton can publish the additional sampled date, and only if
@@ -1774,6 +1795,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     doc['initialAliasReview']=badminton_initial_review(clean)
     doc['doublesOrderReview']=badminton_doubles_order_review(clean)
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=badminton_day_health(day.isoformat(),reports[sport],results[sport]);doc['orderOfPlayImport']={k:v for k,v in bwf_report.items() if k!='rejected'}
+    doc['sourcePipeline']=BADMINTON_RECEIPTS['primary'](day.isoformat(),reports[sport],results[sport],clean,dt.datetime.now(TZ))
     if day in historical_only:
      # A local final import is not a fresh public scoreboard request.
      doc['connectionStatus']='partial'

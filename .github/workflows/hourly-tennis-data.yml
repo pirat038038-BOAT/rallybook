@@ -68,6 +68,11 @@ on:
       - "scripts/build-badminton-ranking-center.py"
       - "scripts/fetch-badminton-ranking-feed.py"
       - "scripts/fetch-badminton-order-feed.py"
+      - "scripts/badminton-order-of-play.py"
+      - "scripts/badminton-daily-sources.py"
+      - "scripts/badminton-visible-board.cjs"
+      - "scripts/check-badminton-daily-pipeline.py"
+      - "scripts/badminton-final-recovery.py"
       - "data/badminton-ranking-inbox/*.json"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
@@ -181,6 +186,12 @@ jobs:
           python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py scripts/publish-github-data.py scripts/prepare-odds-archive-parts.py
       - name: Install parser
         run: python -m pip install --disable-pip-version-check lxml
+      - name: Verify badminton fixture identities, receipts and browser replay offline
+        run: |
+          python scripts/badminton-oddspapi-fixtures.py --self-test
+          python scripts/check-badminton-order-feed.py
+          python scripts/check-badminton-movi.py
+          python scripts/check-badminton-daily-pipeline.py
       - name: Validate tennis recovery and coverage before provider requests
         env:
           PYTHONDONTWRITEBYTECODE: "1"
@@ -475,6 +486,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "$MOVIODDS_FREE_KEY" && "$MOVIODDS_FREE_AND_PUBLICATION_APPROVED" == yes ]]; then
+            echo "MOVI_BADMINTON_CONFIGURED=yes" >> "$GITHUB_ENV"
             if python scripts/free-odds-supplement.py --reserve; then
               python scripts/free-odds-supplement.py --collect > "$RUNNER_TEMP/daily-odds-result.json"
               python - <<'PYREPORT'
@@ -510,13 +522,15 @@ jobs:
           RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
         run: |
           set -euo pipefail
-          python scripts/badminton-oddspapi-fixtures.py --collect
-          for path in data/badminton-oddspapi-quota.json dist/badminton-fixtures/oddspapi.json; do
+          python scripts/badminton-oddspapi-fixtures.py --collect > "$RUNNER_TEMP/badminton-op.json"
+          unset ODDSPAPI_FREE_KEY
+          python scripts/badminton-daily-sources.py --odds-receipt "$RUNNER_TEMP/badminton-op.json"
+          for path in data/badminton-oddspapi-quota.json dist/badminton-fixtures/oddspapi.json dist/badminton-fixtures/sources.json; do
             if [[ -f "$path" ]]; then git add -- "$path"; fi
           done
           if git diff --cached --quiet; then exit 0; fi
           publish=no
-          if ! git diff --cached --quiet -- dist/badminton-fixtures/oddspapi.json; then publish=yes; fi
+          if ! git diff --cached --quiet -- dist/badminton-fixtures; then publish=yes; fi
           git config user.name rallybook-hourly-bot
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git commit -m "Record bounded badminton fixture check and validated supplemental schedule"

@@ -20,6 +20,11 @@ on:
       - "scripts/badminton-data-quality.py"
       - "scripts/check-sports-daily.cjs"
       - "dist/sports-daily.js"
+      - "scripts/badminton-final-recovery.py"
+      - "scripts/check-badminton-final-recovery.py"
+      - "scripts/badminton-visible-board.cjs"
+      - "scripts/badminton-daily-sources.py"
+      - "scripts/check-badminton-daily-pipeline.py"
       - "scripts/badminton-oddspapi-fixtures.py"
       - "scripts/check-badminton-daily-sources.cjs"
       - "scripts/free-odds-supplement.py"
@@ -52,7 +57,10 @@ jobs:
       - run: python scripts/check-badminton-data-quality.py
       - run: python scripts/badminton-oddspapi-fixtures.py --self-test
       - run: python scripts/check-badminton-movi.py
-      - run: node scripts/check-badminton-daily-sources.cjs
+      - run: node scripts/check-badminton-daily-sources.cjs --replay
+      - run: python -m pip install --disable-pip-version-check lxml
+      - run: python scripts/check-badminton-daily-pipeline.py
+      - run: python scripts/check-badminton-final-recovery.py
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
 

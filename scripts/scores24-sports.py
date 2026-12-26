@@ -466,6 +466,11 @@ def parse_daily_board(body,sport,day,checked,url):
  if sport in ('badminton','volleyball','basketball'):rows=list(accepted.values())
  report={'provider':'Scores24','date':day,'source':url,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'coverage':'Only fixtures included in public HTML; not a complete worldwide feed'}
  if sport=='badminton':
+  # Count decoded events, including repeated IDs and rejected input.
+  report['received']=sum(len(group.get('matches',[])) for group in groups)
+  report['validated']=report['received']-len(rejected)
+  report['identicalDuplicates']=max(0,report['validated']-len(rows)-len(conflicts))
+  report['conflictingIds']=len(conflicts)
   # Explicit timestamp for the exact dated board, including empty results.
   # Use the original supplied observation clock, never the archive write time.
   report['checkedAt']=checked

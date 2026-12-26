@@ -41,6 +41,9 @@ FIXTURE_HOSTS = {
 PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
 PREVIOUS_RANKS = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['previous_ranks']
 RESULTS = runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
+ORDER = runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
+RECEIPTS = runpy.run_path(str(ROOT/'scripts/badminton-daily-sources.py'))
+FIXTURE_HOSTS['BWF import'] = ORDER['HOSTS']
 VALID_GAMES = runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))['valid_games']
 PLAN = runpy.run_path(str(ROOT / 'scripts/preflight-independent-sports.py'))
 
@@ -383,7 +386,7 @@ def direct_detail(sport, row):
             'bKey': native_key(sport, row, 'b'), 'tableKeys': []}
 
 
-def merge_day(sport, day, now, prior, candidate, meta, history):
+def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     old, new = board_rows(prior, sport, day), board_rows(candidate, sport, day)
     entry = meta.get('dates', {}).get(day, {})
     stamp = candidate.get('attemptedAt')
@@ -397,6 +400,24 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
+    if sport == 'badminton' and order:
+        # Revalidate against the authorized input itself. A matching host,
+        # a calendar date or a global import count alone is never a receipt.
+        fields = ('id', 'date', 'time', 'start', 'provider', 'source', 'checkedAt',
+                  'sourceMatchId', 'sourceEventId', 'category', 'gender', 'discipline',
+                  'competition', 'round', 'aId', 'bId', 'a', 'b', 'status', 'score',
+                  'periodScores', 'winner')
+        approved = {mid for mid, row in new.items() if mid in order
+                    and PLAN['recent'](row.get('checkedAt'), now)
+                    and all(row.get(k) == order[mid].get(k) for k in fields)}
+        if approved:
+            providers.add('BWF import')
+            reports.append(dict(provider='BWF import', date=day, scope='authorized_order',
+                                status='partial', matches=len(approved),
+                                checkedAt=min((new[i]['checkedAt'] for i in approved), key=instant)))
+            proven_reports.append(reports[-1])
+    else:
+        approved = set()
     verified_empty = not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
     if not providers and not verified_empty:
         raise ValueError('no_verified_source_for_day')
@@ -409,7 +430,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     merged, new_details, duplicate_keys = dict(old), {}, {possible_duplicate(row) for row in old.values()}
     updated = added = withheld = 0
     recovered, advanced = {}, {}
+    review = []
     for mid, row in new.items():
+        if row.get('provider') == 'BWF import' and mid not in approved:
+            withheld += 1
+            continue
         if row.get('provider') == 'Badminton API':
             proof = RESULTS['event_proof'](row)
             if not proof or not any(r['provider'] == 'Badminton API' and r['checkedAt'] == row['checkedAt']
@@ -420,6 +445,19 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
             withheld += 1
             continue
         prev = old.get(mid)
+        if (sport == 'badminton' and prev and prev.get('round') and row.get('round')
+                and RECEIPTS['normalized'](prev['round']) != RECEIPTS['normalized'](row['round'])):
+            review.append(dict(id=mid, against=mid, provider=row['provider']))
+            withheld += 1
+            continue
+        if sport == 'badminton' and prev is None:
+            hit = next((r for r in merged.values() if RECEIPTS['collision'](row, r)), None)
+            if hit:
+                # Do not duplicate a scheduled row even if a new provider
+                # reverses sides, partner order or supplies another round.
+                review.append(dict(id=mid, against=hit['id'], provider=row['provider']))
+                withheld += 1
+                continue
         target = targets.get(lookup.get(mid, mid))
         if target and target.get('date') != day:
             withheld += 1
@@ -484,6 +522,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history):
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
     if sport == 'badminton':
         doc['sourceHealth'] = proven_reports
+        doc['fixtureReview'] = review[:100]
+        doc['sourcePipeline'] = [dict(item) for item in candidate.get('sourcePipeline', [])]
+        for item in doc['sourcePipeline']:
+            item['published'] = sum(r.get('provider') == item['provider'] for r in merged.values())
+            item['review'] += sum(r['provider'] == item['provider'] for r in review)
         doc['errors'] = [r for r in reports if r.get('status') in ('failed', 'partial', 'deferred')]
         comparison = badminton_comparison(prior, doc, day, now)
         doc['columnRecoveryResult'] = merged_entry['columnRecoveryResult'] = comparison
@@ -565,7 +608,7 @@ def recover_form(sport, doc, prior, history, previous, now):
     return {**prior, 'matches': matches}, stats
 
 
-def bundle(read_old, read_new, now, outage, previous=None):
+def bundle(read_old, read_new, now, outage, previous=None, order=None):
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
     assets, status = {}, {'checkedAt': now.isoformat(), 'mode': 'independent_hourly_recovery',
@@ -587,7 +630,7 @@ def bundle(read_old, read_new, now, outage, previous=None):
             try:
                 old = optional(read_old, path, True) or {'sport': sport, 'date': day, 'matches': []}
                 new = load(read_new(path), True)
-                doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history)
+                doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
 
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
@@ -716,9 +759,14 @@ def push_assets(base, assets):
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         dependencies = ['dist/daily/index.json']
+        if 'dist/badminton-ranking/index.json' in assets:
+            dependencies.extend(['dist/sports-daily/index.json', 'dist/sports-daily/badminton',
+                                 'dist/sports-detail/badminton/history.json.gz', 'data/badminton-ranking-inbox'])
         if any('/form/' in path for path in paths):
             dependencies.append('data/previous-league-tables.json.gz')
             dependencies.extend(f'dist/sports-detail/{s}/history.json.gz' for s in SPORTS)
+        if 'data/badminton-result-checks.json' in assets:
+            dependencies.extend(['data/sports-history.json.gz', BACKOFF])
         if any(p.startswith('dist/tennis-net/') for p in assets):
             dependencies.append('dist/ranking-bios.json.gz')
         if 'dist/daily/tennis-free.json' in assets:
@@ -799,10 +847,34 @@ def main():
         previous = optional(read_committed, 'data/previous-league-tables.json.gz', True)
     except (OSError, ValueError, EOFError):
         previous = None
-    assets, status = bundle(read_old, read_new, now, outage, previous)
+    order, _ = ORDER['load'](ROOT/'data/badminton-order-of-play.json', now)
+    assets, status = bundle(read_old, read_new, now, outage, previous, {r['id']: r for r in order})
     print(json.dumps(status, ensure_ascii=False))
     refresh_football_master(assets, read_old)
     scoped = {'dist/' + path: raw for path, raw in assets.items()}
+    # An unsuccessful refresh must still be distinguishable from a provider
+    # zero. Keep diagnostics separate from the last confirmed public board.
+    receipts = {}
+    for n in (0, 1):
+        day = (now.date() + dt.timedelta(days=n)).isoformat()
+        path = f'sports-daily/badminton/{day}.json.gz'
+        try:
+            observed = load(assets[path] if path in assets else read_new(path), True)
+            if PLAN['recent'](observed.get('attemptedAt'), now) and observed.get('sourcePipeline'):
+                receipts[day] = observed['sourcePipeline']
+        except (OSError, ValueError, EOFError):
+            continue
+    if receipts:
+        scoped['data/badminton-fixture-receipts.json'] = encoded(dict(days=receipts))
+    if args.tennis_archive_only and args.apply:
+        try:
+            # Recover only dates outside the active board publication window.
+            # Capture any shared host pause before persisting the source policy.
+            results = runpy.run_path(str(ROOT / 'scripts/badminton-final-recovery.py'))
+            context = runpy.run_path(str(ROOT / 'scripts/refresh-sports-context.py'))
+            scoped.update(results['refresh'](read_committed, now, context))
+        except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
+            print('::warning::Retaining badminton results due to', type(error).__name__)
     policy_file = ROOT / BACKOFF
     if policy_file.exists():
         old_policy = optional(read_committed, BACKOFF) or {}
@@ -821,6 +893,12 @@ def main():
             continue
         if ledger != prior_ledger:
             scoped[ledger_path] = encoded(ledger)
+    if args.tennis_archive_only and args.apply:
+        try:
+            bwf = runpy.run_path(str(ROOT / 'scripts/build-badminton-ranking-center.py'))
+            scoped.update(bwf['hourly_assets'](read_committed, scoped, now))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, EOFError, IndexError) as error:
+            print('::warning::Retaining BWF ranking archive due to', type(error).__name__)
     calendar_path = 'dist/badminton-season-calendar.json'
     try:
         saved = load(read_committed(calendar_path))
@@ -859,7 +937,7 @@ def main():
             print('::warning::Weekly rankings retained due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or any(p.startswith('dist/tennis-net/') for p in scoped) or 'dist/daily/tennis-free.json' in scoped or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
+        if commit and (assets or any(p.startswith(('dist/tennis-net/', 'dist/sports-daily/badminton/', 'dist/badminton-ranking/', 'dist/sports-detail/badminton/ranks/')) for p in scoped) or 'dist/daily/tennis-free.json' in scoped or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 

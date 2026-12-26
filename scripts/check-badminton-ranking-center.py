@@ -81,10 +81,13 @@ with tempfile.TemporaryDirectory() as tmp:
  assert {p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}==before
  assert B['publish_refresh'](rows,{'storedObservations':len(rows)},out=out,today=dt.date(2026,12,7))['status']=='rebuilt'
  assert json.loads((out/'index.json').read_text())['categories']['MS']['latest']=='2026-12-01'
- # Known empty archive is distinguishable from unreadable archive.
- assert B['publish_refresh']([],{'storedObservations':0},out=out,today=dt.date(2026,12,7))['status']=='rebuilt'
- assert json.loads((out/'index.json').read_text())['categories']['MS']['latest'] is None
-print('PASS: retain published center on failed archive read, resume when readable, distinguish genuine empty archive')
+ # Known empty archive may bootstrap a new center but cannot erase history.
+ before={p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}
+ assert B['publish_refresh']([],{'storedObservations':0},out=out,today=dt.date(2026,12,7))=={'status':'retained_previous','reason':'ranking_archive_empty'}
+ assert {p.relative_to(out):p.read_bytes() for p in out.rglob('*') if p.is_file()}==before
+ assert B['publish_refresh']([],{'storedObservations':0},out=out/'fresh',today=dt.date(2026,12,7))['status']=='rebuilt'
+ assert json.loads((out/'fresh/index.json').read_text())['categories']['MS']['latest'] is None
+print('PASS: retain published center on failed or empty archive read, resume when readable, permit empty initialization')
 
 # Read two weekly files through the real inbox and preserve exact pair identities.
 with tempfile.TemporaryDirectory() as tmp:
@@ -125,3 +128,62 @@ with tempfile.TemporaryDirectory() as tmp:
  doc=json.loads(gzip.decompress((out/'MS/2027-01-04.json.gz').read_bytes()))
  assert doc['weeklyDate'] is None and doc['rows'][0]['weekChange'] is None
 print('PASS: real prior calendar week across New Year and skipped weeks remain unknown')
+
+# The hourly path publishes a scoped set of immutable archive rows, weekly
+# snapshots and exact Daily bindings even when the full rebuild is skipped.
+with tempfile.TemporaryDirectory() as tmp:
+ root=pathlib.Path(tmp)
+ inbox=root/'data/badminton-ranking-inbox'
+ inbox.mkdir(parents=True)
+ now=dt.datetime.fromisoformat('2026-12-10T09:00:00+07:00')
+ day=now.date().isoformat()
+ fixture=dict(provider='Test',id='m1',aId='101',bId='202',gender='men',discipline='singles',
+              start=day+'T14:00:00+07:00',date=day)
+ board='dist/sports-daily/badminton/'+day+'.json.gz'
+ sidecar='dist/sports-detail/badminton/ranks/'+day+'.json.gz'
+ scoped={board:gzip.compress(json.dumps(dict(sport='badminton',date=day,matches=[fixture])).encode())}
+ committed={'dist/sports-daily/index.json':json.dumps({'sports':{'badminton':{'dates':{day:{}}}}}).encode()}
+ def read(path):
+  if path not in committed:raise FileNotFoundError(path)
+  return committed[path]
+ missing=B['hourly_assets'](read,scoped,now,root)
+ assert set(missing)=={'dist/badminton-ranking/source-health.json'}
+ assert json.loads(next(iter(missing.values())))['status']=='not_configured'
+ for i,pub in enumerate(['2026-12-01','2026-12-08']):
+  data=[dict(base,publishedDate=pub,source='https://bwfbadminton.com/rankings/',rank=12-i,
+             points=200,participantKey='Test|badminton|men|singles|101')]
+  (inbox/(pub+'.json')).write_text(json.dumps(dict(schema=1,authorized=True,rows=data)))
+ assets=B['hourly_assets'](read,scoped,now,root)
+ assert 'data/badminton-ranking-snapshots.json' in assets
+ assert len(json.loads(assets['data/badminton-ranking-snapshots.json'])['rows'])==2
+ assert not any('inbox' in path for path in assets)
+ assert json.loads(gzip.decompress(assets[sidecar]))['matches']['m1']['ranks'][0]['rank']==11
+ assert json.loads(gzip.decompress(assets['dist/badminton-ranking/MS/2026-12-08.json.gz']))['weeklyDate']=='2026-12-01'
+ committed.update(assets)
+ assert sidecar not in B['hourly_assets'](read,scoped,now,root)
+ # A lost board or a temporarily incomplete binding cannot remove a
+ # previously published projection, even with a nonempty ranking archive.
+ empty={board:gzip.compress(json.dumps(dict(sport='badminton',date=day,matches=[])).encode())}
+ assert sidecar not in B['hourly_assets'](read,empty,now,root)
+ disputed={board:gzip.compress(json.dumps(dict(sport='badminton',date=day,matches=[fixture,dict(fixture,aId='conflict')])).encode())}
+ review=B['hourly_assets'](read,disputed,now,root)
+ assert json.loads(gzip.decompress(review[sidecar]))['matches']['m1']['ranks']==[None,None]
+ existing=json.loads(gzip.decompress(assets[sidecar]))
+ first=existing['matches']['m1']
+ partial={'m2':dict(first,binding=dict(first['binding'],aId='303'))}
+ native=ranking['native_rank_index'](json.loads(assets['data/badminton-ranking-snapshots.json'])['rows'],now.date())
+ assert ranking['retain_daily_ranks'](existing,day,partial,native)=={'m1':first,**partial}
+ changed={'m1':dict(first,binding=dict(first['binding'],bId='303'),ranks=[None,None])}
+ assert ranking['retain_daily_ranks'](existing,day,changed,native)==changed
+ # Preserve the superseded evidence but don't render last week's ranking
+ # as the current week's when a new partial list omits that identity.
+ newer=[dict(data[0],publishedDate='2026-12-09',bwfId='999',participantKey='')]
+ (inbox/'new.json').write_text(json.dumps(dict(schema=1,authorized=True,rows=newer)))
+ projected=B['hourly_assets'](read,scoped,now,root)
+ updated=json.loads(gzip.decompress(projected[sidecar]))['matches']['m1']
+ assert updated['ranks']==[None,None] and updated['previousRanks']==first['ranks']
+ # A failed archive cannot clear the last dated projection.
+ committed['data/badminton-ranking-snapshots.json']=b'{broken'
+ committed.pop('data/badminton-ranking-snapshots-backup.json')
+ assert sidecar not in B['hourly_assets'](read,scoped,now,root)
+print('PASS: independent hourly ranking import, two synthetic dated publications, projection from scoped board, retained sidecar on failure')

@@ -5,7 +5,7 @@ participantKey may be empty until a provider-to-BWF identity is verified.
 This is an offline importer, not a scraper. Supply only authorized BWF exports;
 manual CSV imports use the same source, date and identity checks as the inbox.
 """
-import argparse,csv,datetime as dt,hashlib,json,pathlib,re
+import argparse,bisect,csv,datetime as dt,hashlib,json,pathlib,re
 from urllib.parse import urlparse
 DISCIPLINES={'MS','WS','MD','WD','XD'}
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -57,11 +57,17 @@ def read(path=STORE):
 # Approved, normalized BWF ranking exports (not scraped or guessed from names).
 EXPORTS=ROOT/'data/badminton-ranking-inbox'
 OFFICIAL_HOSTS={'bwfbadminton.com','www.bwfbadminton.com','system.bwfbadminton.com','bwf.tournamentsoftware.com','extranet-api.bwf.sport','bwf.sport'}
+def official_url(value):
+ if not isinstance(value,str) or re.search(r'[\x00-\x20\x7f\\?#]',value):return False
+ try:
+  u=urlparse(value)
+  return u.scheme=='https' and u.netloc.lower() in OFFICIAL_HOSTS
+ except ValueError:return False
+
 def approved_observation(raw,today):
  # Both manual CSV and automated approved exports must use the same evidence rules.
  r=normalize(raw)
- u=urlparse(r['source'])
- if u.hostname not in OFFICIAL_HOSTS or u.username or u.password or u.query or u.fragment:raise ValueError('Unapproved or credential-bearing source link')
+ if not official_url(r['source']):raise ValueError('Unapproved or credential-bearing source link')
  if date(r['publishedDate'])>today:raise ValueError('Future ranking publication')
  if not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',r['bwfId']):raise ValueError('Stable BWF ID required')
  if r['discipline'] in ('MD','WD','XD'):
@@ -133,7 +139,7 @@ def ingest_exports(today,folder=EXPORTS,store=STORE,*,limit=100):
  try:
   if store.is_symlink():raise ValueError('Invalid archive path')
   if not store.exists() and (backup_path(store).exists() or previous_backup_path(store).exists()):raise ValueError('Missing archive with backup')
-  rows=read(store)
+  rows=combine(approved_observation(r,today) for r in read(store))
   doc=json.loads(store.read_text(encoding='utf-8')) if store.exists() else {}
  except (OSError,ValueError,TypeError,KeyError,AttributeError) as e:
   try:
@@ -243,20 +249,32 @@ def ranking_health(rows,today):
   result[d]={'latest':latest,'ageDays':age,'participants':len(entries),'boundParticipants':sum(bool(r.get('participantKey')) for r in entries),'status':'missing' if not latest else 'stale' if age>14 else 'observed'}
  return result
 
+class RankingIndex(dict):
+ # Track publications separately from identity bindings. A player absent
+ # from a newer (even partial) publication has no proven rank for that week.
+ def __init__(self,observations):
+  super().__init__()
+  dates={d:set() for d in DISCIPLINES}
+  for r in observations:dates[r['discipline']].add(r['publishedDate'])
+  self.publications={d:sorted(v) for d,v in dates.items()}
+
 def canonical_rank_index(rows,canonical,today=None):
  # A verified identity binding may be on an alias, rather than the graph root.
  # Resolve only existing graph mappings; conflicting BWF IDs fail closed.
- keys={}
- for r in combine(rows):
-  if today is not None and date(r['publishedDate'])>today:continue
+ observations=combine(r for r in rows if today is None or date(r['publishedDate'])<=today)
+ keys=RankingIndex(observations)
+ for r in observations:
   key=r['participantKey']
   if key:
    root=canonical.get(key,key)
    keys.setdefault((r['discipline'],root),[]).append(r)
- return {k:sorted(v,key=lambda r:r['publishedDate']) for k,v in keys.items() if len({r['bwfId'] for r in v})==1}
+ for k in list(keys):
+  if len({r['bwfId'] for r in keys[k]})!=1:del keys[k]
+ return keys
 def rank_index(rows):
- by_key={}
- for r in combine(rows):
+ observations=combine(rows)
+ by_key=RankingIndex(observations)
+ for r in observations:
   if r['participantKey']:by_key.setdefault((r['discipline'],r['participantKey']),[]).append(r)
  return by_key
 def match_discipline(row):
@@ -280,6 +298,11 @@ def as_of(index,key,discipline,match_date,today=None):
  candidates=[r for r in index.get((discipline,key),[]) if date(r['publishedDate'])<day and (today is None or date(r['publishedDate'])<=today)]
  if not candidates:return None
  latest=max(candidates,key=lambda r:r['publishedDate'])
+ if isinstance(index,RankingIndex):
+  dates=index.publications[discipline]
+  end=bisect.bisect_left(dates,match_date)
+  if today is not None:end=min(end,bisect.bisect_right(dates,today.isoformat()))
+  if not end or dates[end-1]!=latest['publishedDate']:return None
  # Age is measured at actual kickoff, not the current refresh date.
  age=(day-date(latest['publishedDate'])).days
  if age>14:return None
@@ -287,8 +310,9 @@ def as_of(index,key,discipline,match_date,today=None):
 def native_rank_index(rows,today):
  # Only approved observations may be looked up by native BWF member ID.
  # No alias/name-derived binding, and no mutation of the ranking archive.
- index={}
- for r in combine(approved_observation(r,today) for r in rows):
+ observations=combine(approved_observation(r,today) for r in rows)
+ index=RankingIndex(observations)
+ for r in observations:
   index.setdefault((r['discipline'],r['bwfId']),[]).append(r)
  return index
 
@@ -318,7 +342,67 @@ def native_bwf_sides(row,discipline):
  if set(sides[0])&set(sides[1]):return None
  return ['+'.join(sorted(parts,key=int)) for parts in sides]
 
-def daily_projection(rows,index,canonical,today,*,native_index=None):
+def verified_rank_sides(row,ranks):
+ # Caller has already checked the exact ordered fixture binding, cutoff,
+ # rank and points. Validate the BWF identity independently of display names.
+ d=match_discipline(row)
+ if (not d or row.get('supplemental') or row.get('sourceConflicts')
+     or str(row.get('aId'))==str(row.get('bId'))
+     or row.get('category') and row['category']!=d
+     or not isinstance(ranks,list) or len(ranks)!=2):return [None,None]
+ native=native_bwf_sides(row,d)
+ accepted=[None,None]
+ seen=set()
+ for i,q in enumerate(ranks):
+  if not isinstance(q,dict) or not official_url(q.get('source')):continue
+  bid=q.get('bwfId')
+  if not isinstance(bid,str) or not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',bid):continue
+  members=bid.split('+')
+  if len(members)!=(2 if d.endswith('D') else 1) or len(set(members))!=len(members):continue
+  if native and set(native[i].split('+'))!=set(members):return [None,None]
+  if seen.intersection(members):return [None,None]
+  seen.update(members)
+  accepted[i]=q
+ if all(accepted) and accepted[0].get('publishedDate')!=accepted[1].get('publishedDate'):return [None,None]
+ return accepted
+
+def profile_links(row,side):
+ # Public BWF member URL format documented by Wikidata property P3620.
+ d=match_discipline(row)
+ if not d or row.get('sourceConflicts') or row.get('supplemental'):return []
+ rank=verified_rank_sides(row,row.get('bwfRanks'))[side]
+ native=native_bwf_sides(row,d)
+ bid=rank['bwfId'] if rank else native[side] if native else None
+ return [f'https://bwfbadminton.com/player/{member}' for member in sorted(bid.split('+'),key=lambda x:(len(x),x))] if bid else []
+
+def retain_daily_ranks(previous,day,projected,native,blocked=()):
+ """Retain prior ordered bindings across empty or partial imports.
+
+ Readers check the fixture binding again. If a later publication supersedes
+ a missing player, preserve the evidence separately from the active ranks.
+ """
+ if previous.get('date')!=day or previous.get('sport')!='badminton' or not isinstance(previous.get('matches'),dict):
+  raise ValueError('invalid_previous_ranking_scope')
+ result=dict(projected)
+ for mid,entry in previous['matches'].items():
+  current=projected.get(mid)
+  binding=entry['binding']
+  if current and current['binding']!=binding:continue
+  d=match_discipline(binding)
+  dates=native.publications.get(d,[])
+  end=bisect.bisect_left(dates,day)
+  effective=dates[end-1] if end else None
+  active=list(current['ranks']) if current else [None,None]
+  prior=list(entry.get('previousRanks',[None,None]))
+  for i,q in enumerate(entry['ranks']):
+   if not q or active[i]:continue
+   if mid in blocked or (effective and q['publishedDate']<effective):prior[i]=q
+   else:active[i]=q
+  result[mid]={**entry,**(current or {}),'ranks':active}
+  if any(prior):result[mid]['previousRanks']=prior
+ return result
+
+def daily_projection(rows,index,canonical,today,*,native_index=None,quarantine=None):
  # Read only already verified archive participant keys. Every output carries
  # the original ordered fixture identity so a reschedule cannot reuse a rank.
  # Quarantine contradictory observations of the same fixture ID, even when
@@ -346,23 +430,30 @@ def daily_projection(rows,index,canonical,today,*,native_index=None):
    if kickoff.tzinfo is None or kickoff.astimezone(tz).date()!=date(day):continue
   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):continue
   d=match_discipline(row)
-  if not d:continue
+  if not d or row.get('category') and row['category']!=d:continue
   raw=[row.get(k) for k in ('aId','bId')]
   if any(v is None or isinstance(v,bool) or str(v) in ('','0','-1','-2','None') for v in raw) or str(raw[0])==str(raw[1]):continue
   keys=['|'.join([row['provider'],'badminton',row.get('gender') or '',row.get('discipline') or '',str(v)]) for v in raw]
-  if not all(k in canonical for k in keys) or canonical[keys[0]]==canonical[keys[1]]:continue
+  sides=native_bwf_sides(row,d) if native_index is not None else None
+  if not sides and not all(k in canonical for k in keys):continue
+  roots=[canonical.get(k,k) for k in keys]
+  if roots[0]==roots[1]:
+   blocked.add(mid);continue
+  if any(len(explicit.get((d,root),()))>1 for root in roots):
+   blocked.add(mid);continue
   # Use the identical publication cutoff and fixture-age rules for
   # archive details and daily projections.
-  ranks=[as_of(index,canonical[k],d,day,today) for k in keys]
-  if native_index is not None:
-   sides=native_bwf_sides(row,d)
-   if sides:
-    # An explicit conflicting mapping is a dispute, not permission to
-    # replace a previously projected identity with a different member.
-    if any((explicit.get((d,canonical[k]),set())-{bid}) or any(r['bwfId']!=bid for r in index.get((d,canonical[k]),[])) for k,bid in zip(keys,sides)):continue
-    ranks=[rank or as_of(native_index,bid,d,day,today) for rank,bid in zip(ranks,sides)]
+  ranks=[as_of(index,root,d,day,today) for root in roots]
+  if sides:
+   # An explicit conflicting mapping is a dispute, not permission to
+   # replace a previously projected identity with a different member.
+   if any((explicit.get((d,root),set())-{bid}) or any(r['bwfId']!=bid for r in index.get((d,root),[])) for root,bid in zip(roots,sides)):
+    blocked.add(mid);continue
+   ranks=[rank or as_of(native_index,bid,d,day,today) for rank,bid in zip(ranks,sides)]
+  if native_index is not None:ranks=verified_rank_sides(row,ranks)
   if any(ranks):
    out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
+ if quarantine is not None:quarantine.update(blocked)
  return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}
 
 def read_csv_observations(paths,today):

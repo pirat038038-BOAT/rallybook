@@ -133,3 +133,11 @@ assert.equal(selectedSheet.rows.find(r=>r[0]==='ทัวร์นาเมน�
  assert(!r[0].includes('เงินรางวัลรวม')&&!r[0].includes('พื้นสนามแข่งขัน'));
  console.log('PASS: Tennis combined prize/court single-column Excel/CSV data, unknown values, both source links, player and price alignment');
 }
+{
+ const status='รอยืนยันผล',stamp='2026-12-10T14:34:00+07:00';
+ const record=cell(status+'\nตรวจเมื่อ '+stamp,{exportStatus:status,exportChecked:stamp,exportOutcome:''});
+ const tableBM=table('sports-table',['สถานะ / ผล','สกอร์'],[[record,cell('—')]]);
+ tableBM.dataset.exportSport='badminton';
+ assert.equal(E.dailyCSV([tableBM]).slice(1),'"สถานะ / ผล","ผลการแข่งขัน","เวลาตรวจต้นทาง","สกอร์"\r\n"รอยืนยันผล","","'+stamp+'","—"');
+ console.log('PASS: Badminton CSV preserves pending status and original source timestamp separately');
+}

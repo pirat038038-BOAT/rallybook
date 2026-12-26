@@ -94,6 +94,8 @@ function dailySchema(table,headers){
    return entry;
   }
   if(isTennis&&h==='ประเภท / รอบ')return {i,headers:['เพศ','ประเภทการแข่งขัน','รอบการแข่งขัน'],keys:['exportGender','exportDiscipline','exportRound']};
+  if(isSports&&table.dataset?.exportSport==='badminton'&&h==='สถานะ / ผล')
+   return {i,headers:[h,'ผลการแข่งขัน','เวลาตรวจต้นทาง'],keys:['exportStatus','exportOutcome','exportChecked']};
   if(isSports&&h==='ประเภท')return {i,headers:['เพศ','ประเภทการแข่งขัน'],keys:['exportGender','exportDiscipline']};
   return {i,headers:[h]};
  });
