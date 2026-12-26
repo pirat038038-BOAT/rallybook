@@ -2,6 +2,15 @@
 // Read-only independent public website watchdog. Never contacts providers or writes canonical data.
 const ORIGIN='https://rallybook-sports.pirat038038.workers.dev';
 const LIMIT=60*60*1000, MAX_BYTES=32*1024*1024;
+const HISTORY_PATH='/api/data/sports-detail/football/history.json.gz';
+// Keep the wire limit. Only the already-compressed football history archive
+// needs extra room to check that all current fixture IDs have detail links.
+function decode(path,bytes){
+ if(bytes.length>MAX_BYTES)throw Error('response size limit');
+ if(bytes[0]!==31||bytes[1]!==139)return bytes;
+ const maxOutputLength=path===HISTORY_PATH?64*1024*1024:MAX_BYTES;
+ return require('node:zlib').gunzipSync(bytes,{maxOutputLength});
+}
 function stamp(s){
  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(s))return null;
  const t=Date.parse(s);return Number.isFinite(t)?t:null;
@@ -95,7 +104,10 @@ function assess(input,now){
   }
  }
  const counts={pass:checks.filter(c=>c.status==='pass').length,warn:checks.filter(c=>c.status==='warn').length,fail:checks.filter(c=>c.status==='fail').length};
- return {schema:1,basis:'public_read_only_observation',origin:ORIGIN,checkedAt:new Date(now).toISOString(),date:today,targetMinutes:60,status:counts.fail?'fail':counts.warn?'warn':'pass',counts,checks};
+ const dailyChecks=checks.filter(c=>c.id.startsWith('daily_')||
+  ['index_route','history_route','history_contract','football_today_observed','hourly_football','source_receipts'].includes(c.id));
+ const dailyStatus=dailyChecks.some(c=>c.status==='fail')?'fail':dailyChecks.some(c=>c.status==='warn')?'warn':'pass';
+ return {schema:1,basis:'public_read_only_observation',origin:ORIGIN,dailyStatus,checkedAt:new Date(now).toISOString(),date:today,targetMinutes:60,status:counts.fail?'fail':counts.warn?'warn':'pass',counts,checks};
 }
 function selfTest(){
  const now=Date.parse('2026-12-16T14:00:00Z'),at='2026-12-16T13:30:00Z',date='2026-12-16',wrap=value=>({ok:true,value});
@@ -139,18 +151,23 @@ function selfTest(){
  tests.retainedTennis=check({...base,release},'hourly_tennis','fail');
  tests.freshBasketball=check({...base,release},'hourly_basketball','pass');
  tests.missingRelease=check({...base,release:null},'hourly_badminton','fail');
+ const staleArchive=assess({...base,tables:wrap({...base.tables.value,generatedAt:'2026-12-16T10:00:00Z'})},now);
+ tests.independentFixtureStatus=staleArchive.dailyStatus==='pass'&&staleArchive.status==='fail';
+ tests.missingFixtureLink=assess({...base,history:wrap({...base.history.value,lookup:{}})},now).dailyStatus==='fail';
+ const block=require('node:zlib').gzipSync(Buffer.alloc(MAX_BYTES+1),{level:1});
+ tests.largeHistory=decode(HISTORY_PATH,block).length===MAX_BYTES+1;
+ try{decode('/api/data/other.json.gz',block);tests.otherRoutesBounded=false}
+ catch(error){tests.otherRoutesBounded=error.code==='ERR_BUFFER_TOO_LARGE'}
  if(Object.values(tests).some(x=>!x))throw Error(JSON.stringify(tests));return Object.keys(tests);
 }
 async function fetchPublic(path,asText=false){
- const {gunzipSync}=require('node:zlib');
  try{
   const url=ORIGIN+path+(path.includes('?')?'&':'?')+'watchdog='+Date.now();
   const r=await fetch(url,{redirect:'error',cache:'no-store',headers:{'Cache-Control':'no-cache','User-Agent':'Rallybook-Standings-Watchdog/1'},signal:AbortSignal.timeout(30000)});
   if(!r.ok){await r.body?.cancel();return {ok:false,error:'HTTP '+r.status}}
   const chunks=[];let size=0;
   for await(const chunk of r.body){size+=chunk.length;if(size>MAX_BYTES)throw Error('response size limit');chunks.push(chunk)}
-  let bytes=Buffer.concat(chunks);
-  if(bytes[0]===31&&bytes[1]===139)bytes=gunzipSync(bytes,{maxOutputLength:MAX_BYTES});
+  const bytes=decode(path,Buffer.concat(chunks));
   const value=asText?bytes.toString('utf8'):JSON.parse(bytes.toString('utf8'));
   if(!asText&&(!value||typeof value!=='object'||Array.isArray(value)))throw Error('invalid JSON object');
   return {ok:true,http:r.status,value};
@@ -170,7 +187,7 @@ async function main(){
  const finished=Date.now();
  const report=thaiDay(finished)===date?assess(input,finished):{schema:1,basis:'public_read_only_observation',origin:ORIGIN,checkedAt:new Date(finished).toISOString(),date,status:'warn',counts:{pass:0,warn:1,fail:0},checks:[{id:'midnight_boundary',status:'warn',detail:'Thai date changed during read; next scheduled run rechecks'}]};
  const output=process.argv[process.argv.indexOf('--output')+1];if(process.argv.includes('--output')&&output)fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
- const summary=['## Football public standings watchdog','', 'Checked: '+report.checkedAt+' · Thai date '+report.date+' · '+report.status.toUpperCase(),'','| Check | Status | Evidence |','|---|---|---|',...report.checks.map(c=>'| '+c.id+' | '+c.status+' | '+(c.detail+' '+JSON.stringify(c.evidence??{})).replace(/[|\r\n]/g,' ')+' |'),'','A fresh build/attempt is not proof of fresh source data or 90% coverage. Historical source timestamps may be stale.'];
+ const summary=['## Football public standings watchdog','', 'Football Daily · '+(report.dailyStatus||'pending').toUpperCase(),'', 'Checked: '+report.checkedAt+' · Thai date '+report.date+' · '+report.status.toUpperCase(),'','| Check | Status | Evidence |','|---|---|---|',...report.checks.map(c=>'| '+c.id+' | '+c.status+' | '+(c.detail+' '+JSON.stringify(c.evidence??{})).replace(/[|\r\n]/g,' ')+' |'),'','A fresh build/attempt is not proof of fresh source data or 90% coverage. Historical source timestamps may be stale.'];
  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary.join('\n')+'\n');
  for(const c of report.checks)if(c.status!=='pass')console.log('::'+(c.status==='fail'?'error':'warning')+'::'+c.id+' '+c.detail.replace(/[\r\n]/g,' '));
  console.log(JSON.stringify(report));if(report.status==='fail')process.exitCode=1;
