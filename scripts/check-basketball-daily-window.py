@@ -88,6 +88,13 @@ for sport, outcomes in report['sports'].items():
     assert list(outcomes) == (dates if sport == 'basketball' else dates[:2])
 assert all(json.loads(gzip.decompress(assets[p]))['matches'] == [r] for p, r in zip(paths, rows))
 assert set(json.loads(assets[H['INDEX']])['sports']['basketball']['dates']) == set(dates)
+published = json.loads(assets[H['INDEX']])['sports']['basketball']['dates']
+assert all(published[day]['tournaments'] == 1 for day in dates)
+count = W['tournament_count']
+assert count([dict(row, country='USA'), dict(rows[2], country='USA'),
+              dict(rows[3], country='Canada'), dict(rows[4], country='USA', competition='WNBA')]) == 3
+assert count([dict(row, competition='')]) is None
+assert count([]) == 0
 detail = json.loads(gzip.decompress(assets[history]))
 assert prior in detail['matches'] and len(detail['matches']) == 9
 assert all(detail['lookup'][r['id']] == r['id'] for r in rows)

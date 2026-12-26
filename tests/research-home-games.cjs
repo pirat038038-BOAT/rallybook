@@ -36,6 +36,22 @@ test('gzip, Thai midnight and sorting, no cross-date or conflicting score',async
   assert.equal(r.matches[1].time,'10:00');assert.equal(r.matches[1].score,'1 – 0');
   assert.equal(r.matches[2].score,'');
 });
+test('basketball hides unconfirmed noon placeholders while sorting confirmed Thai times and excluding other dates',async()=>{
+  const game={date,b:'Visitors',competition:'NCAA',status:'scheduled',start:date+'T05:00Z',kickoffConfirmed:true};
+  const matches=[
+    {...game,id:'tbd',a:'TBD',kickoffConfirmed:false,time:null},
+    {...game,id:'late',a:'Late',start:date+'T09:30Z'},
+    {...game,id:'noon',a:'Noon'}
+  ];
+  const {read}=setup(()=>({sport:'basketball',date,matches}));
+  const result=await read('basketball',date);
+  const expected=[['Noon','12:00'],['Late','16:30'],['TBD','']];
+  assert.deepEqual(Array.from(result.matches,m=>[m.a,m.time]),expected);
+  assert.equal(result.partial,true);
+  matches[0].time='12:00';
+  matches.push({...game,id:'other',a:'Next day',start:date+'T17:00Z',kickoffConfirmed:false});
+  assert.deepEqual(Array.from((await read('basketball',date)).matches,m=>[m.a,m.time]),expected);
+});
 test('tennis uses local dictionaries, validated set scores, no fallback on empty, invalid or 503',async()=>{
   const m=['t1','14:20','ev','a','b','completed',1,'6-3 6-1'];
   const doc={date,players:{a:{name:'AA'},b:{name:'BB'}},events:{ev:{title:'Open'}},matches:[m]};

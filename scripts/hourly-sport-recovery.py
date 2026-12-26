@@ -755,6 +755,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         doc['matches'] = BASKETBALL_WINDOW['collapse_schedule']([dict(r) for r in merged.values()])
         report['mergedSchedules'] = len(merged) - len(doc['matches'])
         report['matches'] = merged_entry['matches'] = len(doc['matches'])
+        merged_entry['tournaments'] = BASKETBALL_WINDOW['tournament_count'](doc['matches'])
         doc['sourceHealth'] = candidate.get('sourceHealth', [])
         doc['errors'] = candidate.get('errors', [])
         doc['providerCounts'] = {p: sum(r.get('provider') == p for r in doc['matches'])

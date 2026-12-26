@@ -20,6 +20,14 @@ def extend_jobs(jobs, feeds, days, today, ahead):
     return sorted(set(days).union(extra))
 
 
+def tournament_count(rows):
+    """Use the daily table's (country, competition) key on the published fixtures."""
+    if any(not isinstance(r.get('competition'), str) or not r['competition'].strip()
+           or not isinstance(r.get('country') or '', str) for r in rows):
+        return None
+    return len({(r.get('country') or '', r['competition']) for r in rows})
+
+
 def binding(row):
     return [row.get(k) for k in ('start', 'aId', 'bId', 'checkedAt')]
 

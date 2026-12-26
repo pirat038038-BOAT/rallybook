@@ -1849,6 +1849,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    if sport=='football':doc['hourlyCrossMetadataRecovery']=FOOTBALL_CROSS_METADATA['apply'](clean,day.isoformat(),dt.datetime.now(dt.timezone.utc))
    if sport=='football':doc['recoveredFieldEvidenceCounts']={k:sum(k in r.get('fieldEvidence',{}) and bool(r.get(k)) and not r.get('sourceConflicts') for r in clean) for k in FOOTBALL_FILL['FIELDS']}
    save(path,doc);available[day.isoformat()]={'matches':len(doc['matches']),'checkedAt':checked,'connectionStatus':doc['connectionStatus']}
+   if sport=='basketball':
+    available[day.isoformat()]['tournaments']=BASKETBALL_WINDOW['tournament_count'](doc['matches'])
    if sport=='badminton':
     available[day.isoformat()]['duplicateReviewPairs']=doc['duplicateReview']['candidatePairs']
     available[day.isoformat()]['initialAliasReviewPairs']=doc['initialAliasReview']['uniqueReviewPairs']
