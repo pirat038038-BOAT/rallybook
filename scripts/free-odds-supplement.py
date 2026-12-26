@@ -1809,6 +1809,8 @@ def resolve_board(matches,rows,sport,approvals):
   auto=smart_bind(m,index,sport);reviewed=approved_bind(m,rows,approvals,sport)
   if basketball_index:
    scoped=BASKET_MARKETS['bind'](m,basketball_index,textkey,compatible_context)
+   if scoped is False:
+    reasons[sid]='ambiguous_basketball_fixture';continue
    if scoped and auto and (auto['id'],auto['_movioddsReversed'])!=(scoped['id'],scoped['_movioddsReversed']):
     reasons[sid]='conflicting_canonical_identity';continue
    auto=auto or scoped
@@ -2212,6 +2214,14 @@ def market_row(q,m,row,sport,stamp,reasons=None):
    if str(q.get('fixture_id') or '')!=str(m['id']) or not all(type(q.get(k)) in (str,int) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',str(q[k])) for k in ('sel_id','group_id')):
     return reject('badminton_winner_ids')
  if sport=='basketball' and market=='moneyline':
+  for raw in (m,q):
+   if (raw.get('conflict') or raw.get('sourceConflicts') or raw.get('identityVerified') is False
+       or raw.get('sameBookmaker') is False or raw.get('suspended')):
+    return reject('basketball_source_conflict')
+   if any(raw.get(k) is not None and raw[k] is not (phase=='inplay') for k in ('in_play','inPlay')):
+    return reject('basketball_phase_conflict')
+   if 'dailyBinding' in raw and raw['dailyBinding']!={k:row.get(k) for k in ('id','provider','aId','bId','start')}:
+    return reject('basketball_fixture_conflict')
   if team(side) and team(label) and team(side)!=team(label):return reject('basketball_winner_selection_conflict')
   if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('basketball_winner_line_conflict')
  record=dict(matchId=row['id'],a=row.get('archiveA',row['a']),b=row.get('archiveB',row['b']),market=market,period='match' if phase=='prematch' else scope+'-inplay',unit=unit,line=linevalue,bookmaker='bet365',selection=sel,price=price,quotedAt=quoted.isoformat(),checkedAt=observed.isoformat(),downloadedAt=stamp.isoformat(),observationBasis='market_polled_at' if confirmed else 'last_price_change',timezone='UTC',phase='source_display' if phase=='prematch' else 'live',source='https://moviodds.com/odds?sport='+SPORTS[sport],provider='MoviOdds',sourceMatchId=str(m['id']),sourceSelectionId=str(q.get('sel_id','')))
@@ -2828,6 +2838,8 @@ def import_board(payload,sport,stamp,dist=D):
   entry={'sourceMatchId':sid,**source_signature(m),'state':'matched' if row else 'unmatched','matchId':row['id'] if row else None}
   if sport=='football':
    entry['sourceContext']=football_source_context(m)
+  if sport=='basketball':
+   entry.update(BASKET_MARKETS['source_context'](m))
   catalog.append(entry)
   if sid in link_errors:
    counts['unmatched']+=1;unmatched[link_errors[sid]]+=1;entry['reason']=link_errors[sid]

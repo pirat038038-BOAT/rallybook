@@ -60,7 +60,7 @@ class Market(unittest.TestCase):
         for patch in [dict(selection='A'),dict(sourceSelectionId='1'),dict(price=0),dict(bookmaker='Other'),
                       dict(phase='live'),dict(period='quarter'),dict(checkedAt=NOW.isoformat()),
                       dict(suspended=True),dict(a='Other'),dict(downloadedAt=START),dict(sourceMatchId='7'),
-                      dict(identityVerified=False),dict(observationBasis='last_price_change')]:
+                      dict(identityVerified=False),dict(dailyBinding={'id':'OTHER'}),dict(observationBasis='last_price_change')]:
             self.assertEqual(self.project([self.legs[0],dict(self.legs[1],**patch)]), self.r, patch)
         self.assertEqual(self.project(self.legs+[dict(self.legs[0],price=2.1)]), self.r)
         self.catalog['sourceCatalog'][0]['kickoffUtc']=DAY+'T14:00:01Z'
@@ -85,10 +85,32 @@ class Market(unittest.TestCase):
         row=self.project(legs)
         self.assertEqual(row['prices'],[1.5,2.5])
         self.assertEqual(row['priceInfo']['stage'],'inplay')
+        self.assertEqual(self.project([dict(q,quotedAt=DAY+'T06:58Z') for q in legs])['prices'],[None,None])
         self.assertEqual(row['score'],r['score'])
         for patch in (dict(status='scheduled'),dict(status='completed'),dict(checkedAt=DAY+'T06:00Z')):
             self.board['matches']=[dict(r,**patch)]
             self.assertEqual(self.project(legs)['prices'],[None,None])
+
+    def test_raw_market_and_catalog_conflicts(self):
+        q=dict(group_name='Game',group_id='1453',phase='prematch',line='Winner',odds_dec=2.2,
+               side='home',label='home',sel_id='1',ts=NOW.isoformat(),fixture_id=self.m['id'])
+        r=MO['resolve_board']([self.m],[self.r],'basketball',{})[1]['12345']
+        raw=lambda quote,match:MO['market_row'](quote,match,r,'basketball',NOW)
+        self.assertEqual(raw(q,self.m)['selection'],'B')
+        for patch in (dict(conflict=True),dict(sourceConflicts=True),dict(identityVerified=False),
+                      dict(in_play=True),dict(inPlay=True),dict(sameBookmaker=False),dict(dailyBinding={})):
+            self.assertIsNone(raw(dict(q,**patch),self.m),patch)
+            self.assertIsNone(raw(q,dict(self.m,**patch)),patch)
+        src=self.catalog['sourceCatalog'][0]
+        for patch in (dict(country='Argentina'),dict(gender='women'),dict(kickoffConfirmed=False),
+                      dict(ageGroup='U18'),dict(sourceConflicts=True),dict(identityVerified=False)):
+            self.catalog['sourceCatalog']=[dict(src,**patch)]
+            self.assertEqual(self.project(),self.r,patch)
+        other=dict(self.r,b='Braunschweig',bId='d'*24,id='betapilive-basketball-'+'e'*24,
+                   source=self.r['source'][:-24]+'e'*24)
+        _,links,errors=MO['resolve_board']([self.m],[self.r,other],'basketball',{})
+        self.assertFalse(links)
+        self.assertEqual(errors['12345'],'ambiguous_basketball_fixture')
 
     def test_week(self):
         dates=P['scope'](NOW,'basketball')

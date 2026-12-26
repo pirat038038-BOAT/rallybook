@@ -148,7 +148,10 @@ def bind(m, lookup, key, compatible):
     h, a = key(m['home']), key(m['away'])
     candidates = [c for c in lookup.get((m['league'], tuple(sorted((h,a)))), [])
                   if abs(c[0]-start) <= timedelta(hours=1)]
-    if len(candidates) != 1:
+    if len(candidates) > 1:
+        # An exact spelling must not override an ambiguous club alias.
+        return False
+    if not candidates:
         return
     kickoff, first, row = candidates[0]
     if kickoff == start and compatible(m, row):
@@ -157,6 +160,14 @@ def bind(m, lookup, key, compatible):
 
 def binding(row):
     return {k: row[k] for k in ('id', 'provider', 'aId', 'bId', 'start')}
+
+
+def source_context(raw):
+    fields = ('country','gender','ageGroup','discipline','kickoffConfirmed','identityVerified')
+    context = {k:raw[k] for k in fields if k in raw and isinstance(raw[k], (str, bool))}
+    if raw.get('sourceConflicts') or raw.get('conflict'):
+        context['sourceConflicts'] = True
+    return context
 
 
 def _links(rows, catalog, now, mo):
@@ -173,12 +184,15 @@ def _links(rows, catalog, now, mo):
                                               ('sourceMatchId','home','away','league','kickoffUtc')):
             return {}
         matches.append(dict(id=s['sourceMatchId'], home=s['home'], away=s['away'],
-                            league=s['league'], kickoff_utc=s['kickoffUtc']))
+                            league=s['league'], kickoff_utc=s['kickoffUtc'], **source_context(s)))
     _, links, _ = mo['resolve_board'](matches, rows, 'basketball', {})
     out = {}
     for m, s in zip(matches, source):
         row = links.get(m['id'])
         if not row or not eligible(row) or instant(row['start']) != instant(m['kickoff_utc']):
+            continue
+        if (m.get('identityVerified') is False or m.get('gender') not in (None,'','men')
+                or m.get('ageGroup') or not mo['compatible_context'](m,row)):
             continue
         if s.get('state') == 'review_only':
             if s.get('reason') not in ('participant_or_kickoff_mismatch','league_or_ambiguous') or s.get('matchId'):
@@ -211,12 +225,13 @@ def _pair(legs, row, now, live):
                 or q.get('observationBasis') != 'market_polled_at' or q.get('suspended')
                 or q.get('sourceConflicts') or q.get('conflict') or q.get('identityVerified') is False
                 or q.get('sameBookmaker') is False or q.get('inPlay', live) is not live
+                or q.get('in_play', live) is not live or q.get('dailyBinding', binding(row)) != binding(row)
                 or not isinstance(q.get('sourceSelectionId'),str) or not re.fullmatch(r'[1-9]\d*',q['sourceSelectionId'])
                 or type(q.get('price')) not in (float,int) or not 1 < q['price'] < 100000):
             return False
         if live:
             if (q.get('phase') != 'live' or q.get('period') != 'match-inplay'
-                    or q.get('stage') not in (None, 'inplay') or checked < start
+                    or q.get('stage') not in (None, 'inplay') or quoted < start
                     or now-checked > timedelta(hours=1) or now-start > timedelta(hours=4)):
                 return False
         elif (q.get('phase') != 'source_display' or q.get('period') != 'match'

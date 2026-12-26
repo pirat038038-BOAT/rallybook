@@ -462,7 +462,8 @@ def bridge(doc,archive,sport,day,now):
             daily={k:row.get(k) for k in ('id','provider','aId','bId','start')}
             both=[q for qs in legs.values() for q in qs]
             if any(q.get('dailyBinding',daily)!=daily or q.get('sourceConflicts') or q.get('conflict')
-                   or q.get('suspended') or q.get('sameBookmaker') is False for q in both):continue
+                   or q.get('in_play') or q.get('inPlay') or q.get('suspended')
+                   or q.get('sameBookmaker') is False for q in both):continue
             if any('sourceMarketGroupId' in q for q in both):
                 groups_seen={q.get('sourceMarketGroupId') for q in both}
                 if len(groups_seen)!=1 or not all(groups_seen):continue
