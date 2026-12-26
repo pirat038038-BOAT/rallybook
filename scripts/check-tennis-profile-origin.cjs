@@ -11,7 +11,7 @@ const record = {date:query.day,id:query.fixture,time:"13:00",event:"ITF <Tour>",
 const offer = {...record,provider:"MoviOdds",id:"mo-tennis-4321-fcab",draw:"singles",a:"Example A.",b:"Two",side:1,member:0};
 const card = {name:"Example Albert",gender:"men"};
 const offerQuery = {fixture:offer.id,side:"a",member:"0"};
-async function render({params={},extra="",history=[record],offers=[offer],name=card}={}) {
+async function render({params={},extra="",history=[record],offers=[offer],name=card,archive}={}) {
   const index = {players:{},dailyByAthlete:{[slug]:history},sourceListings:{[slug]:offers},dailyNames:{[slug]:name}};
   const elements = Object.fromEntries(["player-status","player-profile","player-history","profile-year","profile-recent","profile-matches"]
     .map(id=>[id,{innerHTML:"",insertAdjacentHTML(position,text){this.innerHTML += text}}]));
@@ -21,10 +21,11 @@ async function render({params={},extra="",history=[record],offers=[offer],name=c
       rallybookArchiveKey:key=>key===query.source?url:key,
       RallybookRankHistory:{placeholder:()=>""},RallybookCareerMatches:{placeholder:()=>"",mount:async()=>{}},
       RallybookHubCore:{esc:s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"),
-        get:async path=>path==="careers/index.json.gz"?index:{players:{}}}}});
+        get:async path=>path==="careers/index.json.gz"?index:path==="daily/dates/"+query.day+".json.gz"?archive:{players:{}}}}});
   for(const script of scripts)script.runInContext(context);
   await context.window.RallybookPlayersDirectory.showProfile("men",{
     players:[{name:"Example A.",url,movement:{kind:"unknown"}}],rankDate:query.day,statsYear:"2026"});
+  await new Promise(resolve=>setImmediate(resolve));
   return {profile:elements["player-profile"].innerHTML,recent:elements["profile-recent"].innerHTML};
 }
 (async()=>{
@@ -52,5 +53,21 @@ async function render({params={},extra="",history=[record],offers=[offer],name=c
   assert.doesNotMatch((await render({params:offerQuery,offers:[{...offer,provider:"other"}]})).profile,panel);
   for(const name of [{...card,gender:"women"},{...card,name:"Other Albert"},{...card,name:"Example Bert"}])
     assert.match((await render({name})).profile,/<h1>Example A\.<\/h1>/);
+  const prefix="https://www.tennisexplorer.com/";
+  const keys=["doubles-team/one/two","doubles-team/three/example-player"];
+  const players=Object.fromEntries(keys.map(key=>[key,{url:prefix+key+"/",name:key,members:
+    key.split("/").slice(1).map(name=>({name,url:prefix+"player/"+name+"/",gender:"men"}))}]));
+  const game=["te-1","11:00","e",...keys,null,null,null,null,null,"doubles",null,null,null,null,"men"];
+  const archive={date:query.day,events:{e:{title:"Historic Open"}},players,matches:[game]};
+  const archived=async (doc,changes={})=>(await render({params:{fixture:"te-1",...changes},history:[],archive:doc})).profile;
+  assert.match(await archived(archive),/Historic Open/);
+  assert.match(await archived(archive),/ฝั่ง B คนที่ 2/);
+  assert.doesNotMatch(await archived(archive,{member:"0"}),panel);
+  assert.doesNotMatch(await archived(archive,{side:"a"}),panel);
+  for(const invalid of [null,{}, {...archive,date:"2026-12-27"},{...archive,matches:[game,game]},
+    {...archive,players:{...players,[keys[1]]:{...players[keys[1]],members:[...players[keys[1]].members].reverse()}}},
+    {...archive,matches:[game.map((v,i)=>i===15?"women":v)]}]){
+    assert.doesNotMatch(await archived(invalid),panel);
+  }
   console.log("Daily → profile → exact fixture passed for doubles, mixed, price-only, spoofing, duplicate and name safeguards");
 })().catch(error=>{console.error(error);process.exitCode=1});

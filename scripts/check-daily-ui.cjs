@@ -1437,7 +1437,10 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.equal((api.supplementalTennisCells(pair).match(/data-daily-profile/g)||[]).length,3);
  const primary={event:{gender:'women'},discipline:'doubles',a:{members:[{name:'A. One',url:source('one')},{name:'Duplicate Name',url:source('unknown')}]},
   b:{members:[{name:'Bea Two',url:source('two')},{name:'New Person',url:source('new')}]}};
- const linked=api.bindDailyProfiles(primary,latest);
+ const linked=api.bindDailyProfiles({...primary,date:next,id:'te-1234'},latest);
+ assert.equal(linked.b.members[1].dailyOrigin.member,1);
+ assert.equal(linked.b.members[1].dailyOrigin.side,'b');
+ assert.match(api.linkPlayer(linked.b,next),/fixture=te-1234&amp;side=b&amp;member=1/);
  assert.equal((api.linkPlayer(linked.a,next).match(/data-daily-profile/g)||[]).length,1);
  assert.equal((api.linkPlayer(linked.b,next).match(/data-daily-profile/g)||[]).length,2);
  assert(api.bindDailyProfiles({...primary,event:{gender:'men'}},latest).a.members[0].profileIssue);
