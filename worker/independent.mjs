@@ -2,7 +2,7 @@ import {sportAPI,refreshSports} from './center/database.mjs';
 export {SportCenter} from './center/database.mjs';
 import {serveVolleyDay,queueVolleyDay} from './volleyday/serve.mjs';
 export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
-// Public board stays read-only. VolleyDay history, quality reports and verified set scores require owner access.
+// VolleyDay accepts one-time activation links and remembers a private browser for 30 days.
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export function assetPath(path){
  let p;try{p=decodeURIComponent(path)}catch{return null}
@@ -29,6 +29,7 @@ export default {
  async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='*/2 * * * *'||event.cron==='42 * * * *'?refreshSports(env,event.scheduledTime):queueVolleyDay(env))},
  async fetch(request,env,ctx){try{
  const u=new URL(request.url);
+ if(u.pathname==='/api/volleyday'&&['GET','HEAD'].includes(request.method)){u.pathname+='/';return Response.redirect(u.href,308)}
  if(u.pathname.startsWith('/api/volleyday/'))return await serveVolleyDay(request,env);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
  if(/^\/api\/(center-status|center-state|catalog|league|details|day)\//.test(u.pathname)){
