@@ -147,6 +147,14 @@
       else a.removeAttribute('aria-current');
     }
     const title=tabs.get(sport).querySelector('strong').textContent;
+    $('source-hub').href='research-source-center.html?sport='+sport;
+    $('hub-caption').textContent={
+      football:'สกอร์รายครึ่งและประวัติลีก',
+      tennis:'ปฏิทินและคลังสถิติ ATP',
+      basketball:'ผล NBA ย้อนหลังและสถิติผู้เล่น',
+      volleyball:'ปฏิทิน แชมป์ และอันดับทีม',
+      badminton:'ปฏิทินไทย เอเชีย และรายการนานาชาติ'
+    }[sport];
     $('tools-sport').textContent='· '+title;
     $('games-heading').textContent='การแข่งขัน'+title;
     for(const quick of shortcuts){

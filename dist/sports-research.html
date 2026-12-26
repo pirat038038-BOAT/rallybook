@@ -80,6 +80,7 @@
     <a href="#research-module-9"><small>09</small>คุณภาพข้อมูล</a>
     <a href="#research-module-23"><small>23</small>สร้างรายงาน</a>
   </div>
+  <a id="db-supplement" href="research-source-center.html">ค้นคลังข้อมูลเสริมและปฏิทิน →</a>
   <p id="db59Status" class="hint" role="status"></p>
   <details id="dashboardV59"><summary>รายละเอียดคลังย้อนหลังและสถานะรายวันทั้ง 5 กีฬา</summary>
     <p class="hint">ตรวจข้อมูลรายวันที่โมดูล 17 ยอดผลย้อนหลังนับตามแหล่งข้อมูลที่บันทึก ผลเดียวกันอาจปรากฏในหลายแหล่ง</p>
@@ -746,7 +747,15 @@
 <p class="hint">ใช้คะแนนที่ผ่านการตรวจจากกลุ่มในหัวข้อ 01 หรือโหลดช่วงแยกด้านล่างย้อนหลัง 1/7/30/90/365 วัน เฉพาะวันที่ปิดแล้ว · เทนนิสอ่านรายวันครั้งละ 4 วัน กีฬาอื่นตรวจคลังประวัติร่วมกับ Daily · การโหลดแยกจำกัด 100,000 แถวต้นทางและ 200,000 คู่คะแนน · แยกกลุ่มตามแหล่งข้อมูล เพศ ประเภท และรูปแบบคะแนนบาสเกตบอล</p>
 <div class="grid">
 <label>วันสิ้นสุด (เวลาไทย)<input id="periodDate" type="date"></label>
-<label id="periodFootballSources" hidden>แหล่งคะแนนฟุตบอล<select id="periodFootballSource"><option value="history">คลังหลัก + Daily</option><option value="backup">Football-Data.org · แยกจากคลังหลัก</option></select></label>
+<label id="periodFootballSources" hidden>แหล่งคะแนนฟุตบอล<select id="periodFootballSource"><option value="history">คลังหลัก + Daily</option><option value="backup">Football-Data.org · แยกจากคลังหลัก</option>
+<option value="openliga">OpenLigaDB · 6 ลีกและรายการ</option>
+<option value="bl1">OpenLigaDB · Bundesliga</option>
+<option value="bl2">OpenLigaDB · 2. Bundesliga</option>
+<option value="bl3">OpenLigaDB · 3. Liga</option>
+<option value="ffb1">OpenLigaDB · Frauen-Bundesliga</option>
+<option value="pl">OpenLigaDB · Premier League</option>
+<option value="ucl">OpenLigaDB · UEFA Champions League</option></select>
+<small><a href="research-source-center.html?sport=football">ดูข้อมูลเสริมรายคู่</a> · <a href="https://www.openligadb.de/lizenz" target="_blank" rel="noopener noreferrer">OpenLigaDB · ODbL 1.0</a></small></label>
 <label>ช่วงย้อนหลัง<select id="periodRange"><option value="1">1 วัน</option><option value="7" selected>7 วัน</option><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="365">365 วัน</option></select></label>
 <label>โหลดข้อมูล<button id="periodLoad">ตรวจคะแนนรายช่วง</button>
 <button type="button" id="tennisUseScopePeriods" disabled>ใช้คะแนนกลุ่มที่เลือกในหัวข้อ 01</button></label>
@@ -1260,7 +1269,7 @@
 <p>เทนนิสอ่าน daily snapshot ตามวันที่ในดัชนี (สูงสุด 365 วันและ 200,000 แถวต้นทางต่อการโหลด) ส่วนกีฬาอื่นอ่าน sports-detail/history ที่มีอยู่ ผลย้อนหลังอาจถูกแก้ไขหลังการแข่งขัน จึงไม่ใช่ข้อมูล ณ เวลาจริงหรือฐานข้อมูลส่วนตัวเดิม ไม่รับประกันความครอบคลุมทุกลีก</p>
 </details>
 </section></main>
-<script src="/api/data/research-workspace.js?v=1"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/api/data/research-workspace.js?v=2"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
 (function(){'use strict';
 const $=id=>document.getElementById(id), today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()), day=x=>new Date(x).toISOString().slice(0,10), norm=x=>String(x??'').trim(), bad=/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded|default/i;
 let rows=[],scopeRows=[],visible=[],page=0,loaded='',ticket=0,chosenScope='',loadedRange='',refreshInfo='';
@@ -3124,7 +3133,7 @@ function applyPeriodRows(sport,list,from,to,note,backup=false){
  periodExport=records.flatMap(({row,periods})=>periods.map(p=>[sport,row.date,row.id,row.provider,row.gender,periodDiscipline(row),row.league,p.period,p.a,p.b]));
  const groups=summarizeResearchPeriods(records);
  $('periodStatus').textContent=from+' ถึง '+to+' · '+note+' · มีคะแนนรายช่วงที่ผ่านเกณฑ์ '+records.length+' / '+list.length+' นัด · '+periodExport.length+' คู่คะแนน';
- if(sport==='football'&&!records.length&&!backup)$('periodStatus').textContent+=' · ตรวจแหล่ง Football-Data.org แยกได้จากตัวเลือกด้านบน';
+ if(sport==='football'&&!records.length&&!backup)$('periodStatus').textContent+=' · เลือก OpenLigaDB หรือ Football-Data.org เพื่อดูคะแนนแยกแหล่ง';
  table($('periodTable'),['Provider','เพศ','ประเภท','ช่วงตามต้นทาง','N คะแนนคู่','เฉลี่ย A','เฉลี่ย B','เฉลี่ยรวม'],groups.map(g=>[...g.slice(0,5),...g.slice(5).map(v=>v.toFixed(2))]));
  $('periodCsv').disabled=!periodExport.length;updatePeriodDistribution();
 }
@@ -3199,12 +3208,40 @@ function footballDataPeriods(doc,from,to,now){
  }
  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
+// Keep external match IDs, league and calendar separate from module 01.
+function openLigaPeriods(doc,league,from,to){
+ if(doc?.schema!==1||doc.sport!=='football'||doc.provider!=='OpenLigaDB'||doc.kind!=='scores'||doc.id!=='openligadb-'+league||!Array.isArray(doc.rows)||doc.rows.length>3000)throw Error('แฟ้มลีกไม่ตรงกับที่เลือก');
+ const out=[],ids=new Set(),pairs=new Set();
+ for(const r of doc.rows){
+  if(!Array.isArray(r)||r.length!==9)throw Error('โครงสร้างสกอร์ไม่ตรง');
+  const [date,a,b,x,y,h,k,id,name]=r;
+  if(!validDate(date)||![x,y,h,k].every(n=>Number.isInteger(n)&&n>=0&&n<100)||h>x||k>y||!norm(a)||!norm(b)||a===b||!norm(name)||!/^\d+$/.test(id))throw Error('ข้อมูลรายครึ่งไม่สมบูรณ์');
+  const key=JSON.stringify([date,...[a,b].sort()]);
+  if(ids.has(id)||pairs.has(key))throw Error('พบคู่หรือรหัสซ้ำ');
+  ids.add(id);pairs.add(key);
+  if(date<from||date>to)continue;
+  const periods=footballVerifiedPeriods([[h,x-h],[k,y-k]],[x,y]);
+  if(periods)out.push({id,provider:doc.provider,league:name,date,footballPeriods:periods,gender:league==='ffb1'?'women':'men',discipline:'teams'});
+ }
+ return out;
+}
 async function loadPeriodResearch(){
  clearPeriodResearch();const token=periodEpoch,sport=$('sport').value,date=$('periodDate').value,count=Number($('periodRange').value);let dates;
  try{dates=periodDateRange(date,count)}catch(e){$('periodStatus').textContent=e.message;return}
  $('periodLoad').disabled=true;$('periodCancel').disabled=false;$('periodStatus').textContent='กำลังโหลดคลังคะแนนรายช่วง…';
  try{
  const active=()=>token===periodEpoch;
+ const choice=$('periodFootballSource').value;
+ const leagues=['bl1','bl2','bl3','ffb1','pl','ucl'];
+ if(sport==='football'&&(choice==='openliga'||leagues.includes(choice))){
+  const keys=choice==='openliga'?leagues:[choice];
+  const docs=await Promise.all(keys.map(k=>get('research-data/openligadb-'+k+'.json.gz')));
+  if(!active())return;
+  const list=docs.flatMap((doc,i)=>openLigaPeriods(doc,keys[i],dates[0],date));
+  if(new Set(list.map(r=>r.id)).size!==list.length)throw Error('พบรหัสข้ามลีกซ้ำ');
+  applyPeriodRows(sport,list,dates[0],date,'OpenLigaDB · www.openligadb.de · ODbL 1.0 · '+keys.length+' รายการ · ครึ่งหลังคำนวณจากสกอร์ 90 นาทีลบครึ่งแรก · แยกจากคลังหลัก',true);
+  return;
+ }
  if(sport==='football'&&$('periodFootballSource').value==='backup'){
   const doc=await get('football-data-matches.json');
   if(!active())return;
@@ -3228,7 +3265,7 @@ async function loadPeriodResearch(){
  }catch(e){if(token===periodEpoch)$('periodStatus').textContent='โหลดไม่สำเร็จ · '+e.message}finally{if(token===periodEpoch){$('periodLoad').disabled=false;$('periodCancel').disabled=true}}
 }
 $('periodDate').value=day(Date.parse(today)-86400000);$('periodDate').max=$('periodDate').value;$('periodFootballSource').onchange=clearPeriodResearch;$('periodDate').onchange=clearPeriodResearch;$('periodRange').onchange=clearPeriodResearch;$('periodLoad').onclick=loadPeriodResearch;$('periodCancel').onclick=()=>{clearPeriodResearch();$('periodStatus').textContent='ยกเลิกการโหลดแล้ว · ไม่แสดงข้อมูลบางส่วน'};
-$('periodCsv').onclick=()=>{if(!periodExport.length)return;const cell=v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replace(/"/g,'""')+'"';const rows=[['sport','date','match_id','provider','gender','discipline','league','source_period','score_a','score_b'],...periodExport];const url=URL.createObjectURL(new Blob(['\uFEFF',rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=el('a');a.href=url;a.download='rallybook-period-scores.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('periodCsv').onclick=()=>{if(!periodExport.length)return;const cell=v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replace(/"/g,'""')+'"';const rows=[['sport','date','match_id','provider','gender','discipline','league','source_period','score_a','score_b'],...periodExport];if(periodExport.some(r=>r[3]==='OpenLigaDB'))for(const [i,r] of rows.entries())r.push(i?'OpenLigaDB https://www.openligadb.de/ · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ · derived halves':'attribution');const url=URL.createObjectURL(new Blob(['\uFEFF',rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=el('a');a.href=url;a.download='rallybook-period-scores.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 
 
 function periodDistributionGroups(rows){
@@ -6780,7 +6817,13 @@ window.ResearchWorkspace?.init({
   }
  }
 });
-const q=new URLSearchParams(location.search);restoreResearchPref(q);syncTennisHistoryRange();db59IntegrationVisibility();drawAutoImport();load();
+const q=new URLSearchParams(location.search);restoreResearchPref(q);syncTennisHistoryRange();db59IntegrationVisibility();drawAutoImport();load().then(()=>{
+ if($('sport').value==='football'&&location.hash==='#research-module-26'&&['bl1','bl2','bl3','ffb1','pl','ucl'].includes(q.get('league'))&&$('periodFootballSource').value==='history'){
+  $('periodFootballSource').value=q.get('league');
+  $('periodRange').value='365';
+  loadPeriodResearch();
+ }
+});
 })();
 </script><script>(()=>{const select=document.getElementById("sport");const cards=[...document.querySelectorAll("[data-research-sport]")];const status=document.getElementById("research-active-sport");if(!select||!status)return;function sync(){for(const a of cards){if(a.dataset.researchSport===select.value)a.setAttribute("aria-current","true");else a.removeAttribute("aria-current")}status.textContent="กีฬาที่เลือก: "+select.options[select.selectedIndex].text+" · ตรวจสถานะการโหลดจริงในหัวข้อ 01"}select.addEventListener("change",sync);sync()})();</script><script>(()=>{'use strict';
 function mountResearchMenu(){
