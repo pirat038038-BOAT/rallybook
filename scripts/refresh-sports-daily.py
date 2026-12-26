@@ -1641,6 +1641,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  reports['basketball']=BASKETBALL_WINDOW['local_reports'](reports['basketball'],basketball_days)
  if basketball_ahead:
   BASKETBALL_WINDOW['refresh_standings'](results['basketball'],today,context_state,get,CONTEXT,deadline)
+  if time.monotonic()<deadline:
+   markets=runpy.run_path(str(ROOT/'scripts/basketball-espn-moneyline.py'))
+   public=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'))
+   prices=markets['refresh'](results['basketball'],basketball_events,dt.datetime.now(TZ),public,deadline)
+   print('Basketball verified ESPN current moneylines',prices,flush=True)
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Preserve the delivery failure even when the authorized local export
