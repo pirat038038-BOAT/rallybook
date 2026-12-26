@@ -90,3 +90,53 @@ assert.equal(withPrior(adjacent).form.previous[0],adjacent);
 assert.equal(withPrior({...adjacent,sourceTeamId:native.bId}).form.previous,undefined);
 assert.equal(withPrior({...adjacent,currentLeagueSlug:'eng.5'}).form.previous,undefined);
 console.log('PASS daily team records, 10 fields, 25 columns, attribution and ordered identity');
+
+// An open, unpinned page tracks Bangkok today, even after device sleep.
+let wall=Date.parse('2026-12-31T16:59:59Z');
+const clock=S.footballDayClock(null,()=>wall);
+assert.equal(clock.read(),'2026-12-31');
+assert.equal(clock.delay(),1050);
+assert.equal(clock.due(),false);
+const timers=new Map(),listeners={},loads=[],input={},button={setAttribute(k,v){this[k]=v}};
+let timerId=0;
+c.setTimeout=(fn,delay)=>{timers.set(++timerId,{fn,delay});return timerId};
+c.clearTimeout=id=>timers.delete(id);
+c.document={hidden:false,addEventListener:(event,f)=>{listeners[event]=f}};
+c.window.addEventListener=c.document.addEventListener;
+const refresh=S.followFootballDays(clock,input,button,()=>loads.push(input.value));
+refresh();
+assert.equal(button['aria-pressed'],'true');
+wall+=1050;
+timers.get(timerId).fn();
+assert.equal(input.value,'2027-01-01');
+listeners.pageshow();
+assert.equal(loads.length,2);
+assert.equal(timers.size,1);
+clock.select('2027-01-04');refresh();
+assert.equal(button['aria-pressed'],'false');
+c.document.hidden=true;listeners.visibilitychange();
+assert.equal(timers.size,0);
+wall+=86400000;
+c.document.hidden=false;listeners.visibilitychange();
+assert.equal(input.value,'2027-01-04');
+clock.select(null);refresh();
+assert.equal(input.value,'2027-01-02');
+wall+=86400000;listeners.pageshow();
+assert.equal(input.value,'2027-01-03');
+assert.equal(S.footballDayClock('2026-02-30',()=>wall).read(),'2027-01-03');
+assert.equal(S.footballDayClock('2026-12-31',()=>wall).read(),'2026-12-31');
+wall+=119999;
+assert.equal(clock.due(),false);
+wall++;
+assert.equal(clock.due(),true);
+assert.match(S.dateStrip({dates:{}},'2027-01-03','football'),/รอข้อมูล/);
+const extraRow={...fixture,id:'mo-football-78-a1',sourceMatchId:'78',provider:'MoviOdds',supplemental:true,
+ sourceSignature:{home:fixture.a,away:fixture.b,league:fixture.competition,kickoffUtc:fixture.start}};
+const dated={sport:'football',date:fixture.date,supplementalOnly:true,matches:[extraRow]};
+assert.equal(S.footballSupplementalRows(dated,fixture.date).length,1);
+for(const change of [{date:'2026-12-25'},{sport:'basketball'},{supplementalOnly:false},
+ {matches:[extraRow,extraRow]},{matches:[{...extraRow,a:'wrong team'}]},{matches:[null]}]){
+ assert.equal(S.footballSupplementalRows({...dated,...change},fixture.date).length,0);
+}
+assert.match(S.footballUpdateText({awaitingPrimary:true,date:fixture.date}),/รอตารางหลัก.*2026-12-26/);
+console.log('PASS Bangkok midnight, explicit dates, wake, two-minute refresh and supplemental identity');

@@ -98,6 +98,48 @@ assert report['sports']['volleyball'][day]['withheld'] == 1
 assert report['sports']['basketball'][day]['withheld'] == 1
 
 
+def test_football_day_health():
+    row = game('espn-football-42', day, observed)
+    saved = dict(game('scores24-football-99', day, previous), provider='Scores24', a='C', b='D')
+    old = dict(sport='football', date=day, attemptedAt=previous, matches=[saved],
+               providerCounts={'ESPN': 88}, sourceHealth=[{'date':tomorrow}], errors=[{'date':tomorrow}],
+               hourlyMetadataRecovery={'stale':True}, hourlyCrossMetadataRecovery={'stale':True})
+    candidate = dict(old, attemptedAt=observed, connectionStatus='ok', matches=[row])
+    espn = dict(date=day, provider='ESPN', feed='soccer/all', status='ok', checkedAt=observed,
+                source='https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=20261217&limit=1000',
+                accepted=2, eventStarts={row['id']:row['start'],'espn-football-43':tomorrow+'T00:15:00+07:00'},
+                footballFinals={'secret': 'transient'}, rejected=[{'error':'secret'}])
+    beta = dict(date=day, provider='Betapilive', status='failed', source=None,
+                error='Conservative source request budget reached; deferred to next hour')
+    failed = dict(date=day, provider='Scores24', status='failed', error='secret upstream message',
+                  source='https://scores24.live/en/soccer/'+day)
+    other = [dict(failed, **patch) for patch in (
+        {'date':tomorrow}, {'checkedAt':previous}, {'retainedObservation':True}, {'scope':'detail'},
+        {'source':'https://scores24.live/en/soccer/'+tomorrow})]
+    meta = dict(lastAttemptAt=observed, dates={day:dict(matches=1,checkedAt=observed)},
+                sources=[espn,beta,failed,*other])
+    history = dict(sport='football', matches=[], lookup={})
+    doc, entry, _, sources, _ = MODULE['merge_day']('football',day,now,old,candidate,meta,history)
+    assert doc['providerCounts'] == {'ESPN':1,'Scores24':1}
+    assert entry['connectionStatus'] == doc['connectionStatus'] == 'partial'
+    assert not {'hourlyMetadataRecovery','hourlyCrossMetadataRecovery'} & doc.keys()
+    assert [r['status'] for r in doc['sourceHealth']] == ['ok','deferred','failed']
+    assert doc['sourceHealth'][0]['reportedRows'] == 1 and doc['errors'] == doc['sourceHealth'][1:]
+    assert all(r['date']==day and r['checkedAt']==observed for r in doc['sourceHealth'])
+    assert sources[0]['eventStarts'] == espn['eventStarts'] and 'eventStarts' not in json.dumps(doc)
+    assert 'secret' not in json.dumps([doc,sources]) and 'footballFinals' in espn
+    pages = dict(beta, source='https://stats.betapilive.com/football/'+day, status='partial',
+                 matches=3, pageProofs=[dict(checkedAt=observed)], errors=[{'error':'secret'}])
+    reports, health = MODULE['football_day_health'](
+        [pages,dict(pages,pageProofs=[dict(checkedAt=previous)])],day,observed,now)
+    assert len(health)==1 and health[0]['reportedRows']==3 and health[0]['status']=='partial'
+    assert 'pageProofs' not in json.dumps([reports,health]) and 'secret' not in json.dumps(reports)
+
+
+test_football_day_health()
+print('PASS football merged provider totals, day-bound compact receipts and deferred versus failed')
+
+
 def football_week(offset, *, source_patch=None, row_patch=None, slot_patch=None, attempt=observed,
                   isolated=False, next_day=False, duplicate=False):
     date = (now.date()+dt.timedelta(days=offset)).isoformat()
@@ -427,6 +469,9 @@ def test_hourly_form():
         board = {'matches':[fixture], 'sport':'football', 'date':day}
         return MODULE['recover_form']('football', board, prior or {'matches':{}}, history, {}, now)
     doc, metrics = project([past])
+    seasons = {fixture['id']: {'ids':['1','2'], 'start':fixture['start'], 'sides':[None,None]}}
+    preserved, extra = project([past], {'matches':{}, 'footballTeamSeasons':seasons})
+    assert preserved == {**doc, 'footballTeamSeasons':seasons} and extra == metrics
     assert metrics['archiveSides'] == 2
     item = doc['matches'][fixture['id']]
     assert item['records'] == [[0,0,1], [1,0,0]]

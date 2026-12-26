@@ -103,7 +103,7 @@ def receipt(report, day):
 
 def football_source(report, day, stamp):
     """Bind an upcoming receipt to the exact football board collected in this run."""
-    if (report.get('date') != day or report.get('retainedObservation')
+    if (report.get('date') != day or report.get('retainedObservation') or 'sourceBoardDate' in report
             or report.get('scope', 'board') != 'board' or report.get('checkedAt', stamp) != stamp):
         return False
     provider = report.get('provider')
@@ -112,12 +112,16 @@ def football_source(report, day, stamp):
                     '?dates=' + day.replace('-', '') + '&limit=1000')
         if report.get('feed') != 'soccer/all' or report.get('source') != expected:
             return False
-        if report.get('status') == 'failed':
+        if report.get('status') in ('failed', 'deferred'):
             return True
         starts = report.get('eventStarts')
         # Duplicate IDs collapse in the collector's map, invalidating the count.
         return (report.get('checkedAt') == stamp and isinstance(starts, dict)
                 and type(report.get('accepted')) is int and len(starts) == report['accepted'])
+    # Page collectors can hit their local budget before constructing a URL.
+    # These dated failures can describe availability but never authorize a row.
+    if report.get('status') in ('failed', 'deferred') and report.get('source') is None:
+        return provider in ('Scores24', 'Betapilive')
     if provider == 'Scores24':
         return report.get('source') == 'https://scores24.live/en/soccer/' + day
     return provider == 'Betapilive' and report.get('source') == 'https://stats.betapilive.com/football/' + day
@@ -144,6 +148,52 @@ def football_reports(meta, day, stamp):
                                     footballFinals={k:v for k,v in finals.items() if k in starts}
                                     if isinstance(finals, dict) else {}))
     return reports
+
+
+def football_day_health(reports, day, stamp, now):
+    """Project exact collector receipts. Keep event IDs only in the index for the schedule gate."""
+    sources, health = [], []
+    for r in reports:
+        provider, status = r['provider'], r.get('status')
+        if status not in ('ok', 'partial', 'failed', 'deferred'):
+            continue
+        item = dict(provider=provider, date=day, status=status, checkedAt=stamp)
+        if r.get('source'):
+            item['source'] = r['source']
+        if provider == 'ESPN':
+            item['feed'] = 'soccer/all'
+            if 'sourceBoardDate' in r:
+                item['sourceBoardDate'] = r['sourceBoardDate']
+        if status in ('ok', 'partial'):
+            verified = receipt(r, day)
+            if not verified:
+                continue
+            if provider == 'Betapilive':
+                # Football page stamps may predate this run when a cached page was used.
+                pages = r.get('pageProofs')
+                if not isinstance(pages, list) or not pages or any(
+                        not isinstance(p, dict) or p.get('retainedObservation')
+                        or not (checked := instant(p.get('checkedAt')))
+                        or not instant(stamp) <= checked <= now for p in pages):
+                    continue
+            count = verified[1]
+            summary = dict(item)
+            item['accepted' if provider == 'ESPN' else 'matches'] = count
+            if provider == 'ESPN':
+                item['eventStarts'] = r['eventStarts']
+                count = sum(1 for value in r['eventStarts'].values()
+                            if (kick := instant(value)) and kick.astimezone(TZ).date().isoformat() == day)
+            summary['reportedRows'] = count
+        else:
+            if status == 'deferred' or str(r.get('error', '')).startswith((
+                    'Conservative source request budget reached', 'Source frequency limit; retry after ',
+                    'Source returned HTTP 429; respecting Retry-After',
+                    'Deferred to next hourly update: time budget reached', 'Page deferred to next hourly update')):
+                item.update(status='deferred', reason='request_budget_or_backoff')
+            summary = dict(item)
+        sources.append(item)
+        health.append(summary)
+    return sources, health
 
 
 def football_rotation(meta, saved, today, now):
@@ -663,7 +713,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     reports = [r for r in meta.get('sources', []) if isinstance(r, dict) and r.get('date') == day]
     future = sport == 'football' and day >= (now.astimezone(TZ).date() + dt.timedelta(days=2)).isoformat()
     past = sport == 'football' and day < now.astimezone(TZ).date().isoformat()
-    if future or past:
+    if sport == 'football' and (future or past or 'lastAttemptAt' in meta):
         if stamp != meta.get('lastAttemptAt'):
             raise ValueError('stale_football_attempt')
         if past and (now.astimezone(TZ).date() - dt.date.fromisoformat(day)).days > 2:
@@ -671,9 +721,6 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         reports = football_reports(meta, day, stamp)
         if day > (now.astimezone(TZ).date() + dt.timedelta(days=7)).isoformat():
             reports = [r for r in reports if r['provider'] == 'ESPN']
-    elif sport == 'football' and stamp == meta.get('lastAttemptAt'):
-        # The previous ESPN board sometimes carries all of today's early kickoffs.
-        reports.extend(r for r in football_reports(meta, day, stamp) if r.get('sourceBoardDate'))
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     if sport not in ('basketball', 'badminton'):
@@ -881,8 +928,18 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
     if sport == 'football':
-        # Native proofs are transient collector inputs, not a second public archive.
-        reports = [{k:v for k,v in r.items() if k != 'footballFinals'} for r in reports]
+        reports, health = football_day_health(reports if stamp == meta.get('lastAttemptAt') else [], day, stamp, now)
+        doc['providerCounts'] = {p: sum(r['provider'] == p for r in doc['matches'])
+                                 for p in sorted({r['provider'] for r in doc['matches']})}
+        doc['sourceHealth'] = health
+        doc['errors'] = [r for r in health if r['status'] != 'ok']
+        doc['recoveredFieldEvidenceCounts'] = {
+            k: sum(bool(r.get(k)) and k in (r.get('fieldEvidence') or {}) and not r.get('sourceConflicts')
+                   for r in doc['matches']) for k in FOOTBALL_RULES['FIELDS']}
+        for key in ('hourlyMetadataRecovery', 'hourlyCrossMetadataRecovery'):
+            doc.pop(key, None)
+        if not health or doc['errors']:
+            doc['connectionStatus'] = merged_entry['connectionStatus'] = 'partial'
         if past:
             doc['connectionStatus'] = merged_entry['connectionStatus'] = 'partial'
             doc['coverage'] = 'Verified prior-day football finals only. Other observations retained.'
@@ -1088,6 +1145,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                     if price_context:
                         outcome['historicalClosingPairs'] = BASKETBALL_CLOSE['apply'](
                             doc['matches'], dt.datetime.now(TZ), price_context)
+                if sport == 'football' and day == str(today):
+                    new_meta.update(connectionStatus=doc['connectionStatus'], coverage=doc['coverage'])
                 if sport == 'basketball' and basketball_tables and not past_basketball:
                     outcome['scores24UpdatedSides'] = BASKETBALL_SCORES24['apply'](doc['matches'], basketball_tables, now)
                 if sport == 'basketball' and not past_basketball:

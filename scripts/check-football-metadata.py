@@ -143,6 +143,50 @@ assert 'time' not in bad_prior['fieldEvidence'] and 'country' not in bad_prior['
 
 # Reuse exactly one ESPN future board request, without altering other jobs.
 import datetime as dt
+from concurrent.futures import Future
+
+
+def test_early_football():
+    class Pool:
+        def __init__(self):
+            self.submitted = []
+        def submit(self, fetch, job):
+            self.submitted.append(job)
+            future = Future()
+            future.set_result(fetch(job))
+            return future
+        def map(self, fetch, jobs):
+            self.later = list(jobs)
+            return map(fetch, self.later)
+
+    today = dt.date(2027, 1, 1)
+    current = [('beta', sport, None, None, today) for sport in M['FEEDS']]
+    # A prioritized existing badminton fallback keeps its early slot.
+    early = [('ai', sport, None, None, None) for sport in ('football','basketball','volleyball')]
+    early.append(('scores24','badminton',None,None,today))
+    tomorrow = ('beta','badminton',None,None,today+dt.timedelta(days=1))
+    def espn(offset):
+        return ('espn','football','soccer/all','Football',today+dt.timedelta(days=offset))
+    scores = ('scores24','football',None,None,today)
+    rest = [('ai','badminton',None,None,None), scores, espn(0), tomorrow, espn(1), espn(-1), espn(-2)]
+    jobs = current + early + rest
+    for hour in (None, 0, 1, 2, 3):
+        pool = Pool()
+        results = list(M['current_beta_wave'](jobs, today, lambda j:j, pool, rotation=hour))
+        if hour is None:
+            assert pool.submitted == current + early and pool.later == rest and results == jobs
+            continue
+        beta = current[hour:] + current[:hour]
+        if hour % 2 == 0:
+            beta = [current[-1], tomorrow] + [j for j in beta if j != current[-1]]
+        assert pool.submitted == early + [scores, espn(0), espn(-1)] + beta
+        assert results == beta + early + [j for j in rest if j not in beta]
+        assert sorted(map(str,pool.submitted + pool.later)) == sorted(map(str,jobs))
+
+
+test_early_football()
+print('PASS existing football requests start early, retaining Beta rotation, merge order and request count')
+
 day=dt.date(2026,12,2);stamp=dt.datetime(2026,12,2,13,30,tzinfo=dt.timezone.utc)
 jobs=[('espn','football','soccer/all','Football',day+dt.timedelta(days=i)) for i in range(3)]
 jobs += [('scores24','football',None,None,day+dt.timedelta(days=2)),('espn','basketball','basketball/nba','NBA',day+dt.timedelta(days=2))]
@@ -200,6 +244,44 @@ print('PASS football upcoming ESPN rotation, fixed request count, date evidence,
 deep_old={}
 def note(obs,observed_day,scan_day,ts,status='ok'):
  return M['football_upcoming_observations'](obs,[{'provider':'ESPN','feed':'soccer/all','date':observed_day.isoformat(),'status':status,'accepted':2}],scan_day,ts.isoformat())
+
+
+def test_football_week_rollover():
+    today = dt.date(2026,12,26)
+    midnight = dt.datetime(2026,12,25,17,tzinfo=dt.timezone.utc)
+    week = [today+dt.timedelta(days=n) for n in range(2,8)]
+    queue = [('espn','football','soccer/all','Football',today+dt.timedelta(days=i)) for i in range(3)]
+    seen = {}
+    for date in week:
+        seen = note(seen,date,today-dt.timedelta(days=1),midnight-dt.timedelta(seconds=1))
+    # Yesterday's D+8 observation is one second old, but the new D+7
+    # has never been tried inside the Bangkok week. Do not skip it.
+    def select(observations):
+        return M['football_upcoming_jobs'](queue,today,2,midnight,observations)[1]
+    assert select(seen) == week[-1]
+    attempted = note(seen,week[-1],today,midnight,'failed')
+    assert select(attempted) == today+dt.timedelta(days=14)
+    for offset in (14,30):
+        seen = note(seen,today+dt.timedelta(days=offset),today,midnight)
+    assert select(seen) == week[-1]
+    assert select(note(seen,week[-1],today,midnight)) == today+dt.timedelta(days=60)
+
+    # Exercise two actual daily rollovers with the single hourly slot.
+    seen, sampled = {}, set()
+    for hour in range(48):
+        now = dt.datetime(2026,12,31,tzinfo=M['TZ']) + dt.timedelta(hours=hour)
+        anchor = now.date()
+        jobs = [(*j[:4],anchor+dt.timedelta(days=i)) for i,j in enumerate(queue)]
+        planned, selected = M['football_upcoming_jobs'](jobs,anchor,2,now,seen)
+        assert len(planned) == 3 and planned[:2] == jobs[:2]
+        seen = note(seen,selected,anchor,now)
+        sampled.add((selected-anchor).days)
+    assert {2,3,4,5,6,7,14,30,60,90} <= sampled
+
+
+test_football_week_rollover()
+print('PASS Bangkok week rollover takes priority without freezing distant milestones on failure')
+
 for n in [2,3,4,5,6,7,14,30]:
  deep_old=note(deep_old,day+dt.timedelta(days=n),day,stamp)
 plan,first=M['football_upcoming_jobs'](jobs,day,2,stamp,deep_old)

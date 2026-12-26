@@ -1171,16 +1171,20 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None,mi
    t=dt.datetime.fromisoformat(old[day.isoformat()][field].replace('Z','+00:00'))
    return t.timestamp() if t.tzinfo and t<=now else float('-inf')
   except (KeyError,TypeError,ValueError,AttributeError,OverflowError):return float('-inf')
- # Keep the near week current first. Once every near board has been tried,
- # spend at most one rotating slot per four hours on a more distant board.
+ # A distant observation can be weeks old by the time the date enters
+ # D+2..D+7. Give every date an attempt inside that Bangkok window before
+ # the next distant slot. Count failed attempts too so a single outage
+ # cannot keep the longer rotation from progressing.
  distant=[today+dt.timedelta(days=n) for n in (14,30,*range(8,14),*range(15,30))]
  near_attempts=[attempted(day) for day in candidates]
- # Once the near week and both existing milestones have usable observations,
- # use at most one of the existing slots per 24 h to sample D+60 or D+90.
+ near_ready=all(t>=dt.datetime.combine(day-dt.timedelta(days=7),dt.time.min,TZ).timestamp()
+                for day,t in zip(candidates,near_attempts))
+ # A recently attempted near week and usable observations at both milestones
+ # allow at most one of the existing slots per 24 h to sample D+60 or D+90.
  # Yesterday's D+60 becomes today's D+59, so consult actual sampled dates.
  deep=[today+dt.timedelta(days=n) for n in (60,90)]
  prior_deep=[today+dt.timedelta(days=n) for n in range(31,121)]
- deep_due=(min(near_attempts)>=now.timestamp()-12*3600
+ deep_due=(near_ready and min(near_attempts)>=now.timestamp()-12*3600
            and all(attempted(day,'lastUsableAt')!=float('-inf') for day in distant[:2])
            and max(map(attempted,prior_deep))<=now.timestamp()-24*3600)
  if deep_due:
@@ -1195,7 +1199,7 @@ def football_upcoming_jobs(jobs,today,ahead,now,observations=None,demand=None,mi
   if far and all(last_milestone(d)>=now.timestamp()-7*86400 for d in deep):
    candidates=[min(far,key=lambda d:(attempted(d),-demand[d],d))]
   else:candidates=[min(deep,key=last_milestone)]
- elif all(t!=float('-inf') for t in near_attempts) and max(map(attempted,distant))<=now.timestamp()-4*3600:
+ elif near_ready and max(map(attempted,distant))<=now.timestamp()-4*3600:
   candidates=distant
  # Keep oldest-attempt priority and milestone guarantees. Only break ties
  # among equally due ordinary dates by verified unresolved source counts.
@@ -1533,6 +1537,7 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
  early=[j for j in rest if j[0]!='beta'][:max(0,8-len(current))]
  remaining=list(rest)
  for job in early:remaining.remove(job)
+ football_futures={}
  if rotation is None:
   # Compatibility for callers that do not supply an observation hour.
   wave=[pool.submit(fetch,j) for j in current]
@@ -1551,12 +1556,22 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
     ordered=priority+tomorrow+[j for j in ordered if j not in priority]
     for j in tomorrow:remaining.remove(j)
   independent=[pool.submit(fetch,j) for j in early]
+  # Only one Beta board runs at a time. Start existing football requests
+  # in the three spare workers without delaying other early jobs. The UTC
+  # scoreboard for yesterday can contain this morning's Bangkok kickoffs.
+  # Remember positions so merge order and the number of requests stay fixed.
+  for i,j in enumerate(remaining):
+   if len(independent)+len(football_futures)>=7:break
+   if ((j[:3]==('espn','football','soccer/all') and j[4] is not None and (today-j[4]).days in (0,1))
+       or (j[:2]==('scores24','football') and j[4]==today)):
+    football_futures[i]=pool.submit(fetch,j)
   for job in ordered:yield pool.submit(fetch,job).result()
  # Submit remaining original work after all current boards, even when
  # independent early jobs are still running.
- later=pool.map(fetch,remaining)
+ later=iter(pool.map(fetch,[j for i,j in enumerate(remaining) if i not in football_futures]))
  for future in independent:yield future.result()
- yield from later
+ for i in range(len(remaining)):
+  yield football_futures[i].result() if i in football_futures else next(later)
 
 def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
