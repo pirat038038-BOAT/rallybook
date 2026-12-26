@@ -120,9 +120,17 @@ function fieldParts(spec,cell){
 function expandDaily(schema,cells,values,excel){
  return schema.flatMap(spec=>spec.date?(excel?dailyExcelCells(cells[spec.i]):dailyParts(cells[spec.i])):spec.keys?fieldParts(spec,cells[spec.i]):[values[spec.i]]);
 }
+// Expanded match details may contain their own tables. Keep each fixture once.
+function dailyTables(tables){
+ const selected=new Set(tables);
+ return [...selected].filter(table=>{
+  const owner=table.parentElement?.closest?.('table.sports-table,table.daily-table');
+  return !owner||!selected.has(owner);
+ });
+}
 function dailyCSV(tables){
  const groups=[];
- for(const table of tables){
+ for(const table of dailyTables(tables)){
   const trs=[...table.rows],head=trs.shift();if(!head)continue;
   const headers=[...head.cells].map(text),schema=dailySchema(table,headers);
   groups.push({headers:schema.flatMap(s=>s.headers),rows:trs.filter(r=>!r.closest('thead')).map(r=>{
@@ -142,7 +150,7 @@ function fromTable(table,i){if(table.classList.contains('set-ledger')&&window.Ra
 const schema=dailySchema(table,headers),exportHeaders=schema.flatMap(s=>s.headers);
 const extra=[];headers.forEach((h,x)=>{if((body.some(r=>r[x]?.classList.contains('odds'))||/อันดับ|อายุ/.test(h)))extra.push({x,kind:'detail',title:h+' · รายละเอียด'});if(body.some(r=>r[x]?.querySelector('a[href]')))extra.push({x,kind:'links',title:h+' · ลิงก์อ้างอิง'})});
 const rows=[exportHeaders.concat(extra.map(e=>e.title)),...body.map(cells=>{const values=headers.map((_,x)=>{const c=cells[x];if(!c)return '';const odds=c.classList.contains('odds'),v=odds?text(c.querySelector('strong')||c):text(c),rank=/อันดับ/.test(headers[x])&&/^#(\d+)/.exec(v),age=/อายุ/.test(headers[x])&&/^(\d+)\s*ปี/.exec(v),n=rank?Number(rank[1]):age?Number(age[1]):/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):v;return {value:n,style:odds?(c.classList.contains('odds-won')?4:c.classList.contains('odds-lost')?5:3):c.classList.contains('win')?6:c.classList.contains('loss')?7:0}});return expandDaily(schema,cells,values,true).concat(extra.map(e=>{const c=cells[e.x];if(!c)return '';if(e.kind==='links')return [...new Set([...c.querySelectorAll('a[href]')].map(a=>a.href))].join('\n');const primary=c.querySelector('strong');return primary?text(c).replace(text(primary),'').trim():text(c)}))})];return {name:sheetName(table,i),rows}}
-function collect(target){const root=document.querySelector(target);if(!root)throw Error('ไม่พบตารางข้อมูล');const summary=root.querySelector('#summary,#men-summary');if(summary&&text(summary).includes('กำลังโหลด'))throw Error('กำลังโหลดข้อมูล กรุณารอสักครู่');const tables=[...root.querySelectorAll('table')].filter(visible),sheets=tables.map(fromTable).filter(Boolean);if(!sheets.length)throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');const section=root.closest('section[id]')||root,meta=[['รายการ','ข้อมูล'],['ส่งออกเมื่อ (เวลาไทย)',new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'medium'}).format(new Date())],['หน้าอ้างอิง',location.href],['ขอบเขต','เฉพาะตารางที่แสดง ตามผู้เล่น ตัวกรอง และลำดับที่เลือก ไม่รวมรูปกราฟ'],['หมายเหตุ','ช่องที่ยังไม่พบข้อมูลยืนยันคงข้อความเดิม ราคาเป็นตัวเลขเมื่อมีข้อมูล; สกอร์และอันดับเก็บคำอธิบายตามหน้าจอ']];for(const e of section.querySelectorAll('select,input:not([type="checkbox"]):not([type="button"])'))if(visible(e)&&e.value&&(e.type!=='radio'||e.checked)){const label=section.querySelector(`label[for="${e.id}"]`)||e.closest('label');meta.push([label?text(label).split('\n')[0]:e.getAttribute('aria-label')||e.id,e.tagName==='SELECT'?e.selectedOptions[0]?.textContent||e.value:e.value])}const selected=[...section.querySelectorAll('#event-list input:checked:not([data-tournament-master])')].map(e=>{
+function collect(target){const root=document.querySelector(target);if(!root)throw Error('ไม่พบตารางข้อมูล');const summary=root.querySelector('#summary,#men-summary');if(summary&&text(summary).includes('กำลังโหลด'))throw Error('กำลังโหลดข้อมูล กรุณารอสักครู่');const tables=dailyTables([...root.querySelectorAll('table')].filter(visible)),sheets=tables.map(fromTable).filter(Boolean);if(!sheets.length)throw Error('ไม่มีข้อมูลตามตัวกรองที่เลือกให้ส่งออก');const section=root.closest('section[id]')||root,meta=[['รายการ','ข้อมูล'],['ส่งออกเมื่อ (เวลาไทย)',new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'medium'}).format(new Date())],['หน้าอ้างอิง',location.href],['ขอบเขต','เฉพาะตารางที่แสดง ตามผู้เล่น ตัวกรอง และลำดับที่เลือก ไม่รวมรูปกราฟ'],['หมายเหตุ','ช่องที่ยังไม่พบข้อมูลยืนยันคงข้อความเดิม ราคาเป็นตัวเลขเมื่อมีข้อมูล; สกอร์และอันดับเก็บคำอธิบายตามหน้าจอ']];for(const e of section.querySelectorAll('select,input:not([type="checkbox"]):not([type="button"])'))if(visible(e)&&e.value&&(e.type!=='radio'||e.checked)){const label=section.querySelector(`label[for="${e.id}"]`)||e.closest('label');meta.push([label?text(label).split('\n')[0]:e.getAttribute('aria-label')||e.id,e.tagName==='SELECT'?e.selectedOptions[0]?.textContent||e.value:e.value])}const selected=[...section.querySelectorAll('#event-list input:checked:not([data-tournament-master])')].map(e=>{
  const title=e.closest('[data-tournament-row]')?.querySelector('[data-view-tournament]')||e.closest('label');
  return title?text(title):e.getAttribute('aria-label')||'';
 }).filter(Boolean);if(selected.length)meta.push(['ทัวร์นาเมนต์ที่เลือก',selected.join('\n')]);return [{name:'ข้อมูลการส่งออก',rows:meta,filter:false},...sheets]}
