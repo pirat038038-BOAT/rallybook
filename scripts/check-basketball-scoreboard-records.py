@@ -48,6 +48,33 @@ class Scoreboard(unittest.TestCase):
                 self.assertEqual(side['checkedAt'], row['checkedAt'])
                 self.assertEqual(side['source'], row['source'])
 
+    def test_explicit_event_stage(self):
+        row, event = fixture()
+        for person in event['competitions'][0]['competitors']:
+            person.pop('records')
+        apply_records(row, event)
+        self.assertEqual(row['round'], 'Regular Season')
+        proof = row['fieldEvidence']['round']
+        self.assertEqual(proof['basis'], 'explicit_espn_event_stage')
+        self.assertEqual(proof['sourceMatchId'], row['id'])
+        self.assertEqual(proof['sourceTeamIds'], [row['aId'], row['bId']])
+        self.assertEqual(proof['checkedAt'], row['checkedAt'])
+        self.assertEqual(proof['source'], row['source'])
+
+    def test_stage_ambiguity_and_existing_round(self):
+        for edit in (lambda r,e: e['season'].pop('slug'),
+                     lambda r,e: e['season'].update(slug='post-season'),
+                     lambda r,e: e['competitions'][0].update(series={'title':'Series 1'}),
+                     lambda r,e: r.update(roundConflict=True),
+                     lambda r,e: r.update(round='Round 12', fieldEvidence={'round':{'basis':'exact_round'}})):
+            row, event = fixture()
+            edit(row, event)
+            before = deepcopy(row)
+            apply_records(row, event)
+            self.assertEqual(row.get('round'), before.get('round'))
+            self.assertEqual(row.get('fieldEvidence', {}).get('round'),
+                             before.get('fieldEvidence', {}).get('round'))
+
     def test_actual_daily_columns(self):
         row, event = fixture()
         apply_records(row, event)
@@ -57,9 +84,11 @@ const c={window:{},Intl,Date,Set,URL,URLSearchParams};vm.createContext(c);
 for(const f of ['hub-core','sports-daily'])vm.runInContext(fs.readFileSync('dist/'+f+'.js','utf8'),c);
 const S=c.window.RallybookSports,row=JSON.parse(fs.readFileSync(0,'utf8'));
 const headers=S.columns('basketball'), cells=S.rowCells(row,'basketball');
+assert(cells[1].includes('Regular Season'));
 assert(cells[headers.indexOf('Win % ทีมA')].includes('75.00%'));
 assert(cells[headers.indexOf('Win % ทีมB')].includes('0.00%'));
 const missing=Object.fromEntries(S.dailyMissingColumns([row],'basketball').map(f=>[f.name,f.missing]));
+assert.equal(missing['รอบแข่งขัน'],0);
 for(const s of [' A',' B']){
  for(const col of ['Win %','ชนะ','แพ้'])assert.equal(missing[col+s],0);
  assert.equal(missing['อันดับลีก'+s],1);
@@ -88,6 +117,8 @@ for(const s of [' A',' B']){
             row, event = fixture()
             edit(row, event)
             self.assertEqual(apply_records(row, event), 0)
+            self.assertIsNone(row.get('round'))
+            self.assertNotIn('round', row.get('fieldEvidence', {}))
 
     def test_retention_and_transfer(self):
         row, event = fixture()
