@@ -372,3 +372,29 @@ def test_free_results():
     print('PASS: free results at Bangkok midnight, provenance, partial board, paid-provider stop')
 
 test_free_results()
+
+
+def test_tennis_writer_serialization():
+    """Keep shared and standalone writes serialized from checkout through push."""
+    import re
+    workflows = Path(__file__).resolve().parents[1] / '.github' / 'workflows'
+    outer_groups = set()
+    for workflow, job, writer in (
+        ('hourly-tennis-data', 'refresh', 'hourly-sport-recovery.py --tennis-archive-only --apply'),
+        ('tennis-net-daily', 'collect', 'tennis-net-refresh.py'),
+    ):
+        text = (workflows / (workflow + '.yml')).read_text(encoding='utf8')
+        header, jobs = text.split('\njobs:\n', 1)
+        # Independent run queues keep a new trigger from replacing the other
+        # workflow's pending writer. A run must never wait on its own lock.
+        outer = re.search(r'^concurrency:\n  group: (\S+)\n  cancel-in-progress: false$', header, re.M)
+        assert outer and outer[1] != 'tennis-net-source' and outer[1] not in outer_groups, workflow
+        outer_groups.add(outer[1])
+        block = re.split(r'^  [\w-]+:\s*$', jobs.split('  ' + job + ':\n', 1)[1], maxsplit=1, flags=re.M)[0]
+        config, steps = block.split('    steps:\n', 1)
+        assert '    concurrency:\n      group: tennis-net-source\n      cancel-in-progress: false\n' in config, job
+        assert steps.index('uses: actions/checkout@') < steps.index('ref: main') < steps.index(writer)
+    print('PASS: both tennis writers lock before reading latest main and release before publication')
+
+
+test_tennis_writer_serialization()
