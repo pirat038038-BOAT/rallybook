@@ -1,0 +1,120 @@
+/* Research-specific layout. Keep shared Rallybook navigation available. */
+:root{--ink:#102d32;--teal:#006f63;--line:#d8e3e3;--paper:#f3f6f7}
+body.research-workspace{background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,"Noto Sans Thai",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.research-workspace [hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+header{align-items:center;padding:11px 22px;background:#103339;font-size:14px;gap:12px 24px}
+header strong{color:#a8efca;font-size:19px;margin-right:12px}
+header a{text-decoration:none}
+a{color:var(--teal);text-underline-offset:3px}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #1575ce;outline-offset:2px}
+button{background:var(--teal);border-color:var(--teal);font-weight:600}
+button:not(:disabled):hover{background:#004e49}
+input,select{border-color:#bacdcc;color:var(--ink);text-overflow:ellipsis}
+button,select,input,.grid>*,.row>*,details{max-width:100%;min-width:0}
+th{background:#eaf2f2}
+td,th{border-color:#e5eeef}
+tr:hover td{background:#f3f9f9}
+.scroll{max-width:100%;max-height:68vh;overscroll-behavior-x:contain}
+.scroll th{position:sticky;top:0}
+.hint{color:#51666a;font-size:13px}
+main{padding:15px 10px 40px;margin:0 auto}
+main .panel,#rb-sidebar{background:white;border:1px solid var(--line);border-radius:14px}
+main .panel{padding:20px;margin:12px 0}
+main .panel>details{padding:13px 0;margin-top:14px;border-top:1px solid var(--line)}
+summary{font-weight:600}
+body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);display:flex;gap:16px;align-items:start;justify-content:space-between}
+#rb-global-nav>details>summary,body #rb-global-nav .rb-side-toggle{width:auto;background:white;border:none;font-size:13px;margin:0;padding:4px;min-height:28px;color:#28535b}
+#rb-global-nav>details>summary{display:list-item}
+#rb-global-nav>details[open]{flex:1}
+#rb-global-nav .rb-side-toggle{white-space:nowrap}
+#rb-sidebar{margin:15px 0 16px 14px;padding:13px;scrollbar-width:thin}
+#rb-sidebar #research-directory-v3{padding:0;margin:0;border:none}
+#rb-sidebar #research-directory-v3 h2{color:#12383f}
+#rb-sidebar #research-directory-v3 summary{background:#f2f6f7;color:#1e3c43}
+#rb-sidebar #research-directory-v3 .research-quick-links{display:grid;grid-template-columns:1fr 1fr;border:none;margin:0;padding:0}
+#rb-sidebar #research-directory-v3 .research-quick-links a{font-size:13px}
+#research-directory-v3 select{font-size:14px;margin-top:7px;padding:6px;min-height:36px}
+#rb-sidebar #research-directory-v3 a[aria-current=location]{background:#def4ec;color:#065b50;border-color:#087768}
+#research-directory-v3 li a:before{display:inline-block;content:"";border-radius:50%;width:7px;height:7px;margin:0 7px 1px 0;background:#abb8bf}
+#research-directory-v3 li[data-availability=ready] a:before{background:#00805b}
+#rb-sidebar>details:last-child{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.hero{background:#10383e;border-radius:14px;color:#fff;padding:16px 20px 19px}
+.research-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 20px;margin-bottom:12px}
+.research-heading :is(h1,h2,h3){margin:0}
+.research-heading a{font-size:14px;font-weight:600}
+.hero h1{font-size:clamp(23px,2.3vw,32px);letter-spacing:-.035em}
+.hero small{color:#aed9d4}
+.sport-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sport-tabs .research-sport-card{display:grid;grid-template-columns:auto auto;justify-content:center;gap:0 10px;align-items:center;padding:10px 2px;min-height:56px;background:#22494f;border:1px solid #456369;color:white}
+.sport-tabs .research-sport-card[aria-current=true]{background:#acf1c8;outline:none;border-color:#acf1c8;color:#073d35}
+.sport-tabs .research-sport-card:hover{border-color:#acf1c8}
+.sport-tabs svg{grid-row:span 2;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.sport-tabs small{opacity:.84;color:inherit;font-size:11px;line-height:1.15}
+#research-view-v37{padding:10px 16px}
+.research-toolbar{gap:6px 18px;font-size:14px;font-weight:600}
+.research-toolbar>a{text-decoration:none}
+.research-toolbar>a:hover{text-decoration:underline}
+#research-open-menu-v37{min-height:36px;padding:6px 12px}
+#research-options{margin-left:auto;position:relative}
+#research-options>div{position:absolute;top:100%;right:0;padding:18px;background:white;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px #15353823;width:min(310px,82vw);z-index:5}
+#research-options button{width:100%;margin-top:8px}
+#research-view-context{font-size:13px}
+#research-next{background:#fff6e5;color:#734b06;padding:8px 12px;border-radius:6px;margin-top:10px;display:flex;gap:12px;flex-wrap:wrap}
+#research-selection{padding:12px 14px;background:#f3f7f7;border-radius:10px}
+#research-selection h3{margin:0 0 10px}
+#db59Metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.metric{background:#eff5f5;min-width:0}
+.metric b{color:#12383f;font-size:24px}
+#db59Metrics .metric:first-child{background:#dff6e9}
+#db59Metrics .metric:first-child b{color:#006244}
+#db59Metrics small{font-size:14px}
+.research-overview{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin:18px 0}
+.research-overview>div{min-width:0;padding:16px;border:1px solid var(--line);border-radius:12px}
+.research-overview h3{margin:0}
+.research-overview p{margin:8px 0}
+#research-pair{margin-bottom:12px}
+.volume-bars{height:85px;display:flex;gap:3px;align-items:end;margin:16px 0 4px;background:repeating-linear-gradient(#e6eeed 0px 1px,transparent 1px 25%)}
+.volume-bars span{flex:1;max-width:44px;background:#138373;border-radius:3px 3px 0 0;min-height:3px}
+.volume-bars .empty-bar{background:#cdd9da}
+.volume-bars span:hover{background:#de8c39}
+.volume-key{display:flex;justify-content:space-between;font-size:12px;color:#4a6369}
+.research-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.research-tools a{display:flex;align-items:center;gap:10px;border:1px solid var(--line);padding:10px;border-radius:9px;text-decoration:none;font-weight:600}
+.research-tools a:hover{border-color:#158371;background:#f1faf6}
+.research-tools small{color:#567579;background:#eef4f5;padding:4px 7px;border-radius:6px}
+#status[data-archive-state=READY]{border-color:#007858;background:#e7f8ee;color:#114834}
+@media(max-width:1100px){
+ .sport-tabs .research-sport-card{gap:4px;font-size:14px}
+ .sport-tabs svg{width:21px;height:21px}
+}
+@media(max-width:900px){
+ main{padding:10px}
+ body #rb-sidebar{position:relative;float:none;margin:10px;max-height:60vh}
+ .research-overview{gap:10px}
+}
+@media(max-width:720px){
+ header{padding:10px 12px;gap:4px 14px;font-size:13px}
+ body:has(.sport-tabs) header a:nth-of-type(1),header a:nth-of-type(3){display:none}
+ header strong{font-size:16px}
+ #rb-global-nav{flex-wrap:wrap}
+ #rb-global-nav>details[open]{flex-basis:100%}
+ #research-view-v37,main .panel,.hero{padding:12px}
+ .sport-tabs{gap:4px}
+ .sport-tabs .research-sport-card{grid-template-columns:1fr;justify-items:center;font-size:clamp(10px,2.75vw,14px);border-radius:6px;line-height:1.4}
+ .sport-tabs small{display:none}
+ .research-toolbar{gap:4px 12px}
+ #research-view-v37 a,#research-view-v37 button,.research-toolbar{font-size:13px}
+ #research-options{position:static}
+ #research-view-v37{position:relative}
+ #research-options>div{right:4px;top:60px}
+ .research-overview{grid-template-columns:1fr;margin:12px 0}
+ .research-overview>div{padding:12px}
+ #db59Metrics,.research-tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #db59Metrics .metric{padding:10px}
+ .research-tools a{gap:6px;font-size:14px;padding:8px 5px}
+ .volume-bars{gap:2px}
+ .research-workspace h2{font-size:19px}
+ .row button{white-space:normal}
+}

@@ -1,1 +1,139 @@
-<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Research Source Center</title><script src="/runtime-data.js?v=github-20261127"></script><style>body{font:16px system-ui;background:#f2f6f4;color:#173e32;max-width:960px;margin:auto;padding:20px}section{background:white;border:1px solid #cad6c9;border-radius:12px;padding:18px;margin:14px 0}a{color:#17644c}li{padding:8px}button{padding:10px}pre{white-space:pre-wrap}</style><h1>Sports Research · Source Center</h1><p><a href="sports-research.html">เปิดระบบวิเคราะห์ออนไลน์</a> · <a href="rallybook-systems.html">ศูนย์รวมระบบ</a></p><section><h2>คลังข้อมูลออนไลน์</h2><ul><li><a href="index.html?section=daily">Tennis</a></li><li><a href="sports.html?sport=football">Football</a></li><li><a href="sports.html?sport=basketball">Basketball</a></li><li><a href="sports.html?sport=volleyball">Volleyball</a></li><li><a href="sports.html?sport=badminton">Badminton</a></li><li><a href="daily-overview.html">Daily matches</a></li><li><a href="odds-history.html">Odds history</a></li><li><a href="in-play.html">In-play</a></li><li><a href="coverage.html">Data coverage</a></li><li><a href="api-management.html">API management</a></li></ul></section><section><h2>ตรวจสอบการเข้าถึงข้อมูล</h2><button id="check">ตรวจสอบแหล่งข้อมูล</button><ul id="results" aria-live="polite"></ul><p>ตรวจสอบ HTTP และชนิดข้อมูลเท่านั้น ไม่ใช่การยืนยันความครบถ้วนหรือความถูกต้องของการแข่งขัน</p></section><section><h2>คลังส่วนตัวออนไลน์</h2><p>ยังไม่เปิดใช้งาน: ต้องมีระบบ Login ฝั่งเซิร์ฟเวอร์ ฐานข้อมูลส่วนตัว และบริการนำเข้าข้อมูลที่ตรวจสอบสิทธิ์แล้ว ห้ามอัปโหลดฐานข้อมูลหรือรหัสผ่านมายังคลังสาธารณะนี้</p></section><script>const sources=[['Tennis index','daily/index.json'],...['football','basketball','volleyball','badminton'].map(s=>[s,'sports-detail/'+s+'/history.json.gz'])];document.getElementById('check').onclick=async()=>{const button=document.getElementById('check'),list=document.getElementById('results');button.disabled=true;list.replaceChildren();try{for(const [name,path] of sources){const li=document.createElement('li');li.textContent=name+': checking';list.append(li);const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{const r=await fetch('/api/data/'+path,{method:'HEAD',cache:'no-store',signal:controller.signal});const type=r.headers.get('content-type')||'';li.textContent=name+': '+(r.ok&&!type.includes('text/html')?'HTTP accessible':'not verified')+' ('+r.status+'; '+type+')'}catch{li.textContent=name+': unavailable or timeout'}finally{clearTimeout(timer)}}}finally{button.disabled=false}};</script></html>
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แหล่งข้อมูล Sport Research · Rallybook</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link href="research-workspace.css?v=1" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0}header,nav,.actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}header a{color:white}
+main{max-width:1100px}h1{margin:0}h2{font-size:20px;margin:0 0 10px}
+button{font:inherit;color:white;cursor:pointer;padding:10px 16px;border-radius:8px;border:none}
+button:disabled{opacity:.6}table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{text-align:left;border-bottom:1px solid #dfe9e8;padding:10px}
+td:last-child{white-space:normal;min-width:185px}td[data-failed]{color:#963619}
+.actions{margin:10px 0}.scroll{overflow:auto}
+</style>
+</head>
+<body class="research-workspace">
+<header><strong>◉ Rallybook</strong><a href="sports-research.html">Sport Research</a><a href="rallybook-systems.html">ศูนย์รวมระบบ</a></header>
+<main>
+<section class="hero"><h1>แหล่งข้อมูลวิจัย</h1>ตรวจไฟล์ย้อนหลังและสถานะที่ระบบรายงานวันนี้ตามเวลาไทย</section>
+<section class="panel">
+<h2>คลังย้อนหลัง</h2>
+<p>อ่านไฟล์จริงจาก Rallybook ตรวจชนิดกีฬา รูปแบบ วันที่ และจำนวนแถว เทนนิสตรวจดัชนีและเปิดย้อนหลังจากวันล่าสุดที่มีรายการ จนพบผลจบหรือครบ 7 ไฟล์</p>
+<div class="actions">
+<button id="check" type="button">ตรวจทั้ง 5 กีฬา</button>
+<a href="sports-research.html#crossSportV48">ตรวจผลที่ใช้วิเคราะห์ได้ตามช่วงวันที่</a>
+</div>
+<p role="status" id="progress">กดตรวจเพื่อโหลดคลังทีละกีฬา</p>
+<div class="scroll">
+<table><thead><tr><th>กีฬา</th><th>ไฟล์ที่ตรวจ</th><th>แถวในไฟล์</th><th>ผลจบล่าสุดในไฟล์</th><th>ผลตรวจ</th></tr></thead><tbody id="results"></tbody></table>
+</div>
+<p class="hint">จำนวนแถวอาจรวมโปรแกรมล่วงหน้าและรายการซ้ำ วันที่จบอ้างอิงสถานะจากต้นทางเท่านั้น โมดูล 01 ตรวจผู้ชนะ สกอร์ และความกำกวมก่อนใช้จริง พร้อมตรวจผลจากไฟล์รายวันที่ใหม่กว่า</p>
+</section>
+<section class="panel">
+<h2>การเชื่อมต่อรายวัน</h2>
+<p id="release" role="status">ใช้ผลตรวจจากเซิร์ฟเวอร์เมื่อกดตรวจทั้ง 5 กีฬา</p>
+<div class="scroll">
+<table><thead><tr><th>กีฬา</th><th>จำนวนรายการ</th><th>ตรวจเมื่อ (เวลาไทย)</th><th>การเชื่อมต่อ</th><th>สถานะเวลา</th></tr></thead><tbody id="daily"></tbody></table>
+</div>
+<p class="hint">เวลาตรวจล่าสุดแสดงว่าระบบติดต่อแหล่งข้อมูลเมื่อใด จำนวน 0 อาจเกิดจากการเชื่อมต่อเพียงบางส่วน</p>
+<nav><a href="sports-research.html#research-module-17">ตรวจสถานะรายชั่วโมง</a><a href="daily-overview.html">การแข่งขันรายวัน</a><a href="odds-history.html">ราคาย้อนหลัง</a><a href="in-play.html">ระหว่างแข่ง</a><a href="coverage.html">ความครบถ้วน</a><a href="api-management.html">จัดการ API</a></nav>
+</section>
+<section class="panel"><h2>แยกพื้นที่ทำงานส่วนตัว</h2>
+<p>หน้านี้อ่านข้อมูลสาธารณะเท่านั้น ใช้ <a href="sports-research.html#research-module-39">โมดูล 39</a> เพื่อสำรองและเปิดรายงานหรือการทดลองจากไฟล์ในอุปกรณ์</p>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const sports={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'};
+const dateKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'});
+const thaiTime=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'});
+function valid(date){
+  return /^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date;
+}
+async function read(path){
+  const res=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(30000)});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  if(!path.endsWith('.gz'))return res.json();
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(bytes[0]===31&&bytes[1]===139)return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function row(host,sport,values){
+  const r=$(host).insertRow(),a=document.createElement('a');
+  a.href='sports-research.html?sport='+sport+'#research-module-1';
+  a.textContent=sports[sport];r.insertCell().append(a);
+  for(const v of values)r.insertCell().textContent=v;
+  return r;
+}
+async function archive(sport,today){
+  const tennis=sport==='tennis',r=row('results',sport,[tennis?'ดัชนีเทนนิส':'ประวัติการแข่งขัน','—','—','กำลังอ่าน…']);
+  try{
+    let dates=[null],index,count=0,last='',checked=0;
+    if(tennis){
+      index=await read('/api/data/daily/index.json');
+      dates=Object.keys(index?.dates||{}).filter(d=>valid(d)&&d<=today&&index.dates[d]?.matches>0).sort().reverse().slice(0,7);
+      if(!dates.length)throw Error('ไม่พบวันที่ในดัชนี');
+    }
+    for(const date of dates){
+      const doc=await read('/api/data/'+(tennis?'daily/dates/'+date:'sports-detail/'+sport+'/history')+'.json.gz');
+      if(!Array.isArray(doc?.matches)||(tennis?doc.date!==date||doc.sport!=null&&doc.sport!==sport:doc.sport!==sport))throw Error('กีฬา วันที่ หรือรูปแบบไม่ตรง');
+      const list=doc.matches;
+      if(!list.length)throw Error('ไฟล์ว่าง');
+      if(tennis&&index.dates[date].matches!==list.length)throw Error('จำนวนไม่ตรงกับดัชนี '+date);
+      count+=list.length;checked++;
+      if(tennis)r.cells[1].textContent=checked+' ไฟล์รายวัน';
+      r.cells[2].textContent=count.toLocaleString();
+      let invalid=0;
+      for(const m of list){
+        const d=tennis?date:m?.date;
+        if(!valid(d)||(tennis?!Array.isArray(m)||!m[0]||!m[5]:!m.id||!m.status||m.sport&&m.sport!==sport)){invalid++;continue}
+        if(d<=today&&d>last&&(tennis?m[5]:m.status)==='completed')last=d;
+      }
+      if(invalid)throw Error('รูปแบบผิด '+invalid+' แถว');
+      if(last)break;
+    }
+    r.cells[3].textContent=last||'ไม่พบในไฟล์';
+    r.cells[4].textContent='อ่านไฟล์ได้';
+    return true;
+  }catch(e){
+    r.cells[4].dataset.failed='true';r.cells[4].textContent='ต้องตรวจสอบ · '+e.message;return false;
+  }
+}
+async function release(){
+  try{
+    const data=await read('/api/updates/status');
+    if(!['served','active'].includes(data?.status)||data.engine!=='github-actions'||!data.sportFreshness)throw Error('ไม่มีข้อมูลแยกรายกีฬา');
+    for(const sport in sports){
+      const v=data.sportFreshness[sport],t=Date.parse(v?.checkedAt),age=(Date.now()-t)/60000;
+      const validStamp=Number.isFinite(t)&&age>=0&&/(Z|[+-]\d\d:\d\d)$/.test(v.checkedAt);
+      row('daily',sport,[
+        Number.isSafeInteger(v?.matches)&&v.matches>=0?v.matches:'—',
+        validStamp?thaiTime.format(t):'—',
+        ({partial:'บางส่วน',ok:'เชื่อมต่อได้',failed:'ไม่สำเร็จ'})[v?.connectionStatus]||'ยังไม่ยืนยัน',
+        !validStamp?'ไม่ทราบเวลา':v.stale||age>=180?'ล้าสมัย':age>=60?'เกิน 1 ชั่วโมง':'ตรวจภายใน 1 ชั่วโมง'
+      ]);
+    }
+    $('release').textContent='สถานะที่อ่านเมื่อ '+thaiTime.format(Date.now());
+  }catch(e){$('release').textContent='ยืนยันสถานะเซิร์ฟเวอร์ไม่ได้ · '+e.message}
+}
+$('check').onclick=async()=>{
+  $('check').disabled=true;$('results').replaceChildren();$('daily').replaceChildren();
+  $('release').textContent='กำลังตรวจ…';
+  const today=dateKey.format(Date.now()),daily=release();
+  let count=0;
+  try{
+    for(const sport in sports){
+      $('progress').textContent='กำลังตรวจ'+sports[sport];
+      if(await archive(sport,today))count++;
+    }
+    await daily;
+    $('progress').textContent='อ่านคลังและตรวจรูปแบบผ่าน '+count+' จาก 5 กีฬา';
+  }finally{$('check').disabled=false}
+};
+</script>
+</body></html>

@@ -16,3 +16,20 @@ for(const m of html.matchAll(/<script[^>]*src=["']([^"']+)/g)){
 }
 for(const p of ['research-source-center.html','rallybook-systems.html'])assert.ok(fs.existsSync('dist/'+p));
 console.log('PASS: 53 research module headings, unique IDs, inline JS syntax and local dependencies (static checks only).');
+
+const controls=[...html.matchAll(/data-research-sport="([a-z]+)"/g)].map(m=>m[1]);
+assert.deepEqual(controls,['football','tennis','basketball','volleyball','badminton']);
+const directory=html.match(/<nav [^>]*id="research-directory-v3"[\s\S]*?<\/nav>/)?.[0];
+assert(directory,'Missing research directory');
+const links=[...directory.matchAll(/<li><a href="#research-module-(\d+)"/g)].map(m=>Number(m[1]));
+assert.deepEqual(links.sort((a,b)=>a-b),sections,'Every module needs exactly one directory entry');
+const sources=fs.readFileSync('dist/research-source-center.html','utf8');
+for(const m of sources.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1],{filename:'research-sources.js'});
+for(const body of [html,sources]){
+ for(const m of body.matchAll(/<link [^>]*href="([^"]+\.css[^"]*)"/g)){
+  const path=new URL(m[1],'https://example.invalid/').pathname;
+  assert.ok(fs.statSync('dist'+path).size>0,'Missing stylesheet '+path);
+ }
+}
+new vm.Script(fs.readFileSync('dist/research-workspace.js','utf8'),{filename:'research-workspace.js'});
+console.log('PASS: 5 sports, 53 directory links, source center and workspace dependencies.');
