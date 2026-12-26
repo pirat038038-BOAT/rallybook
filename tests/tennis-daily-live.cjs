@@ -15,6 +15,26 @@ function validIds(matches){
    !['liveSnapshot','finalResult','matchFields','score','winner','prices'].some(k=>k in row);
  });
 }
+// A provider can return two match IDs for the same edition. Require the
+// separately published reconciliation receipt for every collapsed row.
+function coveredIds(rows,doc,net){
+ const covered=new Set(rows.map(r=>r.id));
+ assert.equal(covered.size,rows.length,'Duplicate rendered row');
+ for(const row of rows.filter(r=>r.alt)){
+  assert(net?.provider==='TennisExplorer.net'&&net.date===doc.date);
+  const matches=net.bindings.filter(r=>r.id===row.id);
+  assert.equal(matches.length,1);
+  const n=matches[0],alt=n.alternate,original=doc.matches.find(m=>m.id===row.alt);
+  assert(alt&&alt.id===row.alt&&!covered.has(row.alt)&&original&&!original.finalResult);
+  assert(['scheduled','unconfirmed'].includes(original.status));
+  for(const k of ['start','date','gender','competition','a','b','roundCode'])assert.equal(alt[k],original[k]);
+  assert.equal(alt.start,n.liveStart);
+  assert.equal(n.date,doc.date);
+  assert(row.round);
+  covered.add(row.alt);
+ }
+ return [...covered].sort();
+}
 const origin=new URL(process.env.RALLYBOOK_SITE_URL||'https://rallybook-sports.pirat038038.workers.dev').origin;
 const dir='tennis-daily-live-evidence';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
@@ -74,11 +94,19 @@ async function run(){
   assert.equal(prizeStyle.color,'rgb(25, 62, 107)','Prize color not published');
   assert(prizeStyle.weight>=700,'Prize text not bold');
   assert.equal(mergedRows,result.renderedRows,'Missing combined prize/court data or shifted columns');
-  const served=await table.locator('tbody tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(rows=>rows.map(r=>r.dataset.fixtureId));
+  const served=await table.locator('tbody tr[data-tennis-source="LiveTennisAPI"]').evaluateAll(rows=>rows.map(r=>({id:r.dataset.fixtureId,alt:r.dataset.alternateId,round:r.cells[2].dataset.exportRound})));
+  let net;
+  if(served.some(r=>r.alt)){
+   const receipt=await page.request.get(origin+'/api/data/tennis-net/'+today+'.json.gz');
+   assert(receipt.ok());
+   const raw=await receipt.body();
+   net=JSON.parse(raw[0]===31&&raw[1]===139?gunzipSync(raw):raw);
+  }
   const displayedStamp=await page.locator('#daily-live-tennis-source').getAttribute('data-checked-at');
   assert.equal(displayedStamp,doc.checkedAt,'Displayed source observation does not match the public shard');
-  assert.deepEqual(served.slice().sort(),ids.slice().sort(),'Rendered LiveTennisAPI rows differ from the public source index');
-  assert(result.renderedRows>=result.fixtureIndexCount,'Rendered table has fewer rows than the LiveTennisAPI shard');
+  assert.deepEqual(coveredIds(served,doc,net),ids.slice().sort(),'Rendered LiveTennisAPI rows differ from the public source index');
+  result.verifiedAliases=served.filter(r=>r.alt).length;
+  assert(result.renderedRows>=result.fixtureIndexCount-result.verifiedAliases,'Missing Daily matches');
   result.browserRenderingVerified=true;
   // Verify career-high separately so fixture rendering success is reported even if enrichment fails.
   await page.waitForFunction(()=>document.querySelector('#daily-career-high-coverage')&&!document.querySelector('#daily-career-high-coverage')?.textContent.includes('กำลังโหลด'),{},{timeout:90000});
@@ -137,6 +165,14 @@ async function run(){
  }
 }
 if(process.argv.includes('--self-test')){
+ const alt={id:'lta-tennis-2',date:today,status:'scheduled',start:today+'T10:00:00Z',gender:'men',competition:'Test',a:'A',b:'B',roundCode:'F'};
+ const rendered=[{id:'lta-tennis-1',alt:alt.id,round:'F'}];
+ const doc={date:today,matches:[alt]},net={date:today,provider:'TennisExplorer.net',bindings:[{id:rendered[0].id,date:today,liveStart:alt.start,alternate:{...alt}}]};
+ assert.deepEqual(coveredIds(rendered,doc,net),['lta-tennis-1','lta-tennis-2']);
+ assert.throws(()=>coveredIds(rendered,doc,null));
+ assert.throws(()=>coveredIds([...rendered,...rendered],doc,net));
+ net.bindings[0].alternate.a='B';
+ assert.throws(()=>coveredIds(rendered,doc,net));
  const row={id:'lta-tennis-fixture-123',provider:'LiveTennisAPI',date:today,status:'scheduled'};
  assert(validIds([row,{...row,id:'lta-tennis-123'}]));
  assert(!validIds([row,row]));

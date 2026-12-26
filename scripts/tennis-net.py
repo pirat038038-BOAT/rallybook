@@ -34,6 +34,8 @@ def fetch(path):
         code=int(status) if status.isdigit() else 0
         # Only log the endpoint family and transport status, never response HTML.
         print('::warning::TennisExplorer.net',path.split('/')[1],'HTTP',code,'curl',response.returncode)
+        if code in (401,403,429):
+            raise PermissionError('Provider access limited')
         raise OSError('TennisExplorer.net request failed')
     return body
 
@@ -420,6 +422,16 @@ def refresh(read, now, request=fetch, pause=time.sleep):
     week=(today-dt.timedelta(days=today.weekday())).isoformat()
     staged={}
     errors=(ValueError, TypeError, OSError, AttributeError, KeyError, IndexError, subprocess.SubprocessError, etree.Error)
+    # Do not issue follow-up requests on a denied or rate-limited transport.
+    blocked=False
+    transport=request
+    def request(path):
+        nonlocal blocked
+        if blocked:raise PermissionError('Provider paused')
+        try:return transport(path)
+        except PermissionError:
+            blocked=True
+            raise
     def attempt(key, hours):
         if state.get(key) and now < dt.datetime.fromisoformat(state[key])+dt.timedelta(hours=hours):
             return False
@@ -447,9 +459,19 @@ def refresh(read, now, request=fetch, pause=time.sleep):
         local_dates=[today,today-dt.timedelta(days=1)]
         if attempt('reconcile',6):
             local_dates.extend(today-dt.timedelta(days=n) for n in (2,3))
+        # Reserve two of the existing listing/detail requests for upcoming
+        # fixtures. A CET page can span two different Bangkok match days.
+        upcoming=[]
+        if attempt('tomorrow',1):
+            upcoming.append(today+dt.timedelta(days=1))
+        if attempt('outlook',3):
+            offset=2+(now.astimezone(TH).hour//3+today.toordinal()*8)%6
+            upcoming.append(today+dt.timedelta(days=offset))
+        local_dates.extend(upcoming)
         for local in local_dates:
             try:
                 endpoint='results' if local<today else 'matches'
+                if local in upcoming:pause(.6)
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
                 batch=list(listing(page,local,now))
                 if len({r['id'] for r in batch})!=len(batch):
@@ -459,7 +481,9 @@ def refresh(read, now, request=fetch, pause=time.sleep):
                 state['validated:'+local.isoformat()]=now.isoformat()
             except errors as exc:
                 print('::warning::Listing kept',local,type(exc).__name__)
-        remaining=12
+                if isinstance(exc,PermissionError):
+                    break
+        remaining=12-len(upcoming)
         for day, fresh in sorted(groups.items(),reverse=True):
             path=BASE+day+'.json.gz'
             old=load(read,path)

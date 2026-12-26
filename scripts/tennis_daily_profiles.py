@@ -611,6 +611,11 @@ def build(public, today, *, stage=False, extra_board=None):
             bindings[day+'|'+mid] = dict(date=day, start=row.get('start'), title=event, a=row['a'], b=row['b'],
                                  gender=gender, ids=ids, firstStart=row.get('firstStart'), bookCompetition=row.get('bookCompetition'), book=evidence[0] if evidence and all(ids) else None,
                                  names=evidence[1] if evidence and all(ids) else None)
+            outcome=row.get('finalResult') or {}
+            checked=outcome.get('observedAt') or row.get('checkedAt')
+            if all(ids) and row.get('status')=='completed' and outcome.get('winnerSide') in (1,2) and checked:
+                bindings[day+'|'+mid]['result']=dict(winner=outcome['winnerSide'],at=checked,
+                    source=row.get('resultSource',row.get('provider')))
             for pos, slug in enumerate(ids):
                 if not slug:
                     continue
