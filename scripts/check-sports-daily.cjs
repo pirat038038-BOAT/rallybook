@@ -122,7 +122,7 @@ console.log('PASS: country-scoped tournament counts, same-name separation, singl
 
 // BWF ranking fields use their own dated fixture binding, never a league table.
 const bm={...rows[0],date:'2026-11-30',start:'2026-11-30T10:00:00+07:00',provider:'Scores24',aId:'1',bId:'2',gender:'men',discipline:'singles'};
-const br={rank:25,points:40000,publishedDate:'2026-11-23',source:'https://bwfbadminton.com/rankings/'};
+const br={bwfId:'12345',rank:25,points:40000,publishedDate:'2026-11-23',source:'https://bwfbadminton.com/rankings/'};
 const binding=Object.fromEntries(['provider','aId','bId','start','gender','discipline'].map(k=>[k,bm[k]]));
 const rd={sport:'badminton',date:bm.date,matches:{[bm.id]:{binding,ranks:[br,null]}}};
 const boundRanks=S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-30T00:00:00+07:00'));
@@ -135,6 +135,21 @@ const rankCells=S.rowCells(rankedBM,'badminton');
 const rankColumns=S.columns('badminton');
 const verifiedCell=rankCells[rankColumns.indexOf('อันดับโลก A')];
 assert(verifiedCell.includes('#25')&&verifiedCell.includes('ประกาศ 2026-11-23')&&verifiedCell.includes(br.source));
+assert(verifiedCell.includes('https://bwfbadminton.com/player/12345'));
+assert.deepEqual(S.badmintonProfileLinks({...bm,bwfRanks:[null,null]},0),[]);
+{
+ const pair={...bm,gender:'mixed',discipline:'doubles',aId:'first',bId:'second'};
+ const lookup=(a,b)=>S.verifiedDailyRanks(pair,{...rd,matches:{[pair.id]:{binding:pair,ranks:[a,b]}}},pair.date,new Date('2026-11-30T00:00:00+07:00'));
+ const left={...br,bwfId:'11+2'},right={...br,bwfId:'3+4'};
+ const ranks=lookup(left,right);
+ assert.deepEqual(S.badmintonProfileLinks({...pair,bwfRanks:ranks},0),['https://bwfbadminton.com/player/2','https://bwfbadminton.com/player/11']);
+ for(const id of ['1','1+1','1+0','1+2+3','2+<img>','01+2'])assert.equal(lookup({...left,bwfId:id},right)[0],null);
+ assert.deepEqual(lookup(left,{...right,bwfId:'4+11'}),[null,null]);
+ assert.deepEqual(lookup(left,{...right,publishedDate:'2026-11-24'}),[null,null]);
+ const native={...pair,provider:'BWF import',source:'https://bwf.tournamentsoftware.com/tournament/event',category:'XD',id:'bwf-badminton-event-match',sourceEventId:'event',sourceMatchId:'match',aId:'101+202',bId:'303+404'};
+ assert.equal(S.badmintonProfileLinks(native,1).length,2);
+ for(const patch of [{aId:'101+303'},{sourceConflicts:true},{provider:'Scores24'},{source:'https://bwf.tournamentsoftware.com.evil.invalid/tournament/event'}])assert.deepEqual(S.badmintonProfileLinks({...native,...patch},1),[]);
+}
 const missingCell=rankCells[rankColumns.indexOf('อันดับโลก B')];
 assert(missingCell.includes('ยังไม่ยืนยันอันดับ')&&missingCell.includes('ประกาศ BWF')&&missingCell.includes('source=badmintok'));
 for(const source of ['https://badmintok.my/rankings','https://bwfbadminton.com.evil.invalid/rankings/','https://bwfbadminton.com/rankings/?secret=1']){
@@ -148,8 +163,8 @@ assert.equal(S.verifiedDailyRanks(bm,rd,bm.date,new Date('2026-11-22T23:59:00+07
 
 // Badminton daily gap audit distinguishes recorded prices from fresh verified pairs.
 const qaNow=Date.parse('2026-12-01T09:00:00+07:00');
-const qaInfo={market:'match_winner',identityVerified:true,sameBookmaker:true,source:'https://scores24.live/',checkedAt:'2026-12-01T08:30:00+07:00',phase:'prematch',sides:[{price:1.8,bookmaker:'Book'},{price:2.1,bookmaker:'book'}]};
-const qaRow={...rows[0],date:'2026-12-01',status:'scheduled',prices:[1.8,2.1],priceInfo:qaInfo,bwfRanks:[{rank:25,points:0},null]};
+const qaInfo={provider:'Scores24',sourceMatchId:'123',market:'match_winner',identityVerified:true,sameBookmaker:true,source:'https://scores24.live/en/badminton/m-123',checkedAt:'2026-12-01T08:30:00+07:00',phase:'prematch',sides:[{price:1.8,bookmaker:'Book'},{price:2.1,bookmaker:'book'}]};
+const qaRow={...rows[0],id:'scores24-badminton-123',provider:'Scores24',date:'2026-12-01',status:'scheduled',prices:[1.8,2.1],priceInfo:qaInfo,bwfRanks:[{rank:25,points:0},null]};
 assert(S.badmintonFreshPair(qaRow,qaNow));
 assert(!S.badmintonFreshPair({...qaRow,status:'live'},qaNow));
 assert(!S.badmintonFreshPair({...qaRow,priceInfo:{...qaInfo,rowBinding:{id:'wrong'}}},qaNow));

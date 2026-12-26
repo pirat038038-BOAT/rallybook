@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from lxml import html
 ROOT=pathlib.Path(__file__).resolve().parents[1];OUT=ROOT/'dist/sports-daily';STATE=ROOT/'data/sports-history.json.gz';TZ=ZoneInfo('Asia/Bangkok');C=runpy.run_path(str(ROOT/'scripts/refresh-sports-context.py'));S=C['S'];N=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'));E=runpy.run_path(str(ROOT/'scripts/expanded-sports.py'))
 F=runpy.run_path(str(ROOT/'scripts/football-history-demand.py'))
+BADMINTON_FINAL=runpy.run_path(str(ROOT/'scripts/badminton-final-recovery.py'))
 def scores24(body,sport,slug,checked,expected=None):
  queries=C['queries'](body);mains=[q['state']['data']['data']for q in queries if q['queryKey'][0].get('_id')=='matchesShow' and q['queryKey'][0].get('path')=={'sportSlug':S['SLUG'][sport],'matchSlug':slug}];main=mains[0] if mains else None
  if not main or main.get('slug')!=slug or main.get('sportSlug')!=S['SLUG'][sport]:raise ValueError('History current fixture identity mismatch')
@@ -25,6 +26,14 @@ def scores24(body,sport,slug,checked,expected=None):
     row=S['normalize'](raw,league,sport,checked)
     if row['status']=='completed':row['historySource']='https://scores24.live/en/'+S['SLUG'][sport]+'/m-'+slug;rows.append(row)
    except (ValueError,TypeError,KeyError):continue
+ if sport=='badminton' and expected and len(mains)==1:
+  # The page's own result is not one of its H2H/previous-match edges.
+  # Require an exact native binding and complete game evidence first.
+  try:
+   event=BADMINTON_FINAL['detail'](main,checked,S['normalize'])
+   BADMINTON_FINAL['verified'](expected,event,dt.datetime.now(TZ))
+   rows.append(event)
+  except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError):pass
  if binding:rows=F['filter_rows'](rows,'Scores24',binding['native'],'scores24-football-'+binding['matchId'],F['instant'](checked) or dt.datetime.now(TZ))
  return rows
 
@@ -87,6 +96,8 @@ def refresh(limit=32,seconds=70):
    sport,provider,url,row=job;check['parserVersion']=3 if sport=='football' else 2;state['checks'][sport+'|'+url]=check
    for event in rows:
     old=state['matches'][sport].get(event['id'])
+    if sport=='badminton' and old and any(old.get(k)!=event.get(k) for k in ('start','source','aId','bId','competition','winner','score','periodScores')):
+     check['identityConflicts']=check.get('identityConflicts',0)+1;continue
     if sport=='football' and old and any(old.get(k)!=event.get(k) for k in ('start','aId','bId','provider')):
      check['identityConflicts']=check.get('identityConflicts',0)+1;continue
     state['matches'][sport][event['id']]=event

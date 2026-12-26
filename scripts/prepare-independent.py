@@ -284,6 +284,7 @@ def main():
  names.update(n for n in files if n in {'tennis-net/'+today+'.json.gz','tennis-net/'+tomorrow+'.json.gz'})
  if 'daily/entry-ranks.json.gz' in files:names.add('daily/entry-ranks.json.gz')
  names.update({'badminton-free-results.json','badminton-season-calendar.json'}.intersection(files))
+ names.update({'badminton-fixtures/oddspapi.json','badminton-fixtures/sources.json'}.intersection(files))
  names.update(status['archiveFormRecovery'])
  if master_ready:names.add('daily/tournament-master.json')
  if 'football-standings.html' in files:names.add('football-standings.html')

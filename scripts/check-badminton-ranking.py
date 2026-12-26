@@ -478,3 +478,27 @@ conflict=native_observation('MS','303',9,binding=key)
 assert not project_native(fixture,rows+[conflict])
 assert not project_native(fixture,[native_observation('MS','101',1,'2026-11-23')])
 print('PASS: authorized native BWF singles/pair ranking fallback, strict cutoff, no provider ID guessing or conflicting bindings')
+
+# A newer partial publication changes the effective date for the entire
+# discipline. A missing participant cannot keep an older week's rank.
+next_day=dt.date(2026,12,9)
+recent=native_observation('MS','202',25,'2026-12-08')
+prior=native_observation('MS','101',44,'2026-12-01',binding=key)
+index=R['canonical_rank_index']([prior,recent],mapping,next_day)
+assert R['as_of'](index,key,'MS','2026-12-08',next_day)['rank']==44
+assert R['as_of'](index,key,'MS','2026-12-09',next_day) is None
+assert R['as_of'](index,key,'MS','2026-12-09',dt.date(2026,12,7))['rank']==44
+next_fixture=dict(fixture,date='2026-12-09',start='2026-12-09T10:00:00+07:00')
+native_index=R['native_rank_index']([prior,recent],next_day)
+ranks=R['daily_projection']([next_fixture],{},{},next_day,native_index=native_index)['2026-12-09'][fixture['id']]['ranks']
+assert ranks[0] is None and ranks[1]['rank']==25
+assert R['profile_links'](dict(next_fixture,bwfRanks=ranks),0)==['https://bwfbadminton.com/player/101']
+assert R['profile_links'](pair,0)==['https://bwfbadminton.com/player/101','https://bwfbadminton.com/player/202']
+assert not R['profile_links'](dict(pair,provider='Scores24'),0)
+assert R['verified_rank_sides'](fixture,[recent,None])==[None,None]
+assert R['verified_rank_sides'](fixture,[prior,recent])==[None,None]
+assert R['verified_rank_sides'](p_row,[prior,prior])==[None,None]
+for bad in ('https://bwf.sport:444/', 'https://bwfbadminton.com.evil.invalid/', 'https://bwf.sport/?key=x'):
+ assert not R['official_url'](bad)
+ assert R['verified_rank_sides'](p_row,[dict(prior,source=bad),None])==[None,None]
+print('PASS: latest publication per discipline, native BWF profiles without stale rank, and sidecar ID validation')

@@ -6,9 +6,11 @@ import gzip
 import json
 import pathlib
 import runpy
+import subprocess
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 Q=runpy.run_path(str(ROOT/'scripts/badminton-data-quality.py'))
+R=runpy.run_path(str(ROOT/'scripts/badminton-ranking.py'))
 BKK=dt.timezone(dt.timedelta(hours=7))
 FIELDS=('provider','aId','bId','start','gender','discipline')
 MAX_SAFE=9007199254740991
@@ -39,7 +41,7 @@ def dated_board_health(board,day,now):
         freshProviders=sorted(fresh),staleProviders=sorted(stale-fresh),unverifiedProviders=sorted(unverified-fresh-stale),
         worldwideScheduleConfirmed=False)
 
-def audit(board,sidecar,day,now):
+def audit(board,sidecar,day,now,*,visible=False):
     if now.tzinfo is None or type(day) is not dt.date:
         raise ValueError('invalid_audit_scope')
     date=day.isoformat()
@@ -56,7 +58,7 @@ def audit(board,sidecar,day,now):
     rows=[];seen=set()
     reason_counts=collections.Counter()
     provider_reasons=collections.defaultdict(collections.Counter)
-    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import'}
+    providers={'Scores24','Betapilive','AiScore','SportsAPI','Badminton API','BWF import','MoviOdds','OddsPapi'}
     def primary(row):
         p=row.get('provider')
         return p if isinstance(p,str) and p in providers else 'other'
@@ -90,8 +92,13 @@ def audit(board,sidecar,day,now):
         else:
             reason=None
             pair=entry['ranks']
+        valid=R['verified_rank_sides'](row,[q if rank_reason(q)=='available' else None for q in pair])
         for i,q in enumerate(pair):
             cause=reason or rank_reason(q)
+            if cause=='available' and (not valid[i] or row.get('aId')==row.get('bId')):
+                cause='unverified_bwf_identity'
+            if visible and cause=='available' and raw['bwfRanks'][i]!=q:
+                cause='browser_rejected_rank'
             if cause=='available':row['bwfRanks'][i]=q
             side='A' if i==0 else 'B'
             reason_counts[(side,cause)]+=1
@@ -103,6 +110,24 @@ def audit(board,sidecar,day,now):
         result=Q['column_gaps'](items,now.isoformat())
         category=next(c for c in result if c['column']=='category')
         category['missing']=sum(Q['game_category'](r)=='unknown' for r in items)
+        if visible:
+            # Use the same projected rows as the page including withholding
+            # incomplete pairs. Active, daily and historical scopes differ.
+            active=[r for r in items if r.get('status') in ('scheduled','live') and not r.get('sourceConflicts')]
+            past=items if day<now.astimezone(BKK).date() else []
+            def metric(name,eligible,test,sources):
+                result.append(dict(column=name,eligible=len(eligible),
+                                   missing=sum(not test(r) for r in eligible),sources=sources))
+            for i,side in enumerate('AB'):
+                metric('profile'+side,items,lambda r:bool(R['profile_links'](r,i)),['BWF'])
+            for c in result:
+                if c['column']=='freshVerifiedWinner':c['missing']=sum(not r['verifiedFresh'] for r in active)
+            metric('dailyPair',items,Q['priced'],['Scores24','MoviOdds'])
+            metric('archivePair',past,lambda r:bool(r.get('badmintonArchivePair')),['odds-history'])
+            metric('displayedPair',items,lambda r:Q['priced'](r) or bool(r.get('badmintonArchivePair')),['Daily','odds-history'])
+            # Keep all past fixtures in the result-coverage denominator,
+            # including expired observations whose result remains unknown.
+            metric('pastResult',past,lambda r:r.get('status') in ('completed','cancelled','postponed') and not r.get('sourceConflicts'),['Daily'])
         for c in result:
             c['available']=c['eligible']-c['missing']
             c['coveragePct']=round(100*c['available']/c['eligible'],2) if c['eligible'] else None
@@ -153,7 +178,7 @@ def audit(board,sidecar,day,now):
                 taskGapCounts=task_gaps(rows),categoryCoverage=category_coverage,
                 rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
                 providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs),taskGapCounts=task_gaps(rs)) for p,rs in sorted(groups.items())],
-                scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
+                scope='visible_daily_including_supplements' if visible else 'stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
                 worldwideCoveragePct=None,requestsAttempted=0)
 
 def compare(before,after):
@@ -195,7 +220,7 @@ def self_test():
              time='10:00',checkedAt='2026-12-08T12:00:00+07:00',gender='men',discipline='singles',
              competition='Synthetic Open',status='completed',winner=1,score=['2','0'],
              periodScores=[[21,21],[19,18]],prices=[None,None])
-    rank=dict(rank=12,points=400,publishedDate='2026-12-01',source='https://bwf.sport/rankings')
+    rank=dict(bwfId='12345',rank=12,points=400,publishedDate='2026-12-01',source='https://bwf.sport/rankings')
     sidecar=dict(sport='badminton',date=day.isoformat(),matches={'one':dict(binding={k:row[k] for k in FIELDS},ranks=[rank,None])})
     second=dict(row,id='two',provider='Betapilive',gender='mixed',bwfRanks=[rank,rank],periodScores=[[],[]])
     board=dict(sport='badminton',date=day.isoformat(),matches=[row,second])
@@ -266,9 +291,29 @@ def self_test():
     else:raise AssertionError('cross-date baseline accepted')
     print('PASS: stored-board coverage, exact rank binding, category and game eligibility, provider partitions, no writes')
 
+def visible_audit(board,sidecar,day,now):
+    date=day.isoformat()
+    def optional(folder):
+        path=ROOT/'dist'/folder/'badminton'/(date+'.json.gz')
+        return read(path) if path.exists() else None
+    backup=ROOT/'dist/badminton-fixtures/oddspapi.json'
+    args=dict(date=date,now=int(now.timestamp()*1000),board=board,ranks=sidecar,
+              overlay=optional('moviodds-daily'),archive=optional('odds-history'),
+              backup=json.loads(backup.read_text()) if backup.exists() else None)
+    out=subprocess.run(['node',str(ROOT/'scripts/badminton-visible-board.cjs')],
+                       input=json.dumps(args),text=True,capture_output=True,timeout=30,check=True)
+    view=json.loads(out.stdout)
+    if len(view['rows'])<len(board['matches']):raise ValueError('primary_row_lost')
+    report=audit(dict(board,matches=view['rows']),sidecar,day,now,visible=True)
+    report.update(primaryRows=len(board['matches']),supplementalRows=len(view['rows'])-len(board['matches']),
+                  reviewRows=view['review'],duplicates=view['duplicates'],
+                  statusCounts=dict(collections.Counter(r['status'] for r in view['rows'])))
+    return report
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--date',type=dt.date.fromisoformat,default=dt.datetime.now(BKK).date())
+    p.add_argument('--visible',action='store_true',help='Replay the browser projection with Node and local supplements')
     p.add_argument('--summary-only',action='store_true')
     p.add_argument('--baseline',type=pathlib.Path,help='Earlier JSON audit for the same date')
     a=p.parse_args()
@@ -276,13 +321,13 @@ def main():
     path=ROOT/'dist/sports-daily/badminton'/(date+'.json.gz')
     rp=ROOT/'dist/sports-detail/badminton/ranks'/(date+'.json.gz')
     try:
-        report=audit(read(path),read(rp) if rp.exists() else None,a.date,dt.datetime.now(BKK))
+        report=(visible_audit if a.visible else audit)(read(path),read(rp) if rp.exists() else None,a.date,dt.datetime.now(BKK))
         if a.baseline:
             report['comparison']=compare(json.loads(a.baseline.read_text()),report)
         if a.summary_only:report.pop('providers')
         print(json.dumps(report,ensure_ascii=False,sort_keys=True))
         return 0
-    except (OSError,ValueError,TypeError,KeyError):
+    except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
         print(json.dumps({'status':'archive_unavailable_or_invalid','date':date,'requestsAttempted':0}))
         return 1
 

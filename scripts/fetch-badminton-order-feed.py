@@ -148,7 +148,12 @@ def stage(url, approved, *, target=TARGET, state=STATE, now=None, opener=None):
             raw = response.read(LIMIT + 1)
         if len(raw) > LIMIT:
             raise ValueError('response_too_large')
-        rows = incoming(json.loads(raw.decode('utf-8-sig')), now)
+        payload = json.loads(raw.decode('utf-8-sig'))
+        if isinstance(payload, dict) and isinstance(payload.get('matches'), list):
+            result.update(received=len(payload['matches']), validated=0)
+        rows = incoming(payload, now)
+        result['validated'] = len(rows)
+        result['deduplicated'] = len(rows) - len({key(row) for row in rows})
         if not rows:
             result.update(status='source_returned_zero_retained', received=0)
         else:
@@ -157,8 +162,10 @@ def stage(url, approved, *, target=TARGET, state=STATE, now=None, opener=None):
                           received=len(rows), retainedIdentities=count)
     except urllib.error.HTTPError as error:
         result.update(status='http_error_retained', httpStatus=error.code)
-    except (ValueError, OSError, KeyError, TypeError, AttributeError, OverflowError):
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, OverflowError) as error:
         result.update(status='invalid_or_unavailable_retained')
+        result['reason'] = ('stale' if str(error) == 'stale_feed_observation'
+                            else 'failed' if isinstance(error, OSError) else 'invalid')
     atomic(state, result)
     return {k: v for k, v in result.items() if k != 'feedFingerprint'}
 

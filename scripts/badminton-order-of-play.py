@@ -70,6 +70,8 @@ def normalize(x,now):
   return ids,names
  ai,an=side(a);bi,bn=side(b)
  if set(ai)&set(bi):raise ValueError('Overlapping participants')
+ if any(re.search(r'[/&+<>\x00-\x1f]',name) for name in an+bn) or len({name.casefold() for name in an+bn})!=2*n:
+  raise ValueError('Ambiguous participant names')
  row={'id':'bwf-badminton-'+event+'-'+match,'provider':'BWF import','source':source,'checkedAt':observed.isoformat(),'date':start.date().isoformat(),'time':start.strftime('%H:%M'),'start':start.isoformat(),'a':' / '.join(an),'b':' / '.join(bn),'aId':'+'.join(sorted(ai)),'bId':'+'.join(sorted(bi)),'competition':label(x['competition']),'country':label(x['country']),'countryBasis':'league','gender':gender,'discipline':discipline,'category':category,'round':label(x['round']) if x.get('round') else '', 'status':x['status'],'statusDetail':'authorized order-of-play import','score':[None,None],'winner':None,'periodScores':[[],[]],'prices':[None,None],'priceQuotes':[],'sourceContexts':[],'sourceEventId':event,'sourceMatchId':match}
  if result:
   row.update(result)
@@ -112,9 +114,12 @@ def load(path,now):
  # Keep invalid observations scoped to their exact event/match identity.
  # A malformed newer update cannot silently resurrect an older schedule.
  grouped=collections.defaultdict(list);invalid=collections.defaultdict(list)
+ counts=collections.defaultdict(lambda:dict(received=0,validated=0,identicalDuplicates=0))
  rejected=[];identities=collections.defaultdict(set)
  for x in payload['matches']:
   identity=None
+  try:counts[stamp(x['start']).astimezone(TZ).date().isoformat()]['received']+=1
+  except (KeyError,TypeError,ValueError,OverflowError):pass
   if isinstance(x,dict):
    try:
     event,match=ident(x['eventId']),ident(x['matchId'])
@@ -123,6 +128,7 @@ def load(path,now):
    except (ValueError,KeyError,TypeError):pass
   try:
    row=normalize(x,now);grouped[identity].append(row)
+   counts[row['date']]['validated']+=1
   except (ValueError,TypeError,KeyError,AttributeError,OverflowError) as e:
    # Do not echo arbitrary source values or exception text from exports.
    rejected.append({'matchId':identity[1] if identity else '', 'error':'Invalid observation: '+type(e).__name__})
@@ -142,14 +148,19 @@ def load(path,now):
    reason='Invalid same-time or newer observation'
   elif any(r!=choices[0] for r in choices):
    reason='Conflicting same-time observations'
+  elif any(any(r[k]!=choices[0][k] for k in ('aId','bId','competition','category')) or
+           r['round'] and choices[0]['round'] and r['round']!=choices[0]['round'] for r in group):
+   reason='Participant, category, event or round changed'
   elif any(r['status']=='completed' for r in group) and choices[0]['status']!='completed':
    reason='Final result regression requires reconciliation'
   elif any(r['status']=='completed' and any(r[k]!=choices[0][k] for k in ('start','aId','bId','category','competition','winner','score','periodScores')) for r in group):
    reason='Conflicting final result requires reconciliation'
   else:
+   for prior in group:
+    if prior is not choices[0]:counts[prior['date']]['identicalDuplicates']+=1
    rows.append(choices[0]);continue
   blocked+=1;rejected.append({'matchId':mid,'error':reason})
- return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'rejected':rejected,'blockedIdentityGroups':blocked,'historicalWindow':window,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
+ return rows,{'provider':'BWF import','date':None,'status':'partial' if rejected else 'ok','matches':len(rows),'received':len(payload['matches']),'parseByDate':dict(counts),'rejected':rejected,'blockedIdentityGroups':blocked,'historicalWindow':window,'coverage':'Authorized supplied order-of-play rows only; no global coverage claim'}
 
 
 def scope_rows(rows,allowed_days,existing_dates,report,historical_only=()):

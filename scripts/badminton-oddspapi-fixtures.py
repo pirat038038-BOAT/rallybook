@@ -18,6 +18,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+DAILY = runpy.run_path(str(ROOT / 'scripts/badminton-daily-sources.py'))
 BKK = ZoneInfo('Asia/Bangkok')
 UTC = dt.timezone.utc
 SOURCE = 'https://oddspapi.io/en/docs/get-fixtures'
@@ -85,6 +86,17 @@ def normalize(raw, start, end, checked):
     if not title or not a or not b or a.casefold() == b.casefold():
         return None
     gender, discipline = draw(title)
+    category = next((k for k, pair in DRAWS.items() if pair == (gender, discipline)), None)
+    if not category or raw.get('category') not in (None, '', category):
+        return None
+    stage = label(raw.get('round'))
+    if raw.get('round') not in (None, '') and not stage:
+        return None
+    names = [label(name) for side in (a, b) for name in re.split(r'[/&+]', side)]
+    size = 2 if discipline == 'doubles' else 1
+    if (any(len(re.split(r'[/&+]', side)) != size for side in (a, b))
+            or not all(names) or len({DAILY['normalized'](n) for n in names}) != size * 2):
+        return None
     return dict(id='op-badminton-' + raw['fixtureId'], sourceMatchId=raw['fixtureId'],
                 sourceTournamentId=str(ids[2]), date=when.date().isoformat(),
                 time=when.strftime('%H:%M'), start=when.isoformat(), a=a, b=b,
@@ -92,23 +104,79 @@ def normalize(raw, start, end, checked):
                 provider='OddsPapi', source=SOURCE, checkedAt=checked,
                 status=STATUS[raw['statusId']], score=[None, None], winner=None,
                 periodScores=[[], []], prices=[None, None], priceQuotes=[], standings=[None, None],
-                country='', gender=gender, discipline=discipline, supplemental=True)
+                country='', gender=gender, discipline=discipline, category=category,
+                round=stage, supplemental=True)
 
 
-def parse(payload, start, end, checked):
+def parse(payload, start, end, checked, report=None):
     if not isinstance(payload, list) or len(payload) > 5000:
         raise ValueError('invalid_fixture_response')
+    days = {(start.date() + dt.timedelta(days=i)).isoformat():
+            dict(received=0, validated=0, deduplicated=0, review=0) for i in (0, 1)}
     rows, conflicts = {}, set()
     for raw in payload:
+        stamp = DAILY['instant'](raw.get('startTime')) if isinstance(raw, dict) else None
+        counter = days.get(stamp.astimezone(BKK).date().isoformat()) if stamp else None
+        if counter:
+            counter['received'] += 1
         fid = raw.get('fixtureId') if isinstance(raw, dict) else None
         if not isinstance(fid, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,96}', fid):
             continue
         row = normalize(raw, start, end, checked)
+        if row and counter:
+            counter['validated'] += 1
+            if rows.get(fid) == row:
+                counter['deduplicated'] += 1
         if not row or fid in rows and rows[fid] != row:
             conflicts.add(fid)
             continue
         rows[fid] = row
+    if report is not None:
+        for fid, row in rows.items():
+            if fid in conflicts:
+                days[row['date']]['review'] += 1
+        report.update(days=days, received=len(payload),
+                      validated=sum(c['validated'] for c in days.values()))
     return sorted((v for k, v in rows.items() if k not in conflicts), key=lambda r: (r['start'], r['id']))
+
+
+def reconcile(root, target, incoming, report):
+    # Never bind a provider ID across sources or replace a retained identity on conflict.
+    prior = DAILY['read'](target, {'matches': []})
+    existing = {r['id']: r for r in prior['matches'] if r['date'] in report['days']}
+    accepted = []
+    for day, counts in report['days'].items():
+        other = []
+        for folder in ('sports-daily', 'moviodds-daily'):
+            doc = DAILY['read'](root / 'dist' / folder / 'badminton' / (day + '.json.gz'))
+            if doc is not None:
+                if doc.get('sport') != 'badminton' or doc.get('date') != day:
+                    raise ValueError('invalid_daily_board')
+                other.extend(doc['matches'])
+        candidates = [r for r in incoming if r['date'] == day]
+        related = DAILY['collision_index']([*existing.values(), *candidates])
+        published = DAILY['collision_index'](other)
+        for row in candidates:
+            saved = existing.get(row['id'])
+            conflict = saved and (any(saved.get(k) != row.get(k) for k in
+                ('start', 'sourceTournamentId', 'aId', 'bId', 'a', 'b', 'competition', 'gender', 'discipline'))
+                or saved.get('round') and row['round'] != saved['round']
+                or saved['status'] in ('completed', 'cancelled') and saved['status'] != row['status'])
+            hit = next((reason for r in published(row) if (reason := DAILY['collision'](row, r))), None)
+            if hit == 'duplicate':
+                counts['deduplicated'] += 1
+                continue
+            if conflict or hit or any(
+                    r['id'] != row['id'] and r['date'] == day and (
+                        {row['aId'], row['bId']} == {r['aId'], r['bId']}
+                        or DAILY['collision'](row, r)) for r in related(row)):
+                counts['review'] += 1
+                if len(report.setdefault('reviewIds', [])) < 12:
+                    report['reviewIds'].append(row['sourceMatchId'])
+                continue
+            accepted.append(row)
+    existing.update({r['id']: r for r in accepted})
+    return accepted, sorted(existing.values(), key=lambda r: (r['start'], r['id']))
 
 
 def allowed(env, now):
@@ -162,13 +230,14 @@ def collect(env, now, root=ROOT, opener=None):
         if len(data) > LIMIT:
             raise ValueError('response_too_large')
         payload = json.loads(data.decode('utf-8-sig'))
-        matches = parse(payload, start, end, checked)
+        if key in json.dumps(payload, ensure_ascii=False):
+            raise ValueError('invalid_provider_response')
+        matches = parse(payload, start, end, checked, report)
+        matches, retained = reconcile(root, target, matches, report)
         if not matches:
             report.update(status='no_accepted_rows_retained' if payload else 'empty_retained', accepted=0)
         else:
-            doc = dict(sport='badminton', provider='OddsPapi', checkedAt=checked, matches=matches)
-            if key in json.dumps(doc, ensure_ascii=False):
-                raise ValueError('invalid_provider_response')
+            doc = dict(sport='badminton', provider='OddsPapi', checkedAt=checked, matches=retained)
             atomic(target, doc)
             report.update(status='published', accepted=len(matches))
     except urllib.error.HTTPError as error:
@@ -177,7 +246,7 @@ def collect(env, now, root=ROOT, opener=None):
         # Vendor responses and exceptions can contain the credential-bearing URL.
         report.update(status='unavailable_or_invalid_retained')
     atomic(ledger, report)
-    return report
+    return {k: v for k, v in report.items() if k != 'reviewIds'}
 
 
 def self_test():

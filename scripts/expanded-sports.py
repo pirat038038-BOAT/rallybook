@@ -402,6 +402,10 @@ def beta_fetch(sport,day,deadline=None,previous=None):
   report['pageCoveragePolicy']='loaded_pages_not_worldwide_fixture_coverage'
   report['followupPageOrder']=order
  if sport=='badminton':
+  report['received']=sum(len(group['games']) for data,_ in loaded.values() for group in data['stages'])
+  report['validated']=report['received']-len(rejected)
+  report['identicalDuplicates']=max(0,report['validated']-len(rows)-len(conflicts))
+  report['conflictingIds']=len(conflicts)
   category_counts={}
   for row in rows.values():
    key=(row.get('gender'),row.get('discipline'))
