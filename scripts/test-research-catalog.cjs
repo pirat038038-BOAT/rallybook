@@ -38,18 +38,34 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
   });
   try{
     await page.goto(origin+'/sports-home.html?sport=tennis');
-    await page.locator('[data-game=football]').click();
-    assert.equal(await page.locator('#source-hub').getAttribute('href'),'research-source-center.html?sport=football');
-    await page.locator('#source-hub').click();
+    await page.locator('#sport-picker [data-game=football]').click();
+    assert.equal(await page.locator('#research-frame,#source-hub').count(),0);
+    const research=page.locator('header #open-research');
+    assert.equal(await research.getAttribute('href'),'sports-research.html?sport=football');
+    await research.click();
+    await page.waitForURL(origin+'/sports-research.html?sport=football');
+    assert.equal(await page.locator('#sport').inputValue(),'football');
+    const catalog=page.locator('#db-supplement');
+    assert.equal(await catalog.getAttribute('href'),'research-source-center.html?sport=football');
+    await catalog.click();
+    await page.waitForURL(origin+'/research-source-center.html?sport=football');
     await page.locator('#catalog-list button').first().waitFor();
+    await page.locator('#recent-csv').waitFor();
+    async function checkLinks(sport) {
+      const suffix=sport?'?sport='+sport:'';
+      assert.equal(await page.locator('#source-research').getAttribute('href'),'sports-research.html'+suffix);
+      assert.equal(await page.locator('#source-home').getAttribute('href'),'sports-home.html'+suffix);
+    }
+    await checkLinks('football');
     assert.equal(await page.locator('#catalog-list button').count(),manifest.sources.filter(s=>s.sport==='football').length);
     await page.locator('#catalog-sports button').first().click();
     assert.equal(await page.locator('#catalog-list button').count(),manifest.sources.length);
-    await page.locator('#recent-csv').waitFor();
+    await checkLinks('');
     assert.equal((await download('#catalog-csv')).length,manifest.sources.length+1);
     assert.equal(await page.locator('#recent-table tbody tr').count(),30);
     assert.equal(await page.locator('#recent-plot button').count(),30);
     await page.locator('[data-sport=tennis]').click();
+    await checkLinks('tennis');
     await page.locator('#recent-next').click();
     assert.equal(await page.locator('#recent-table tbody tr').count(),2);
     await page.locator('#recent-plot button').last().click();

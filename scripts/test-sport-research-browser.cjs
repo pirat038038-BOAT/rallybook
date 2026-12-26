@@ -80,6 +80,7 @@ async function testSport(page, sport, transport) {
   await click('load');
   await ready('load');
   entry.status = await el('status').textContent();
+  assert.equal(await el('status').getAttribute('data-archive-state'),'READY',entry.status);
   assert(await el('scope').locator('option').count() > 0, sport + ': ' + entry.status);
   assert((await el('autoImportTable').textContent()).includes(sport), sport + ': snapshot not shared');
   assert((await el('autoStatsStatus').textContent()).includes(sport), sport + ': incorrect statistics scope');
@@ -104,6 +105,8 @@ async function testSport(page, sport, transport) {
     assert.equal((await states())[0], 'INPUT_READY');
   }
 
+  assert.equal(await el('together-link').getAttribute('href'),'sports-home.html?sport='+sport);
+  assert.equal(await el('db-supplement').getAttribute('href'),'research-source-center.html?sport='+sport);
   // Select a real pair via the dashboard rather than matching by display name.
   await visit('research-sport-dashboard-v33');
   await click('research-compare');
@@ -342,43 +345,42 @@ async function testMenu(page) {
   report.menu = { ready, thaiSearch: true, mobileSportSwitch: true };
 }
 
-async function testCombinedHome(page) {
+async function testSeparatePages(page) {
+  // The schedule can use ordinary sports archives. A Research page, its
+  // assets and supplementary catalog should load only after a deliberate click.
+  const researchRequests = [];
+  const monitor = req => {
+    const path = decodeURIComponent(new URL(req.url()).pathname);
+    if (/\/(?:sports-research\.html|research-[^/]+)/.test(path)) researchRequests.push(path);
+  };
+  page.on('request', monitor);
   await page.setViewportSize({ width: 1366, height: 960 });
   const { to } = sample('football');
-  await page.goto(origin + '/sports-home.html?date=' + to);
-  await page.locator('#research-frame').waitFor({ state: 'visible' });
-  const app = page.frameLocator('#research-frame');
-  await app.locator('#db59Metrics').waitFor({state:'visible'});
-  assert.equal(await app.locator('#rb-sidebar').isVisible(),false);
-  assert.equal(await page.locator('input[type=password]').count(),0);
-  assert.equal(await app.locator('input[type=password]').count(),0);
-  // The full workspace and the daily list must both be visible on entry.
+  await page.goto(origin + '/sports-home.html?sport=football&date=' + to);
+  const open = page.locator('header #open-research');
+  const selected = page.locator('#sport-picker [aria-current=true]');
   await page.locator('#games-list li').first().waitFor();
-  for (const target of [app.locator('#db59Metrics'),page.locator('#games-list')]) {
+  assert.equal(await page.locator('#research-frame,#source-hub,#research-directory-v3,input[type=password]').count(),0);
+  for (const target of [open,page.locator('#games-list')]) {
     const box=await target.boundingBox();
     assert(box && box.y>=0 && box.y<800, 'not visible at first paint');
   }
   for (const sport of sports) {
     const day = sample(sport).to;
-    await page.locator('[data-game='+sport+']').click();
+    await page.locator('#sport-picker [data-game='+sport+']').click();
     await page.locator('#games-day').fill(day);
-    await page.waitForFunction(s => {
-      const d=document.getElementById('research-frame').contentDocument;
-      return d.getElementById('sport').value===s && !d.getElementById('load').disabled &&
-        document.querySelector('#games-list li') && d.getElementById('status').dataset.archiveState==='READY';
-    },sport,{timeout:120000});
+    await page.locator('#games-list li').first().waitFor();
     assert.equal(await page.locator('#home-date').inputValue(),day);
-    assert.equal(await page.locator('#sport-picker [aria-current]').getAttribute('data-game'),sport);
-    assert((await page.locator('#open-research').getAttribute('href')).includes('?sport='+sport));
-    assert((await page.locator('#all-games').getAttribute('href')).includes(day));
-    assert.equal(await app.locator('#research-directory-v3 li').count(),53);
+    assert.equal(await selected.getAttribute('data-game'),sport);
+    const url = new URL(page.url());
+    assert.equal(url.searchParams.get('sport'),sport);
+    assert.equal(url.searchParams.get('date'),day);
+    assert.equal(await open.getAttribute('href'),'sports-research.html?sport='+sport);
+    assert.equal(await page.locator('#all-games').getAttribute('href'),sport==='tennis'
+      ? 'index.html?section=daily&day='+day : 'sports.html?sport='+sport+'&date='+day);
+    assert.equal(await page.locator('#sport-center').getAttribute('href'),'sport-center.html?sport='+sport+'&date='+day);
   }
   await page.setViewportSize({ width: 360, height: 900 });
-  await app.locator('#research-open-menu-v37').click();
-  await app.locator('#research-menu-search').fill('H2H');
-  await app.locator('#research-directory-v3 a[href="#research-module-3"]').first().click();
-  assert.equal(await app.locator('#rb-sidebar').isVisible(),false);
-  await app.locator('#research-module-3').waitFor({state:'visible'});
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
   // A failed or empty refresh of the same badminton day must keep the last board.
   const day=await page.locator('#games-day').inputValue();
@@ -408,8 +410,48 @@ async function testCombinedHome(page) {
   await page.waitForFunction(()=>document.getElementById('games-state').textContent.includes('ยังไม่มีไฟล์'));
   assert.equal(await page.locator('#games-list li').count(),0);
   assert(await page.locator('#home-badminton').isHidden());
-  assert.equal(await app.locator('#sport').inputValue(),'badminton');
-  report.combinedHome='Five daily schedules + same-sport research, anonymous desktop/mobile, menu, missing date';
+  assert.equal(await open.getAttribute('href'),'sports-research.html?sport=badminton');
+  assert.deepEqual(researchRequests, [], 'daily page fetched Research without a click');
+  page.off('request', monitor);
+
+  // A missing day on the daily page must not narrow the Research window.
+  await open.click();
+  await page.waitForURL(origin+'/sports-research.html?sport=badminton');
+  await page.locator('#db59Metrics').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.getElementById('load').disabled,null,{timeout:120000});
+  assert.equal(await page.locator('#games-day,#sport-picker,input[type=password]').count(),0);
+  assert.equal(await page.locator('#sport').inputValue(),'badminton');
+  const from = await page.locator('#from').inputValue();
+  const toDay = await page.locator('#to').inputValue();
+  assert.equal(toDay,today);
+  assert(Date.parse(from) < Date.parse(toDay),'expected an independent research range');
+  assert.equal(await page.locator('#research-directory-v3 li').count(),53);
+  await page.locator('#research-open-menu-v37').click();
+  await page.locator('#research-menu-search').fill('H2H');
+  await page.locator('#research-directory-v3 a[href="#research-module-3"]').first().click();
+  await page.locator('#research-module-3').waitFor({state:'visible'});
+  assert(!await page.locator('body.rb-sidebar-open').count(), 'mobile menu obscures selected panel');
+  assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+
+  // Change sport in Research and return via the header, without transferring
+  // either a module hash or the research date range to the daily page.
+  await page.locator('[data-research-sport=volleyball]').click();
+  await page.waitForFunction(()=>!document.getElementById('load').disabled,null,{timeout:120000});
+  assert.equal(await page.locator('#together-link').getAttribute('href'),'sports-home.html?sport=volleyball');
+  page.on('request', monitor);
+  await page.locator('#together-link').click();
+  await page.waitForURL(origin+'/sports-home.html?sport=volleyball');
+  assert.equal(await selected.getAttribute('data-game'),'volleyball');
+  assert.equal(await page.locator('#games-day').inputValue(),today);
+  assert.equal(await open.getAttribute('href'),'sports-research.html?sport=volleyball');
+  const volleyballDay = sample('volleyball').to;
+  await page.locator('#home-date').fill(volleyballDay);
+  await page.locator('#games-list li').first().waitFor();
+  assert.equal(await page.locator('#games-day').inputValue(),volleyballDay);
+  page.off('request',monitor);
+  assert.deepEqual(researchRequests, [], 'return to daily page fetched Research assets');
+  report.separatePages={sports:sports.length,automaticResearchRequests:researchRequests.length,
+    roundTrip:'badminton → Research → volleyball → Daily',mobileMenu:true,missingDay:true};
 }
 
 async function run() {
@@ -445,7 +487,7 @@ async function run() {
       assert.deepEqual(report.errors, []);
     }
     await testMenu(page);
-    await testCombinedHome(page);
+    await testSeparatePages(page);
     await page.goto(origin+'/research-source-center.html');
     await page.locator('#check').click();
     await page.waitForFunction(()=>!document.getElementById('check').disabled,null,{timeout:120000});

@@ -1224,6 +1224,14 @@ def football_upcoming_observations(previous,reports,today,checked):
    entry.update(lastUsableAt=checked,lastAccepted=r.get('accepted'))
  return result
 
+def football_final_proofs(rows):
+ # Capture the native final before deduplication can change the selected
+ # provider, reverse the teams, or attach fields from an older observation.
+ counts=collections.Counter(r['id'] for r in rows)
+ fields=('start','checkedAt','aId','bId','source','score','winner')
+ return {r['id']:{k:r.get(k) for k in fields} for r in rows
+         if counts[r['id']]==1 and r.get('status')=='completed' and not r.get('sourceConflicts')}
+
 def football_future_rows(rows,days,today,prior_dates):
  # Only exact dated ESPN observations may extend the normal write window.
  # Do not publish empty, failed, or inferred far-date snapshots.
@@ -1240,7 +1248,10 @@ def football_future_rows(rows,days,today,prior_dates):
    day=dt.date.fromisoformat(r['date']);t=dt.datetime.fromisoformat(r['start'].replace('Z','+00:00'))
   except (KeyError,ValueError,TypeError,AttributeError):continue
   mid=r.get('id');date=day.isoformat()
-  if not (today<day<=today+dt.timedelta(days=120) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day and r.get('status')=='scheduled'):continue
+  if not (today<day<=today+dt.timedelta(days=120) and r.get('provider')=='ESPN' and isinstance(mid,str) and re.fullmatch(r'espn-football-[0-9]+',mid) and t.tzinfo and t.astimezone(TZ).date()==day):continue
+  if r.get('status')!='scheduled':
+   if (r.get('status') not in ('cancelled','postponed') or prior_dates.get(mid)!={date}
+       or r.get('score') not in (None,[],[None,None]) or r.get('winner') is not None):continue
   ids=[str(r.get(k,'')).strip() for k in ('aId','bId')]
   names=[r.get(k) for k in ('a','b')]
   if not all(re.fullmatch(r'[1-9][0-9]*',tid) for tid in ids) or ids[0]==ids[1]:continue
@@ -1608,6 +1619,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
+   if sport=='football' and day and today-dt.timedelta(days=2)<=day<today:
+    report['footballFinals']=football_final_proofs(rows)
    if sport=='badminton':BADMINTON_RECEIPTS['record_crossings'](rows,report)
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}

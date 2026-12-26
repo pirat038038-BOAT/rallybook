@@ -1,5 +1,4 @@
-// The home page and the existing Research app share only the chosen sport.
-// A fixture date is a single Thai day. A research range may span many days.
+// The fixture board has an independent daily schedule. Research opens on its own page.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -10,12 +9,12 @@
     a.hash='overview';
     centers.set(a.dataset.league,a.href);
   }
-  const frame = $('research-frame'), gamesDay = $('games-day'), day = $('home-date');
+  const gamesDay = $('games-day'), day = $('home-date');
   const games = $('games-list'), message = $('games-state'), standalone = $('open-research');
   const query = new URL(location.href).searchParams;
   const stateLabels = {completed:'จบแล้ว',live:'ระหว่างแข่ง',scheduled:'ตามกำหนด',unconfirmed:'รอยืนยันผล',cancelled:'ยกเลิก',postponed:'เลื่อนแข่ง',abandoned:'ยุติการแข่งขัน',other:'รอยืนยัน'};
   let selected = tabs.has(query.get('sport')) ? query.get('sport') : 'football';
-  let request, workspace, observer;
+  let request;
 
   function status(text, warn=false) {
     message.textContent=text;
@@ -110,13 +109,23 @@
       const fragment=document.createDocumentFragment();
       for (const match of data.matches) {
         const row=document.createElement('li'), heading=document.createElement('small');
-        heading.textContent=[match.time||'ยังไม่ระบุเวลา',match.competition].filter(Boolean).join(' · ');
+        const time=document.createElement('b');
+        time.textContent=match.time||'ไม่ระบุเวลา';
+        heading.append(time);
+        if(match.competition)heading.append(' · '+match.competition);
         heading.title=heading.textContent;
-        const body=document.createElement('div'), teams=document.createElement('strong'), result=document.createElement('span');
-        teams.textContent=match.a+'\n'+match.b;
-        result.textContent=[match.score,match.badminton?.walkover||stateLabels[match.state]].filter(Boolean).join('\n');
-        body.append(teams,result);
-        row.append(heading,body);
+        const body=document.createElement('div');
+        const a=document.createElement('strong'), b=document.createElement('strong'), score=document.createElement('span');
+        a.textContent=match.a;b.textContent=match.b;
+        score.textContent=match.score||'–';
+        score.className='game-score';
+        if(!match.score)score.setAttribute('aria-label','ยังไม่มีสกอร์ยืนยัน');
+        const state=document.createElement('span');
+        state.className='game-state';
+        state.textContent=match.badminton?.walkover||stateLabels[match.state]||stateLabels.other;
+        row.dataset.state=match.state;
+        body.append(a,score,b);
+        row.append(heading,body,state);
         if(match.badminton)badmintonNotes(row,match);
         fragment.append(row);
       }
@@ -147,21 +156,12 @@
       else a.removeAttribute('aria-current');
     }
     const title=tabs.get(sport).querySelector('strong').textContent;
-    $('source-hub').href='research-source-center.html?sport='+sport;
-    $('hub-caption').textContent={
-      football:'สกอร์รายครึ่งและประวัติลีก',
-      tennis:'ปฏิทินและคลังสถิติ ATP',
-      basketball:'ผล NBA ย้อนหลังและสถิติผู้เล่น',
-      volleyball:'ปฏิทิน แชมป์ และอันดับทีม',
-      badminton:'ปฏิทินไทย เอเชีย และรายการนานาชาติ'
-    }[sport];
-    $('tools-sport').textContent='· '+title;
     $('games-heading').textContent='การแข่งขัน'+title;
     for(const quick of shortcuts){
       quick.hidden=!centers.has(sport);
       if(quick.hidden){quick.removeAttribute('href');quick.textContent='';continue;}
       quick.href=centers.get(sport);
-      quick.textContent='ศูนย์ลีก'+title+' · ตารางคะแนนและ H2H';
+      quick.textContent=quick.id==='league-quick'?'ศูนย์ลีก'+title:'ศูนย์ลีก'+title+' · ตารางคะแนนและ H2H';
     }
     standalone.href='sports-research.html?sport='+sport;
     if(updateAddress){
@@ -169,8 +169,6 @@
       url.searchParams.set('sport',sport);
       history.replaceState(history.state,'',url);
     }
-    if(workspace && workspace.getElementById('sport').value!==sport)
-      workspace.querySelector('[data-research-sport="'+sport+'"]').click();
     refresh();
   }
   for(const [sport,tab] of tabs) {
@@ -180,53 +178,6 @@
       if(sport!==selected)select(sport);
     });
   }
-
-  // Same-origin frame isolates the 53 modules' IDs, styles and hash navigation.
-  // A failed frame must leave the schedule and full-page link usable.
-  frame.addEventListener('load',()=>{
-    observer?.disconnect();
-    workspace=null;
-    const doc=frame.contentDocument, control=doc?.getElementById('sport');
-    if(!control || !doc.getElementById('rb-sidebar') || !frame.contentWindow.ResearchWorkspace || !doc.getElementById('research-view-v37')){
-      frame.hidden=true;
-      $('workspace-status').hidden=false;
-      $('workspace-status').textContent='โหลดเครื่องมือไม่สำเร็จ กรุณาเปิดแบบเต็มหน้า';
-      return;
-    }
-    workspace=doc;
-    doc.body.classList.add('within-home');
-    const sidebar=doc.getElementById('rb-sidebar');
-    const exit=doc.createElement('button');
-    exit.type='button';
-    exit.textContent='ปิดเมนูโมดูล';
-    exit.onclick=()=>{doc.querySelector('.rb-side-toggle').click();doc.getElementById('research-open-menu-v37').focus();};
-    sidebar.prepend(exit);
-    for(const [sport,tab] of tabs){
-      const icon=doc.querySelector('[data-research-sport="'+sport+'"] svg');
-      if(icon&&!tab.querySelector('svg'))tab.prepend(icon.cloneNode(true));
-    }
-    control.addEventListener('change',()=>{
-      if(control.value!==selected)select(control.value);
-    });
-    if(selected!==control.value)doc.querySelector('[data-research-sport="'+selected+'"]').click();
-    doc.addEventListener('click',event=>{
-      const link=event.target.closest('a[href]');
-      if(!link || link.hasAttribute('download') || link.target || !/^https?:$/.test(link.protocol))return;
-      if(link.pathname!==doc.location.pathname || link.origin!==location.origin)link.target='_top';
-    },true);
-    const syncLink=()=>{
-      standalone.hash=doc.location.hash;
-      if(frame.getBoundingClientRect().top < -50) $('sport-research').scrollIntoView({block:'start'});
-    };
-    frame.contentWindow.addEventListener('hashchange',syncLink);
-    $('workspace-status').hidden=true;
-    frame.hidden=false;
-    observer=new ResizeObserver(()=>{
-      const height=Math.max(260,Math.min(1400,Math.ceil(doc.body.getBoundingClientRect().height)+2));
-      if(frame.style.height!==height+'px')frame.style.height=height+'px';
-    });
-    observer.observe(doc.body);
-  });
 
   gamesDay.value=day.value;
   gamesDay.addEventListener('change',()=>{
@@ -242,7 +193,12 @@
   document.addEventListener('visibilitychange',resetDay);
   setInterval(()=>{if(!document.hidden){gamesDay.value=day.value;refresh();}},600000);
   select(selected,false);
-  frame.src='sports-research.html?sport='+selected;
+  // Bookmarks for the old research block now open the dedicated page.
+  function followResearchBookmark(){
+    if(['#research','#sport-research'].includes(location.hash))location.replace(standalone.href);
+  }
+  followResearchBookmark();
+  window.addEventListener('hashchange',followResearchBookmark);
   document.addEventListener('DOMContentLoaded',()=>{
     const nav=$('rb-global-nav');
     if(!nav)return;
@@ -254,7 +210,7 @@
   });
 })();
 
-// Keep the dashboard, selected filters, scroll position and Research workspace
+// Keep the dashboard, selected filters and scroll position
 // intact while one same-origin league page is open. Ordinary links still work
 // when scripting is disabled or when the visitor requests a separate tab.
 (() => {

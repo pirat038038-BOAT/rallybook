@@ -34,3 +34,15 @@
  #sports-badminton-day nav{gap:6px}
  #sports-badminton-day nav a{padding:5px 7px}
 }
+
+/* Keep the six football filters and date rail usable at phone width. */
+.football-daily .sports-metrics{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.football-daily .sports-metrics button{min-width:0;gap:6px;padding:12px;font-size:14px;line-height:1.4}
+.football-daily .sports-metrics b{font-variant-numeric:tabular-nums}
+.football-daily .sports-metrics [data-sports-state="unconfirmed"] b{color:#885414}
+.football-daily .sports-days button:focus-visible,.football-daily .sports-metrics button:focus-visible{outline:3px solid #157459;outline-offset:-4px}
+.football-daily .sports-days [aria-current]:focus-visible{outline-color:#fff}
+.football-daily .sports-table .football-peer{display:block;margin-top:7px;padding:5px 8px;border-left:3px solid #bc8030;background:#fff8e9;color:#684617;line-height:1.55}
+.football-daily .football-peer a{color:#145941;text-decoration:underline;text-underline-offset:2px}
+@media(max-width:1150px){.football-daily .sports-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.football-daily .sports-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.football-daily .sports-metrics button{font-size:13px;padding:9px}}
