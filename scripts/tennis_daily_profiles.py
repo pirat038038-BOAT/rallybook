@@ -1,6 +1,7 @@
 """Project only routable, retained profiles into the existing Tennis Daily response."""
 from collections import Counter, defaultdict
 from functools import lru_cache
+from pathlib import Path
 import datetime as dt
 import gzip
 import hashlib
@@ -889,10 +890,256 @@ def profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,pe
     return result
 
 
-def audit_profile_links(directory, history, listings):
+def only(items):
+    first = next(items, None)
+    return first if next(items, None) is None else None
+
+
+def listing_identity(m, day):
+    """The listing authenticates only its own roster, never another provider's time or odds."""
+    sig = m.get('sourceSignature') or {}
+    try:
+        start = dt.datetime.fromisoformat(m['start'])
+        local = start.astimezone(dt.timezone(dt.timedelta(hours=7)))
+        return (m.get('provider') == 'MoviOdds' and m.get('supplemental') is True
+                and m.get('date') == day and start.tzinfo and local.date().isoformat() == day
+                and local.strftime('%H:%M') == m.get('time') and dt.datetime.fromisoformat(m['checkedAt']).tzinfo
+                and m.get('gender') in ('', None, 'men') and not m.get('isQualifying')
+                and m.get('source') == 'https://moviodds.com/odds?sport=tennis'
+                and re.fullmatch(r'mo-tennis-[1-9]\d*-[a-f0-9]+', m['id'])
+                and m['id'].split('-')[2] == str(m['sourceMatchId'])
+                and [sig.get(k) for k in ('home','away','league','kickoffUtc')]
+                    == [m[k] for k in ('a','b','competition','start')])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def valid_anchor(public, boards, bindings, rule, player, person):
+    """Replay a reviewed name variant against the original individual URL and match."""
+    slug, anchor = player['slug'], player['anchor']
+    day, opponent = anchor['day'], anchor['opponent']
+    archive = optional(public/'daily/dates'/(day+'.json.gz'))
+    row = only(x for x in archive.get('matches', []) if x and x[0] == anchor['id'])
+    stored = archive.get('players', {}).get('player/'+slug, {})
+    if (not row or len(row) < 16 or archive.get('date') != day or row[10] != 'singles'
+            or row[15] not in ('men', 'unconfirmed')
+            or set(row[3:5]) != {'player/'+slug,'player/'+opponent}
+            or stored.get('url') != 'https://www.tennisexplorer.com/player/'+slug+'/'
+            or stored.get('id') != player['archiveId'] or stored.get('gender') != 'men'
+            or stored.get('country') not in (player['country'],player['nation'])
+            or not person or person.get('countryConflict') or person.get('country') != player['country']
+            or person.get('gender') != 'men' or name_key(person['name']) != name_key(player['name'])
+            or (stored.get('birthDate') and stored['birthDate'] != person.get('birthDate'))):
+        return False
+    if 'historyEvent' in anchor:
+        # The historical profile page, archive event and separate full-name
+        # listing must agree on the opposing player. Orders may differ.
+        history = optional(public/'tennis-net'/('history-'+slug[0]+'.json.gz'))
+        item = history.get(slug, {}).get('/match-detail/?id='+row[0][3:], {})
+        other = archive['players'].get('player/'+opponent,{}).get('name')
+        offer = only(m for m in boards.get(day,{}).get('moviodds-daily',{}).get('matches',[])
+                     if m.get('competition') == anchor['listingEvent']
+                     and {m.get('a'),m.get('b')} == {other,player['registration']})
+        return (stored.get('birthDate') and item.get('date') == day and item.get('draw') == 'singles'
+                and row[5] == 'completed' and item.get('event') == anchor['historyEvent']
+                and archive['events'].get(row[2],{}).get('title') == item['event']
+                and offer and listing_identity(offer, day))
+    if 'qualifying' in anchor:
+        # A. Chang has multiple namesakes. Require the exact full-name
+        # qualifying entry bound to the same athlete in this edition.
+        return only(r for r in bindings.values() if r['date'] == rule['week']
+                    and r['title'] == anchor['qualifying'] and r['gender'] == 'men'
+                    and len(r['ids']) == 2 and all(r['ids']) and slug in r['ids']
+                    and r['ab'[r['ids'].index(slug)]] == player['registration'])
+    if 'singlesId' in anchor and stored.get('birthDate'):
+        # Resolve a split given name using the independent prior singles ID.
+        if ''.join(tokens(player['name'])) != ''.join(tokens(player['registration'])):
+            return False
+        prior = only(m for m in boards.get(day,{}).get('tennis-net',{}).get('matches',[])
+                     if m.get('date') == day and m.get('draw') == 'singles' and m.get('gender') == 'men'
+                     and m.get('b') == anchor['singlesLabel'] and m.get('playerIds') == [opponent,None])
+        proof = prior and draw_receipt(prior)
+        if not proof or proof[2][1]!=anchor['singlesId']:
+            return False
+        # Verify the same singles participant in this week's draw as well.
+        dates = set()
+        for date, docs in boards.items():
+            if not 0 <= (dt.date.fromisoformat(date)-dt.date.fromisoformat(rule['week'])).days < 7:
+                continue
+            for raw in docs.get('tennis-net',{}).get('matches',[]):
+                if (raw.get('title')!=rule['event'].split(' ',1)[1]+' '+rule['edition']+' ITF'
+                        or raw.get('gender')!='men' or raw.get('draw')!='singles'):
+                    continue
+                receipt=draw_receipt(raw)
+                if not receipt or anchor['singlesId'] not in receipt[2]:
+                    continue
+                i=receipt[2].index(anchor['singlesId'])
+                if (raw['date']!=date or raw['ab'[i]]!=anchor['singlesLabel']
+                        or raw.get('playerIds',[None,None])[i] not in (None,slug)):
+                    return False
+                dates.add(date)
+        return len(dates)>=2
+    return False
+
+
+def reviewed_profile_links(public, boards, directory, verified, today, rules):
+    """Revalidate event-scoped aliases. Output has no authority to bind results or prices."""
+    reviewed, reverse = {}, defaultdict(list)
+    entry = optional(public/'daily/entries.json.gz').get('snapshots',{}).get('men',{})
+    if entry.get('source') != 'https://entries.ticktocktennis.com/atp':
+        return reviewed, {}
+    try:
+        stamp = dt.datetime.fromisoformat(entry['checkedAt'])
+        if not stamp.tzinfo or not entry['sourceDate'] <= stamp.date().isoformat() <= today:
+            return reviewed, {}
+    except (KeyError, ValueError, TypeError):
+        return reviewed, {}
+    scopes = Counter((r['week'],r['tournament'],r['participant']) for r in rules)
+    for rule in rules:
+        if scopes[rule['week'],rule['tournament'],rule['participant']]!=1:
+            continue
+        week, event, draw = rule['week'], rule['event'], rule['draw']
+        end = (dt.date.fromisoformat(week)+dt.timedelta(days=7)).isoformat()
+        if week > today or stamp.date().isoformat() >= week:
+            continue
+        registration = only(e[2] for e in entry.get('events',[]) if len(e)==3 and e[:2]==[week,'itf']
+                            and e[2].get('name','').split(' - ')[0] == event)
+        if not registration:
+            continue
+        players = rule['players']
+        ids = [p['slug'] for p in players]
+        def eligible(p):
+            slug, full = p['slug'], p['registration']
+            matches = [(kind,r) for kind in ('main','qual','alt','wc','qualWc','qualAlt','qnext','withdrawn')
+                       for r in registration.get(kind,[]) if len(r)>=3 and name_key(r[1])==name_key(full)]
+            return (len(matches)==1 and matches[0][0] in ('main','qual') and 'W' not in matches[0][1][3:]
+                    and matches[0][1][2]==p['nation'] and matches[0][1][1]==full
+                    and directory['byId'].get(slug)=='men'
+                    and directory['byName'].get(name_key(full),slug)==slug
+                    and valid_anchor(public,boards,directory['fixtures'],rule,p,verified.get(slug)))
+        if (len(ids)!=(2 if draw=='doubles' else 1) or len(set(ids))!=len(ids)
+                or not all(eligible(p) for p in players)):
+            continue
+        title = event+' '+rule['edition']
+        short = title.split(' ',1)[1]+' ITF'
+        live_label = '/'.join(p['schedule'] for p in players)
+        market_label = '/'.join(p['listing'] for p in players)
+        offer_title = event+(' MD' if draw=='doubles' else '')
+        trail, conflict = [], False
+        for day, docs in sorted(boards.items()):
+            if not week<=day<end:
+                continue
+            for raw in docs.get('tennis-net',{}).get('matches',[]):
+                if raw.get('title')!=short or raw.get('gender')!='men' or raw.get('draw')!=draw:
+                    continue
+                proof=draw_receipt(raw)
+                for i,k in enumerate('ab'):
+                    roster=raw[k].replace('/ ','/')
+                    if roster!=live_label and not (proof and proof[2][i]==rule['participant']):
+                        continue
+                    if (not proof or proof[2][i]!=rule['participant'] or roster!=live_label
+                            or raw['date']!=day or raw.get('notice')
+                            or parse_qs(urlsplit(raw['tournament']).query).get('key')!=[rule['tournament']]
+                            or draw=='singles' and raw['playerIds'][i] not in (None,ids[0])):
+                        conflict=True
+                        continue
+                    trail.append((day,raw,i))
+        if (conflict or len({d for d,_,_ in trail})!=len(trail)
+                or len({raw['id'] for _,raw,_ in trail})!=len(trail)):
+            continue
+        wins, opponents = [], set()
+        for day,raw,i in trail:
+            side, other = 'ab'[i], 'ba'[i]
+            docs=boards[day]
+            schedule=only(m for m in docs.get('live-tennis-daily',{}).get('matches',[])
+                          if m.get('competition')==title and m.get(side)==raw[side]
+                          and m.get(other)==raw[other])
+            if (not schedule or schedule.get('gender')!='men' or schedule.get('date')!=day
+                    or schedule.get('provider')!='LiveTennisAPI' or schedule.get('isQualifying')
+                    or schedule.get('dateBasis') or schedule.get('contestKind')=='team'):
+                continue
+            offers=docs.get('moviodds-daily',{}).get('matches',[])
+            def opponent_matches(label):
+                return (names_fit(raw[other],label) if draw=='singles'
+                        else raw[other].replace('/ ','/')==label.replace('/ ','/'))
+            offer=only(m for m in offers if m.get('competition')==offer_title
+                       and m.get(side,'').replace('/ ','/')==market_label
+                       and opponent_matches(m.get(other,'')))
+            supported = (offer and listing_identity(offer,day) and offer.get('discipline') in (None,'',draw))
+            if (len(wins)>=3 and len(opponents)>=3 and supported and raw[other] not in opponents
+                    and schedule.get('roundCode') in ('SF','F') and schedule.get('isQualifying') is False):
+                # An unambiguous ordered opponent is required on both boards.
+                # Never splice a match ID or timestamp from one into the other.
+                width = len(ids)
+                offset = i*width
+                opposing = slice(width-offset,2*width-offset)
+                live = directory['fixtures'].get(day+'|'+schedule['id'])
+                market = directory['sourceMembers'].get(day+'|'+offer['id'])
+                if (not live or not market or live['ids'][opposing]!=market['ids'][opposing]
+                        or not all(live['ids'][opposing])
+                        or any(existing and existing!=ids[j] for receipt in (live,market)
+                               for j,existing in enumerate(receipt['ids'][offset:offset+width]))):
+                    continue
+                for field, src in [('fixtures',schedule),('sourceMembers',offer)]:
+                    key=day+'|'+src['id']
+                    base=directory[field].get(key)
+                    if (not base or base['gender']!='men' or len(base['ids'])!=width*2
+                            or base['title']!=src['competition'] or any(base[k]!=src[k] for k in 'ab')
+                            or any(base['ids'][offset:offset+width])
+                            or set(ids).intersection(base['ids']) or key in reviewed):
+                        continue
+                    slots=[None]*(2*width)
+                    slots[offset:offset+width]=ids
+                    reviewed[key]={k:base[k] for k in ('date','start','title','a','b','gender')}
+                    reviewed[key].update(ids=slots,draw=draw,provider=src['provider'],sourceId=raw['id'],
+                                         priorRounds=list(wins),entryDate=entry['sourceDate'])
+                    for j,slug in enumerate(ids):
+                        reverse[slug].append(dict(id=src['id'],date=day,time=src.get('time'),event=src['competition'],
+                            a=src['a'],b=src['b'],side=i+1,member=j,draw=draw,gender='men',
+                            provider=src['provider'],checkedAt=src.get('checkedAt'),profileOnly=True))
+            if (day<=today and (raw.get('final') or {}).get('winnerSide')==i+1
+                    and (draw=='singles' or supported)):
+                wins.append(raw['id'])
+                opponents.add(raw[other])
+    return reviewed, dict(reverse)
+
+
+def daily_profile_check(rows, directory):
+    """Source-side queue. Includes unlinked rows before any UI deduplication."""
+    counts = Counter(m.get('id') for m in rows)
+    report = dict(linked=0, positions=0, reviewed=0, missing=[], excluded=0)
+    for row in rows:
+        mid = row.get('id')
+        parts = [[name.strip() for name in (row.get(k) or '').split('/')] for k in 'ab']
+        width = len(parts[0])
+        if (not mid or counts[mid]!=1 or not re.fullmatch('[a-z0-9-]{1,150}',mid)
+                or row.get('contestKind')=='team' or re.search(r'\bteams?\b',row.get('competition',''),re.I)
+                or width not in (1,2) or width!=len(parts[1]) or not all(sum(parts,[]))):
+            report['excluded'] += 1
+            continue
+        key = row['date']+'|'+mid
+        field = 'sourceMembers' if row.get('provider')=='MoviOdds' else 'fixtures'
+        base = directory[field].get(key,{}).get('ids',[])
+        extra = directory['reviewedMembers'].get(key,{}).get('ids',[])
+        for i in range(2*width):
+            report['positions'] += 1
+            if len(base)==2*width and base[i]:
+                report['linked'] += 1
+            elif len(extra)==2*width and extra[i]:
+                report['reviewed'] += 1
+                report['linked'] += 1
+            else:
+                report['missing'].append((mid,'ab'[i//width],i%width))
+    return report
+
+
+def audit_profile_links(directory, history, listings, reviews=None):
     """Fail the staging build on a broken round trip, without logging player data."""
     counts = {}
-    for field, reverse in (('fixtures', history), ('sourceMembers', listings)):
+    groups = [('fixtures', history), ('sourceMembers', listings)]
+    if directory.get('reviewedMembers') or reviews:
+        groups.append(('reviewedMembers', reviews or {}))
+    for field, reverse in groups:
         forward = directory[field]
         origins = {}
         for slug, rows in reverse.items():
@@ -927,7 +1174,10 @@ def audit_profile_links(directory, history, listings):
                         or row['draw'] != ('doubles' if width == 2 else 'singles')
                         or row['event'] != fixture['title']
                         or any(row[k] != fixture[k] for k in ('a', 'b', 'gender'))
-                        or (row.get('provider') == 'MoviOdds') != (field == 'sourceMembers')):
+                        or (row.get('provider') == 'MoviOdds') != (field == 'sourceMembers' or
+                            field == 'reviewedMembers' and fixture['provider'] == 'MoviOdds')
+                        or field == 'reviewedMembers' and (not row.get('profileOnly')
+                            or row['provider'] != fixture['provider'] or row.get('score') or row.get('winner'))):
                     raise ValueError('Tennis profile identity or position mismatch')
                 linked += 1
         if origins:
@@ -1142,6 +1392,7 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
     cards, bindings, history, days = {}, {}, defaultdict(list), {}
     verified = {}
     team_sources=[]
+    checks = {today: [], (dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat(): []}
     people=profile_snapshot(public, stage or check_profiles)
     expand_profile_names(people,by_id,by_name,wanted,labels,short_labels,births,flags,today)
     for slug, person in people.items():
@@ -1208,6 +1459,8 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
             board['summary'] = previous+[[r.get(k) for k in ('id','time','competition','a','b','status')] for r in rows]
             path.write_bytes(gzip.compress(json.dumps(board,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
         odds = docs.get('moviodds-daily', {}).get('matches', [])
+        if check_profiles and day in checks:
+            checks[day] = rows + [r for r in odds if r.get('date')==day and r.get('provider')=='MoviOdds']
         proof = {r['id']: pair_proof(r, odds) for r in rows}
         # Require a unique numbered edition, full ordered names and an exact
         # scheduled instant before associating a book that omits the suffix.
@@ -1421,14 +1674,19 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
     result['sources'] = {day:dict(odds='moviodds-daily' in docs,live='live-tennis-daily' in docs)
                          for day,docs in boards.items()}
     result.update(outlookDays=90, cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
+    rules = json.loads(Path(__file__).with_name('tennis-reviewed-names.json').read_text())
+    result['reviewedMembers'], reviews = reviewed_profile_links(public,boards,result,verified,today,rules)
+    if check_profiles:
+        result['profileChecks'] = {day:daily_profile_check(rows,result) for day,rows in checks.items()}
     if stage:
-        result['linkAudit'] = audit_profile_links(result, history, listings)
+        result['linkAudit'] = audit_profile_links(result, history, listings, reviews)
         # Only the deployment copy is enriched. Preserve every original archive
         # row and keep the normalized LiveTennisAPI receipts byte-for-byte intact.
         target = public / 'careers/index.json.gz'
         careers = read(target)
         careers['dailyByAthlete'] = dict(history)
         careers['sourceListings'] = listings
+        careers['reviewedByAthlete'] = reviews
         careers['dailyNames'] = {slug:dict(name=c['name'],gender=by_id.get(slug))
                                  for slug,c in cards.items() if c.get('name') and (slug in history or slug in listings)}
         careers['netProfiles'] = verified
