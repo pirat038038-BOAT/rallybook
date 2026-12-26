@@ -466,7 +466,11 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
     # Spend at most two unused near-term slots on stored profile URLs
     # behind unresolved names. Never supply an external name as an alias.
     checks=0
-    for slug in sorted(directory.get('probes',{})):
+    probes = directory.get('probes',{})
+    def priority(slug):
+        day = probes[slug].get('archiveDay')
+        return (1,-dt.date.fromisoformat(day).toordinal(),slug) if day else (0,0,slug)
+    for slug in sorted(probes,key=priority):
         if checks==2:
             break
         if (slug in targets or slug in profiles or not re.fullmatch('[a-z0-9-]+',slug)
@@ -482,11 +486,13 @@ def report_profile_checks(checks):
     if not checks:
         return
     lines=['### Tennis profiles · Bangkok · before profile collection and display deduplication']
-    for day, counts in checks.items():
+    for position,(day,counts) in enumerate(checks.items()):
+        if position==2:
+            lines.append('#### Historical profile audit · newest first')
         positions=counts['positions']
         result=f"{counts['linked']}/{positions}" if positions else 'no eligible positions'
         lines.append(f"- {day} · {result} · reviewed {counts['reviewed']} · unresolved {len(counts['missing'])} · excluded rows {counts['excluded']}")
-        if counts['missing']:
+        if counts['missing'] and position<9:
             lines.append('  - '+', '.join(f"`{mid}` {side.upper()}{i+1}" for mid,side,i in counts['missing'][:50]))
     print('\n'.join(lines))
     if os.getenv('GITHUB_STEP_SUMMARY'):

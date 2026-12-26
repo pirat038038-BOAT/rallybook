@@ -634,3 +634,80 @@ with tempfile.TemporaryDirectory() as temp:
     conflict[d]['moviodds-daily']['matches'].append(listing)
     assert not replay(conflict)[0]
     print('PASS scoped alias, registration and history, three prior wins, side, provider, country, date, duplicates, daily checks')
+
+
+def test_historical_navigation():
+    """Archived identities survive an empty base without becoming score evidence."""
+    from copy import deepcopy
+    from urllib.parse import urlencode
+
+    week = '2026-12-21'
+    title = 'Example 3 ITF'
+    url = '/live-tournament/?'+urlencode(dict(key=81,tour='wta-women',name=title))
+    team = dict(label='Kim/ Lane',players=[['kim','k','Ann Kim'],['lane','l','Cara Lane']],
+                archiveTeam='pair',anchor='net-10')
+    rules = {'81':dict(week=week,event='W35 Example 3',draw='doubles',participants={'15':team})}
+    db = dict(teams={'pair':dict(members=['l','k'])},players={
+        pid:dict(id=pid,name=name,gender='women',url='https://www.tennisexplorer.com/player/'+slug+'/')
+        for slug,pid,name in team['players']})
+    validate = profiles['checked_draw_players']
+    assert validate(rules,db,[],{})=={('81','15'):team}
+    official = dict(id='w',name='Jane Example',birthDate='2000-04-04',url='https://www.wtatennis.com/players/123/')
+    rule = {'2':dict(draw='singles',event='W35 Example',participants={'1':dict(label='J. Example',
+                  players=[['wta-123','w','Jane Example']])})}
+    bios = {official['url']:dict(official,tour='women')}
+    assert validate(rule,{},[official],bios)
+    assert not validate(rule,{},[dict(official,birthDate='2000-04-05')],bios)
+    assert not validate(rule,{},[official,official],bios)
+    reordered = deepcopy(rules)
+    reordered['81']['participants']['15']['players'].reverse()
+    assert not validate(reordered,db,[],{})
+    wrong=deepcopy(db)
+    wrong['players']['k']['gender']='men'
+    assert not validate(rules,wrong,[],{})
+    wrong=deepcopy(db)
+    wrong['teams']['pair']['members']=['l','z']
+    assert not validate(rules,wrong,[],{})
+
+    doc, scheduled = {}, {}
+    for n,d in enumerate(['2026-12-22','2026-12-25'],10):
+        src='https://tennisexplorer.net/live-match-detail/?'+urlencode(
+            dict(id=n,p1=15,p2=n+60,dt=d,tname=title,turl=url))
+        raw=dict(id='net-'+str(n),date=d,title=title,tournament=url,source=src,draw='doubles',
+                 gender='women',a='Kim/ Lane',b='One/ Two' if n==10 else 'Other/ Team',
+                 time='15:00',start=d+'T08:00:00Z',checkedAt=d+'T06:00:00Z',playerIds=[None,None])
+        doc[d]={'tennis-net':dict(matches=[raw])}
+        scheduled[d,raw['id']]=dict(raw,provider='TennisExplorer.net',competition=title)
+    def replay(docs=doc,config=rules,date='2026-12-26',base=None):
+        directory=dict(fixtures=base or {},sourceMembers={},reviewedMembers={},
+                       byId={'kim':'women','lane':'women'},cards={'kim':dict(name='Ann Kim'),'lane':dict(name='Cara Lane')})
+        reverse={}
+        profiles['historical_profile_links'](docs,scheduled,directory,reverse,config,validate(config,db,[],{}),date)
+        return directory,reverse
+    key=d+'|net-11'
+    directory,reverse=replay()
+    assert directory['reviewedMembers'][key]['ids']==['kim','lane',None,None]
+    assert profiles['audit_profile_links'](directory,{}, {},reverse)['reviewedMembers']==4
+    assert reverse['lane'][-1]['member']==1 and reverse['lane'][-1]['profileOnly']
+    assert not any(k in reverse['lane'][-1] for k in ('score','winner','rank','odds'))
+    assert key not in replay(date=d)[0]['reviewedMembers']
+    assert key not in replay(config={'81':dict(rules['81'],week='2026-12-14')})[0]['reviewedMembers']
+    for patch in (dict(a='Lane/ Kim'),dict(notice='cancelled'),dict(gender='men'),
+                  dict(source=src.replace('p1=15','p1=30')),dict(start=d+'T20:00:00Z')):
+        changed=deepcopy(doc)
+        changed[d]['tennis-net']['matches'][0].update(patch)
+        assert key not in replay(docs=changed)[0]['reviewedMembers']
+    changed=deepcopy(doc)
+    changed[d]['tennis-net']['matches']*=2
+    assert key not in replay(docs=changed)[0]['reviewedMembers']
+    clash=dict(directory['reviewedMembers'][key],ids=['lane',None,None,None])
+    assert key not in replay(base={key:clash})[0]['reviewedMembers']
+    # No reviewed crosswalk required if an independent later appearance already
+    # has an exact participant URL, team ID and fully verified partner receipt.
+    base={key:dict(directory['reviewedMembers'][key],editionTeams={'a':{'teamId':'15'}})}
+    assert '2026-12-22|net-10' in replay(config={},base=base)[0]['reviewedMembers']
+    assert not replay(config={},base={key:dict(base[key],editionTeams={})})[0]['reviewedMembers']
+    print('PASS historical links, date boundary, prior/cross-day team evidence, reversed partners, duplicate and conflict checks')
+
+
+test_historical_navigation()

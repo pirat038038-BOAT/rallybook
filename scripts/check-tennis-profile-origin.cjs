@@ -45,6 +45,13 @@ async function render({params={},extra="",history=[record],offers=[offer],name=c
   assert.match(only.recent,/player-reviewed-listings/);
   assert.doesNotMatch(only.recent,/player-live-records|1-2/);
   assert.doesNotMatch((await render({history:[],reviewed:[{...navigation,side:1}]})).profile,panel);
+  const drawArchive={...navigation,id:'net-55',provider:'TennisExplorer.net',method:'draw-history'};
+  const net=await render({params:{fixture:drawArchive.id},history:[],reviewed:[drawArchive]});
+  assert.match(net.profile,panel);
+  assert.match(net.profile,/ตรวจสอบตัวผู้เล่นจากสายแข่งขัน/);
+  assert.doesNotMatch(net.recent,/player-live-records|1-2/);
+  assert.doesNotMatch((await render({params:{fixture:drawArchive.id},history:[],
+    reviewed:[{...drawArchive,provider:'MoviOdds'}]})).profile,panel);
   const market=await render({params:offerQuery,history:[]});
   assert.match(market.profile,/รายการจากราคาต่อรอง/);
   assert.match(market.profile,/fixture=mo-tennis-4321-fcab/);
