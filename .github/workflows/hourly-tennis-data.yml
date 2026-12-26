@@ -45,6 +45,11 @@ on:
       - "scripts/basketball-scoreboard-records.py"
       - "scripts/basketball-previous-season.py"
       - "scripts/basketball-scores24-tables.py"
+      - "scripts/basketball-past-finals.py"
+      - "scripts/basketball-international-tables.py"
+      - "scripts/basketball-espn-division.py"
+      - "scripts/basketball-espn-moneyline.py"
+      - "scripts/basketball-archive-form.py"
       - "scripts/hourly-sport-recovery.py"
       - "scripts/check-hourly-sport-recovery.py"
       - "scripts/api-lifecycle.py"
@@ -458,6 +463,11 @@ jobs:
           python scripts/check-basketball-scoreboard-records.py
           python scripts/check-basketball-previous-season.py
           python scripts/check-basketball-scores24-tables.py
+          python scripts/check-basketball-past-finals.py
+          python scripts/check-basketball-international-tables.py
+          python scripts/check-basketball-espn-division.py
+          python scripts/check-basketball-espn-moneyline.py
+          python scripts/check-basketball-archive-form.py
           if [ "${{ steps.provider_refresh.outputs.legacy_tennis_retired }}" = "true" ]; then
             python scripts/hourly-sport-recovery.py --tennis-archive-only --apply
           else
