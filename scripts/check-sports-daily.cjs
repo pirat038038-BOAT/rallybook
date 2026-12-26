@@ -698,7 +698,8 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
 }
 
 {
- const base={...rows[0],status:'scheduled',standings:[{wins:6,losses:4,played:10,source:'https://example.com/table'},null],form:{records:[[20,0,1],[0,0,5]]},prices:[1.5,2.5],priceInfo:{checkedAt:'2026-12-08T13:00:00Z'}};
+ const base={...rows[0],status:'scheduled',start:'2026-12-08T14:00:00Z',standings:[{wins:6,losses:4,played:10,source:'https://example.com/table'},null],form:{records:[[20,0,1],[0,0,5]]},prices:[1.5,2.5],
+             priceInfo:{checkedAt:'2026-12-08T13:00:00Z',source:'https://example.com/odds',stage:'prematch',market:'match_winner',sameBookmaker:true,sides:[{price:1.5,bookmaker:'Book'},{price:2.5,bookmaker:'Book'}]}};
  const headers=S.columns('basketball'),cells=S.rowCells(base,'basketball'),cell=h=>cells[headers.indexOf(h)];
  assert(cell('Win % ทีมA').includes('60.00%')&&cell('Win % ทีมA').includes('ตารางฤดูกาล'));
  assert(cell('Win % ทีมB').includes('0.00%')&&cell('Win % ทีมB').includes('คลังก่อนวันแข่ง'));
@@ -721,13 +722,72 @@ assert.strictEqual(S.footballProviderStandings({...mo,b:'Wrong'},sourceStandings
  const now=Date.parse('2026-12-08T13:30:00Z'),field=(m,name)=>S.dailyMissingColumns([m],'basketball',now).find(f=>f.name===name);
  assert(field(base,'Win % A').missing===0&&field(base,'Win % B').missing===0);
  assert(field(base,'ราคา A ตรวจภายใน 1 ชม.').missing===0);
- assert(field({...base,priceInfo:{checkedAt:'2026-12-08T12:00:00Z'}},'ราคา A ตรวจภายใน 1 ชม.').missing===1);
- assert(field({...base,priceInfo:{checkedAt:'2026-12-08T13:00:00Z',phase:'close'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
- assert(field({...base,priceInfo:{checkedAt:'2026-12-08T14:00:00Z'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
+ assert(field({...base,priceInfo:{...base.priceInfo,checkedAt:'2026-12-08T12:00:00Z'}},'ราคา A ตรวจภายใน 1 ชม.').missing===1);
+ assert(field({...base,priceInfo:{...base.priceInfo,phase:'close'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
+ assert(field({...base,priceInfo:{...base.priceInfo,checkedAt:'2026-12-08T14:00:00Z'}},'ราคา B ตรวจภายใน 1 ชม.').missing===1);
  assert(!field({...base,status:'completed'},'ราคา A ตรวจภายใน 1 ชม.'));
  assert(!S.dailyMissingColumns([base],'basketball').some(f=>f.name==='เสมอ A'));
  assert(S.dailyMissingColumns([base],'football').some(f=>f.name==='เสมอ A'));
  console.log('PASS basketball Win % display and column coverage use coherent season or archive W/L, and recent recorded prices are separate from historical prices');
+}
+{
+ const now=Date.parse('2026-12-26T07:30:00Z'),at='2026-12-26T07:20:00Z',source='https://moviodds.com/odds?sport=basketball';
+ const q={market:'match_winner',checkedAt:at,stage:'prematch',phase:'source_display',period:'match',sameBookmaker:true,
+          provider:'MoviOdds',source,sourceMatchId:'12',observationBasis:'market_polled_at',identityVerified:true,
+          sides:[{bookmaker:'bet365',price:1.8},{bookmaker:'bet365',price:2.1}]};
+ const base={...rows[0],aId:'11',bId:'22',date:'2026-12-26',start:'2026-12-26T08:00:00Z',checkedAt:at,prices:[1.8,2.1],priceInfo:q};
+ const playing={...base,status:'live',start:'2026-12-26T07:00:00Z'};
+ const live={...playing,priceInfo:{...q,stage:'inplay',phase:'live',period:'match-inplay'}};
+ const cell=m=>S.priceCell(m,0,'basketball',now);
+ const recent=m=>S.dailyMissingColumns([m],'basketball',now).filter(f=>f.name.includes('ตรวจภายใน 1 ชม.')).map(f=>f.missing).join(',');
+ const missing={...base,prices:[null,null],priceInfo:null};
+ const stale={...base,priceInfo:{...q,checkedAt:'2026-12-26T06:29:59Z',retainedPrematch:true}};
+ assert.equal(S.columns('basketball').length,21);
+ assert.equal(recent(base),'0,0');assert.equal(recent(live),'0,0');
+ for(const word of ['1.80','ราคาก่อนแข่ง','bet365','14:20','เวลาไทย','ตรวจใน 1 ชม.'])assert(cell(base).includes(word),word);
+ assert(cell(live).includes('ราคาระหว่างแข่ง'));assert(cell(stale).includes('เกิน 1 ชม.'));
+ assert(cell({...base,status:'completed',priceInfo:{...q,phase:'close'}}).includes('ราคาปิดตามต้นทาง'));
+ assert(!cell({...base,status:'completed'}).includes('ราคาปิด'));
+ assert(cell({...missing,status:'completed'}).includes('ไม่พบราคาปิด'));
+ assert(cell({...missing,kickoffConfirmed:false}).includes('ยังไม่ยืนยันเวลาเริ่ม'));
+ assert(cell(missing).includes('ยังไม่มีราคายืนยันครบ A/B'));
+ assert(cell({...playing,priceInfo:{...q,checkedAt:'2026-12-26T06:59:00Z'}}).includes('ราคาบันทึกเดิม'));
+ for(const row of [playing,stale,{...base,kickoffConfirmed:false},{...base,start:playing.start},
+    {...live,checkedAt:'2026-12-26T05:00:00Z'},{...live,start:'2026-12-26T02:00:00Z'},
+    {...base,priceInfo:{...q,stage:null}},{...base,priceInfo:{...q,phase:'live'}},
+    {...base,priceInfo:{...q,identityVerified:false}},{...base,priceInfo:{...q,observationBasis:'last_price_change'}},
+    {...base,priceInfo:{...q,sides:[q.sides[0],{price:2.1,bookmaker:'Other'}]}},
+    {...base,priceInfo:{...q,rowBinding:{id:'another'}}},{...base,prices:[1.8,null]}]){
+  assert.equal(recent(row),'1,1');assert(!cell(row).includes('ตรวจใน 1 ชม.'));
+ }
+ const overlay={...base,provider:'MoviOdds',supplemental:true,sourceMatchId:'12',source,priceInfo:{...q,stage:null}};
+ assert.equal(recent(overlay),'0,0');assert.equal(recent({...overlay,sourceMatchId:'13'}),'1,1');
+ assert(!cell({...base,priceInfo:{...q,checkedAt:'invalid',source:'javascript:alert(1)'}}).match(/Invalid Date|javascript:/));
+ const summary=S.coverage([base,stale,missing,live,{...missing,status:'cancelled'}],{sport:'basketball'},now);
+ for(const word of ['ราคา A/B ครบชุด 3 / 4','ตรวจใน 1 ชม. 2 คู่','ราคาบันทึกเดิม 1 คู่','ยังไม่ครบชุด 1 คู่','14:20'])assert(summary.includes(word),word);
+ console.log('PASS basketball pregame, in-play and closing observations, missing reasons, Bangkok times and coverage');
+}
+{
+ const slug='womens-college-basketball',feed='basketball/'+slug,tableKey='ESPN|'+feed+'|2027';
+ const game=n=>'https://www.espn.com/'+slug+'/game/_/gameId/'+n+'/away-home';
+ const final={id:'espn-basketball-44',checkedAt:'2026-12-07T01:30:00Z',start:'2026-12-06T23:00:00Z',
+              teamIds:['33','11'],teams:['Gamma','Alpha'],winner:2,score:[60,71],source:game(44)};
+ const proof={basis:'native_espn_same_season_prior_finals',tableKey,observations:[[final.id,final.checkedAt]],finals:[final]};
+ const start='2026-12-09T13:00:00Z',ids=['11','22'];
+ const m={...rows[0],id:'espn-basketball-55',start,source:game(55),aId:ids[0],bId:ids[1],standings:[null,null],
+          sourceContexts:[{provider:'ESPN',leagueSlug:slug,feed,tableKey,seasonYear:2027,teamIds:ids,source:game(55)}],
+          form:{ids,start,records:[[1,0,0],[0,0,1]],hourlyFormEvidence:{a:proof}}};
+ const view=patch=>S.rowCells({...m,form:{...m.form,hourlyFormEvidence:{a:{...proof,finals:[{...final,...patch}]}}}},'basketball');
+ const idx=h=>S.columns('basketball').indexOf(h);
+ for(const name of ['ชนะ ทีมA','แพ้ ทีมA','Win % ทีมA'])assert(view({})[idx(name)].includes(game(44)));
+ assert(!view({})[idx('ชนะ ทีมB')].includes(game(44)));
+ for(const change of [{source:game(444)},{source:game(44).replace('www.espn.com','www.espn.com.invalid')},
+    {source:game(44).replace('womens-','mens-')},{winner:1},{teamIds:['33','22']},{teams:['Gamma','Other']},
+    {checkedAt:'2026-12-10T00:01:00Z'},{id:m.id}]){
+  const cell=view(change)[idx('ชนะ ทีมA')];
+  assert(!cell.includes('ผลนัดล่าสุด · ESPN'));assert(cell.includes('#history-section'));
+ }
+ console.log('PASS college basketball W/L links use the bound native ESPN game with local archive fallback');
 }
 
 
