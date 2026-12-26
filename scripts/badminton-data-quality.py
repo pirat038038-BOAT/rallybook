@@ -105,6 +105,13 @@ def explicit_walkover(r):
 
 def regular_game_eligible(r):
  return r.get('status')=='completed' and not r.get('sourceConflicts') and not re.search(r'retir|walkover|walk.over|withdraw|abandon|cancel|awarded|default',str(r.get('statusDetail') or ''),re.I)
+def valid_game_points(r,hi,lo):
+ # Only the native China Super League FT rows explicitly use this format.
+ if r.get('gamePointTarget')==15:
+  return (r.get('provider')=='AiScore' and r.get('bestOf')==3 and r.get('statusDetail')=='FT'
+          and str(r.get('competition')).startswith('China Badminton Super League, ')
+          and hi==15 and lo<=13)
+ return (hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))
 def valid_games(r):
  if not regular_game_eligible(r) or type(r.get('winner')) is not int or r.get('winner')not in (1,2) or r.get('periodScoreConflict'):return False
  p=r.get('periodScores')
@@ -117,7 +124,7 @@ def valid_games(r):
   x,y=n(x),n(y)
   if x is None or y is None or a==2 or b==2:return False
   hi,lo=max(x,y),min(x,y)
-  if not ((hi==21 and lo<=19)or(21<hi<30 and hi-lo==2)or(hi==30 and lo in (28,29))):return False
+  if not valid_game_points(r,hi,lo):return False
   a+=x>y;b+=y>x
  return max(a,b)==2 and r.get('winner')==(1 if a==2 else 2) and isinstance(r.get('score'),list) and list(map(n,r['score']))==[a,b]
 def game_category(r):
@@ -238,7 +245,7 @@ def column_gaps(rows,generated_at):
    a,b=p[0][i],p[1][i]
    if 2 in wins or not all(re.fullmatch(r'[0-9]{1,2}',str(v)) for v in (a,b)):return False
    a,b=int(a),int(b);hi,lo=max(a,b),min(a,b)
-   if not ((hi==21 and lo<=19) or (21<hi<30 and hi-lo==2) or (hi==30 and lo in (28,29))):return False
+   if not valid_game_points(r,hi,lo):return False
    wins[int(b>a)]+=1
   if confirmed_winner(r) and any(wins[i]>int(r['score'][i]) for i in (0,1)):return False
   return True

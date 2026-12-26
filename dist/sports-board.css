@@ -20,3 +20,17 @@
 #sports-results td.rb-odds-loss{background:#FFD6E0!important}
 #sports-results td.rb-odds-win b,#sports-results td.rb-odds-loss b{color:#003399!important}
 #sports-results td.rb-odds-draw b{color:#000000!important}
+
+#sports-badminton-day:not(:empty){background:#f0f7ef;border:1px solid #c5dac9;border-radius:10px;color:#234936;font-size:14px;margin:0 0 14px;padding:12px 16px}
+#sports-badminton-day nav,#sports-badminton-day [data-badminton-calendar]{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+#sports-badminton-day nav{margin-top:8px}
+#sports-badminton-day a{color:#075b45;font-weight:600;text-underline-offset:3px}
+#sports-badminton-day nav a{background:white;border:1px solid #bfd7c6;border-radius:7px;text-decoration:none;padding:6px 10px}
+#sports-badminton-day nav a:hover{border-color:currentColor}
+#sports-badminton-day [data-badminton-empty]+[data-badminton-calendar]{margin-top:10px;padding-top:10px;border-top:1px solid #c5dac9}
+@media(max-width:600px){
+ #sports-badminton-day:not(:empty){padding:10px;font-size:13px}
+ #sports-badminton-day nav span,#sports-badminton-day [data-badminton-calendar] span{flex-basis:100%}
+ #sports-badminton-day nav{gap:6px}
+ #sports-badminton-day nav a{padding:5px 7px}
+}
