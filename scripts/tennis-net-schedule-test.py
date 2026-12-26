@@ -94,3 +94,92 @@ net['refresh_profiles'](missing, now, unavailable, lambda _: None,
 assert len(set(calls)) == len(calls) == 12
 assert calls[0] == '/player/unranked/' and '/player/shared/' not in calls
 print('PASS previous CET ITF fixture and 12-slot profile cap with cooldown')
+
+# Competing days must share the same budget even with a backlog on both.
+def fixture(slug, offset, rank=None, draw='singles', hour=14):
+    start = now.replace(hour=hour) + dt.timedelta(days=offset)
+    directory['fixtures'][slug] = dict(date=start.date().isoformat(), start=start.isoformat(),
+                                       ids=[slug] + [None] * (1 if draw=='singles' else 3))
+    directory['cards'][slug] = dict(ranks=rank or {})
+    directory['byId'][slug] = 'women'
+
+
+directory = dict(fixtures={}, byId={}, cards={})
+for i in range(20):
+    fixture('today-'+str(i), 0)
+    fixture('tomorrow-'+str(i), 1)
+claims = []
+
+
+def cooldown(key, hours):
+    if key in ('profile:today-0', 'profile:tomorrow-0'):
+        return False
+    claims.append(key)
+    return True
+
+
+calls.clear()
+net['refresh_profiles'](missing, now, unavailable, lambda _: None, cooldown, {})
+assert len(set(claims)) == len(claims) == len(set(calls)) == len(calls) == 12
+assert [calls[i] for i in (3,7,11)] == [f'/player/tomorrow-{n}/' for n in (1,2,3)]
+assert sum('/today-' in url for url in calls) == 9
+assert '/player/today-0/' not in calls and '/player/tomorrow-0/' not in calls
+calls.clear()
+net['refresh_profiles'](missing, now, unavailable, lambda _: None,
+                        lambda key, hours: key.startswith('profile:today-'), {})
+assert len(calls) == 12 and all('/today-' in url for url in calls)
+
+directory = dict(fixtures={}, byId={}, cards={})
+now = now.replace(hour=11)
+rank = dict(singles=dict(rank=100, date='2026-12-21'))
+fixture('current', 0, rank)
+fixture('older', 0, dict(singles=dict(rank=10, date='2026-12-14')))
+fixture('already-started', 0, hour=9)
+fixture('missing-doubles', 0, rank, draw='doubles')
+queue = list(net['profile_queue'](directory, {}, today, now=now))
+assert [x[0] for x in queue] == ['missing-doubles','older','already-started','current']
+
+# A Sunday publication doesn't satisfy a Monday fixture.
+directory = dict(fixtures={}, byId={}, cards={})
+now += dt.timedelta(days=1)
+fixture('sunday', 1, dict(singles=dict(rank=42, date=now.date().isoformat())))
+fixture('missing', 1)
+queue = list(net['profile_queue'](directory, {}, now.date(), now=now))
+assert [x[0] for x in queue] == ['missing','sunday']
+denied = []
+
+
+def refused(url):
+    denied.append(url)
+    raise PermissionError()
+
+
+net['refresh_profiles'](missing, now, refused, lambda _: None, lambda *a: True, {})
+assert denied == ['/player/missing/']
+print('PASS weekly draw gaps, share after cooldown, full spillover, 12-claim cap and provider refusal')
+
+# Isolate the writer, including stale/replaced side receipts, from production.
+guard = runpy.run_path(str(Path(__file__).with_name('tennis-net-refresh.py')))
+files = {}
+guard['verify'].__globals__['read'] = lambda path: files[path] if path in files else missing(path)
+day = now.date().isoformat()
+path = net['BASE']+day+'-edition-teams.json.gz'
+stamp = (now-dt.timedelta(hours=1)).isoformat()
+proof = dict.fromkeys(('checkedAt','liveCheckedAt','boardCheckedAt','priorCheckedAt','entryCheckedAt'),stamp)
+proof.update(memberIds=['first','second'], binding='a'*64)
+directory = dict(byId={},cards={},fixtures={day+'|lta-tennis-123':dict(
+    date=day,ids=['first','second',None,None],editionTeams={'a':proof})})
+net['refresh_profiles'](missing,now,refused,lambda _:None,lambda *a:False,files)
+assert set(files)=={path}
+guard['verify'](files)
+stored = net['load'](files.__getitem__,path)
+assert stored['receipts']['lta-tennis-123']['a']==proof
+for replacement in [dict(stored, date='2020-01-01'),dict(stored, receipts={}),
+                    dict(stored,receipts={'lta-tennis-123':{'a':dict(proof,binding='b'*64)}})]:
+    try:
+        guard['verify']({path:net['packed'](replacement)})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('overwrote an existing identity observation')
+print('PASS edition receipt persistence, date, removal and overwrite guards')

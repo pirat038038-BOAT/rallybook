@@ -1,5 +1,6 @@
 """Bounded TennisExplorer.net reads. Historical URL keys are storage IDs only."""
 from collections import Counter, defaultdict
+from itertools import islice
 import datetime as dt
 import gzip
 import json
@@ -355,14 +356,22 @@ def profile(raw, slug, expected, gender, now):
     return record,history
 
 
-def profile_queue(directory, profiles, today):
-    # Consume only the existing hourly budget. Fill unused slots with upcoming
-    # participants, never guessed URLs, team ties or unlinked doubles members.
+def profile_queue(directory, profiles, today, *, now=None, attempt=None):
+    # Only linked players can enter this queue. A profile checked after the
+    # match or before its ranking week cannot fill a pre-match A/B gap.
     end=(today+dt.timedelta(days=7)).isoformat()
     targets, aliases = {}, defaultdict(set)
     for binding in directory['fixtures'].values():
         if not today.isoformat() <= binding['date'] <= end:
             continue
+        day=dt.date.fromisoformat(binding['date'])
+        monday=day-dt.timedelta(days=day.weekday())
+        try:
+            start=dt.datetime.fromisoformat(binding.get('start') or '')
+            upcoming=(now is not None and start.tzinfo is not None and now<start
+                      and start.astimezone(TH).date()==day and monday<=today)
+        except (ValueError,TypeError):
+            upcoming=False
         draw='doubles' if len(binding['ids'])==4 else 'singles'
         for i,slug in enumerate(binding['ids']):
             if not slug or not re.fullmatch('[a-z0-9-]+',slug) or slug not in directory['cards']:
@@ -372,12 +381,36 @@ def profile_queue(directory, profiles, today):
             if binding.get('names'):
                 aliases[slug].add(binding['names'][i])
             stored=profiles.get(slug,{}).get('checkedAt','')
-            rank=directory['cards'][slug].get('ranks',{}).get(draw)
-            priority=(binding['date'],bool(rank),stored)
+            rank=directory['cards'][slug].get('ranks',{}).get(draw) or {}
+            ranked=type(rank.get('rank')) is int and 0<rank['rank']<=10000
+            current=ranked and monday.isoformat()<=(rank.get('date') or '')<=today.isoformat()
+            priority=(day,current,not upcoming,ranked,stored)
             if slug not in targets or priority<targets[slug]:
                 targets[slug]=priority
+
+    groups=defaultdict(list)
     for slug in sorted(targets,key=targets.get):
-        yield slug, aliases[slug], targets[slug][2]
+        groups[(targets[slug][0]-today).days].append(slug)
+
+    def eligible(offsets):
+        for offset in offsets:
+            for slug in groups[offset]:
+                checked=targets[slug][-1]
+                if attempt is None or attempt('profile:'+slug,168 if checked else 24):
+                    yield slug, aliases[slug], checked
+
+    # Three slots for today, one for tomorrow, then repeat. Apply cooldown
+    # before counting each slot and return unused slots to the other day.
+    primary, next_day=eligible([0]),eligible([1])
+    count=0
+    while True:
+        first,other=(next_day,primary) if count%4==3 else (primary,next_day)
+        item=next(first,None) or next(other,None)
+        if item is None:
+            break
+        yield item
+        count+=1
+    yield from eligible(range(2,8))
 
 
 def refresh_profiles(read,now,request,pause,attempt,staged):
@@ -388,14 +421,17 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
     board = staged.get(BASE+day+'.json.gz')
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
                                extra_board=json.loads(gzip.decompress(board)) if board else None)
+    # Persist only validated identity receipts. The independent builder
+    # replays them against source IDs before every deployment.
+    proof_path=BASE+day+'-edition-teams.json.gz'
+    previous=load(read,proof_path)
+    receipts=names['team_receipts'](directory,day,previous)
+    if receipts!=previous:
+        staged[proof_path]=packed(receipts)
     batches = {}
-    left = 12
-    for slug, aliases, checked in profile_queue(directory,profiles,today):
-        if not left:
-            break
-        if not attempt('profile:'+slug,168 if checked else 24):
-            continue
-        left -= 1
+    queue=profile_queue(directory,profiles,today,now=now,attempt=attempt)
+    # Never mark a thirteenth player attempted without a budgeted request.
+    for slug, aliases, _ in islice(queue,12):
         try:
             pause(1)
             record, history = profile(request('/player/'+slug+'/'),slug,dict(directory['cards'][slug],aliases=aliases),
@@ -408,6 +444,9 @@ def refresh_profiles(read,now,request,pause,attempt,staged):
             retained.update(history)
             record['history']=len(retained)
             profiles[slug]=record
+        except PermissionError:
+            # A provider denial ends this batch. Preserve prior successes.
+            break
         except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError,etree.Error):
             continue
     if batches:

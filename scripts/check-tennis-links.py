@@ -27,8 +27,8 @@ assert not profiles['names_fit']('Bartone', 'Kamilla Bartone')
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    def put(key, data):
-        path = root / (key + '.json.gz')
+    def put(key, data, directory=None):
+        path = (directory or root) / (key + '.json.gz')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(gzip.compress(json.dumps(data).encode()))
     def player(slug, name):
@@ -295,3 +295,116 @@ with tempfile.TemporaryDirectory() as temp:
                                      'women-singles':[],'women-doubles':[]}
     assert catalog['official']=={'women-singles':[],'women-doubles':['2026-12-21']}
 print('PASS: verified publication inventory excludes future and mismatched draws')
+
+# A surname collision needs all four independent checks. IDs in source
+# URLs are team IDs and must never be used as individual profile IDs.
+def test_edition_team():
+    from urllib.parse import urlencode
+
+    previous='2026-12-23'
+    people=[player('ann','Ann Kim'),player('bella','Bella Kim'),player('cara','Cara Lane')]
+    entry=dict(name='W35 Pune - Hardcourt',main=[[500,'Ann Kim','KOR'],[777,'Cara Lane','USA']])
+    listing=dict(source='https://entries.ticktocktennis.com/wta',sourceDate='2026-12-15',
+                 checkedAt='2026-12-16T03:30:00+07:00',events=[['2026-12-21','itf',entry]])
+
+    def fixture(n,date,a,b,p1,p2,ids,winner=None):
+        title='Pune 8 ITF'
+        draw='doubles' if '/' in a else 'singles'
+        tournament='/live-tournament/?'+urlencode(dict(key='55' if draw=='doubles' else '56',
+                                                       name=title,tour='wta-women'))
+        url='https://tennisexplorer.net/live-match-detail/?'+urlencode(
+            dict(id=n,tname=title,turl=tournament,p1=p1,p2=p2,dt=date))
+        when=date+'T04:30:00Z'
+        observation=date+('T06:30:00Z' if winner else 'T03:30:00Z')
+        net=dict(date=date,source=url,id='net-'+str(n),a=a,b=b,title=title,draw=draw,
+                 playerIds=ids,gender='women',start=when,tournament=tournament,
+                 time='11:30',checkedAt=observation)
+        if winner:
+            net['final']=dict(winnerSide=winner,games=[[6,6],[3,1]],sets=[2,0])
+        row=dict(live,id='lta-tennis-'+str(n),a=a,b=b,competition='W35 Pune 8',date=date,
+                 start=when,checkedAt=observation,status='scheduled')
+        return net,row
+
+    old,old_row=fixture(11,previous,'Kim/ Lane','Two/ Three',500,502,[None,None],1)
+    ids,ids_row=fixture(12,previous,'A. Kim','C. Lane',10,20,['ann','cara'])
+    net,row=fixture(13,day,'Other/ Team','Kim/ Lane',501,500,[None,None])
+    offer=dict(odds,id='mo-tennis-1-ab',a='Other/Team',b='Kim/Lane',competition='W35 Pune WD',
+               source='https://moviodds.com/odds?sport=tennis',status='scheduled',checkedAt=net['checkedAt'])
+    with tempfile.TemporaryDirectory() as temp:
+        def store(key, data):
+            put(key, data, Path(temp))
+        store('singles-data/women',dict(players=people))
+        store('live-tennis-daily/tennis/'+previous,dict(date=previous,matches=[old_row,ids_row]))
+        def replay(prior=old,people_ids=ids,current=net,game=row,offers=None,roster=listing):
+            store('tennis-net/'+previous,dict(date=previous,matches=[prior,people_ids]))
+            store('tennis-net/'+day,dict(date=day,matches=[current]))
+            store('daily/entries',dict(snapshots=dict(women=roster)))
+            store('moviodds-daily/tennis/'+day,dict(date=day,matches=[offer] if offers is None else offers))
+            store('live-tennis-daily/tennis/'+day,dict(date=day,matches=[game]))
+            result=build(Path(temp),day)
+            return result['fixtures'].get(day+'|'+game['id'],{})
+        linked=replay()
+        assert linked['ids']==[None,None,'ann','cara'],linked
+        proof=linked['editionTeams']['b']
+        assert proof['teamId']=='500' and proof['priorMatch']==old['id'] and proof['board']==offer['id']
+        for case in (
+            dict(prior=dict(old,final=dict(old['final'],winnerSide=2))),
+            dict(prior=dict(old,source=old['source'].replace('p1=500','p1=990'))),
+            dict(prior=dict(old,checkedAt=start)),
+            dict(people_ids=dict(ids,playerIds=['bella','cara'])),
+            dict(people_ids=dict(ids,playerIds=[None,'cara'])),
+            dict(people_ids=dict(ids,checkedAt=start)),
+            dict(current=dict(net,checkedAt=start)),
+            dict(current=dict(net,a=net['b'],b=net['a'])),
+            dict(current=dict(net,source=net['source'].replace('p2=500','p2=501'))),
+            dict(current=dict(net,source=net['source'].replace('tennisexplorer.net','unknown.invalid'))),
+            dict(game=dict(row,checkedAt=start)),
+            dict(game=dict(row,isQualifying=True)),
+            dict(game=dict(row,competition='W35 Pune 7')),
+            dict(offers=[]),dict(offers=[offer,offer]),
+            dict(offers=[offer,dict(offer,a=offer['b'],b=offer['a'])]),
+            dict(offers=[dict(offer,checkedAt=start)]),
+            dict(offers=[dict(offer,b='Lane/Kim')]),
+            dict(offers=[dict(offer,competition='W35 Pune MD')]),
+            dict(roster=dict(listing,checkedAt=start)),
+            dict(roster=dict(listing,events=[['2026-12-21','itf',
+                 dict(entry,main=entry['main']+[[700,'Bella Kim','USA']])]])),
+        ):
+            assert 'editionTeams' not in replay(**case),case
+        receipt = profiles['team_receipts']
+        directory = dict(fixtures={day+'|'+row['id']:linked})
+        saved = receipt(directory,day,{})
+        assert saved['receipts'][row['id']]['b']==proof
+        assert receipt(directory,day,saved) is saved
+        assert receipt({},day,saved) is saved
+        assert receipt(directory,day,None)==saved
+        assert receipt(directory,'2026-12-25',{})=={}
+        store('tennis-net/'+day+'-edition-teams',saved)
+        late='2026-12-24T12:05:00Z'
+        later=dict(current=dict(net,checkedAt=late),game=dict(row,status='live',checkedAt=late),
+                   roster=dict(listing,checkedAt=late),
+                   prior=dict(old,checkedAt=late),people_ids=dict(ids,checkedAt=late),
+                   offers=[dict(offer,status='live',checkedAt=late)])
+        restored=replay(**later)
+        assert restored['ids']==linked['ids'] and restored['editionTeams']==linked['editionTeams']
+        for update in (dict(game=dict(row,checkedAt=late,a='Wrong/ Other')),
+                       dict(roster=dict(listing,sourceDate='2026-12-14')),
+                       dict(roster=dict(listing,events=[['2026-12-21','itf',
+                           dict(entry,main=entry['main']+[[700,'Bella Kim','USA']])]])),
+                       dict(prior=dict(old,checkedAt=late,source=old['source'].replace('p1=500','p1=700'))),
+                       dict(prior=dict(old,checkedAt=late,final=dict(old['final'],winnerSide=2))),
+                       dict(people_ids=dict(ids,checkedAt=late,playerIds=['bella','cara'])),
+                       dict(current=dict(net,checkedAt=late,start='2026-12-24T04:55:00Z')),
+                       dict(offers=[dict(offer,checkedAt=late,start='2026-12-24T05:00:00Z')]),
+                       dict(offers=[dict(offer,checkedAt=late,b='Lane/Kim')]),
+                       dict(offers=[])):
+            assert 'editionTeams' not in replay(**{**later,**update}),update
+        corrupted=json.loads(json.dumps(saved))
+        corrupted['receipts'][row['id']]['b']['memberIds'][0]='bella'
+        assert receipt(directory,day,corrupted) is corrupted
+        store('tennis-net/'+day+'-edition-teams',corrupted)
+        assert 'editionTeams' not in replay(**later)
+    print('PASS durable edition IDs, original timestamps, conflict and tamper rejection')
+    print('PASS pre-match draw IDs, prior win, singles paths, unique entry roster, ordered sides and timestamps')
+
+test_edition_team()
