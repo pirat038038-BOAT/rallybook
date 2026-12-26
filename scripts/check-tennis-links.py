@@ -1,5 +1,7 @@
 """Offline regression checks for schedule ingestion, links, mixed teams and evidence dates."""
 import datetime as dt
+import io
+from contextlib import redirect_stdout
 import gzip
 import json
 import os
@@ -153,9 +155,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert not net['refresh'](stored,now,no_request,lambda t:None)
         assert not summary.exists()
         # Both Bangkok dates are still scanned without touching provider state.
-        with patch.dict(net['names'], build=lambda _,day,**kw: profiles['build'](Path(temp),day,**kw)):
+        capture = io.StringIO()
+        with patch.dict(net['names'], build=lambda _,day,**kw: profiles['build'](Path(temp),day,**kw)), redirect_stdout(capture):
             assert not net['refresh'](stored,now,no_request,lambda t:None,audit_profiles=True)
         log = summary.read_text()
+        assert capture.getvalue()==log
         assert log.count('2026-12-24')==log.count('2026-12-25')==1
         assert log.count('no eligible positions')==2
 print('PASS offline replay isolation and provider-free two-day audit during cooldown')
@@ -445,6 +449,8 @@ def test_edition_team():
         assert receipt({},day,saved) is saved
         assert receipt(directory,day,None)==saved
         assert receipt(directory,'2026-12-25',{})=={}
+        delayed = dict(net,firstStart=net['start'],start=day+'T05:00:00Z',time='12:00')
+        assert 'editionTeams' not in replay(current=delayed)
         store('tennis-net/'+day+'-edition-teams',saved)
         late='2026-12-24T12:05:00Z'
         later=dict(current=dict(net,checkedAt=late),game=dict(row,status='live',checkedAt=late),
@@ -453,6 +459,17 @@ def test_edition_team():
                    offers=[dict(offer,status='live',checkedAt=late)])
         restored=replay(**later)
         assert restored['ids']==linked['ids'] and restored['editionTeams']==linked['editionTeams']
+        shifted = dict(later,current=dict(delayed,checkedAt=late))
+        for live_start in (net['start'],delayed['start']):
+            result = replay(**dict(shifted,game=dict(later['game'],start=live_start)))
+            assert result['start']==delayed['start'] and result['firstStart']==net['start']
+            assert result['ids']==linked['ids'] and result['editionTeams']==linked['editionTeams']
+        for patch in (dict(firstStart=day+'T04:25:00Z'), dict(start=day+'T03:00:00Z'),
+                      dict(start=day+'T19:00:00Z'), dict(notice='cancelled'),
+                      dict(source=net['source'].replace('p2=500','p2=509')),
+                      dict(a=net['b'],b=net['a'])):
+            assert 'editionTeams' not in replay(**dict(shifted,current=dict(shifted['current'],**patch))),patch
+        assert 'editionTeams' not in replay(**dict(shifted,offers=[]))
         for update in (dict(game=dict(row,checkedAt=late,a='Wrong/ Other')),
                        dict(roster=dict(listing,sourceDate='2026-12-14')),
                        dict(roster=dict(listing,events=[['2026-12-21','itf',

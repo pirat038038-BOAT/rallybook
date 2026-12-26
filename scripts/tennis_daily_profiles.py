@@ -541,6 +541,25 @@ def qualifier_profiles(public, registry, bios):
     return confirmed
 
 
+def delayed_team_draws(receipts, sources, saved):
+    """Only an existing side receipt can survive a same-day court delay."""
+    delayed = {}
+    occurrences = Counter(r['id'] for r in receipts)
+    for r in receipts:
+        mid = r['id']
+        raw = sources.get(r.get('originId'))
+        if (mid not in saved or occurrences[mid]!=1 or not raw or raw.get('notice')
+                or raw.get('draw')!='doubles' or not raw.get('firstStart')
+                or r.get('liveStart') not in (raw['firstStart'],raw['start'])
+                or any(r.get(k)!=raw.get(k) for k in ('a','b','date','gender'))):
+            continue
+        original = dict(raw,start=raw['firstStart'])
+        first, latest = draw_receipt(original), draw_receipt(raw)
+        if first and latest and first[0]<latest[0]:
+            delayed[mid] = original
+    return delayed
+
+
 def replay_team(saved, row, raw, earlier, entry, odds, offset, partner, labels, family_ids, participants, qualifiers=None, profiles=None):
     """Recheck the original pre-start observations against today's exact source identities."""
     if not isinstance(saved,dict) or not entry:
@@ -1434,6 +1453,9 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
         draws = {x['id']:net_by_id[x['originId']] for x in receipts if net_by_id.get(x['originId'])
                  and x.get('liveStart')==x.get('start') and x['a']==net_by_id[x['originId']]['a']
                  and x['b']==net_by_id[x['originId']]['b']}
+        # Replay against the previously verified time on identity-only copies.
+        # Do not change the current schedule or admit a delayed draw as new proof.
+        delayed = delayed_team_draws(receipts,net_by_id,saved_teams)
         team_sources.extend((day,x['id'],x['competition'],net_by_id[x['originId']])
                             for x in receipts if x.get('draw')=='doubles' and net_by_id.get(x['originId'])
                             and x['id'].startswith('lta-tennis-'))
@@ -1545,7 +1567,7 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                                                     members[offset:offset+2], gender, day)
                     archived = bool(corroborated)
                     numbered = re.fullmatch(r'([MW]\d+ .+) ([1-9]\d{0,2})',event)
-                    if (not archived and numbered and len(editions[numbered[1]])==1 and mid in draws
+                    if (not archived and numbered and len(editions[numbered[1]])==1 and (mid in draws or mid in delayed)
                             and sum(bool(x) for x in ids[offset:offset+2])==1):
                         week = dt.date.fromisocalendar(*monday,1).isoformat()
                         entry = entries.get((gender,week,numbered[1].casefold()))
@@ -1553,7 +1575,8 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                         # Additional same-draw wins may lack an exact LTA clock. They
                         # corroborate the provider team ID only. Keep the mandatory
                         # independent, time-matched prior round as the anchor.
-                        own = draws[mid]
+                        own = delayed.get(mid) or draws[mid]
+                        identity_row = dict(row,start=own['start']) if mid in delayed else row
                         roster = qualifiers.get((gender,week,numbered[1].casefold()))
                         missing = tokens(members[offset+ids[offset:offset+2].index(None)])
                         if (len(missing)==1 and roster and any(missing[0] in key.split() for key in roster)
@@ -1563,13 +1586,13 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                                       and x.get('final') and row['ab'[offset//2]] in (x['a'],x['b'])]
                             if anchor:
                                 draws_before = draws_before+[x for x in extra if x not in draws_before]
-                        args = (row,own,draws_before,entry,odds,offset,
+                        args = (identity_row,own,draws_before,entry,odds,offset,
                                 ids[offset:offset+2],labels,families,edition[monday,gender,event],
                                 roster,profiles)
                         saved_side = saved_teams.get(mid)
                         if isinstance(saved_side,dict) and ('a' if offset==0 else 'b') in saved_side:
                             corroborated = replay_team(saved_side['a' if offset==0 else 'b'],*args)
-                        else:
+                        elif mid not in delayed:
                             corroborated = edition_team_proof(*args)
                     if not corroborated:
                         continue
