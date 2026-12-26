@@ -53,14 +53,14 @@ def index_history(h,now):
             pairs[k].append((ts,r['id'],other,outcome))
     return pairs
 
-def extend_form(board,form,history,day,now):
+def extend_form(board,form,history,day,now,by_team=None):
     result=collections.Counter();data=form.get('matches')
     if not isinstance(data,dict):raise ValueError('form identity')
     rows=board['matches'];ids=collections.Counter(r['id'] for r in rows)
     first=dt.date.fromisoformat(day)-dt.timedelta(days=120)
-    by_team=index_history(history,now)
+    if by_team is None:by_team=index_history(history,now)
     for r in rows:
-        if r.get('date')!=day or ids[r['id']]!=1 or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:continue
+        if r.get('genderConflict') or r.get('date')!=day or ids[r['id']]!=1 or r.get('sourceConflicts') or r.get('supplemental') or r.get('kickoffConfirmed') is False:continue
         kick=instant(r.get('start'))
         a,b=native(r,'a'),native(r,'b')
         if not kick or kick.astimezone(TZ).date().isoformat()!=day or not a or not b or a==b:continue
