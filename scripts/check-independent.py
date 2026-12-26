@@ -57,6 +57,8 @@ select=m['basketball_readback_names']
 names={'basketball-api/league-readiness.json','basketball-api/hourly-health.json','basketball-api/2027-01-01.json.gz','sports-daily/basketball/2026-12-31.json.gz','sports-daily/basketball/2027-01-02.json.gz'}
 assert select(names|{'basketball-api/2027-01-03.json.gz','sports-daily/football/2027-01-01.json.gz'},'2026-12-31')==names
 assert select({},'2026-12-31')==set()
+forward={'sports-daily/basketball/2027-01-07.json.gz','sports-detail/basketball/form/2027-01-07.json.gz'}
+assert select(forward|{'sports-daily/basketball/2027-01-08.json.gz'},'2026-12-31')==forward
 print('PASS basketball release readback: direct page, JS, master, reports, next 2 days, missing/mismatched assets and year boundary.')
 print('PASS research and sports dashboards direct browser route verification.')
 

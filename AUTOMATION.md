@@ -203,3 +203,30 @@ Football, basketball and volleyball share the 45-column Sports Matches Excel ord
 Run build-odds-history.py automatically after sports stages and after tennis market imports. It appends deduplicated source observations for recent/pending fixtures to dist/odds-history/<sport>/<day>.json.gz; never clear older files or replace source timestamps with build time. Retain Bookmaker, provider, selection, period, unit, line, price, quotedAt, checkedAt, phase, match ID and ordered participants. Source times without a timezone remain explicitly unconfirmed. This records available hourly snapshots, not all intrahour market ticks. Publish odds-history.html/js and the whole history directory. Markets not returned by connected providers stay missing; do not label match-winner quotes as double chance, handicaps, or totals. Read back odds files and test check-odds-history.py. Keep the existing hourly schedule enabled.
 
 Football center uses verified archive matches and league tables; all-world completeness is not claimed. refresh-football-rosters.py rotates 16 official ESPN league/team-ID roster requests each hourly run, validates response team ID, and retains previous rosters on failure. Do not infer transfers from changes in squad membership. Publish football.html/js and football-rosters.json.gz.
+
+### Basketball daily boards in the independent release
+
+The hourly workflow runs the shared collector with `--basketball-ahead 7`.
+Only basketball extends through the seventh day after today in Asia/Bangkok.
+The collector requests both US dates intersecting each local day, reuses
+ESPN and Scores24 boards across days and leaves the shared Betapilive limit
+unchanged. One standings fetch per active ESPN league is shared by the window.
+A scoreboard W/L fallback has no league position. Unconfirmed tip-offs have
+a blank time. Missing sources never prove that a schedule is empty.
+
+The independent publisher validates the native event ID, ordered teams, date
+and observation time before adding an ESPN fixture. AiScore rolling evidence
+is valid only for the fixtures actually returned. The canonical board is
+`dist/sports-daily/basketball/YYYY-MM-DD.json.gz`. The index, detail lookup
+and per-day form files are derived in the same publication. The web table
+and export retain the existing column layout. The independent release checks
+the published daily and form files for all eight days when present.
+
+Offline checks run from the repository root.
+
+```sh
+python scripts/check-basketball-daily-window.py
+python scripts/check-basketball-scoreboard-records.py
+python scripts/check-hourly-sport-recovery.py
+node scripts/basketball-daily-column-audit.cjs --self-test
+```

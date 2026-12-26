@@ -421,10 +421,10 @@ def espn_regulation_halves(row):
         return False
     ctx=sources[0]
     league=ctx.get('leagueSlug','')
-    regular={'mens-college-basketball':2,'womens-college-basketball':4,'nba':4,'wnba':4}.get(league)
+    regular={'mens-college-basketball':2,'womens-college-basketball':4,'nba':4,'wnba':4,'nba-development':4,'nbl':4}.get(league)
     if not regular or ctx.get('feed')!='basketball/'+league or ctx.get('teamIds')!=[row.get('aId'),row.get('bId')]:
         return False
-    if ctx.get('source')!=row.get('source') or not re.fullmatch(r'https://www\.espn\.com/'+league+'/game/_/gameId/'+game[1]+r'(?:/[^?#]*)?',str(ctx.get('source'))):
+    if ctx.get('source')!=row.get('source') or not re.fullmatch(r'https://www\.espn\.com/'+league.replace('nba-development','nba-g-league')+'/game/_/gameId/'+game[1]+r'(?:/[^?#]*)?',str(ctx.get('source'))):
         return False
     if (row.get('fieldEvidence') or {}).get('periodScores'):
         return False

@@ -13,7 +13,7 @@ BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
 VOLLEYBALL_DAILY_RECOVERY=runpy.run_path(str(ROOT/'scripts/volleyball_daily_recovery_v411.py'))
 BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
-FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
+FEEDS={'football':[('soccer/all','ฟุตบอลใน scoreboard รวม ESPN')],'basketball':[('basketball/nba','NBA'),('basketball/wnba','WNBA'),('basketball/nba-development','NBA G League'),('basketball/nbl','NBL'),('basketball/mens-college-basketball','NCAA ชาย'),('basketball/womens-college-basketball','NCAA หญิง')],'volleyball':[('volleyball/womens-college-volleyball','NCAA หญิง'),('volleyball/mens-college-volleyball','NCAA ชาย')],'badminton':[]}
 def read(p):return json.loads(gzip.decompress(p.read_bytes()) if p.suffix=='.gz' else p.read_bytes())
 def save(p,d):
  p.parent.mkdir(parents=True,exist_ok=True);b=json.dumps(d,ensure_ascii=False,separators=(',',':')).encode();tmp=p.with_suffix('.tmp');tmp.write_bytes(gzip.compress(b,mtime=0) if p.suffix=='.gz' else b);tmp.replace(p)
@@ -748,6 +748,8 @@ def badminton_duplicate_review(rows):
     if len(examples)<50:examples.append({'matchIds':sorted([a['id'],b['id']]),'kickoffDifferenceSeconds':int(abs((x-y).total_seconds())),'sameCompetition':badminton_competition_key(a.get('competition'))==badminton_competition_key(b.get('competition')),'reason':'ambiguous_or_unmerged_exact' if badminton_exact_association(a,b) else 'competition_or_kickoff_mismatch'})
  return {'candidatePairs':total,'examples':examples,'truncated':total>len(examples),'policy':'review_only_no_fuzzy_merge'}
 
+BASKETBALL_WINDOW=runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
+BASKETBALL_RECORDS=runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
 BASKETBALL_FILL=runpy.run_path(str(ROOT/'scripts/basketball-field-recovery.py'))
 FOOTBALL_FILL=runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 FOOTBALL_HOURLY_METADATA=runpy.run_path(str(ROOT/'scripts/football-v109-hourly-metadata.py'))
@@ -1493,7 +1495,7 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
  for future in independent:yield future.result()
  yield from later
 
-def refresh(center=None,back=3,ahead=7,seconds=150):
+def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
  source_days=priority_board_days(days,today)
@@ -1531,6 +1533,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  basketball_beta_prior=basketball_page_demand(basketball_old.get('betaPaginationHints'),basketball_old.get('sources',[]),today,now)
  jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
+ basketball_days=BASKETBALL_WINDOW['extend_jobs'](jobs,FEEDS['basketball'],days,today,basketball_ahead)
+ basketball_events={}
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
@@ -1553,6 +1557,18 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
      for event in events:
       try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0],source_board=url))
       except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
+    if sport=='basketball':
+     league=(doc.get('leagues') or [{}])[0]
+     if league.get('slug')!=feed.split('/',1)[1]:raise ValueError('Basketball feed league mismatch')
+     events_by_id={str(e.get('id')):e for e in events if isinstance(e,dict)}
+     for row in rows:
+      event=events_by_id[row['id'].rsplit('-',1)[-1]]
+      comp=event['competitions'][0]
+      if type(comp.get('timeValid')) is bool:row['kickoffConfirmed']=comp['timeValid']
+      if feed in ('basketball/nbl','basketball/nba-development'):row['gender']='men'
+      row['discipline']='teams'
+      BASKETBALL_WINDOW['metadata'](row,feed,league,comp)
+      row['_basketballEvent']=event
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
     if sport=='football' and feed=='soccer/all':
      # A single ESPN source date may contain two Bangkok dates. Preserve
@@ -1600,6 +1616,12 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
    for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool,rotation=int(now.timestamp()//3600)),1):
+    if sport=='basketball' and report.get('provider')=='ESPN':
+     BASKETBALL_WINDOW['observations'](rows,report)
+     for row in rows:
+      basketball_events[row['id']]=row.pop('_basketballEvent')
+    if sport=='basketball' and report.get('provider')=='AiScore':
+     reports[sport].extend(BASKETBALL_WINDOW['rolling_receipts'](rows,report))
     results[sport].extend(rows);reports[sport].append(report)
     if i%40==0:print('Sports source checks',i,'/',len(jobs),flush=True)
   for provider,job in [('SportsAPI',sa_job),('Badminton API',ba_job)]:
@@ -1612,6 +1634,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    except Exception as exc:
     reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
  results['badminton']=BADMINTON_RECEIPTS['reconcile_crossings'](results['badminton'],reports['badminton'])
+ reports['basketball']=BASKETBALL_WINDOW['local_reports'](reports['basketball'],basketball_days)
+ if basketball_ahead:
+  BASKETBALL_WINDOW['refresh_standings'](results['basketball'],today,context_state,get,CONTEXT,deadline)
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Preserve the delivery failure even when the authorized local export
@@ -1668,7 +1693,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
-  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else basketball_days if sport=='basketball' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -1735,6 +1760,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
    clean=[CONTEXT['apply'](r,context_state,sport) for r in deduplicate(list(matches.values()))]
    if sport=='basketball':
     for fixture in clean:
+     if fixture.get('checkedAt')==checked:
+      BASKETBALL_RECORDS['apply_records'](fixture,basketball_events.get(fixture['id']))
      BASKETBALL_FILL['ncaa_league_country'](fixture,now)
      BASKETBALL_FILL['espn_regulation_halves'](fixture)
      BASKETBALL_FILL['native_scores24_regulation_halves'](fixture,now)
@@ -1863,7 +1890,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);p.add_argument('--basketball-ahead',type=int,choices=range(BASKETBALL_WINDOW['HORIZON']+1),default=0);a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
-  if acquired:refresh(a.date,a.back,a.ahead,a.seconds)
+  if acquired:refresh(a.date,a.back,a.ahead,a.seconds,a.basketball_ahead)
   else:print('Skipped: another sports writer is active; retained saved snapshots',flush=True)
