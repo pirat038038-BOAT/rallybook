@@ -41,20 +41,22 @@ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(ne
 // Count actual name cells. A directory search is not a verified player link.
 // Validate the A/B side and index against their DOM positions, independently
 // of the URL. The existing Daily index also supplies the ordered receipt IDs.
-function checkMemberLinks(rows,profiles,summary){
+function checkMemberLinks(rows,profiles,summary,day=today){
  const unique=new Set(),unresolvedPositions=[];
  let total=0,linked=0,verified=0,reviewed=0,candidate=null,expected=false;
  for(const {id,sides} of rows){
-  const key=today+'|'+id;
+  const key=day+'|'+id;
   const receipt=profiles.fixtures?.[key]||profiles.sourceMembers?.[key];
   const review=profiles.reviewedMembers?.[key];
   if(review){
-   assert(receipt&&receipt.date===today&&review.date===today,'Review without matching Daily receipt');
-   assert(Array.isArray(review.ids)&&[2,4].includes(review.ids.length)&&review.ids.length===receipt.ids.length,'Review width mismatch');
+   const historical=review.method==='draw-history'&&Array.isArray(review.evidence)&&review.evidence.length&&
+    review.evidence.every(mid=>/^net-[1-9]\d*$/.test(mid));
+   assert((receipt?receipt.date===day:historical)&&review.date===day,'Review without matching Daily receipt');
+   assert(Array.isArray(review.ids)&&[2,4].includes(review.ids.length)&&(!receipt||review.ids.length===receipt.ids.length),'Review width mismatch');
    assert(sides.every(side=>side.length*2===review.ids.length),'Review differs from displayed member count');
    for(const [index,slug] of review.ids.entries()){
     if(!slug)continue;
-    assert(!receipt.ids[index]||slug===receipt.ids[index],'Review conflicts with retained member ID');
+    assert(!receipt?.ids[index]||slug===receipt.ids[index],'Review conflicts with retained member ID');
     expected=true;
    }
   }
@@ -66,6 +68,7 @@ function checkMemberLinks(rows,profiles,summary){
     const position=i===0?'a':'b';
     if(!cell.link){
      assert.equal(cell.href,null,'Unverified name links to a profile');
+     assert(!review?.ids[i*side.length+member],'Reviewed profile did not render');
      assert.match(id,/^[a-z0-9-]{1,150}$/);
      unresolvedPositions.push({id,side:position,member});
      continue;
@@ -80,15 +83,15 @@ function checkMemberLinks(rows,profiles,summary){
     const slug=source.slice(3),tour=profiles.byId[slug];
     assert(typeof tour==='string','Unknown or ambiguous player ID');
     if(tour)assert.equal(q.get('tour'),tour);
-    const pointers={day:today,fixture:id,side:position,member:String(member)};
+    const pointers={day:day,fixture:id,side:position,member:String(member)};
     const slot=i*side.length+member,base=receipt?.ids[slot];
     const saved=base||review?.ids[slot];
     if(saved||Object.keys(pointers).some(k=>q.has(k))){
      for(const [k,v] of Object.entries(pointers))assert.deepEqual(q.getAll(k),[v],'Incorrect profile '+k);
     }
     if(!saved)continue; // Archive and name-only links may have no Daily return receipt.
-    assert.equal(receipt.date,today);
-    assert.equal(receipt.ids.length,side.length*2);
+    assert.equal((receipt||review).date,day);
+    assert.equal((receipt||review).ids.length,side.length*2);
     assert.equal(slug,saved,'Linked athlete differs from ordered Daily receipt');
     verified++;
     if(!base)reviewed++;
@@ -107,8 +110,8 @@ function checkMemberLinks(rows,profiles,summary){
  const status=unresolvedPositions.length?'PARTIAL':total?'ALL_LINKED':'NO_POSITIONS';
  return {counts:{status,total,linked,distinct:unique.size,verified,reviewed,unresolvedPositions},candidate};
 }
-function profileReport({status,total,linked,distinct,verified,reviewed,unresolvedPositions}){
- const lines=['## Tennis Daily profile links · '+today+' (Bangkok)',''];
+function profileReport({status,total,linked,distinct,verified,reviewed,unresolvedPositions},day=today){
+ const lines=['## Tennis Daily profile links · '+day+' (Bangkok)',''];
  if(!total)return lines.join('\n')+'\nNo individual player positions to assess.\n';
  lines.push('Linked **'+linked+'/'+total+'** displayed player positions, including supplemental listings. Distinct players '+distinct+'.',
   '', 'Matched to ordered receipts **'+verified+'/'+total+'**, including **'+reviewed+'** reviewed links.');
@@ -121,7 +124,7 @@ function profileReport({status,total,linked,distinct,verified,reviewed,unresolve
  }
  return lines.join('\n')+'\n';
 }
-async function verifyProfileJourney(page,table,profiles,result){
+async function verifyProfileJourney(page,table,profiles,result,day=today){
  const rows=await table.locator('tbody tr').evaluateAll(list=>list.map(r=>({
   id:r.dataset.fixtureId,
   sides:[4,6].map(i=>Array.from(r.cells[i].querySelectorAll('[data-tennis-member]'),el=>({
@@ -129,7 +132,7 @@ async function verifyProfileJourney(page,table,profiles,result){
   })))
  })));
  const summary=await page.evaluate(()=>document.getElementById('daily-profile-summary')?.textContent);
- const {counts,candidate}=checkMemberLinks(rows,profiles,summary);
+ const {counts,candidate}=checkMemberLinks(rows,profiles,summary,day);
  result.profileLinks=counts;
  result.profileReturnVerified=null;
  if(!candidate)return;
@@ -149,12 +152,12 @@ async function verifyProfileJourney(page,table,profiles,result){
   const link=box.locator('a'),back=new URL(await link.getAttribute('href'),origin);
   assert.equal(back.origin,origin);
   assert.equal(back.pathname,'/index.html');
-  for(const [k,v] of Object.entries({section:'daily',day:today,fixture:candidate.id}))assert.deepEqual(back.searchParams.getAll(k),[v]);
+  for(const [k,v] of Object.entries({section:'daily',day:day,fixture:candidate.id}))assert.deepEqual(back.searchParams.getAll(k),[v]);
   await link.click();
   const target=mobile.locator('#daily-results[data-daily-load-complete="true"] .daily-return-row');
   await target.waitFor({state:'visible',timeout:90000});
   assert.equal(await target.getAttribute('data-fixture-id'),candidate.id);
-  assert.equal(await mobile.locator('#daily-date').inputValue(),today);
+  assert.equal(await mobile.locator('#daily-date').inputValue(),day);
   const playerCell=target.locator('td').nth(candidate.position==='a'?4:6);
   const returned=await playerCell.locator('[data-tennis-member]').nth(candidate.member).getAttribute('href');
   assert.equal(new URL(returned,origin).searchParams.get('source'),new URL(candidate.href).searchParams.get('source'),'Returned player changed');
@@ -281,6 +284,22 @@ async function run(){
   }).filter(e=>/\/(?:daily\.js|runtime-data\.js|daily\/index\.json|daily\/edition-surfaces\.json|daily\/dates\/[^/]+\.json\.gz|career-high(?:-resolver\.js|\.json(?:\.gz)?)|moviodds-daily\/tennis\/[^/]+\.json\.gz)$/.test(e.path)));
   result.navigationTiming=await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return n?{responseStartMs:Math.round(n.responseStart),domContentLoadedMs:Math.round(n.domContentLoadedEventEnd)}:null});
   await verifyProfileJourney(page,table,data.tennisProfiles,result);
+  const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+  const historical=data.tennisProfiles;
+  if([historical.fixtures,historical.sourceMembers,historical.reviewedMembers].some(
+    group=>Object.keys(group||{}).some(k=>k.startsWith(yesterday+'|')))){
+   const history=await context.newPage();
+   try{
+    const response=await history.goto(origin+'/index.html?section=daily&day='+yesterday,{waitUntil:'domcontentloaded',timeout:60000});
+    assert.equal(response.status(),200);
+    await history.waitForFunction(()=>document.querySelector('#daily-results')?.dataset.dailyLoadComplete==='true',null,{timeout:90000});
+    assert.equal(await history.locator('#daily-date').inputValue(),yesterday);
+    const rows=history.locator('#daily-results table.daily-compact-table');
+    assert(await rows.locator('tbody tr').count(),'No rows rendered for the retained day');
+    result.previousDay={date:yesterday};
+    await verifyProfileJourney(history,rows,historical,result.previousDay,yesterday);
+   }finally{await history.close()}
+  }
  }catch(e){result.failure=String(e).slice(0,800);throw e}
  finally{
   fs.writeFileSync(dir+'/result.json',JSON.stringify(result,null,2)+'\n');
@@ -289,6 +308,8 @@ async function run(){
   await browser.close();
   if(process.env.GITHUB_STEP_SUMMARY&&result.profileLinks)
    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,profileReport(result.profileLinks));
+  if(process.env.GITHUB_STEP_SUMMARY&&result.previousDay?.profileLinks)
+   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,profileReport(result.previousDay.profileLinks,result.previousDay.date));
  }
 }
 if(process.argv.includes('--self-test')){
@@ -332,6 +353,9 @@ if(process.argv.includes('--self-test')){
  const linkedPair=[{id:row.id,sides:[[anchor('first','a',0),anchor('fourth','a',1)],[anchor('third','b',0),anchor('second','b',1)]]}];
  const full='เชื่อมแล้ว 4/4 ตำแหน่ง · 4 คนไม่ซ้ำ';
  const reviewed=(record,base=profiles)=>checkMemberLinks(linkedPair,{...base,reviewedMembers:{[key]:record}},full);
+ const history={...review,method:'draw-history',evidence:['net-51'],ids:['first','fourth','third','second']};
+ assert.equal(reviewed(history,{byId:profiles.byId}).counts.verified,4);
+ assert.throws(()=>reviewed({...history,evidence:[]},{byId:profiles.byId}));
  const joined=reviewed(review);
  assert.deepEqual(joined.counts,{status:'ALL_LINKED',total:4,linked:4,distinct:4,verified:4,reviewed:2,unresolvedPositions:[]});
  assert(!profileReport(joined.counts).includes('WARNING'));

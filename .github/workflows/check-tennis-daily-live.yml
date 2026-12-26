@@ -8,6 +8,7 @@ on:
       - 'dist/players-directory.js'
       - 'scripts/tennis_daily_profiles.py'
       - 'scripts/tennis-reviewed-names.json'
+      - 'scripts/tennis-draw-identities.json'
       - 'scripts/tennis-net.py'
       - 'scripts/tennis-net-schedule-test.py'
       - 'scripts/check-tennis-links.py'

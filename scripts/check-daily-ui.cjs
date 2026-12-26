@@ -1652,6 +1652,16 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
   sourceMembers:{[day+'|'+id]:entry},cards:{south:{ranks:{doubles:{date:day,rank:55}}}},
   reviewedMembers:{[day+'|'+id]:{...entry,provider:'MoviOdds',sourceId:'net-20',priorRounds:['net-10','net-11','net-12'],
     ids:[null,null,'south','east'],...patch}}});
+ const archive={method:'draw-history',evidence:['net-12'],provider:'MoviOdds',...entry,
+  ids:['west','north','south','east']};
+ const historic=patch=>api.bindDailyProfiles(row,{
+   byId:{west:'women',north:'women',south:'women',east:'women'},byName:{},
+   reviewedMembers:{[day+'|'+id]:{...archive,...patch}}});
+ assert.equal(historic({}).b.members[0].binding,'reviewed');
+ for(const patch of [{date:'2026-12-23'},{evidence:[]},{a:raw.b,b:raw.a},{gender:'men'},
+  {ids:['west','north','south','south']},{provider:'LiveTennisAPI'}]){
+  assert(!historic(patch).b.members[0].url);
+ }
  const reviewed=enrich({});
  assert.equal(reviewed.b.members[1].binding,'reviewed');
  assert.equal(reviewed.b.members[1].dailyOrigin.member,1);

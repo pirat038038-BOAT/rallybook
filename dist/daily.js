@@ -1058,12 +1058,30 @@ function sourceMemberRecord(r,dir){
 // still the only input for odds, results and rank calculations.
 function reviewedPositions(row,base,dir){
  const receipt=dir?.reviewedMembers?.[row.date+'|'+row.id];
- if(!base||!receipt||receipt.provider!==row.provider||!['LiveTennisAPI','MoviOdds'].includes(row.provider)||
-    !['date','start','title','gender','a','b'].every(k=>receipt[k]===base[k])||
-    receipt.draw!==(row.discipline||'singles')||!Array.isArray(receipt.ids)||receipt.ids.length!==base.ids.length||
+ if(!receipt||receipt.provider!==row.provider||!Array.isArray(receipt.ids))return [];
+ const historical=receipt.method==='draw-history';
+ if(historical){
+  const prefix={'LiveTennisAPI':/^lta-tennis-(?:fixture-)?[1-9]\d*$/,'TennisExplorer.net':/^net-[1-9]\d*$/,
+   MoviOdds:/^mo-tennis-[1-9]\d*-[a-f0-9]+$/}[row.provider];
+  const width=receipt.draw==='doubles'?2:receipt.draw==='singles'?1:0;
+  if(!prefix?.test(row.id)||!width||!Array.isArray(receipt.evidence)||!receipt.evidence.length||
+     !receipt.evidence.every(id=>/^net-[1-9]\d*$/.test(id))||!['men','women'].includes(receipt.gender)||
+     row.date!==receipt.date||row.start!==receipt.start||row.event?.title!==receipt.title||
+     (row.event.gender&&row.event.gender!==receipt.gender)||row.discipline&&row.discipline!==receipt.draw||
+     !['a','b'].every(k=>receipt[k]===(row[k].displayName||row[k].name)&&receipt[k].split('/').length===width))return [];
+  if(!base){
+   // Some historic source rows have no original identity at all. A failed
+   // check of an existing receipt must never fall back to the archive.
+   const key=row.date+'|'+row.id;
+   if(dir.fixtures?.[key]||dir.sourceMembers?.[key])return [];
+   base={...receipt,ids:Array(2*width).fill(null)};
+  }
+ }else if(!['LiveTennisAPI','MoviOdds'].includes(row.provider)||receipt.draw!==(row.discipline||'singles')||
     !Array.isArray(receipt.priorRounds)||new Set(receipt.priorRounds).size<3||
     ![receipt.sourceId,...receipt.priorRounds].every(s=>/^net-[1-9]\d*$/.test(s))||
-    receipt.priorRounds.includes(receipt.sourceId)||receipt.ids.some((id,i)=>id&&(base.ids[i]||dir.byId?.[id]!==base.gender)))return [];
+    receipt.priorRounds.includes(receipt.sourceId))return [];
+ if(!base||!['date','start','title','gender','a','b'].every(k=>receipt[k]===base[k])||
+    receipt.ids.length!==base.ids.length||receipt.ids.some((id,i)=>id&&(base.ids[i]||dir.byId?.[id]!==base.gender)))return [];
  const ids=[...base.ids,...receipt.ids].filter(Boolean);
  return new Set(ids).size===ids.length?receipt.ids:[];
 }
@@ -1098,8 +1116,9 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   const id=explicit||saved||listed||alias||dir.byName[key];
   if(id===null||dir.byId[id]===null)return failed(p,'identity');
   if(!id||!Object.hasOwn(dir.byId,id))return failed(p,'missing');
-  const url='https://www.tennisexplorer.com/player/'+id+'/';
-  if(!supplementProfile.test(url)||(p.url&&p.url!==url))return failed(p,'identity');
+  const wta=alias&&/^wta-[1-9]\d*$/.test(id)&&dir.byId[id]==='women';
+  const url=wta?'https://www.wtatennis.com/players/'+id.slice(4)+'/':'https://www.tennisexplorer.com/player/'+id+'/';
+  if((!wta&&!supplementProfile.test(url))||(p.url&&p.url!==url))return failed(p,'identity');
   const tours=new Set([dir.byId[id],p.gender,side.gender,row.event?.gender].filter(t=>supplementGender.includes(t)));
   if(tours.size>1)return failed(p,'identity');
   const [profileTour]=tours;
@@ -1145,8 +1164,9 @@ function dailyMemberHTML(p,date,gender,draw){
  const tour=p.profileTour||gender;
  const countryLabel=p.country?'<small>'+esc(country(p.country))+(p.netProfile?.countryConflict?' · ตาม TennisExplorer.net (ต่างจากคลัง)':'')+'</small>':'';
  let href='';
- if(!p.profileIssue&&supplementProfile.test(p.url||'')){
-  const query=new URLSearchParams({source:'rb:'+p.url.split('/')[4],year:date.slice(0,4)});
+ const official=p.binding==='reviewed'&&tour==='women'&&/^https:\/\/www\.wtatennis\.com\/players\/([1-9]\d*)\/$/.exec(p.url||'');
+ if(!p.profileIssue&&(official||supplementProfile.test(p.url||''))){
+  const query=new URLSearchParams({source:'rb:'+(official?'wta-'+official[1]:p.url.split('/')[4]),year:date.slice(0,4)});
   if(supplementGender.includes(tour)){
    query.set('tour',tour);
    if(['singles','doubles'].includes(draw)||p.directoryWeek)query.set('type',tour+'-'+(draw||'singles'));
