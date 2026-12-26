@@ -20,6 +20,10 @@ on:
       - "scripts/badminton-data-quality.py"
       - "scripts/check-sports-daily.cjs"
       - "dist/sports-daily.js"
+      - "scripts/badminton-oddspapi-fixtures.py"
+      - "scripts/check-badminton-daily-sources.cjs"
+      - "scripts/free-odds-supplement.py"
+      - "scripts/check-badminton-movi.py"
       - "data/badminton-ranking-inbox/**"
       - ".github/workflows/badminton-ranking-evidence.yml"
   workflow_dispatch:
@@ -46,6 +50,9 @@ jobs:
       - run: node --check dist/badmintok-private-library.js
       - run: node scripts/check-badmintok-private-library.cjs
       - run: python scripts/check-badminton-data-quality.py
+      - run: python scripts/badminton-oddspapi-fixtures.py --self-test
+      - run: python scripts/check-badminton-movi.py
+      - run: node scripts/check-badminton-daily-sources.cjs
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
 

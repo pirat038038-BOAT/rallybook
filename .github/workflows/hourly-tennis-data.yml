@@ -76,6 +76,7 @@ on:
       - "scripts/check-market-coverage.py"
       - "scripts/free-odds-supplement.py"
       - "scripts/project-priority-daily-odds.py"
+      - "scripts/badminton-oddspapi-fixtures.py"
       - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
@@ -455,7 +456,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     outputs:
-      commit: ${{ steps.odds.outputs.commit }}
+      commit: ${{ steps.fixture_backup.outputs.commit || steps.odds.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -498,6 +499,27 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           if git diff --cached --name-only | grep -q '^dist/'; then publish=yes; else publish=no; fi
           git commit -m "Publish verified prices and coverage for today and tomorrow"
+          python scripts/push-verified-main.py
+          if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check free badminton fixture fallback for Bangkok today and tomorrow
+        id: fixture_backup
+        env:
+          ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY }}
+          ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+        run: |
+          set -euo pipefail
+          python scripts/badminton-oddspapi-fixtures.py --collect
+          for path in data/badminton-oddspapi-quota.json dist/badminton-fixtures/oddspapi.json; do
+            if [[ -f "$path" ]]; then git add -- "$path"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          publish=no
+          if ! git diff --cached --quiet -- dist/badminton-fixtures/oddspapi.json; then publish=yes; fi
+          git config user.name rallybook-hourly-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git commit -m "Record bounded badminton fixture check and validated supplemental schedule"
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 

@@ -2174,6 +2174,16 @@ def market_row(q,m,row,sport,stamp,reasons=None):
  elif name in ('odd/even','odd or even','goals odd/even','total goals odd/even','total points odd/even') and line in (None,''):
   market='oddEven';sel={'odd':'Odd','even':'Even'}.get(label.casefold())
  if not market or not sel:return reject('market_or_selection_unmapped')
+ if sport=='badminton' and row.get('supplemental'):
+  if q.get('conflict') or q.get('sourceConflicts') or q.get('identityVerified') is False or q.get('sameBookmaker') is False:
+   return reject('badminton_source_conflict')
+  if (phase=='inplay' and row.get('status')!='live') or (phase=='prematch' and row.get('status')!='scheduled'):
+   return reject('badminton_phase_conflict')
+  if market=='moneyline':
+   if team(side) and team(label) and team(side)!=team(label):return reject('badminton_winner_identity')
+   if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('badminton_winner_scope')
+   if str(q.get('fixture_id') or '')!=str(m['id']) or not all(type(q.get(k)) in (str,int) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',str(q[k])) for k in ('sel_id','group_id')):
+    return reject('badminton_winner_ids')
  if sport=='basketball' and market=='moneyline':
   if team(side) and team(label) and team(side)!=team(label):return reject('basketball_winner_selection_conflict')
   if q.get('handicap') not in (None,'') or linekind not in ('','to win','winner'):return reject('basketball_winner_line_conflict')
@@ -2182,6 +2192,8 @@ def market_row(q,m,row,sport,stamp,reasons=None):
   record['stage']=phase
   if market=='handicap' and name=='asian handicap':
    record['sourceMarketName']=name
+ if sport=='badminton' and row.get('supplemental'):
+  record.update(sourceMarketGroupId=str(q.get('group_id') or ''),stage=phase)
  if sport=='badminton' and row.get('_movioddsMappingMode') and not row.get('supplemental') and row.get('aId') and row.get('bId') and row.get('start'):
   record['dailyBinding']={k:row.get(k) for k in ('id','aId','bId','start')}
   record['sourceMarketGroupId']=str(q.get('group_id') or '')
@@ -2244,9 +2256,39 @@ def supplemental_id(sport,m):
  if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',sid):return None
  signature=json.dumps(source_signature(m),sort_keys=True,ensure_ascii=False).encode()
  return 'mo-'+sport+'-'+sid+'-'+hashlib.sha256(signature).hexdigest()[:16]
+def badminton_live_games(raw):
+ # /odds score is completed games followed by the current game, home-away.
+ # Accept only a valid prefix of a best-of-three, never manufacture a final.
+ if not isinstance(raw,str) or len(raw)>32 or not re.fullmatch(r'[0-9]{1,2}-[0-9]{1,2}(?:, ?[0-9]{1,2}-[0-9]{1,2}){0,2}',raw):return None
+ games=raw.split(',');points=[[],[]];wins=[0,0]
+ for index,pair in enumerate(games):
+  a,b=map(int,pair.split('-'));hi,lo=max(a,b),min(a,b)
+  complete=(hi==21 and lo<=19) or (22<=hi<=30 and hi-lo==2) or (hi==30 and lo==29)
+  if complete:
+   wins[int(b>a)]+=1
+   if 2 in wins:return None
+  elif index!=len(games)-1 or hi>=30 or (hi>20 and hi-lo>1):return None
+  points[0].append(a);points[1].append(b)
+ return wins,points
+
+def badminton_overlay_context(m):
+ # Only explicit source labels. Participant names cannot establish gender.
+ codes={'MS':('men','singles'),'WS':('women','singles'),'MD':('men','doubles'),'WD':('women','doubles'),'XD':('mixed','doubles')}
+ label=m['league'].strip()
+ suffix=re.search(r"(?:^|[\s,.])(?:(MS|WS|MD|WD|XD)|(men|women|mixed)(?:['’]?s)?[, ]+(singles|doubles))$",label,re.I)
+ g,d=m.get('gender') or '',m.get('discipline') or ''
+ if g not in ('','men','women','mixed') or d not in ('','singles','doubles'):return None
+ if suffix:
+  expected=codes[suffix[1].upper()] if suffix[1] else (suffix[2].lower(),suffix[3].lower())
+  if (g and expected[0]!=g) or (d and expected[1]!=d):return None
+  g,d=expected
+ if g and d and (g,d) not in codes.values():return None
+ return g,d
+
 def valid_supplemental(m,sport,stamp):
  # Explicit source conflicts cannot become independent football overlays.
  if sport=='football' and (m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
+ if sport=='badminton' and (m.get('sport',sport)!=sport or m.get('kickoffConfirmed',True) is not True or m.get('sourceConflicts') or m.get('conflict') or m.get('identityVerified') is False):return None
  if sport=='basketball' and (simulated_basketball(m.get('league')) or m.get('kickoffConfirmed') is False or m.get('sourceConflicts')):return None
  mid=supplemental_id(sport,m);t=instant(m.get('kickoff_utc'))
  if not mid or not t:return None
@@ -2257,11 +2299,21 @@ def valid_supplemental(m,sport,stamp):
  a,b,league=[v.strip() for v in fields]
  if not textkey(a) or not textkey(b) or textkey(a)==textkey(b) or not textkey(league):return None
  if any(textkey(v) in ('tbd','tba','unknown','na','bye','winner','qualifier') for v in (a,b)):return None
- return dict(id=mid,sourceMatchId=str(m['id']),date=day.isoformat(),time=t.astimezone(TZ).strftime('%H:%M'),start=t.isoformat(),
+ row=dict(id=mid,sourceMatchId=str(m['id']),date=day.isoformat(),time=t.astimezone(TZ).strftime('%H:%M'),start=t.isoformat(),
   a=a,b=b,competition=league,provider='MoviOdds',source='https://moviodds.com/odds?sport='+SPORTS[sport],
   checkedAt=stamp.isoformat(),status='scheduled' if t>stamp and m.get('in_play') is False else 'unconfirmed',
   winner=None,score=[None,None],periodScores=[[],[]],prices=[None,None],priceQuotes=[],standings=[None,None],
   country='',gender='',discipline='',supplemental=True,sourceSignature=source_signature(m))
+ if sport=='badminton':
+  context=badminton_overlay_context(m)
+  if context is None:return None
+  row['gender'],row['discipline']=context
+  if m.get('in_play') is True and t<=stamp and not m.get('periodScoreConflict'):
+   games=badminton_live_games(m.get('score'))
+   if games or m.get('score') in (None,''):
+    row.update(status='live',inPlay=True)
+    if games:row['score'],row['periodScores']=games
+ return row
 def duplicate_guard(rows,sport):
  # Participant similarity is used only to WITHHOLD uncertain new matches,
  # not to import a price or automatically resolve an identity.
@@ -2296,7 +2348,46 @@ def possible_duplicate(row,guard,sport):
    # Same league and one identical participant at the same time is suspicious.
    if league in league_keys(r,sport) and ({a,b}&{x,y}) and abs((instant(r['start'])-t).total_seconds())<60:return True
  return False
+def badminton_overlay_price(row,records):
+ # One provider event, market group, poll, phase and bookmaker. No cross-poll
+ # reconstruction, and never call a last-change timestamp a fresh market poll.
+ stage={'scheduled':'prematch','live':'inplay'}.get(row.get('status'))
+ if not stage or row.get('sourceConflicts') or row.get('kickoffConfirmed') is False:return
+ live=stage=='inplay';phase,period=('live','match-inplay') if live else ('source_display','match')
+ start,stamp=instant(row.get('start')),instant(row.get('checkedAt'))
+ if not start or not stamp or (start<=stamp)!=live:return
+ groups=defaultdict(lambda:defaultdict(set))
+ for r in records:
+  if not isinstance(r,dict) or (r.get('market'),r.get('period'),r.get('phase'),r.get('stage'))!=('moneyline',period,phase,stage):continue
+  if r.get('unit')!='winner' or r.get('line') not in (None,'') or r.get('bookmaker')!='bet365':continue
+  if r.get('provider')!='MoviOdds' or r.get('source')!='https://moviodds.com/odds?sport=badminton' or r.get('source')!=row.get('source'):continue
+  if r.get('matchId')!=row.get('id') or any(not r.get(k) or r.get(k)!=row.get(k) for k in ('sourceMatchId','a','b')):continue
+  if r.get('sourceConflicts') or r.get('conflict') or r.get('identityVerified') is False or r.get('sameBookmaker') is False:continue
+  side=r.get('selection');value=r.get('price');basis=r.get('observationBasis')
+  if side not in ('A','B') or type(value) not in (float,int) or not 1<value<100000:continue
+  group,selection=r.get('sourceMarketGroupId'),r.get('sourceSelectionId')
+  if not all(isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',v) for v in (group,selection)):continue
+  checked,quoted=instant(r.get('checkedAt')),instant(r.get('quotedAt'))
+  if not checked or not quoted or not quoted<=checked<=stamp or instant(r.get('downloadedAt'))!=stamp:continue
+  if (checked>=start)!=live or (live and quoted<start):continue
+  if basis not in ('market_polled_at','last_price_change') or (basis=='last_price_change' and quoted!=checked):continue
+  groups[(checked,basis,group)][side].add((selection,value,quoted.isoformat()))
+ choices=[]
+ for key,legs in groups.items():
+  if len(legs['A'])!=1 or len(legs['B'])!=1:continue
+  a,b=next(iter(legs['A'])),next(iter(legs['B']))
+  if a[0]!=b[0]:choices.append((key,a,b))
+ if not choices:return
+ key,a,b=max(choices,key=lambda item:(item[0][1]=='market_polled_at',item[0][0]))
+ if sum(k[:2]==key[:2] for k,_,_ in choices)>1:return
+ price=dict(market='match_winner',provider='MoviOdds',source=row['source'],checkedAt=key[0].isoformat(),
+  observationBasis=key[1],sourceMarketGroupId=key[2],sourceMatchId=row['sourceMatchId'],phase=phase,stage=stage,
+  quotedAt=a[2] if a[2]==b[2] else None,sameBookmaker=True,
+  sides=[dict(price=v[1],bookmaker='bet365',sourceSelectionId=v[0],quotedAt=v[2]) for v in (a,b)])
+ row.update(prices=[a[1],b[1]],priceInfo=price,priceQuotes=[price])
+
 def supplemental_price(row,records,sport):
+ if sport=='badminton':return badminton_overlay_price(row,records)
  # Only a complete pre-match winner snapshot from one bookmaker/observation.
  # Keep every other market in odds-history; never synthesize missing prices.
  groups=defaultdict(dict)
@@ -2379,7 +2470,11 @@ def reconcile_overlays(dist,stamp):
     if (sport=='football' and simulated_football(r.get('competition'))) or (sport=='basketball' and simulated_basketball(r.get('competition'))):continue
     if possible_duplicate(r,guard,sport):continue
     t=instant(r.get('start'))
-    if not t or t<=stamp:r['status']='unconfirmed'
+    if sport=='badminton' and r.get('status')=='live':
+     observed=instant(r.get('checkedAt'))
+     if not (r.get('inPlay') is True and t and observed and t<=observed<=stamp and stamp-observed<=dt.timedelta(hours=1)):
+      r['status']='unconfirmed';r.pop('inPlay',None)
+    elif not t or t<=stamp:r['status']='unconfirmed'
     kept.append(r)
    if kept!=doc['matches']:save(p,{**doc,'matches':kept})
    counts[day]=len(kept)
@@ -2832,10 +2927,14 @@ def import_board(payload,sport,stamp,dist=D):
    if r['id'] in fresh_by_id:
     # A temporary absence of a complete price must not erase verified odds.
     newer=fresh_by_id[r['id']]
-    if not newer.get('priceInfo') and r.get('priceInfo'):
+    # A missing badminton pair stays absent. All original legs remain in the
+    # archive, including pre-match observations when a fixture enters play.
+    if sport!='badminton' and not newer.get('priceInfo') and r.get('priceInfo'):
      for field in ('prices','priceInfo','priceQuotes'):newer[field]=r[field]
    elif r.get('sourceMatchId') not in returned_ids and not possible_duplicate(r,primary_guard,sport) and not possible_duplicate(r,board_guard,sport):
-    fresh.append({**r,'status':'unconfirmed'})
+    retained={**r,'status':'unconfirmed'}
+    if sport=='badminton':retained.pop('inPlay',None)
+    fresh.append(retained)
   if fresh or old['matches']:
    if not save_overlay(dist,sport,date,fresh,stamp):counts['overlayLimitDates']+=1
  # Separate private evidence store, not a master fixture rewrite. Every

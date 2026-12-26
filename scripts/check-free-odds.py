@@ -328,6 +328,9 @@ for sport in M['SPORTS']:
   source={**match,'in_play':False,'home':'River City','away':'Harbor Town','league':'Source-only league'}
   name='Full Time Result' if sport=='football' else 'To Win Match'
   source['quotes']=[{**base,'group_name':name,'side':'H'},{**base,'group_name':name,'side':'A'}]
+  if sport=='badminton':
+   # Both legs must carry the real feed's group and distinct selection IDs.
+   for leg_index,leg in enumerate(source['quotes']):leg.update(group_id='940002',sel_id=str(leg_index+1))
   if sport=='football':source['quotes'].append({**base,'group_name':name,'label':'Draw'})
   payload={'matches':[source]}
   result=M['import_board'](payload,sport,stamp,dist)
