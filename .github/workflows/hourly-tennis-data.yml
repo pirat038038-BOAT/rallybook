@@ -67,6 +67,7 @@ on:
       - "scripts/badminton-ranking.py"
       - "scripts/build-badminton-ranking-center.py"
       - "scripts/fetch-badminton-ranking-feed.py"
+      - "scripts/fetch-badminton-order-feed.py"
       - "data/badminton-ranking-inbox/*.json"
       - "scripts/refresh-extra-sports.py"
       - "scripts/check-extra-sports.py"
@@ -281,6 +282,12 @@ jobs:
           RALLYBOOK_BWF_RANKING_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_APPROVED }}
           RALLYBOOK_BWF_RANKING_FEED_URL: ${{ vars.RALLYBOOK_BWF_RANKING_FEED_URL }}
         run: python scripts/fetch-badminton-ranking-feed.py
+      - name: Stage authorized BWF order-of-play feed
+        if: needs.schedule_gate.outputs.scope != 'publish_only' && github.ref == 'refs/heads/main' && vars.RALLYBOOK_BWF_ORDER_FEED_APPROVED == 'yes' && vars.RALLYBOOK_BWF_ORDER_FEED_URL != ''
+        env:
+          RALLYBOOK_BWF_ORDER_FEED_APPROVED: ${{ vars.RALLYBOOK_BWF_ORDER_FEED_APPROVED }}
+          RALLYBOOK_BWF_ORDER_FEED_URL: ${{ vars.RALLYBOOK_BWF_ORDER_FEED_URL }}
+        run: python scripts/fetch-badminton-order-feed.py
       # Four-sport adapters keep their existing provider limits; tennis quota
       # stays isolated in live-tennis-free.yml.
       - name: Refresh four sports; tennis is published by the LiveTennisAPI workflow
@@ -547,3 +554,4 @@ jobs:
           site-url: ${{ vars.RALLYBOOK_SITE_URL }}
           account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+

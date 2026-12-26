@@ -138,6 +138,20 @@ function movement(r, prior) {
   return previous.length === 1 ? previous[0].rank - r.rank : null;
 }
 
+// A selected-date comparison uses verified member identities only, not names
+// or source-reported movements (which refer to the source's own prior week).
+function selectedComparison(row, current, prior, referenceDate) {
+  const id = rankKey(row);
+  if (!id || !isoDay(referenceDate) || referenceDate >= row.date ||
+      new Set(row.members.map(m => m.profile)).size !== row.members.length) return null;
+  const same = candidate => candidate.category === row.category && rankKey(candidate) === id;
+  const actual = current.filter(candidate => same(candidate) && candidate.date === row.date);
+  const before = prior.filter(candidate => same(candidate) && candidate.date === referenceDate);
+  if (actual.length !== 1 || before.length !== 1) return null;
+  return {rank: before[0].rank, change: before[0].rank - row.rank,
+    pointsChange: row.points - before[0].points};
+}
+
 function movementText(number) {
   if (number === null) return missing;
   return number > 0 ? '↑ +' + number : number < 0 ? '↓ ' + number : '↔ 0';
@@ -509,6 +523,7 @@ function mount(host, seed) {
     '<div class="rbp-controls"><label>ประเภท<select data-rbp="category">' +
     Object.entries(categories).map(([k, v]) => '<option value="' + k + '">' + escape(v) + ' (' + k + ')</option>').join('') +
     '</select></label><label>วันที่ประกาศ<select data-rbp="week"></select></label>' +
+    '<label>เทียบประกาศย้อนหลัง<select data-rbp="compare-date"></select></label>' +
     '<button type="button" data-rbp="older">← ประกาศก่อน</button><button type="button" data-rbp="newer">ประกาศถัดไป →</button>' +
     '<label>ค้นหานักกีฬา<input type="search" data-rbp="search" maxlength="100"></label>' +
     '<label class="rbp-check"><input type="checkbox" data-rbp="favorites">เฉพาะรายการโปรด</label>' +
@@ -543,6 +558,14 @@ function mount(host, seed) {
     q('week').innerHTML = dates.map(d => '<option>' + d + '</option>').join('');
     if (dates.includes(previousDate)) q('week').value = previousDate;
     const date = q('week').value, index = dates.indexOf(date);
+    const compare = q('compare-date'), remembered = compare.value;
+    const comparable = dates.filter(d => d < date);
+    compare.innerHTML = comparable.length ? comparable.map(d => '<option>'+d+'</option>').join('') : '<option value="">ไม่มีประกาศฐาน</option>';
+    if (comparable.includes(remembered)) compare.value = remembered;
+    compare.disabled = !comparable.length;
+    const referenceDate = compare.value;
+    const selectedPrior = doc.rankings.filter(r => r.category === category && r.date === referenceDate);
+
     q('older').disabled = index < 0 || index >= dates.length - 1;
     q('newer').disabled = index < 1;
     const search = q('search').value.trim().toLowerCase(), onlyFavorites = q('favorites').checked;
@@ -551,22 +574,25 @@ function mount(host, seed) {
     personalActive = !!order?.enabled;
     q('personal-enable').checked = personalActive;
     q('personal-enable').disabled = !order;
+    compare.disabled = !comparable.length || personalActive;
     const all = personalBoard(sourceRows, order);
     const prior = doc.rankings.filter(r => r.category === category && Date.parse(date) - Date.parse(r.date) === 7 * dayMs);
     currentRows = all.filter(r =>
       (!search || [r.name, r.country, ...r.members.map(m => profiles.get(m.profile)?.name)].join(' ').toLowerCase().includes(search)) &&
       (!onlyFavorites || r.members.some(m => favorites.has(m.profile)))).sort((a, b) => a.rank - b.rank);
     q('count').textContent = currentRows.length + ' / ' + all.length + (personalActive ? ' อันดับส่วนตัว · อ้างอิงรายชื่อ ' : ' อันดับ · ประกาศ ') + date +
-      (personalActive || prior.length ? '' : ' · ยังไม่มีประกาศสัปดาห์ก่อนในคลังสำหรับเปรียบเทียบ');
+      (personalActive || prior.length ? '' : ' · ยังไม่มีประกาศสัปดาห์ก่อนในคลังสำหรับเปรียบเทียบ') +
+      (!personalActive && referenceDate ? ' · เทียบประกาศฐาน '+referenceDate+' (ต้องยืนยันตัวตนตรงกัน)' : '');
     q('rank-export').disabled = !currentRows.length;
     q('ranking-table').innerHTML = currentRows.length ? table(
-      [personalActive ? 'อันดับส่วนตัว' : 'อันดับ', 'เปลี่ยนจากสัปดาห์ก่อน', 'นักกีฬา / คู่', 'ประเทศ', 'คะแนน', 'วันที่ประกาศ'],
-      currentRows.map(r => [
+      [personalActive ? 'อันดับส่วนตัว' : 'อันดับ', 'เปลี่ยนจากสัปดาห์ก่อน', 'อันดับประกาศฐาน', 'Δ อันดับที่เลือก', 'Δ คะแนนที่เลือก', 'นักกีฬา / คู่', 'ประเทศ', 'คะแนน', 'วันที่ประกาศ'],
+      currentRows.map(r => {const delta = personalActive ? null : selectedComparison(r, sourceRows, selectedPrior, referenceDate);return [
         '<strong>#' + r.rank + '</strong>', personalActive ? missing : rankingChange(r, prior),
+        mark(delta?.rank), movementText(delta?.change ?? null), movementText(delta?.pointsChange ?? null),
         r.members.map(m => m.profile ? '<button class="rbp-link" type="button" data-player="' + escape(m.profile) +
           '">' + escape(m.name) + '</button>' : escape(m.name) + ' <small>(ยังไม่มีโปรไฟล์ยืนยัน)</small>').join(' / '),
         escape(r.country), r.points.toLocaleString('th-TH'), r.date
-      ])
+      ]})
     ) : '<p>ไม่พบอันดับตามตัวกรอง</p>';
   }
 
@@ -759,6 +785,7 @@ function mount(host, seed) {
   });
   q('category').onchange = drawBoard;
   q('week').onchange = drawBoard;
+  q('compare-date').onchange = drawBoard;
   q('search').oninput = drawBoard;
   q('favorites').onchange = drawBoard;
   q('older').onclick = () => moveWeek(1);
@@ -800,10 +827,12 @@ function mount(host, seed) {
     if (personalActive) { exportOrder(currentRows); return; }
     const previous = doc.rankings.filter(r => r.category === q('category').value &&
       Date.parse(q('week').value) - Date.parse(r.date) === 7 * dayMs);
+    const referenceDate=q('compare-date').value;
+    const selectedPrior=doc.rankings.filter(r=>r.category===q('category').value && r.date===referenceDate);
     exportCsv('badmintok-' + q('category').value + '-' + q('week').value + '.csv',
-      ['Date', 'Category', 'Rank', 'Verified week change', 'Source-reported change', 'Player or pair', 'Country', 'Points', 'Player sources', 'Ranking source'],
-      currentRows.map(r => [r.date, r.category, r.rank, movement(r, previous), r.sourceChange, r.name, r.country, r.points,
-        r.members.filter(m => m.profile).map(m => base + m.profile).join(' | '), source]));
+      ['Date', 'Category', 'Rank', 'Verified week change', 'Source-reported change', 'Player or pair', 'Country', 'Points', 'Player sources', 'Ranking source', 'Selected reference date', 'Reference rank', 'Selected rank change', 'Selected points change'],
+      currentRows.map(r => {const delta=selectedComparison(r,sourceRows,selectedPrior,referenceDate);return [r.date, r.category, r.rank, movement(r, previous), r.sourceChange, r.name, r.country, r.points,
+        r.members.filter(m => m.profile).map(m => base + m.profile).join(' | '), source,referenceDate,delta?.rank??null,delta?.change??null,delta?.pointsChange??null]}));
   };
   q('backup').onclick = () => download('rallybook-badmintok-library.json',
     JSON.stringify({...doc, personalRankings: [...personal.values()]}), 'application/json;charset=utf-8');
@@ -910,7 +939,8 @@ function mount(host, seed) {
   }
 }
 
-const api = {mount, validate, merge, movement, timeline, csvText, weeklyRankingDocument, personalEntries, personalBoard, validatePersonalOrders};
+const api = {mount, validate, merge, movement, selectedComparison, timeline, csvText, weeklyRankingDocument, personalEntries, personalBoard, validatePersonalOrders};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.RallybookBadmintokPrivate = api;
 })();
+

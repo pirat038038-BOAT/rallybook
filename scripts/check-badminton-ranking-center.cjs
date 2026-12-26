@@ -218,3 +218,28 @@ assert(privateView.privateLibrary && !privateView.official && !privateView.html.
 assert(privateView.html.includes('source=badmintok') && privateView.html.includes('source=bwf'));
 assert(privateView.html.includes('source=private" aria-current="page"'));
 console.log('PASS: Badmintok Top 50 source, direct browser frame and preserved BWF deep links');
+
+
+const dates=M.comparisonDates(weekIndex,'MS','2027-01-04','2027-01-05');
+assert.deepEqual(dates.map(d=>d.date),['2027-01-03','2026-12-29']);
+assert.deepEqual(M.comparisonDates(weekIndex,'WS','2026-12-22','2027-01-05'),[]);
+const rankRow=(bwfId,rank,points,name=bwfId)=>({bwfId,rank,points,name,country:'THA'});
+const old={schema:1,discipline:'MS',date:'2026-11-03',rows:[rankRow('a',30,100),rankRow('b',2,500),rankRow('c',5,200),rankRow('d',200,10),rankRow('f',7,50)]};
+const current={schema:1,discipline:'MS',date:'2026-12-22',rows:[rankRow('a',10,250,'<A>'),rankRow('b',250,300),rankRow('c',5,210),rankRow('e',4,100),rankRow('f',8,55)]};
+const comparison=M.compareSnapshots(current,old),byId=Object.fromEntries(comparison.rows.map(r=>[r.id,r]));
+assert.deepEqual([byId.a.change,byId.a.pointsChange,byId.a.state],[20,150,'up']);
+assert.deepEqual([byId.b.rank,byId.b.change,byId.b.state],[250,-248,'down']);
+assert.equal(byId.c.state,'same');
+assert.equal(byId.d.state,'prior_only');assert.equal(byId.d.change,null);
+assert.equal(byId.e.state,'current_only');assert.equal(byId.e.priorRank,null);
+assert.deepEqual(M.comparisonRows(comparison,'down').map(r=>r.id),['f','b']);
+assert.deepEqual(M.comparisonRows(comparison,'','<A>','THA').map(r=>r.id),['a']);
+assert(M.comparisonHtml(comparison,comparison.rows).includes('&lt;A&gt;'));
+assert(M.comparisonHtml(comparison,comparison.rows).includes('ไม่ได้ยืนยันว่าเข้าอันดับใหม่หรือหลุดอันดับโลก'));
+assert.equal(M.comparisonSheet(comparison).rows.find(r=>r[3]==='a')[8],20);
+assert.throws(()=>M.compareSnapshots(current,{...old,discipline:'WS'}));
+assert.throws(()=>M.compareSnapshots(current,{...old,date:current.date}));
+assert.throws(()=>M.compareSnapshots(current,{...old,rows:[...old.rows,old.rows[0]]}));
+assert.throws(()=>M.compareSnapshots(current,{...old,rows:[rankRow('a',0,10)]}));
+assert.throws(()=>M.compareSnapshots(current,{...old,rows:[rankRow('a',1,-1)]}));
+console.log('PASS: arbitrary dated comparison, exact stable identities, missing sides, out-of-range movement, filters, CSV and safe rendering');

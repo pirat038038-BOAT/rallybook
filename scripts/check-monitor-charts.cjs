@@ -424,7 +424,7 @@ console.log('PASS: first-game conversion, two/three-game performance, close game
 {
 // Execute the actual coverage-page renderer in a minimal DOM environment.
 const vm=require('node:vm'),elements=new Map();
-const sandbox={URLSearchParams,location:{search:''},document:{getElementById:id=>{
+const sandbox={window:{},URLSearchParams,location:{search:''},document:{getElementById:id=>{
  if(id.startsWith('coverage-recovery-'))return null;
  if(!elements.has(id))elements.set(id,{value:''});return elements.get(id);
 }},fetch:()=>new Promise(()=>{})};

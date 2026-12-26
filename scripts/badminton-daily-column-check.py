@@ -133,11 +133,24 @@ def audit(board,sidecar,day,now):
                 item['missingCells']+=missing
                 item['eligibleCells']+=sum(one[field]['eligible'] for field in fields)
         return counts
+    # Report every discipline even when the observed board has zero rows.
+    # The denominator is the accepted rows for that category, never an estimate
+    # of scheduled matches worldwide. In particular, missing categories are N/A.
+    categories={k:[] for k in ('MS','WS','MD','WD','XD','unknown')}
+    for row in rows:
+        categories[Q['game_category'](row)].append(row)
+    category_coverage=[]
+    for category,items in categories.items():
+        metrics=columns(items)
+        measurable=[c for c in metrics if c['eligible']]
+        category_coverage.append(dict(category=category,rows=len(items),columns=metrics,
+            measurableColumns=len(measurable),columnsMeeting90=sum(c['coveragePct']>=90 for c in measurable),
+            status='observed_rows' if items else 'no_observed_rows'))
     attempted=Q['timestamp'](board.get('attemptedAt'))
     return dict(status='observed_board',date=date,checkedAt=now.isoformat(),
                 boardAttemptedAt=attempted.isoformat() if attempted and attempted<=now else None,
                 datedBoardHealth=dated_board_health(board,day,now),
-                taskGapCounts=task_gaps(rows),
+                taskGapCounts=task_gaps(rows),categoryCoverage=category_coverage,
                 rows=len(rows),rankSidecar=rank_status,rankGapReasons=reasons(reason_counts),columns=columns(rows),
                 providers=[dict(provider=p,rows=len(rs),rankGapReasons=reasons(provider_reasons[p]),columns=columns(rs),taskGapCounts=task_gaps(rs)) for p,rs in sorted(groups.items())],
                 scope='stored_daily_rows_not_browser_supplements_or_worldwide_coverage',
@@ -193,6 +206,15 @@ def self_test():
     assert c['rankPointsA']['available']==1 and c['category']['available']==1
     assert c['game1']['available']==1 and c['game3']['coveragePct'] is None
     assert sum(p['rows'] for p in report['providers'])==2
+    by_category={r['category']:r for r in report['categoryCoverage']}
+    assert set(by_category)=={'MS','WS','MD','WD','XD','unknown'}
+    assert by_category['MS']['rows']==1 and by_category['unknown']['rows']==1
+    assert by_category['MD']['status']=='no_observed_rows' and by_category['MD']['measurableColumns']==0
+    assert all(c['coveragePct'] is None for c in by_category['MD']['columns'])
+    for name in c:
+        assert sum(next(x for x in g['columns'] if x['column']==name)['eligible'] for g in by_category.values())==c[name]['eligible']
+        assert sum(next(x for x in g['columns'] if x['column']==name)['available'] for g in by_category.values())==c[name]['available']
+
     assert report['taskGapCounts']['ranking']==dict(rowsAffected=2,missingCells=6,eligibleCells=8)
     assert report['taskGapCounts']['prices']==dict(rowsAffected=0,missingCells=0,eligibleCells=0)
     for group,counts in report['taskGapCounts'].items():
@@ -268,3 +290,4 @@ if __name__=='__main__':
     import sys
     if sys.argv[1:]==['--self-test']:self_test()
     else:sys.exit(main())
+

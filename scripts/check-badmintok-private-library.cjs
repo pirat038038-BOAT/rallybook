@@ -103,3 +103,13 @@ assert.throws(() => library.personalEntries(manualCsv.replace('1,"Example, Two"'
 assert.throws(() => library.personalEntries(manualCsv.replace('/players/example-1','/players/example-2'), sourceRanks), /จับคู่/);
 assert.throws(() => library.personalEntries('Rank,Name\n2,Example One\n4,Example One\n', sourceRanks), /ซ้ำ/);
 console.log('PASS: imported rankings reorder the matching local table and remain portable without altering source snapshots');
+
+
+const later = {...newerRank,date:'2026-03-17',rank:4,points:9000};
+assert.deepEqual(library.selectedComparison(later,[later],[rank],firstDate),{rank:12,change:8,pointsChange:1000});
+assert.equal(library.selectedComparison(later,[later],[rank],secondDate),null);
+assert.equal(library.selectedComparison(later,[later],[rank,rank],firstDate),null);
+assert.equal(library.selectedComparison(later,[later,later],[rank],firstDate),null);
+assert.equal(library.selectedComparison({...later,members:[{...member,profile:null}]},[later],[rank],firstDate),null);
+assert.equal(library.selectedComparison(later,[later],[{...rank,category:'WS'}],firstDate),null);
+console.log('PASS: arbitrary archived Badmintok comparison using verified member identity only');

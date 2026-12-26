@@ -73,6 +73,11 @@ jobs:
                   if needed:
                       target=official_rank_gaps if c['column'] in ranking_columns else gaps
                       target.append({'column':c['column'],'additionalRequired':needed})
+              lines += ['', '| Category | Stored matches | Measurable columns | Columns ≥90% |','|---|---:|---:|---:|']
+              for category in report['categoryCoverage']:
+                  measurable=category['measurableColumns']
+                  hit=category['columnsMeeting90']
+                  lines.append(f"| {category['category']} | {category['rows']} | {measurable} | {hit if measurable else 'N/A'} |")
               plan_proc=subprocess.run(['python3','scripts/badminton-coverage-target-plan.py','--date',day.isoformat()],capture_output=True,text=True)
               if plan_proc.returncode:
                   failed=True
@@ -219,3 +224,4 @@ jobs:
             badminton-hourly-comparison.json
             provider-board-health.json
           retention-days: 14
+
