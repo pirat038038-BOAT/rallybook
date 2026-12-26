@@ -599,7 +599,38 @@ function supplementEdition(title){
 }
 // The same bookmaker's pre-match winner pair is an observation, not a live price.
 // Never move a price between opponents, draws, editions or rescheduled kickoffs.
-function bindTennisWinnerPrices(rows,now=Date.now()){
+// A book may omit gender and use full names where the schedule uses
+// initials. Index only unique, independently bound roster IDs. Never expand
+// initials from the price feed or infer a tour from the event name.
+function tennisBookIdentities(rows,dir){
+ const found=new Map(),groups=new Map();
+ if(!dir?.byName||!dir?.cards||!dir?.byId)return found;
+ const resolve=name=>{
+  const key=supplementNameKey(name),id=key&&dir.byName[key];
+  return id&&supplementNameKey(dir.cards[id]?.name)===key?id:null;
+ };
+ for(const r of rows){
+  const book=r.provider==='MoviOdds',live=r.provider==='LiveTennisAPI';
+  if(!book&&!live||r.dateBasis||r.qualifying||!r.event?.title||!Number.isFinite(Date.parse(r.start)))continue;
+  if(book&&(r.event.gender||r.discipline||/\b(?:MS|WS|MD|WD|XD|doubles|mixed|qualification|qualifying|teams?)\b/i.test(r.event.title)))continue;
+  if(live&&(r.discipline!=='singles'||!supplementGender.includes(r.event.gender)))continue;
+  const saved=live?savedFixture(r,dir):null;
+  if(live&&(!saved||saved.book||saved.ids.length!==2))continue;
+  const ids=book?[r.a,r.b].map(p=>resolve(p.displayName||p.name)):saved.ids;
+  if(!ids.every(id=>id&&dir.byId[id]&&resolve(dir.cards[id]?.name)===id)||ids[0]===ids[1])continue;
+  const gender=dir.byId[ids[0]];
+  if(!supplementGender.includes(gender)||dir.byId[ids[1]]!==gender||live&&gender!==r.event.gender)continue;
+  const key=JSON.stringify([r.date,Date.parse(r.start),r.event.title,gender,[...ids].sort()]);
+  if(!groups.has(key))groups.set(key,{live:[],book:[]});
+  groups.get(key)[book?'book':'live'].push({r,gender,keys:ids.map(id=>'id:'+id)});
+ }
+ for(const g of groups.values())if(g.live.length===1&&g.book.length===1){
+  for(const item of [g.live[0],g.book[0]])found.set(item.r,item);
+ }
+ return found;
+}
+function bindTennisWinnerPrices(rows,now=Date.now(),dir=index?.tennisProfiles){
+ const identities=tennisBookIdentities(rows,dir);
  const source='https://moviodds.com/odds?sport=tennis';
  const names=(p,draw)=>{
   const full=[p?.displayName||p?.name].flatMap(x=>String(x||'').split('/'));
@@ -621,10 +652,11 @@ function bindTennisWinnerPrices(rows,now=Date.now()){
   const event=supplementEdition(movi&&tag?title.slice(0,-(tag.length+1)).trim():title);
   const tierGender=/^[MW]\d+$/.test(event.tier)?(event.tier[0]==='M'?'men':'women'):'';
   const draw=movi?(matchDraw?.[1]||([r.a,r.b].every(p=>String(p?.name||'').split('/').length===2)?'doubles':'singles')):r.discipline;
-  const gender=movi?(matchDraw?.[0]||r.event?.gender||tierGender):r.event?.gender;
+  const identity=identities.get(r);
+  const gender=movi?(matchDraw?.[0]||r.event?.gender||tierGender||identity?.gender):r.event?.gender;
   if(!event.key||!['singles','doubles'].includes(draw)||!['men','women','mixed'].includes(gender)||tierGender&&tierGender!==gender)return null;
   const proof=!movi&&draw==='singles'?savedFixture(r):null;
-  const keys=proof?.book&&proof.ids.every(Boolean)&&proof.names?.length===2?
+  const keys=identity?identity.keys:proof?.book&&proof.ids.every(Boolean)&&proof.names?.length===2?
    proof.names.map(name=>names({name},draw)):[names(r.a,draw),names(r.b,draw)];
   if(!keys.every(Boolean)||keys[0]===keys[1]||(draw==='doubles'&&new Set(keys.join('/').split('/')).size!==4))return null;
   const qualifier=/\bqualif(?:ication|ying)\b/i.test(title)||r.qualifying===true;
