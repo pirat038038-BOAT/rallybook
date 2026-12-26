@@ -1313,6 +1313,18 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const market={id:'mo-tennis-123-test',a:fixture.b,b:fixture.a,competition:'W15 Hua Hin 2 WS',start,status:'scheduled',time:'17:00',checkedAt:at,prices:[2.2,1.8],priceInfo:proof};
  const mk=(v,p)=>api.supplementalTennisRow(v,day,p);
  const bind=(f=fixture,m=market)=>api.bindTennisWinnerPrices([mk(f,'LiveTennisAPI'),mk(m)],Date.parse('2026-12-19T06:00:00Z'));
+ const open=mk({...fixture,a:'J. One',b:'R. Two',competition:'Open'},'LiveTennisAPI');
+ const ticket=mk({...market,competition:'Open'});
+ const roster={byId:{one:'women',two:'women'},byName:{'jana one':'one','rina two':'two'},cards:{one:{name:'Jana One'},two:{name:'Rina Two'}},
+  fixtures:{[day+'|'+fixture.id]:{date:day,start,a:'J. One',b:'R. Two',gender:'women',title:'Open',ids:['one','two']}}};
+ const joined=(r=ticket,dir=roster,extra=[])=>api.bindTennisWinnerPrices([open,r,...extra],Date.parse(at),dir);
+ assert.equal(joined().length,1);
+ assert.deepEqual(Array.from(joined()[0].prices),[1.8,2.2]);
+ assert.equal(joined(ticket,{...roster,byName:{'jana one':null,'rina two':'two'}}).length,2);
+ assert.equal(joined(ticket,{...roster,byId:{one:'men',two:'women'}}).length,2);
+ assert.equal(joined({...ticket,event:{...ticket.event,title:'Other'}}).length,2);
+ assert.equal(joined({...ticket,start:'2026-12-19T10:01:00Z'}).length,2);
+ assert.equal(joined(ticket,roster,[{...ticket,id:'mo-tennis-other'}]).length,3);
  const linked=bind();assert.equal(linked.length,1);assert.deepEqual(Array.from(linked[0].prices),[1.8,2.2]);
  assert(api.supplementalTennisCells(linked[0]).includes('ราคาเก็บก่อนแข่ง · bet365 / MoviOdds'));
  const coverage=api.liveDailyFieldCoverage(linked);
