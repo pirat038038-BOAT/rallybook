@@ -109,6 +109,29 @@ async function testSport(page, sport, transport) {
   assert.equal(await el('db-supplement').getAttribute('href'),'research-source-center.html?sport='+sport);
   // Select a real pair via the dashboard rather than matching by display name.
   await visit('research-sport-dashboard-v33');
+  assert(await el('import-check').isVisible());
+  await el('import-check-detail').evaluate(d=>d.open=true);
+  const checked=(await download(page,'import-check-export')).toString('utf8').trim().split(/\r?\n/);
+  assert(checked.length>1);
+  let accepted=0;
+  for(const line of checked.slice(1)){
+    const fields=line.slice(1,-1).split('","');
+    assert.equal(fields[0],sport);
+    const [read,ok,pending,invalid,duplicate,recovered]=fields.slice(6,12).map(Number);
+    assert.equal(read,ok+pending+invalid+duplicate);
+    assert(ok>=recovered);
+    accepted+=ok;
+  }
+  assert(entry.status.includes('ผลที่ใช้ '+accepted),'audit reconciles to the applied snapshot');
+  await el('import-check-detail').evaluate(d=>d.open=false);
+  await visit(1);
+  const first=await el('a').locator('option').nth(1).getAttribute('value');
+  await el('a').selectOption(first);
+  await el('b').selectOption(first);
+  assert.equal(await el('b').inputValue(),'');
+  assert(await el('selection-note').isVisible());
+  assert.equal((await states())[2],'SELECT_PAIR');
+  await visit('research-sport-dashboard-v33');
   await click('research-compare');
   await el('research-module-3').waitFor({ state: 'visible' });
   assert.notEqual(await el('a').inputValue(), await el('b').inputValue());
@@ -184,6 +207,26 @@ async function testSport(page, sport, transport) {
   await ready('importPreview');
   assert(await rows('importTable'), await el('importStatus').textContent());
   assert(await rows('importHistoryTable'));
+  const groups=await el('importGroup').locator('option').count();
+  assert(groups>=2);
+  if(await el('importNext').isEnabled()){
+    await click('importNext');
+    assert.match(await el('importCount').textContent(),/^101/);
+    await click('importPrev');
+  }
+  await el('importGroup').selectOption({index:1});
+  assert(await rows('importForm'));
+  const matchId=await el('importTable').locator('tbody tr td').first().textContent();
+  await el('importQuery').fill(matchId);
+  const selected=(await download(page,'importValidCsv')).toString('utf8');
+  assert(selected.includes(matchId)&&selected.includes('"'+sport+'"'));
+  await el('importQuery').fill('no-matches-00000000000000');
+  assert(await el('importValidCsv').isDisabled());
+  await click('importClear');
+  assert(await el('import-inspect').isHidden());
+  assert.equal(await rows('importTable'),0);
+  assert.equal(await rows('importForm'),0);
+  assert.equal(await el('status').getAttribute('data-archive-state'),'READY');
   await visit(23);
   await click('fullReportRefresh');
   assert.equal((await download(page, 'fullReportXlsx')).subarray(0, 4).toString('hex'), '504b0304');
@@ -224,6 +267,8 @@ async function testSport(page, sport, transport) {
       .sort((a, b) => Number(b.text.split('N=').pop()) - Number(a.text.split('N=').pop()))[0].value);
     assert.equal(JSON.parse(largest)[0], sport, 'stale period scores');
     await el('periodDistGroup').selectOption(largest);
+    assert((await el('periodGroupAdvice').textContent()).length);
+    if(await el('periodBestGroup').isEnabled())await click('periodBestGroup');
     assert(await rows('periodDistTable'));
     for (const [id, action] of [[28,'periodMcRun'],[32,'regRun'],[33,'wfRun'],[34,'modelCompareRun']]) {
       await visit(id);

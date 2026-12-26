@@ -160,10 +160,16 @@ def statsbomb(raw):
                     and r['season']['season_id'] == 106 and r['match_status'] == 'available'
                     and r['home_team']['home_team_id'] != r['away_team']['away_team_id']
                     and all(type(r[k]) is int and r[k] >= 0 for k in ('home_score', 'away_score'))):
-                matches[r['match_id']] = dt.date.fromisoformat(r['match_date']).isoformat()
+                stamp = dt.date.fromisoformat(r['match_date'])
+                if not dt.date(2022,11,20) <= stamp <= dt.date(2022,12,18):
+                    continue
+                values = (stamp.isoformat(), r['home_team']['home_team_id'], r['away_team']['away_team_id'],
+                          r['home_score'], r['away_score'])
+                if matches.setdefault(r['match_id'],values) != values:
+                    matches[r['match_id']] = None
         except (TypeError, KeyError, ValueError):
             continue
-    return list(matches.values())
+    return [row[0] for row in matches.values() if row]
 
 
 def _undated(raw, fields, identify):

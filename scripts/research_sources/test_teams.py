@@ -81,7 +81,10 @@ class Teams(unittest.TestCase):
         match = {'match_id': 1, 'competition': {'competition_id': 43}, 'season': {'season_id': 106},
                  'match_status': 'available', 'home_team': {'home_team_id': 2}, 'away_team': {'away_team_id': 3},
                  'home_score': 0, 'away_score': 2, 'match_date': '2022-11-20'}
-        self.assertEqual(self.feeds['statsbomb-wc2022']['parse'](json.dumps([match,match]).encode()), ['2022-11-20'])
+        parse=self.feeds['statsbomb-wc2022']['parse']
+        self.assertEqual(parse(json.dumps([match,match]).encode()), ['2022-11-20'])
+        self.assertEqual(parse(json.dumps([match,dict(match,away_score=1),match]).encode()), [])
+        self.assertEqual(parse(json.dumps([dict(match,match_date='2025-01-01')]).encode()), [])
 
 
 if __name__ == '__main__':

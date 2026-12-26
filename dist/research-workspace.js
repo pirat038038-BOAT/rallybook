@@ -117,7 +117,55 @@
     volleyball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 12q0-6 5-8 M12 12q-6 3-6 8 M12 12q5 3 10 1 M8 15q-1-8 4-13 M12 8q5 3 9 1 M14 13q-5 4-4 9',
     badminton:'M4 15l5 5M4 15a3.55 3.55 0 0 0 5 5 M4 15 9 3l4 1 3-2 2 4 4 2-2 3 1 4-12 5 M7 17 14 4 M8 18l12-7 M6 11l7 7'
   };
-  function init({choosePair,switchSport}){
+  let downloadAudit;
+  function audit(snapshot,state,today){
+    const box=$('import-check'),detail=$('import-check-detail'),output=$('import-check-table');
+    const title=$('import-check-summary'),note=$('import-check-note'),save=$('import-check-export');
+    box.hidden=!snapshot&&state!=='READ_FAILED';
+    box.dataset.warning='true';
+    detail.hidden=true;
+    save.onclick=null;
+    output.replaceChildren();
+    if(!snapshot){
+      title.textContent='อ่านคลังไม่สำเร็จ';note.hidden=false;
+      note.textContent='ตรวจช่วงวันที่ในโมดูล 01 แล้วลองโหลดอีกครั้ง';
+      return;
+    }
+    const v=snapshot, feeds=(v.feeds||[]).slice().sort((a,b)=>b.accepted-a.accepted||b.read-a.read);
+    const reasons=[];
+    if(state==='FALLBACK')reasons.push('ใช้ข้อมูลเดิมระหว่างตรวจรอบใหม่');
+    if(!v.rows.length)reasons.push('ไม่พบผลที่ผ่านเกณฑ์');
+    if(v.sport==='tennis'&&v.expected>v.indexDays)reasons.push('ขาดดัชนี '+(v.expected-v.indexDays)+' วัน');
+    if(v.rankArchive?.failures.length)reasons.push('อ่านอันดับไม่ได้ '+v.rankArchive.failures.join(', '));
+    if(v.dailyRecovery?.failed.length)reasons.push('อ่าน Daily ไม่ได้ '+v.dailyRecovery.failed.join(', '));
+    const gap=v.dayAudit?.filter(d=>d.date<today&&d.indexed!==false&&!d.sourceRows).length;
+    if(gap)reasons.push('ไม่มีแถวต้นทาง '+gap+' วัน');
+    box.dataset.warning=String(!!reasons.length);
+    const n=x=>x.toLocaleString('en-US');
+    title.textContent=(state==='FALLBACK'?'ข้อมูลเดิม':'ผลนำเข้า')+' · '+feeds.length+' แหล่ง · ผ่าน '+n(v.rows.length)+' จาก '+n(v.sourceRows)+' แถว';
+    note.textContent=reasons.join(' · ');
+    note.hidden=!reasons.length;
+    detail.hidden=!feeds.length;
+    $('import-check-days').hidden=!v.dayAudit||!v.rows.length;
+    const table=node('table','',output);
+    const head=table.createTHead().insertRow(),body=table.createTBody();
+    for(const label of ['แหล่งข้อมูล','อ่าน','ผ่าน','ยังไม่จบ / ยกเลิก','ไม่ผ่านเกณฑ์','ซ้ำ / กำกวม','ยืนยันเพิ่ม','ผลล่าสุด']){
+      node('th',label,head).scope='col';
+    }
+    for(const f of feeds){
+      const row=body.insertRow();
+      node('th',f.provider,row).scope='row';
+      for(const count of [f.read,f.accepted,f.pending,f.invalid,f.duplicates,f.recovered])node('td',n(count),row);
+      node('td',f.latest||'—',row);
+    }
+    save.onclick=()=>downloadAudit('rallybook-'+v.sport+'-import-'+v.to+'.csv',
+      ['sport','from','to','checked_at_utc','archive_state','provider','read','accepted','not_finished_or_cancelled','invalid','ambiguous','daily_recovered','latest_result','notes'],
+      feeds.map(f=>[v.sport,v.from,v.to,v.checkedAt,state,f.provider,f.read,f.accepted,f.pending,f.invalid,f.duplicates,f.recovered,f.latest,note.textContent]));
+  }
+
+  function init({choosePair,switchSport,retry,exportAudit}){
+    downloadAudit=exportAudit;
+    $('retry-import').onclick=retry;
     $('research-compare').onclick=()=>{
       const pair=selectedPairs[$('research-pair').selectedIndex];
       if(pair)choosePair(pair.row);
@@ -179,5 +227,5 @@
       readiness();
     });
   }
-  window.ResearchWorkspace={init,draw,volume,pairs};
+  window.ResearchWorkspace={init,draw,volume,pairs,audit};
 })();

@@ -12,6 +12,7 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
   const page=await browser.newPage({timezoneId:'Asia/Bangkok',viewport:{width:1366,height:900}});
   const errors=[];
   let fail=false, broken=false, corruptExtra=false;
+  let registry=null, wrongHalf=false, badSport=false, holdRecent=null;
   const gzip=require('node:zlib').gzipSync;
   const dates=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10);
   const recent={schema:1,from:dates(30),to:dates(1),
@@ -26,11 +27,24 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     return fs.readFileSync(await event.path(),'utf8').split('\r\n');
   }
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',route=>{
+  await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
     if(u.origin!==origin||route.request().method()!=='GET')return route.abort();
     const file=path.resolve(root,'.'+decodeURIComponent(u.pathname).replace(/^\/api\/data\//,'/'));
-    if(file.endsWith('/research-recent.json.gz'))return route.fulfill({body:gzip(JSON.stringify(broken?{...recent,schema:7}:recent))});
+    if(file.endsWith('/research-recent.json.gz')){
+      if(holdRecent)await holdRecent;
+      const doc=structuredClone(recent);
+      if(broken)doc.schema=7;
+      if(badSport)doc.sports.tennis.rows[1][8]=doc.sports.tennis.rows[0][8];
+      return route.fulfill({body:gzip(JSON.stringify(doc))});
+    }
+    if(registry&&file.endsWith('/research-data/sources.json'))return route.fulfill({json:registry});
+    if(wrongHalf&&file.endsWith('openligadb-bl1.json.gz')){
+      // A proxy can return decoded JSON. Keep the metadata and row count intact.
+      const data=JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(file)));
+      data.rows[0][5]=data.rows[0][3]+1;
+      return route.fulfill({json:data});
+    }
     if(corruptExtra&&file.endsWith('wikidata-tennis.json.gz'))return route.fulfill({body:gzip(JSON.stringify({}))});
     if(fail&&file.endsWith('openligadb-bl1.json.gz'))return route.fulfill({status:503});
     return file.startsWith(root+path.sep)&&fs.statSync(file,{throwIfNoEntry:false})?.isFile()?
@@ -94,8 +108,14 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     assert(await page.locator('#recent-body').isHidden());
     await page.locator('#rows-csv').waitFor();
     await page.fill('#row-search','Wimbledon');
+    await page.fill('#row-from','1950-01-01');
     const partial=await download('#rows-csv');
     assert(partial.length>1&&partial.slice(1).every(r=>r.includes('Wimbledon')&&r.includes('CC0')));
+    await page.reload();
+    await page.locator('#rows-csv').waitFor();
+    assert.equal(await page.locator('#row-search').inputValue(),'Wimbledon');
+    assert.equal(await page.locator('#row-from').inputValue(),'1950-01-01');
+    assert.equal((await download('#rows-csv')).length,partial.length);
     broken=false;
     await page.locator('#recent-retry').click();
     await page.locator('#recent-body').waitFor();
@@ -110,6 +130,53 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
         assert.equal(await page.locator('#dataset-links [download]').count(),0);
       }
     }
+    // A corrupt manifest must never turn into an apparent zero sources count.
+    registry={...manifest,sources:[...manifest.sources,manifest.sources[0]]};
+    let release;
+    holdRecent=new Promise(resolve=>{release=resolve;});
+    badSport=true;
+    await page.goto(origin+'/research-source-center.html?sport=tennis&find=old-filter');
+    await page.locator('#catalog-retry').waitFor();
+    await page.locator('[data-sport=football]').click();
+    assert.match(await page.locator('#catalog-status').textContent(),/อ่านทะเบียนไม่ได้/);
+    assert.equal(await page.locator('#source-totals div').count(),0);
+    assert(await page.locator('#catalog-csv').isDisabled());
+    release();holdRecent=null;
+    await page.locator('#recent-scroll').waitFor();
+    assert.equal(await page.locator('#recent-q').inputValue(),'');
+    assert.equal(await page.locator('#recent-table tbody tr').count(),30);
+    await page.locator('[data-sport=""]').click();
+    assert.match(await page.locator('#recent-count').textContent(),/128 คู่/);
+    assert.match(await page.locator('#recent-status').textContent(),/เทนนิส/);
+    await page.locator('[data-sport=tennis]').click();
+    assert.equal(await page.locator('#recent-table tbody tr').count(),0);
+    assert(await page.locator('#recent-csv').isDisabled());
+    assert(await page.locator('#recent-plot').isHidden());
+    assert.match(await page.locator('#recent-audit').textContent(),/ไม่ผ่านการตรวจ/);
+    badSport=false;
+    await page.locator('#recent-retry').click();
+    await page.locator('#recent-scroll').waitFor();
+    assert.match(await page.locator('#recent-count').textContent(),/32 คู่/);
+    assert.equal(await page.locator('[data-sport=tennis] small').count(),1);
+    await page.locator('[data-sport=football]').click();
+    const previous=new Date(Date.parse(manifest.date)-86400000).toISOString().slice(0,10);
+    registry={...manifest,sources:manifest.sources.map(s=>s.id==='openligadb-bl1'?
+      {...s,retainedFrom:previous,refreshError:'download'}:s)};
+    await page.locator('#catalog-retry').click();
+    await page.locator('#catalog-retained').waitFor();
+    await page.locator('#source-type').selectOption('retained');
+    assert((await download('#catalog-csv')).some(r=>r.includes(previous)&&r.includes('download')));
+    wrongHalf=true;
+    await page.locator('[data-key=openligadb-bl1]').click();
+    await page.locator('#row-retry').waitFor();
+    assert((await page.locator('#dataset-freshness').textContent()).includes(previous));
+    assert.equal(await page.locator('#data-table tbody tr,#dataset-links [download]').count(),0);
+    assert(await page.locator('#rows-csv').isHidden());
+    wrongHalf=false;
+    await page.locator('#row-retry').click();
+    await page.locator('#data-table tbody tr').first().waitFor();
+    assert((await download('#rows-csv'))[1].includes('ใช้ข้อมูลรอบ '+previous));
+    registry=null;
     await page.setViewportSize({width:360,height:840});
     await page.locator('[data-sport=badminton]').click();
     await page.fill('#source-search','ปฏิทิน');
@@ -123,6 +190,7 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     await page.locator('[data-sport=football]').click();
     await page.locator('[data-key=openligadb-bl1]').click();
     await page.locator('#dataset-links a').filter({hasText:'โมดูล 26'}).click();
+    await page.waitForURL(origin+'/sports-research.html?sport=football&league=bl1#research-module-26');
     await page.waitForFunction(()=>document.getElementById('periodStatus').textContent.includes('OpenLigaDB'),null,{timeout:90000});
     assert.equal(await page.locator('#periodFootballSource').inputValue(),'bl1');
     const day=manifest.date;

@@ -141,3 +141,16 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
  .sport-tabs{gap:2px}
  .sport-tabs .research-sport-card{padding-inline:0}
 }
+
+#import-check{margin:12px 0 16px;padding:10px 14px;border:1px solid #cce3d9;border-radius:10px;background:#eff8f4;font-size:14px}
+#import-check[data-warning=true]{background:#fff9ed;border-color:#ecd6ab}
+#import-check[data-warning=true] #import-check-note{color:#814608}
+#import-check .research-heading{margin-bottom:0;gap:5px 10px}
+#import-check button{width:auto;min-height:34px;padding:5px 10px;font-size:13px}
+#import-check p{margin:5px 0}
+#import-check summary{font-size:13px;cursor:pointer;padding:5px 0;color:#075c54}
+#import-check-table{margin-block:8px;background:#fff}
+#import-check-table th,#import-check-table td{padding:8px;text-align:right;white-space:nowrap;font-size:13px}
+#import-check-table th:first-child{text-align:left}
+#import-check-table tbody th{background:white;position:static;font-weight:600}
+#import-check-table td:nth-child(3){color:#075c54;font-weight:700}

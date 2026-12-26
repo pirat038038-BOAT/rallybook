@@ -40,11 +40,17 @@ def keys(row):
     return ((provider,mid),(date,time,*sorted((ka,kb))),(date,time,gender,discipline,*labels))
 
 def process(sport,raw,audit,days):
-    candidates=[r for r in raw if valid(r,sport,days)]
+    # Normalize names once. Distinct upstream keys can still resolve to the
+    # same display name, which leaves the two sides indistinguishable here.
+    candidates=[]
     counts=[Counter() for _ in range(3)]
-    for r in candidates:
-        for bucket,key in zip(counts,keys(r)):bucket[key]+=1
-    rows=[r[:len(FIELDS)] for r in candidates if all(c[k]==1 for c,k in zip(counts,keys(r)))]
+    for r in raw:
+        if not valid(r,sport,days):continue
+        identifiers=keys(r)
+        candidates.append((r,identifiers))
+        for bucket,key in zip(counts,identifiers):bucket[key]+=1
+    rows=[r[:len(FIELDS)] for r,ids in candidates
+          if ids[2][-2]!=ids[2][-1] and all(c[k]==1 for c,k in zip(counts,ids))]
     rows.sort(key=lambda r:(r[0],r[1],r[7],r[8]),reverse=True)
     invalid=sorted(set(audit['invalid']) & days)
     missing=sorted((set(audit['missing']) & days)-set(invalid))
