@@ -7,7 +7,7 @@
   const frame = $('research-frame'), gamesDay = $('games-day'), day = $('home-date');
   const games = $('games-list'), message = $('games-state'), standalone = $('open-research');
   const query = new URL(location.href).searchParams;
-  const stateLabels = {completed:'จบแล้ว',live:'ระหว่างแข่ง',scheduled:'ตามกำหนด',other:'รอยืนยัน'};
+  const stateLabels = {completed:'จบแล้ว',live:'ระหว่างแข่ง',scheduled:'ตามกำหนด',unconfirmed:'รอยืนยันผล',cancelled:'ยกเลิก',postponed:'เลื่อนแข่ง',abandoned:'ยุติการแข่งขัน',other:'รอยืนยัน'};
   let selected = tabs.has(query.get('sport')) ? query.get('sport') : 'football';
   let request, workspace, observer;
 
@@ -15,12 +15,70 @@
     message.textContent=text;
     message.toggleAttribute('data-warn',warn);
   }
+  const details=$('home-badminton');
+  const thaiTime=value=>new Date(value).toLocaleString('th-TH',{
+    timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+  });
+  function note(el,content,kind) {
+    const line=document.createElement('small');
+    line.className=kind;
+    line.textContent=content;
+    el.append(line);
+    return line;
+  }
+  function badmintonNotes(row,match) {
+    const {checkedAt,price,sides}=match.badminton;
+    if (match.state==='unconfirmed') note(row,checkedAt?'ตรวจเมื่อ '+thaiTime(checkedAt)+' น.':'ไม่ทราบเวลาตรวจ','bm-checked');
+    if (price) {
+      note(row,price.label+' A/B · '+price.values,'bm-price');
+      note(row,[price.provider,price.book,thaiTime(price.checkedAt)+' น.'].join(' · '),'bm-checked');
+    }
+    sides.forEach(({rank,links},i)=>{
+      if (!links.length) return;
+      const line=note(row,'BWF '+(i?'B':'A')+(rank?' · #'+rank:''),'bm-profile');
+      for (const url of links) {
+        const link=document.createElement('a');
+        link.href=url;
+        link.textContent='โปรไฟล์ '+url.split('/').pop();
+        line.append(' · ',link);
+      }
+    });
+  }
+  function badmintonSummary(data) {
+    const rows=data.matches;
+    const prices=rows.map(m=>m.badminton.price).filter(Boolean);
+    const count=state=>rows.filter(m=>m.state===state).length;
+    if (rows.length) {
+      note(details,'จบแล้ว '+count('completed')+' · รอยืนยันผล '+count('unconfirmed')+
+        (count('live')?' · ระหว่างแข่ง '+count('live'):'')+(count('scheduled')?' · รอแข่ง '+count('scheduled'):''),'bm-total');
+      const other=['cancelled','postponed','abandoned','other'].filter(s=>count(s));
+      if (other.length) note(details,other.map(s=>stateLabels[s]+' '+count(s)).join(' · '),'bm-total');
+      const n=prices.filter(p=>p.archived).length;
+      note(details,'ราคา A/B '+prices.length+'/'+rows.length+' · รายวัน '+(prices.length-n)+' · ย้อนหลัง '+n,'bm-count');
+    } else note(details,'ราคา A/B · N/A','bm-count');
+    const eligible=rows.filter(m=>m.badminton.eligible).length;
+    note(details,'ราคาภายใน 60 นาที · '+(eligible?prices.filter(p=>p.fresh).length+'/'+eligible:'N/A'),'bm-count');
+    // The shared Daily renderer escapes provider text and review rows.
+    const sources=document.createElement('div');
+    sources.innerHTML=data.badminton.sources;
+    const summary=sources.querySelector('[data-badminton-sources] summary');
+    if (summary) summary.textContent='ตรวจข้อมูลรายแหล่ง';
+    details.append(sources);
+    details.hidden=false;
+  }
+  let displayedBadmintonDay, hasPrimary;
   async function refresh() {
     request?.abort();
     const current = request = new AbortController();
     const sport=selected, date=gamesDay.value;
-    games.replaceChildren();
-    games.hidden=true;
+    const retain=sport==='badminton' && date===displayedBadmintonDay && gamesDay.validity.valid;
+    if (!retain) {
+      displayedBadmintonDay=null;
+      details.replaceChildren();
+      details.hidden=true;
+      games.replaceChildren();
+      games.hidden=true;
+    }
     if(!date || !gamesDay.validity.valid){
       status('กรุณาเลือกวันที่แข่งขัน',true);
       $('all-games').hidden=true;
@@ -33,6 +91,10 @@
     try {
       const data=await window.RallybookHomeGames.read(sport,date,current.signal);
       if (current!==request) return;
+      if (retain && (!data.matches.length || hasPrimary && !data.badminton.hasPrimary)) {
+        status('รอบใหม่ไม่มีข้อมูล · คงตารางที่ตรวจพบก่อนหน้า',true);
+        return;
+      }
       const fragment=document.createDocumentFragment();
       for (const match of data.matches) {
         const row=document.createElement('li'), heading=document.createElement('small');
@@ -40,12 +102,19 @@
         heading.title=heading.textContent;
         const body=document.createElement('div'), teams=document.createElement('strong'), result=document.createElement('span');
         teams.textContent=match.a+'\n'+match.b;
-        result.textContent=[match.score,stateLabels[match.state]].filter(Boolean).join('\n');
+        result.textContent=[match.score,match.badminton?.walkover||stateLabels[match.state]].filter(Boolean).join('\n');
         body.append(teams,result);
         row.append(heading,body);
+        if(match.badminton)badmintonNotes(row,match);
         fragment.append(row);
       }
-      games.append(fragment);
+      if (data.badminton) {
+        details.replaceChildren();
+        badmintonSummary(data);
+        displayedBadmintonDay=data.matches.length?date:null;
+        hasPrimary=data.badminton.hasPrimary;
+      }
+      games.replaceChildren(fragment);
       games.hidden=!data.matches.length;
       games.scrollTop=0;
       const checked=data.checkedAt && new Date(data.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -53,6 +122,7 @@
       status([count,data.partial?'ข้อมูลบางส่วน':'',data.provider,checked?'ตรวจ '+checked:''].filter(Boolean).join(' · '),data.partial);
     } catch(error) {
       if(current!==request)return;
+      if (retain) {status('โหลดไม่สำเร็จ · คงตารางที่ตรวจพบก่อนหน้า',true);return;}
       status(error.message==='HTTP 404'?'ยังไม่มีไฟล์สำหรับวันที่เลือก':'อ่านตารางไม่ได้ ลองโหลดอีกครั้ง',true);
     }
   }
