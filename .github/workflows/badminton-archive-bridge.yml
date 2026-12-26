@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "scripts/sync-badminton-daily-odds.py"
+      - "scripts/badminton-archive-schedule.py"
       - "scripts/check-badminton-archive-bridge.py"
       - "scripts/free-odds-supplement.py"
       - "scripts/bridge-daily-odds.py"

@@ -959,6 +959,9 @@ def badminton_day_health(day,reports,rows):
   return r.get('date')==day or r.get('provider') in observed
  good=any(r.get('status') in ('ok','partial') and is_board(r) for r in relevant)
  errors=[r for r in relevant if r.get('status') in ('failed','partial','deferred')]
+ if not good and any(r.get('bangkokCrossings',{}).get(day) and not r.get('retainedObservation')
+                     and r.get('status') in ('ok','partial') for r in reports):
+  return 'partial',errors,relevant
  status='unavailable' if not good else 'partial' if errors else 'ok'
  return status,errors,relevant
 
@@ -1558,6 +1561,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
+   if sport=='badminton':BADMINTON_RECEIPTS['record_crossings'](rows,report)
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
  # Reserve independent workers for optional badminton providers. They have
@@ -1607,6 +1611,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
     reports['badminton'].extend(checks if isinstance(checks,list) else [checks])
    except Exception as exc:
     reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
+ results['badminton']=BADMINTON_RECEIPTS['reconcile_crossings'](results['badminton'],reports['badminton'])
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Preserve the delivery failure even when the authorized local export

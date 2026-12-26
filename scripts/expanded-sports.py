@@ -82,6 +82,7 @@ def aiscore_extract(body,sport,checked):
  scripts=doc.xpath('//script[contains(text(),"window.__NUXT__")]')
  if len(scripts)!=1:raise ValueError('Missing unique Nuxt hydration')
  obj=N['decode'](scripts[0].text);payload=obj['data'][0].get('matchesData',{});data=payload.get('matches',[])
+ if sport=='badminton' and not isinstance(payload.get('matches'),list):raise ValueError('Missing badminton fixture list')
  declared=re.search(r'Total:\s*(\d+)\s*Matches',text(doc),re.I)
  if not declared or int(declared[1])!=len(data):raise ValueError('Visible/hydrated fixture count differs')
  teams={p['id']:p for p in payload.get('teams',[])};competitions={c['id']:c for c in payload.get('competitions',[])};countries={str(c['id']):c['name'] for c in payload.get('countries',[])};links={a.get('href').rstrip('/').split('/')[-1]:a for a in doc.xpath('//a[contains(@href,"/match-")]')};rows=[];rejected=[];league_links={a.get('href').rstrip('/').split('/')[-1]:AI+a.get('href') for a in doc.xpath('//a[contains(@href,"tournament-")]') if (a.get('href') or '').startswith('/')}
@@ -115,6 +116,12 @@ def beta_extract(body,sport,day,page=1):
  if key not in obj['data']:raise ValueError('Requested sport/date/page not confirmed')
  data=obj['data'][key]
  if not isinstance(data.get('stages'),list):raise ValueError('Invalid public fixture groups')
+ if sport=='badminton':
+  if any(type(data.get(k)) is not int or data[k]<0 for k in ('gamesCount','pageCount')):
+   raise ValueError('Invalid badminton board totals')
+  if data['gamesCount'] and not data['pageCount']:raise ValueError('Missing badminton board pages')
+  if any(not isinstance(g,dict) or not isinstance(g.get('games'),list) for g in data['stages']):
+   raise ValueError('Missing badminton games')
  return data
 
 def beta_volleyball_native_gender(a,b,league):
@@ -348,7 +355,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
  else:
   with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
    for result in pool.map(next_page,range(2,pages+1)):accept_page(result)
- rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={};volleyball_observations={}
+ rows={};rejected=[];page_proofs=[];conflicts=set();basketball_observations={};volleyball_observations={};repeats=0
  for page,(data,stamp) in sorted(loaded.items()):
   page_proofs.append({'page':page,'startIndex':data.get('startIndex'),'checkedAt':stamp})
   for group in data['stages']:
@@ -362,6 +369,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
        if {k:v for k,v in prior.items() if k!='checkedAt'}!={k:v for k,v in row.items() if k!='checkedAt'}:
         rows.pop(ident);basketball_observations.pop(ident,None);volleyball_observations.pop(ident,None);conflicts.add(ident);raise ValueError('Conflicting '+sport+' source ID')
        # Keep the newer observation of identical content, never restamp it.
+       if sport=='badminton':repeats+=1
        if prior['checkedAt']>=row['checkedAt']:continue
      rows[ident]=row
      if sport=='basketball':
@@ -375,7 +383,7 @@ def beta_fetch(sport,day,deadline=None,previous=None):
      # A malformed duplicate may contradict an accepted native event.
      # Keep the ID quarantined throughout this observation, not across
      # future clean boards; retain all independently valid fixtures.
-     if sport in ('basketball','volleyball') and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
+     if sport in ('basketball','volleyball','badminton') and isinstance(game,dict) and isinstance(game.get('id'),str) and game['id'].strip():
       ident='betapilive-'+sport+'-'+game['id']
       rows.pop(ident,None);basketball_observations.pop(ident,None);volleyball_observations.pop(ident,None);conflicts.add(ident)
      rejected.append({'id':str(game.get('id')) if isinstance(game,dict) else '', 'error':str(e)})
@@ -404,8 +412,8 @@ def beta_fetch(sport,day,deadline=None,previous=None):
  if sport=='badminton':
   report['received']=sum(len(group['games']) for data,_ in loaded.values() for group in data['stages'])
   report['validated']=report['received']-len(rejected)
-  report['identicalDuplicates']=max(0,report['validated']-len(rows)-len(conflicts))
-  report['conflictingIds']=len(conflicts)
+  report['identicalDuplicates']=repeats
+  report['conflictingIds']=report['validated']-len(rows)-repeats
   category_counts={}
   for row in rows.values():
    key=(row.get('gender'),row.get('discipline'))

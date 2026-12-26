@@ -342,6 +342,12 @@ def native_bwf_sides(row,discipline):
  if set(sides[0])&set(sides[1]):return None
  return ['+'.join(sorted(parts,key=int)) for parts in sides]
 
+def member_ids(bid,discipline):
+ if not isinstance(bid,str) or not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',bid):return set()
+ members=bid.split('+')
+ if len(members)!=(2 if discipline.endswith('D') else 1) or len(set(members))!=len(members):return set()
+ return set(members)
+
 def verified_rank_sides(row,ranks):
  # Caller has already checked the exact ordered fixture binding, cutoff,
  # rank and points. Validate the BWF identity independently of display names.
@@ -355,24 +361,64 @@ def verified_rank_sides(row,ranks):
  seen=set()
  for i,q in enumerate(ranks):
   if not isinstance(q,dict) or not official_url(q.get('source')):continue
-  bid=q.get('bwfId')
-  if not isinstance(bid,str) or not re.fullmatch(r'[1-9][0-9]*(?:\+[1-9][0-9]*)?',bid):continue
-  members=bid.split('+')
-  if len(members)!=(2 if d.endswith('D') else 1) or len(set(members))!=len(members):continue
-  if native and set(native[i].split('+'))!=set(members):return [None,None]
+  members=member_ids(q.get('bwfId'),d)
+  if not members:continue
+  if native and set(native[i].split('+'))!=members:return [None,None]
   if seen.intersection(members):return [None,None]
   seen.update(members)
   accepted[i]=q
  if all(accepted) and accepted[0].get('publishedDate')!=accepted[1].get('publishedDate'):return [None,None]
  return accepted
 
-def profile_links(row,side):
+def verified_profile_sides(row,profiles,today):
+ """Verify a previously observed BWF identity independently of current rank.
+
+ The enclosing sidecar binding must match the fixture before this call.
+ Identity evidence can outlast a weekly list, but cannot come from a
+ future publication, a similarly named player, or an unrelated alias.
+ """
+ empty=[None,None]
+ d=match_discipline(row)
+ ids=[row.get(k) for k in ('aId','bId')]
+ if (not d or row.get('discipline') not in ('singles','doubles')
+     or row.get('supplemental') or row.get('sourceConflicts')
+     or row.get('category') and row['category']!=d
+     or not isinstance(profiles,list) or len(profiles)!=2
+     or not isinstance(row.get('provider'),str) or not row['provider']
+     or str(ids[0])==str(ids[1]) or any(type(v) not in (str,int) or type(v) is int and abs(v)>9007199254740991
+       or str(v) in ('','0','-1','-2','None') for v in ids)):
+  return empty
+ try:day=date(row['date'])
+ except (KeyError,TypeError,ValueError):return empty
+ native=native_bwf_sides(row,d)
+ ranks=verified_rank_sides(row,row.get('bwfRanks'))
+ accepted=[None,None]
+ seen=set()
+ for i,p in enumerate(profiles):
+  known=set(native[i].split('+')) if native else member_ids(ranks[i]['bwfId'],d) if ranks[i] else set()
+  if isinstance(p,dict) and official_url(p.get('source')):
+   key='|'.join([row['provider'],'badminton',str(row.get('gender') or ''),str(row.get('discipline') or ''),str(ids[i])])
+   members=member_ids(p.get('bwfId'),d)
+   try:published=date(p.get('publishedDate'))
+   except (TypeError,ValueError):published=None
+   if (published and published<day and published<=today and members
+       and key.count('|')==4 and p.get('participantKey')==key):
+    if known and known!=members:return empty
+    known=members
+    accepted[i]={k:p[k] for k in ('bwfId','source','publishedDate','participantKey')}
+  if seen.intersection(known):return empty
+  seen.update(known)
+ return accepted
+
+def profile_links(row,side,today=None):
  # Public BWF member URL format documented by Wikidata property P3620.
  d=match_discipline(row)
  if not d or row.get('sourceConflicts') or row.get('supplemental'):return []
  rank=verified_rank_sides(row,row.get('bwfRanks'))[side]
  native=native_bwf_sides(row,d)
- bid=rank['bwfId'] if rank else native[side] if native else None
+ today=today or dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()
+ profile=verified_profile_sides(row,row.get('bwfProfiles'),today)[side]
+ bid=rank['bwfId'] if rank else native[side] if native else profile['bwfId'] if profile else None
  return [f'https://bwfbadminton.com/player/{member}' for member in sorted(bid.split('+'),key=lambda x:(len(x),x))] if bid else []
 
 def retain_daily_ranks(previous,day,projected,native,blocked=()):
@@ -400,6 +446,11 @@ def retain_daily_ranks(previous,day,projected,native,blocked=()):
    else:active[i]=q
   result[mid]={**entry,**(current or {}),'ranks':active}
   if any(prior):result[mid]['previousRanks']=prior
+  if entry.get('profiles'):
+   if mid in blocked:
+    result[mid]['previousProfiles']=result[mid].pop('profiles')
+   elif current and current.get('profiles'):
+    result[mid]['profiles']=[new or old for new,old in zip(current['profiles'],entry['profiles'])]
  return result
 
 def daily_projection(rows,index,canonical,today,*,native_index=None,quarantine=None):
@@ -451,8 +502,18 @@ def daily_projection(rows,index,canonical,today,*,native_index=None,quarantine=N
     blocked.add(mid);continue
    ranks=[rank or as_of(native_index,bid,d,day,today) for rank,bid in zip(ranks,sides)]
   if native_index is not None:ranks=verified_rank_sides(row,ranks)
-  if any(ranks):
-   out.setdefault(day,{})[mid]={'binding':binding,'ranks':ranks}
+  # Direct, authorized participant keys remain usable when an athlete
+  # is absent from the effective week. Never copy old points or ranks.
+  profiles=[]
+  for key,root in zip(keys,roots):
+   observations=(q for q in index.get((d,root),[]) if q.get('participantKey')==key
+                 and q['publishedDate']<day and date(q['publishedDate'])<=today)
+   profiles.append(max(observations,key=lambda q:q['publishedDate'],default=None))
+  profiles=verified_profile_sides(dict(row,bwfRanks=ranks),profiles,today)
+  if any(ranks) or any(profiles):
+   entry={'binding':binding,'ranks':ranks}
+   if any(profiles):entry['profiles']=profiles
+   out.setdefault(day,{})[mid]=entry
  if quarantine is not None:quarantine.update(blocked)
  return {day:kept for day,entries in out.items() if (kept:={mid:value for mid,value in entries.items() if mid not in blocked})}
 

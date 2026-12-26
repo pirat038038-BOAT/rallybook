@@ -573,6 +573,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     providers = {provider for provider, count in (read_receipt(r) for r in proven_reports) if count > 0}
+    crossings = set()
+    if sport == 'badminton':
+        crossings, evidence = RECEIPTS['verified_crossings'](
+            day, new, meta.get('sources', []), badminton_board_receipt, now)
+        reports.extend(evidence)
+        proven_reports.extend(evidence)
     if sport == 'badminton' and order:
         # Revalidate against the authorized input itself. A matching host,
         # a calendar date or a global import count alone is never a receipt.
@@ -592,7 +598,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     else:
         approved = set()
     verified_empty = not future and not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
-    if not providers and not verified_empty:
+    if not providers and not verified_empty and not crossings:
         raise ValueError('no_verified_source_for_day')
     lookup, detail = (history or {}).get('lookup'), (history or {}).get('matches')
     if (history or {}).get('sport') != sport or not isinstance(lookup, dict) or not isinstance(detail, list):
@@ -621,7 +627,11 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                                     and r['eventStarts'].get(mid) == row.get('start') for r in receipts):
                 withheld += 1
                 continue
-        if (not verified_row(row, sport, day, providers, now)
+        if sport == 'badminton' and row.get('sourceBoardDate') and mid not in crossings:
+            withheld += 1
+            continue
+        eligible = providers | {row['provider']} if mid in crossings else providers
+        if (not verified_row(row, sport, day, eligible, now)
                 or future and not football_future_row(row, proven_reports, stamp)):
             withheld += 1
             continue
@@ -695,7 +705,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         report['zeroMatchProviders'] = sorted({r['provider'] for r in proven_reports})
     doc = {**prior, 'attemptedAt': stamp, 'matches': list(merged.values()),
            'connectionStatus': 'partial' if badminton_zero or withheld or updated != len(old)
-                               or 'Badminton API' in providers else candidate['connectionStatus'],
+                               or crossings or 'Badminton API' in providers else candidate['connectionStatus'],
            'coverage': ('แหล่งที่ตรวจส่งกลับ 0 คู่ ยังยืนยันไม่ได้ว่าวันนี้ไม่มีการแข่งขัน'
                         if badminton_zero else
                         'Verified source observations with retained fixtures during an independent hourly recovery'),

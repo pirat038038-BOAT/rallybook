@@ -7,12 +7,24 @@ def extract(body,sport,day):
  m=re.search(r'window\.__REACT_QUERY_STATE__=JSON\.parse\(("(?:[^"\\]|\\.)*")\)',body)
  if not m:raise ValueError('Missing public match JSON')
  state=json.loads(json.loads(m[1]));queries=[q for q in state.get('queries',[]) if q.get('queryKey',[{}])[0].get('_id')=='sportLeagues'];expected=SLUG[sport]
+ dated=[]
  for q in queries:
   key=q['queryKey'][0];dates=key.get('query',{}).get('date_between[]',[])
   if key.get('path',{}).get('sportSlug')!=expected or len(dates)!=2 or any(not d.startswith(day+' ') for d in dates):continue
+  if sport=='badminton':
+   if dates[0] not in (day+' 00:00',day+' 00:00:00') or dates[1] not in (day+' 23:59',day+' 23:59:59'):continue
+   if q['state'].get('status')=='error' or q['state'].get('error'):raise ValueError('Failed badminton query')
   groups=q['state']['data']['data']
   if not isinstance(groups,list):raise ValueError('Invalid public match groups')
+  if sport=='badminton':
+   # Multiple hydrated queries may describe the same dated board. Process
+   # all matching groups and let the fixture-ID guard handle repeats.
+   if any(not isinstance(g,dict) or not isinstance(g.get('matches'),list) for g in groups):
+    raise ValueError('Missing badminton fixture list')
+   dated.append(groups)
+   continue
   return groups
+ if dated:return [group for groups in dated for group in groups]
  raise ValueError('Public page does not confirm requested sport/date')
 def badminton_board_games(raw,status,scores,winner):
  # Use explicit numbered games only. Preserve a valid contiguous prefix;
@@ -253,6 +265,7 @@ def normalize(m,league,sport,checked):
   if not isinstance(stamp,str) or dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).tzinfo is None:raise ValueError('Missing volleyball kickoff timezone')
  if sport=='badminton':
   if not isinstance(m,dict) or not isinstance(league,dict):raise ValueError('Invalid badminton fixture')
+  if any(x.get('sportSlug',sport)!=sport for x in (m,league)):raise ValueError('Wrong badminton sport')
   if not isinstance(m.get('id'),(str,int)) or isinstance(m['id'],bool) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}',str(m['id'])):raise ValueError('Invalid badminton fixture ID')
   teams=m.get('teams')
   if not isinstance(teams,list) or len(teams)!=2 or not all(isinstance(t,dict) for t in teams):raise ValueError('Invalid badminton participants')
@@ -442,7 +455,7 @@ def fetch(sport,day,checked):
  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9) as response:body=response.read().decode('utf-8')
  return parse_daily_board(body,sport,day,checked,url)
 def parse_daily_board(body,sport,day,checked,url):
- groups=extract(body,sport,day);rows=[];rejected=[];accepted={};conflicts=set();audits={}
+ groups=extract(body,sport,day);rows=[];rejected=[];accepted={};conflicts=set();audits={};repeats=0
  for group in groups:
   for m in group.get('matches',[]):
    try:
@@ -454,13 +467,14 @@ def parse_daily_board(body,sport,day,checked,url):
      if ident in conflicts:raise ValueError('Conflicting '+sport+' fixture ID')
      if ident in accepted and accepted[ident]!=row:
       conflicts.add(ident);accepted.pop(ident);raise ValueError('Conflicting '+sport+' fixture ID')
+     if sport=='badminton' and ident in accepted:repeats+=1
      accepted[ident]=row
      if sport=='badminton':audits[ident]=audit
     else:rows.append(row)
    except (ValueError,KeyError,TypeError,AttributeError,IndexError) as e:
     if sport not in ('badminton','volleyball','basketball') and isinstance(e,(AttributeError,IndexError)):raise
-    if sport=='basketball' and isinstance(m,dict) and type(m.get('id')) in (str,int) and str(m['id']).strip():
-     ident='scores24-basketball-'+str(m['id'])
+    if sport in ('basketball','badminton') and isinstance(m,dict) and type(m.get('id')) in (str,int) and str(m['id']).strip():
+     ident='scores24-'+sport+'-'+str(m['id'])
      accepted.pop(ident,None);conflicts.add(ident)
     rejected.append({'id':str(m.get('id','')) if isinstance(m,dict) else '', 'error':str(e)})
  if sport in ('badminton','volleyball','basketball'):rows=list(accepted.values())
@@ -469,8 +483,10 @@ def parse_daily_board(body,sport,day,checked,url):
   # Count decoded events, including repeated IDs and rejected input.
   report['received']=sum(len(group.get('matches',[])) for group in groups)
   report['validated']=report['received']-len(rejected)
-  report['identicalDuplicates']=max(0,report['validated']-len(rows)-len(conflicts))
-  report['conflictingIds']=len(conflicts)
+  report['identicalDuplicates']=repeats
+  # Count previously valid IDs withdrawn for conflict. Malformed inputs
+  # already appear in rejected, even when there was never a prior row.
+  report['conflictingIds']=report['validated']-len(rows)-repeats
   # Explicit timestamp for the exact dated board, including empty results.
   # Use the original supplied observation clock, never the archive write time.
   report['checkedAt']=checked
