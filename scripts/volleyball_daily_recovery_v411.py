@@ -695,6 +695,59 @@ def retained_native_rank_pair(row,candidates,now,*,metric="rank"):
     selected=[p for t,p in pairs if t==newest]
     return selected[0] if all(p==selected[0] for p in selected) else None
 
+def cached_native_rank_pair(row, tables, now):
+    """Recover Scores24 ranks from an exact, recent native league table.
+
+    Require an explicit fixture season and a common group. Do not infer
+    league identity from team names or copy a table observed after kickoff.
+    """
+    from volleyball_provider_discovery_v656 import native_scope
+    if not isinstance(tables, dict) or row.get("status") not in ("scheduled", "live", "completed"):
+        return None, "unsupported_fixture_or_cache"
+    slug = native_scope(row, row.get("date"), now)
+    if not slug:
+        return None, "unverified_native_scope"
+    season = season_year_pair(row.get("season"))
+    start = time(row.get("start"))
+    if not season or start.astimezone(TH).year not in season:
+        return None, "missing_explicit_fixture_season"
+    table = tables.get("Scores24|volleyball|"+slug)
+    if not isinstance(table, dict):
+        return None, "missing_native_table"
+    source = "https://scores24.live/en/volleyball/l-"+slug+"/standings"
+    seen = time(table.get("checkedAt"))
+    if (table.get("provider") != "Scores24" or table.get("sport") != "volleyball"
+        or table.get("source") != source or table.get("leagueName") != row.get("competition")
+        or table.get("gender") not in (None, row["gender"]) or table.get("notApplicable") is True):
+        return None, "table_identity_mismatch"
+    if not seen or seen > now or seen >= start or min(start, now)-seen > timedelta(hours=24):
+        return None, "table_time_unverified_or_stale"
+    records = table.get("rows")
+    if not isinstance(records, list):
+        return None, "invalid_table_rows"
+    pair = []
+    for tid in map(str, ids(row)):
+        candidates = [v for v in records if isinstance(v, dict) and v.get("teamId") == tid]
+        if not candidates:
+            return None, "missing_exact_team"
+        fields = ("provider", "source", "scope", "season", "gender", "basis", "checkedAt",
+                  "teamId", "rank", "volleyballStanding")
+        for v in candidates:
+            if (v.get("provider") != "Scores24" or v.get("source") != source
+                or v.get("gender") != row["gender"] or v.get("basis") != "latest_verified_table"
+                or v.get("volleyballStanding") is not True or not present(v.get("scope"))
+                or season_year_pair(v.get("season")) != season or time(v.get("checkedAt")) != seen
+                or type(v.get("rank")) is not int or not 0 < v["rank"] < 1000000):
+                return None, "invalid_native_team_rank"
+        normalized = [{k: v[k] for k in fields} for v in candidates]
+        if any(v != normalized[0] for v in normalized):
+            return None, "ambiguous_native_team_rank"
+        pair.append(normalized[0])
+    if any(pair[0][k] != pair[1][k] for k in ("scope", "season", "checkedAt")) or pair[0]["rank"] == pair[1]["rank"]:
+        return None, "incompatible_native_rank_pair"
+    return pair, "verified_cached_pair"
+
+
 def recover_rank_pair(row,pair,now):
     """Fill only absent native rank fields; do not mix different table observations."""
     if not pair or len(pair)!=2 or not known_identity(row):return 0
