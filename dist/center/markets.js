@@ -82,6 +82,82 @@
    if((k==='ah'||k==='ou')&&!Number.isFinite(line))return null
    return v.some(price)?{v:v.map(n=>price(n)?n:null),line}:null
  }
+ // Keep observed pairs in fixture order. The chart can reverse them for an
+ // away team. A market aggregate or two separate snapshots are never a pair.
+ const pregamePairs=new WeakSet()
+ function pairs(game,joinedDetails){
+   if(!game)return []
+   const d=joinedDetails||game
+   if(['id','home','away','date','sport'].some(k=>game[k]!=null&&d[k]!=null&&game[k]!==d[k]))return []
+   const s=game.sport||d.sport||sportOf(game),kick=stamp(game.utc||d.utc),now=Date.now()
+   if(!['FB','BB','VB'].includes(s))return []
+   const unique=new Map()
+   function collect(phase,at,quotes){
+     phase=String(phase)
+     if(!['0','1','pre','now'].includes(phase)||!quotes||phase==='1'&&!(game.ft||d.ft))return
+     const t=stamp(at),before=t!=null&&kick!=null&&t<kick
+     if(t!=null&&t>now)return
+     // Official opening and closing sheets may be retrieved after the event.
+     // Their retrieval time is retained but never passed off as a pregame check.
+     if((phase==='now'||phase==='pre')&&!before)return
+     for(const [b,v] of Object.entries(quotes)){
+       if(!Array.isArray(v)||!b.trim()||/^(?:avg|average|max|min|unknown|null|none|undefined|n\/a|ไม่ระบุ.*)$/i.test(b.trim()))continue
+       function add(market,home,away,line=null){
+         if(!price(home)||!price(away))return
+         const key=JSON.stringify([b,phase,t,market,line])
+         if(unique.has(key)){
+           const old=unique.get(key)
+           if(old&&(old.home!==home||old.away!==away))unique.set(key,null)
+           return
+         }
+         const row={market,book:b,label:book(b),phase,at:t==null?null:at,line,home,away}
+         if(before)pregamePairs.add(row)
+         unique.set(key,row)
+       }
+       if(s==='FB'){
+         if(price(v[1]))add('1x2',v[0],v[2])
+         if(v[3]===0)add('ha',v[4],v[5],0)
+       }else if(v[1]==null)add('ha',v[0],v[2])
+       if(Number.isFinite(v[3]))add('ah',v[4],v[5],v[3])
+     }
+   }
+   for(const phase of ['0','1'])collect(phase,d.priceTimes?.[phase],d.odds?.[phase])
+   collect('now',d.priceTimes?.now,d.currentOdds)
+   collect('pre',d.priceTimes?.pre,d.markets?.pre)
+   if(Array.isArray(d.priceTrail))for(const q of d.priceTrail){
+     if(q&&q.sameBookmaker!==false&&q.identityVerified!==false&&!q.conflict&&q.stage!=='inplay'&&
+        !q.inPlay&&(!q.period||q.period==='match'))collect(q.phase,q.at,q.quotes)
+   }
+   return [...unique.values()].filter(Boolean)
+ }
+ const preferredBooks=['B365','DK','PS','1XB','BFE']
+ function compareBooks(a,b){
+   const i=preferredBooks.indexOf(a),j=preferredBooks.indexOf(b)
+   return (i<0?100:i)-(j<0?100:j)||(a<b?-1:a>b?1:0)
+ }
+ // Pick the requested phase first. Resolve ties deterministically across games,
+ // including alternative handicaps offered at the very same check.
+ function pairAt(rows,market,book='',mode='best'){
+   if(!Array.isArray(rows)||!['best','first','close','timed'].includes(mode))return null
+   let selected=null,priority=Infinity,when=Infinity
+   for(const row of rows){
+     if(!row||row.market!==market||book&&row.book!==book)continue
+     const phase=row.phase
+     if(mode==='close'&&phase!=='1'||mode==='timed'&&!pregamePairs.has(row))continue
+     const rank=mode==='timed'?0:mode==='first'?(phase==='0'?0:phase==='1'?2:1):(phase==='1'?0:phase==='0'?2:1)
+     if(rank>priority)continue
+     const t=stamp(row.at)
+     const time=t==null?Infinity:mode==='first'||phase==='0'&&mode!=='timed'?t:-t
+     if(selected&&rank===priority){
+       const order=compareBooks(row.book,selected.book)
+       const gap=Math.abs(row.home-row.away)-Math.abs(selected.home-selected.away)
+       const tie=order||gap||Math.abs(row.line)-Math.abs(selected.line)||row.line-selected.line
+       if(time>when||time===when&&tie>=0)continue
+     }
+     priority=rank;when=time;selected=row
+   }
+   return selected
+ }
  const available=d=>markets(d.g.sport).filter(k=>d.records.some(r=>values(r,k,d.g.sport)))
  const phaseRank=(p,done)=>(done?['1','pre','0','now','live']:['live','now','pre','0']).indexOf(p)
  function pick(d,k,b='',phase='',wantedLine){
@@ -530,7 +606,7 @@
  })
  window.addEventListener('storage',e=>{if(e.key===storageKey||e.key===null){saved=read();refreshPins()}})
  window.markets={
-   history,match:(g,d)=>panel(single(g,d)),page,
+   pairs,pairAt,history,match:(g,d)=>panel(single(g,d)),page,
    books:labels=>{for(const [k,v] of Object.entries(labels||{}))if(typeof v==='string')books.set(k,v)}
  }
 })()
