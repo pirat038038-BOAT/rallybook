@@ -217,7 +217,7 @@ function resetTournamentSearch(host){const p=host?.previousElementSibling;if(p?.
 function tournamentGroups(rows,sport='football'){
  const map=new Map(),seen=new Set();
  for(const m of rows){if(m.id&&seen.has(m.id))continue;if(m.id)seen.add(m.id);const key=tournamentKey(m);let g=map.get(key);
-  if(!g){g={key,title:m.competition||'ยังไม่ระบุรายการ',country:m.country||'',watchLevel:m.level||'',matches:0,scheduled:0,live:0,completed:0,other:0,priced:0,partial:0,missing:0,priceUnknown:0,fixtures:[]};map.set(key,g)}
+  if(!g){g={key,title:m.competition||'ยังไม่ระบุรายการ',country:m.country||'',watchLevel:m.level||'',matches:0,scheduled:0,live:0,completed:0,other:0,priced:0,partial:0,missing:0,priceUnknown:0,timeEligible:0,timedMatches:0,fixtures:[]};map.set(key,g)}
   g.matches++;tournamentAddKickoff(g,m);g.fixtures.push({id:m.id,a:m.a,b:m.b,status:m.status});g[tournamentPriceState(m,!extraSports.has(sport),true)]++;if(['scheduled','live','completed'].includes(m.status))g[m.status]++;else g.other++;
  }
  return [...map.values()].sort((a,b)=>collator.compare(countryText(a.country)||'',countryText(b.country)||'')||collator.compare(a.title,b.title));

@@ -45,6 +45,7 @@ const server=http.createServer((req,res)=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch({headless:true});
+  await require('./tournament-timeline-browser.cjs')(browser);
   const context=await browser.newContext({acceptDownloads:true});
   await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
   const page=await context.newPage(),errors=[];
