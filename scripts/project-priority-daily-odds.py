@@ -1,4 +1,4 @@
-"""Project authorized stored observations to today's/tomorrow's four sports only.
+"""Project stored odds through Bangkok tomorrow, or through day +7 for football.
 Run after MoviOdds import. Never performs HTTP or changes fixtures/results.
 Tennis uses its own fixture sidecar and the Daily reader's exact join.
 """
@@ -8,6 +8,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import runpy
+import zlib
 from zoneinfo import ZoneInfo
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -18,6 +19,10 @@ SPORTS=BRIDGE['SPORTS']
 BKK=ZoneInfo('Asia/Bangkok')
 PRICE_FIELDS={'prices','priceInfo','priceQuotes','priceCheck','doubleChanceQuote','asianHandicapQuote','goalsTotalQuote','goalsParityQuote'}
 BOARD_REPORT='sports-daily/priority-odds-health.json'
+
+def scope(now,sport=None):
+    today=now.astimezone(BKK).date()
+    return [(today+dt.timedelta(days=i)).isoformat() for i in range(8 if sport=='football' else 2)]
 
 def recorded(row,sport,now):
     quote=row.get('priceInfo') or {}
@@ -47,6 +52,16 @@ def project(board,archive,sport,day,now):
                 'completeRecentAfter':sum(VOLLEY_FRESH(r,now) for r in eligible(new['matches']))}
     else:
         bridge=BRIDGE['bridge'](new,archive,sport,day,now)
+    if sport=='football' and day>scope(now)[-1]:
+        # The shared bridge also projects legacy lines without fixture proof.
+        # Beyond tomorrow accept only its verified selections, leaving prior
+        # cells intact if the archive is incomplete or unavailable.
+        for before,after in zip(old,new['matches']):
+            for field,_ in BRIDGE['FOOTBALL_MARKETS'].values():
+                candidate=after.get(field)
+                if candidate==before.get(field) or (candidate and candidate.get('identityVerified') is True):continue
+                if field in before:after[field]=before[field]
+                else:after.pop(field,None)
     fixed=lambda r:{k:v for k,v in r.items() if k not in PRICE_FIELDS}
     if [fixed(r) for r in new['matches']]!=[fixed(r) for r in old]:
         raise ValueError('Price projection attempted to change non-price data')
@@ -64,15 +79,13 @@ def project(board,archive,sport,day,now):
     if volley:counts['verifiedVolleyballPairs']=volley['activeWithArchivePair']
     return new,counts
 
-def scope(now):
-    today=now.astimezone(BKK).date()
-    return [(today+dt.timedelta(days=i)).isoformat() for i in (0,1)]
-
 def run(dist,now,dry_run=False):
-    days=scope(now);report={'checkedAt':now.isoformat(),'scope':'committed_fixture_rows_only','dates':days,'sports':{}}
+    # Keep dates as the common window for existing four-sport readers.
+    report={'checkedAt':now.isoformat(),'scope':'committed_fixture_rows_only',
+            'dates':scope(now),'footballDates':scope(now,'football'),'sports':{}}
     for sport in SPORTS:
         report['sports'][sport]={}
-        for day in days:
+        for day in scope(now,sport):
             p=dist/'sports-daily'/sport/(day+'.json.gz')
             a=dist/'odds-history'/sport/(day+'.json.gz')
             try:
@@ -82,16 +95,71 @@ def run(dist,now,dry_run=False):
                 board,stats=project(doc,BRIDGE['read'](a),sport,day,now)
                 report['sports'][sport][day]={'state':'checked' if stats['storedRows'] else 'no_rows_to_measure',**stats}
                 if stats['changedRows'] and not dry_run:BRIDGE['save'](p,board)
-            except (OSError,EOFError,ValueError,TypeError,AttributeError,KeyError):
+            except (OSError,EOFError,zlib.error,ValueError,TypeError,AttributeError,KeyError):
                 # One broken shard cannot block today's other sports or replace the last board.
                 report['sports'][sport][day]={'state':'invalid_data_retained'}
     if not dry_run:
         path=dist/BOARD_REPORT;tmp=path.with_suffix('.tmp')
+        path.parent.mkdir(parents=True,exist_ok=True)
         tmp.write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')))
         tmp.replace(path)
     return report
 
+def test_football_window():
+    from tempfile import TemporaryDirectory
+    now=dt.datetime.fromisoformat('2026-12-25T17:00:00+00:00')
+    days=scope(now,'football')
+    assert len(days)==8 and days[0]=='2026-12-26' and days[-1]=='2027-01-02'
+    stamp=(now-dt.timedelta(hours=2)).isoformat()
+    last=days[-1]
+    row=dict(id='espn-football-101',provider='ESPN',a='Alpha',aId='1',b='Beta',bId='2',
+             date=last,start=last+'T18:00:00+07:00',status='scheduled',score=[None,None])
+    base=dict(matchId=row['id'],a=row['a'],b=row['b'],provider='MoviOdds',bookmaker='bet365',
+              source='https://moviodds.com/odds?sport=soccer',sourceMatchId='101',checkedAt=stamp,
+              observationBasis='market_polled_at',phase='source_display',stage='prematch',period='match')
+    legs=[dict(base,market='1x2',identityVerified=True,unit='winner',selection=k,price=v)
+          for k,v in (('A',1.8),('X',3.1),('B',2.9))]
+    binding={k:row[k] for k in ('id','provider','aId','bId','start')}
+    legs.extend(dict(base,market='doubleChance',unit='winner',selection=k,price=v,
+                     identityVerified=True,dailyBinding=binding,sourceReversed=False,
+                     sourceIdentityBasis='unique_exact_league_team_kickoff',sourceMarketName='double chance',
+                     sourceMarketGroupId='11',sourceSelectionId=str(i))
+                for i,(k,v) in enumerate((('1X',1.2),('12',1.4),('X2',1.6)),1))
+    # Legacy pairs with no verified fixture binding must not populate future lines.
+    legs.extend(dict(base,market='totals',unit='goals',line=2.5,selection=k,price=v)
+                for k,v in (('Over',1.8),('Under',1.9)))
+    with TemporaryDirectory() as folder:
+        dist=Path(folder)
+        boards=dist/'sports-daily'/'football';boards.mkdir(parents=True)
+        archives=dist/'odds-history'/'football';archives.mkdir(parents=True)
+        for day in (days[2],days[3],last):
+            fixture=dict(row,date=day,start=day+'T18:00:00+07:00')
+            BRIDGE['save'](boards/(day+'.json.gz'),dict(sport='football',date=day,matches=[fixture]))
+        (archives/(days[3]+'.json.gz')).write_bytes(b'broken gzip')
+        BRIDGE['save'](archives/(last+'.json.gz'),dict(sport='football',date=last,records=legs))
+        before={p:p.read_bytes() for p in dist.rglob('*.gz')}
+        preview=run(dist,now,dry_run=True)
+        assert not (dist/BOARD_REPORT).exists() and all(p.read_bytes()==data for p,data in before.items())
+        report=run(dist,now)
+        assert report==preview==json.loads((dist/BOARD_REPORT).read_text())
+        assert report['dates']==days[:2] and report['footballDates']==days
+        for sport in SPORTS:
+            assert list(report['sports'][sport])==(days if sport=='football' else days[:2])
+        football=report['sports']['football']
+        assert football[days[0]]['state']=='board_not_available'
+        assert not football[days[2]]['archiveAvailable'] and football[days[3]]['state']=='invalid_data_retained'
+        assert football[last]['changedRows']==1 and football[last]['recentScheduledAfter']==0
+        target=boards/(last+'.json.gz')
+        assert all(p.read_bytes()==data for p,data in before.items() if p!=target)
+        stored=BRIDGE['read'](target)['matches'][0]
+        assert stored['priceInfo']['retainedPrematch'] and stored['priceInfo']['checkedAt']==stamp
+        assert stored['prices']==[1.8,2.9] and stored['priceInfo']['draw']==3.1
+        assert stored['doubleChanceQuote']['dailyBinding']==binding and stored['doubleChanceQuote']['retainedPrematch']
+        assert 'goalsTotalQuote' not in stored and stored['score']==row['score']
+        assert run(dist,now)['sports']['football'][last]['changedRows']==0
+
 def self_test():
+    test_football_window()
     instant=dt.datetime.fromisoformat('2026-12-20T17:15:00+00:00')
     assert scope(instant)==['2026-12-21','2026-12-22']
     day=scope(instant)[0];stamp=instant.isoformat()
@@ -112,7 +180,7 @@ def self_test():
     assert after['matches'][0]['score']==r['score'] and 'prices' not in r
     _,wrong=project(board,{**archive,'records':[legs[0],{**legs[1],'b':'Other'}]},'basketball',day,instant)
     assert wrong['storedCompleteAfter']==0
-    print('PASS four-sport date scope, exact ordered A/B archive bridge, zero-row and score retention')
+    print('PASS football today through +7, other sports through tomorrow, archive scope and score retention')
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()

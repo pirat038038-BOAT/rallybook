@@ -92,6 +92,87 @@ for sport in ('football', 'basketball', 'volleyball'):
 assert report['sports']['volleyball'][day]['withheld'] == 1
 assert report['sports']['basketball'][day]['withheld'] == 1
 
+
+def football_week(offset, *, source_patch=None, row_patch=None, slot_patch=None, attempt=observed,
+                  isolated=False, next_day=False, duplicate=False):
+    date = (now.date()+dt.timedelta(days=offset)).isoformat()
+    board_day = (now.date()+dt.timedelta(days=offset + int(next_day))).isoformat()
+    kickoff = board_day + ('T00:15:00+07:00' if next_day else 'T16:00:00+07:00')
+    path = f'sports-daily/football/{board_day}.json.gz'
+    prior, candidate = dict(old_assets), dict(new_assets)
+    current = json.loads(candidate[MODULE['INDEX']])
+    meta = current['sports']['football']
+    receipt = dict(provider='ESPN', date=date, feed='soccer/all', status='ok', accepted=1,
+                   checkedAt=attempt, eventStarts={'espn-football-42': kickoff},
+                   source='https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates='
+                          + date.replace('-', '') + '&limit=1000')
+    receipt.update(source_patch or {})
+    meta['sources'].append(receipt)
+    if duplicate:
+        meta['sources'].append(dict(receipt, date=board_day, source=receipt['source'].replace(
+            date.replace('-', ''), board_day.replace('-', ''))))
+    meta['lastAttemptAt'] = attempt
+    meta['rotatingUpcomingBoard'] = dict(policy='one_existing_espn_scoreboard_slot', horizonDays=120, date=date)
+    meta['rotatingUpcomingBoard'].update(slot_patch or {})
+    meta['upcomingEspnObservations'] = {
+        date: dict(status=receipt['status'], sampledHorizonDays=offset, attemptedAt=attempt,
+                   lastUsableAt=attempt, lastAccepted=receipt['accepted']),
+        '2027-01-02': {'attemptedAt': observed}}
+    rows = [dict(game('espn-football-42', board_day, attempt, score=[None, None]), start=kickoff)]
+    rows[0].update(row_patch or {})
+    meta['dates'][board_day] = dict(matches=len(rows), checkedAt=attempt)
+    archive(path, dict(sport='football', date=board_day, matches=rows, attemptedAt=attempt,
+                       connectionStatus='partial'), candidate)
+    if isolated:
+        candidate = {path: candidate[path]}
+    candidate[MODULE['INDEX']] = json.dumps(current).encode()
+    out, status = MODULE['bundle'](getter(prior), getter(candidate), now, {})
+    assert all(date not in status['sports'][s] for s in sports if s != 'football')
+    if isolated:
+        assert set(out) == {MODULE['INDEX'], MODULE['HEALTH']}
+    return path in out, json.loads(out[MODULE['INDEX']])['sports']['football']
+
+
+for offset in (2, 3, 4, 5, 6, 7, 14, 90, 120):
+    published, index = football_week(offset)
+    date = (now.date()+dt.timedelta(days=offset)).isoformat()
+    assert published and index['dates'][date]['matches'] == 1
+    assert index['rotatingUpcomingBoard']['date'] == date
+    assert set(index['upcomingEspnObservations']) == {date}
+    assert index['upcomingEspnObservations'][date]['lastUsableAt'] == observed
+for options in ({'attempt': previous}, {'source_patch': {'retainedObservation': True}},
+                {'source_patch': {'accepted': 0}}, {'source_patch': {'feed': 'soccer/eng.1'}},
+                {'source_patch': {'source': 'https://site.api.espn.com/scoreboard?dates=20261218'}},
+                {'row_patch': {'checkedAt': '2026-12-17T12:07:00+07:00'}},
+                {'row_patch': {'status': 'live'}}, {'row_patch': {'score': [0, 0]}},
+                {'row_patch': {'start': day+'T12:00:00+07:00'}}):
+    assert not football_week(7, **options)[0]
+assert not football_week(121)[0]
+assert not football_week(14, slot_patch={'policy': 'unverified'})[0]
+published, crossed = football_week(6, next_day=True)
+assert published and crossed['rotatingUpcomingBoard']['date'] == '2026-12-23'
+proof = next(r for r in crossed['sources'] if r['date'] == '2026-12-24')
+assert proof['sourceBoardDate'] == '2026-12-23' and proof['accepted'] == 1 and proof['status'] == 'partial'
+assert 'dates=20261223' in proof['source']
+assert not football_week(7, next_day=True)[0]  # no unsampled day outside the week
+for options in ({'source_patch': {'eventStarts': {}}}, {'duplicate': True},
+                {'source_patch': {'accepted': 2}}, {'source_patch': {'checkedAt': previous}},
+                {'source_patch': {'status': 'failed'}}, {'row_patch': {'id': 'espn-football-43'}},
+                {'row_patch': {'start': '2026-12-24T00:16:00+07:00'}}):
+    assert not football_week(6, next_day=True, **options)[0]
+published, failed = football_week(7, source_patch={'status': 'failed'}, isolated=True)
+assert not published
+assert failed['upcomingEspnObservations']['2026-12-24'] == {
+    'attemptedAt': observed, 'sampledHorizonDays': 7, 'status': 'failed'}
+assert failed['dates'] == old_index['sports']['football']['dates']
+for provider, prefix in [('Scores24', 'https://scores24.live/en/soccer/'),
+                         ('Betapilive', 'https://stats.betapilive.com/football/')]:
+    page = dict(provider=provider, source=prefix+'2026-12-19', pageProofs=[dict(checkedAt=observed)])
+    fixture = dict(provider=provider, source=prefix+'match/42', id=provider.lower()+'-football-42')
+    assert football_week(2, source_patch=page, row_patch=fixture)[0]
+    assert not football_week(2, source_patch=dict(page, source=prefix+day), row_patch=fixture)[0]
+print('PASS football D+2 through D+7 and bounded rotation, failed attempts, exact source and stale row rejection')
+
 # A dated zero source response is distinct from a confirmed empty schedule or an outage.
 sport = 'badminton'
 old_index['sports'][sport]['dates'][tomorrow]['matches'] = 0

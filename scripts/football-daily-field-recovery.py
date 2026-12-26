@@ -1,5 +1,6 @@
 """Strict metadata recovery from already downloaded football fixture evidence."""
 import collections,copy,datetime as dt,re,unicodedata,hashlib,json
+from functools import cache
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo('Asia/Bangkok')
 PROVIDERS={'ESPN','Scores24','AiScore','Betapilive'}
@@ -118,11 +119,23 @@ def recover(rows,now=None):
                 stats[k]+=1
     return dict(stats)
 
+@cache
+def week_round_rules():
+    import runpy
+    from pathlib import Path
+    return runpy.run_path(str(Path(__file__).with_name('football-week-rounds.py')))
+
 def clean_evidence(row):
     if row.get('genderConflict'):row['gender']=''
     old=row.get('fieldEvidence')
     if not isinstance(old,dict):return
     for k in FIELDS:
+        # This crosswalk is valid only on the original daily fixture. Never
+        # promote LiveScore into the general fixture or prior-proof providers.
+        if k=='round' and isinstance(old.get(k),dict) and old[k].get('provider')=='LiveScore':
+            if week_round_rules()['valid_evidence'](row,old[k]):continue
+            if row.get('roundBasis')==week_round_rules()['BASIS']:
+                row.pop('round',None);row.pop('roundBasis',None)
         if k in old and (not field_value(row,k) or not valid_evidence(old[k])):old.pop(k,None)
 
 # Exact Betapilive country and competition labels for the corresponding ESPN

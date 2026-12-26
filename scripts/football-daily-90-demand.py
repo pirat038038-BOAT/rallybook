@@ -88,7 +88,7 @@ def report(rows, forms, day, now):
 
 def collect(now):
     days = []
-    for offset in range(3):
+    for offset in range(8):
         day = (now.astimezone(A['TZ']).date()+dt.timedelta(days=offset)).isoformat()
         base = ROOT/'dist'
         board_path = base/'sports-daily/football'/(day+'.json.gz')

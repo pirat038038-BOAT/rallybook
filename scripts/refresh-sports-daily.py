@@ -1551,6 +1551,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150):
       try:rows.append(normalize(event,sport,(doc.get('leagues') or [{}])[0].get('name') or label,checked,feed,(doc.get('leagues') or [{}])[0],source_board=url))
       except (KeyError,TypeError,ValueError,IndexError)as e:rejected.append({'id':str(event.get('id','')),'error':str(e)})
     report={'provider':'ESPN','feed':feed,'date':day.isoformat(),'status':'partial'if rejected else 'ok','events':len(events),'accepted':len(rows),'rejected':rejected,'source':url}
+    if sport=='football' and feed=='soccer/all':
+     # A single ESPN source date may contain two Bangkok dates. Preserve
+     # the accepted native IDs and kickoffs before merging retained boards.
+     report.update(checkedAt=checked,eventStarts={row['id']:row['start'] for row in rows})
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      report['requestedGroup']=50
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
