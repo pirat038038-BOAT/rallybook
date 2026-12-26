@@ -1,0 +1,47 @@
+name: Offline Financial Risk Studio
+on:
+  push:
+    branches: ['feature/bankroll-risk-studio-20261204']
+    paths: ['offline-risk/**', 'dist/capital-*', 'dist/risk-improvement.*', '.github/workflows/offline-risk.yml', 'scripts/check-runtime-data.cjs']
+  pull_request:
+    branches: [main]
+    paths: ['offline-risk/**', 'dist/capital-*', 'dist/risk-improvement.*', '.github/workflows/offline-risk.yml']
+permissions:
+  contents: read
+concurrency:
+  group: offline-risk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /offline-risk/
+            /dist/*.html
+            /dist/*.js
+            /dist/deep-risk-control-catalog.json
+            /scripts/check-runtime-data.cjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate packaged modules and transaction rules
+        run: |
+          node scripts/check-runtime-data.cjs
+          node --test offline-risk/tests/*.cjs
+          python -B offline-risk/tests/test_server.py -v
+      - name: Install browser tools for tests only
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Run local-only browser tests with temporary data
+        run: |
+          python -B offline-risk/tests/browser.py
+          python -B offline-risk/tests/storage_browser.py
