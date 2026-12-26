@@ -71,7 +71,7 @@
   }
   const rows=[...byId.values()]
   rows.sort((a,b)=>Number(!!b.live)-Number(!!a.live)||a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))
-  return {...base,rows,...(leagues?{leagues}:{}),pollTime:update.attempted,changed:update.changed}
+  return {...base,rows,...(leagues?{leagues}:{}),pollTime:update.attempted,changed:update.changed,feedReport:update.check}
  }
  async function seasonal(k,y,currentSport){
   if(!valid(k,y))throw Error('Invalid competition')

@@ -9,7 +9,7 @@ const validId=/^[A-Z0-9]{1,12}\/[0-9]{4}\/[a-zA-Z0-9_-]{1,72}$/
 const pair=v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isInteger(n)&&n>=0&&n<1000)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const hostList=new Set(['site.api.espn.com','ww2.legavolley.it','ww5.legavolleyfemminile.it'])
-function requests(){
+function requests(report){
  const controller=new AbortController()
  let calls=0
  const timer=setTimeout(()=>controller.abort(),6500)
@@ -18,8 +18,9 @@ function requests(){
   async request(url,max,accept){
    const parsed=new URL(url)
    if(parsed.protocol!=='https:'||!hostList.has(parsed.host)||calls>=12||controller.signal.aborted)return
-   calls++
-   const res=await fetch(url,{signal:controller.signal,redirect:'error',headers:{accept}})
+   report.requests=++calls
+   const res=await fetch(url,{signal:controller.signal,redirect:'manual',headers:{accept}})
+   if(!res.ok)report.httpStatus=res.status
    if(!res.ok||Number(res.headers.get('content-length'))>max){
     await res.body?.cancel()
     return
@@ -35,6 +36,7 @@ function requests(){
     if(size>max){await reader.cancel();return}
     text+=decoder.decode(value,{stream:true})
    }
+   report.received=(report.received||0)+1
    return text+decoder.decode()
   }
  }
@@ -97,7 +99,7 @@ function duplicateKeys(items,key){
  return duplicates
 }
 
-export async function latest(rows,day,sport,cat){
+export async function latest(rows,day,sport,cat,report={}){
  if(!['FB','BB','VB'].includes(sport)||!Array.isArray(rows)||!cat?.leagues||
     typeof day!=='string'||!/^20\d\d-\d\d-\d\d$/.test(day))return []
  const date=Date.parse(day)
@@ -121,7 +123,7 @@ export async function latest(rows,day,sport,cat){
  const badIds=duplicateKeys(sources,m=>m.id),badRefs=duplicateKeys(sources,m=>m.eventRef)
  for(const m of sources)if(badIds.has(m.id)||badRefs.has(m.eventRef))blocked.add(m.code)
  const trusted=sources.filter(m=>!blocked.has(m.code))
- const {request,close}=requests()
+ const {request,close}=requests(report)
  let updates
  try {
   updates=sport==='VB'?await vbLive(trusted,day,request):await espnLive(trusted,day,sport,request)

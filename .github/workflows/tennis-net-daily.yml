@@ -10,6 +10,7 @@ on:
       - scripts/tennis-net.py
       - scripts/tennis-net-refresh.py
       - scripts/tennis_daily_profiles.py
+      - scripts/tennis-reviewed-names.json
       - scripts/check-tennis-links.py
 permissions:
   contents: read

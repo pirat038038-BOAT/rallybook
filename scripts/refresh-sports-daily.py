@@ -1,4 +1,7 @@
 import collections
+import math
+import threading
+import urllib.error
 """Free ESPN daily snapshots, Bangkok dates, retained history on partial failures."""
 import argparse,copy,concurrent.futures,datetime as dt,gzip,json,pathlib,urllib.request,re,runpy,unicodedata,time
 from zoneinfo import ZoneInfo
@@ -875,6 +878,32 @@ def badminton_public_cooldown_update(previous,reports,now):
    active={'reason':'http_403','deniedAt':now.isoformat(),'retryAt':(now+dt.timedelta(hours=6)).isoformat()}
  return active
 
+BADMINTON_SCORES_LOCK=threading.Lock()
+
+def badminton_scores24_fetch(day,checked,deadline):
+ # Serialize just these dated requests so a 429 stops already queued days.
+ # Use the same ledger and write lock as the other public board providers.
+ host='scores24.live'
+ with BADMINTON_SCORES_LOCK:
+  if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
+  with EXPANDED['SOURCE_LOCK']:
+   until=EXPANDED['source_state']().get(host,{}).get('retryAfter',0)
+  if type(until) not in (int,float) or not math.isfinite(until):
+   raise ValueError('Invalid Scores24 Retry-After')
+  if until>time.time():
+   raise TimeoutError('Source frequency limit; retry after '+dt.datetime.fromtimestamp(until,TZ).isoformat())
+  try:
+   return SCORES['fetch']('badminton',day,checked)
+  except urllib.error.HTTPError as error:
+   if error.code!=429:raise
+   raw=error.headers.get('Retry-After') if error.headers else None
+   with EXPANDED['SOURCE_LOCK']:
+    limits=EXPANDED['source_state']()
+    record=limits.setdefault(host,{})
+    record['retryAfter']=EXPANDED['public_retry_deadline'](raw,time.time(),record.get('retryAfter',0))
+    EXPANDED['save_source_state'](limits)
+   raise TimeoutError('Source returned HTTP 429; respecting Retry-After') from None
+
 def badminton_public_failure_status(error):
  # A locally deferred request is not a failed upstream connection.
  if isinstance(error,TimeoutError) and str(error).startswith((
@@ -1580,6 +1609,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    elif provider=='beta':
     if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
+   elif provider=='scores24' and sport=='badminton':
+    rows,report=badminton_scores24_fetch(day.isoformat(),checked,deadline)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
     url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
@@ -1692,8 +1723,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
   delivery=read(ROOT/'data/badminton-order-feed-status.json')
   stamp=BWF_IMPORT['stamp'](delivery['checkedAt'])
   if dt.timedelta(0)<=now-stamp<=dt.timedelta(hours=1):
-   state={'source_returned_zero_retained':'empty','http_error_retained':'failed','invalid_or_unavailable_retained':delivery.get('reason','invalid')}.get(delivery.get('status'))
-   if state in ('failed','stale','empty','invalid'):bwf_report['delivery']=dict(status=state,checkedAt=stamp.isoformat())
+   delivery_state={'source_returned_zero_retained':'empty','http_error_retained':'failed','invalid_or_unavailable_retained':delivery.get('reason','invalid')}.get(delivery.get('status'))
+   if delivery_state in ('failed','stale','empty','invalid'):bwf_report['delivery']=dict(status=delivery_state,checkedAt=stamp.isoformat())
  except (OSError,ValueError,KeyError,TypeError,AttributeError):pass
  # Do not reinsert a rescheduled source ID on another day without reconciling
  # the existing archive. Surface the conflict instead of duplicating it.

@@ -81,6 +81,16 @@ on:
       - "scripts/fetch-badminton-ranking-feed.py"
       - "scripts/fetch-badminton-order-feed.py"
       - "scripts/badminton-order-of-play.py"
+      - "scripts/badminton-autofetch.py"
+      - "scripts/badminton-club-collector.py"
+      - "scripts/badminton-club-pages.py"
+      - "scripts/badminton-club-results.py"
+      - "scripts/badminton-club-publish.py"
+      - "scripts/check-badminton-club-results.py"
+      - "scripts/check-badminton-club-pages.py"
+      - "scripts/check-badminton-club-publish.py"
+      - "scripts/check-badminton-refresh-state.py"
+      - "scripts/check-badminton-autofetch.py"
       - "scripts/badminton-daily-sources.py"
       - "scripts/badminton-visible-board.cjs"
       - "scripts/check-badminton-daily-pipeline.py"
@@ -493,8 +503,39 @@ jobs:
           python3 scripts/preflight-independent-sports.py --self-test
           python3 scripts/preflight-independent-sports.py
 
-  daily_prices:
+  # The shared refresh may skip or fail before publishing badminton.
+  # Reuse its dated receipts and wait for it to release the shared quota.
+  badminton_auto:
     needs: [schedule_gate, refresh]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.schedule_gate.result == 'success' && needs.schedule_gate.outputs.scope != 'publish_only' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.badminton.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 50
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - name: Replay Bangkok rollover and verify badminton publication offline
+        run: |
+          python scripts/check-badminton-autofetch.py
+          python scripts/check-badminton-club-publish.py
+      - name: Check public badminton fixtures and late results
+        id: badminton
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python scripts/badminton-autofetch.py --apply
+
+  daily_prices:
+    needs: [schedule_gate, refresh, badminton_auto]
     if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && needs.schedule_gate.result == 'success' && needs.schedule_gate.outputs.scope != 'publish_only' }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -550,8 +591,18 @@ jobs:
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Isolate badminton from failed odds or football changes
+        if: ${{ failure() && !cancelled() && steps.odds.outcome == 'failure' }}
+        id: badminton_checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 40
+          path: badminton-retry
       - name: Check free badminton fixture fallback for Bangkok today and tomorrow
         id: fixture_backup
+        if: ${{ always() && !cancelled() && (steps.odds.outcome == 'success' || steps.badminton_checkout.outcome == 'success') }}
+        working-directory: ${{ steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.' }}
         env:
           ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY }}
           ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
@@ -574,9 +625,9 @@ jobs:
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
   deploy_independent:
-    needs: [refresh, daily_prices]
+    needs: [refresh, badminton_auto, daily_prices]
     # Roll out only independently validated commits to the Workers site.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.daily_prices.outputs.commit != '') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.badminton_auto.outputs.commit != '' || needs.daily_prices.outputs.commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -593,7 +644,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.daily_prices.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.daily_prices.outputs.commit || needs.badminton_auto.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]

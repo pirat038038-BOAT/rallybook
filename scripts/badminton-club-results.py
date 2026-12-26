@@ -121,18 +121,26 @@ def apply_stage(row, index):
 
 
 def final(capture, mid, now):
+    return verified_event(capture, mid, now, historical=True)
+
+
+def verified_event(capture, mid, now, *, historical=False):
+    """Validate the same two independent page representations for fixtures and finals."""
     row, evidence = fixture(capture, mid, now)
     schedule = capture['schedule']
     event = unique(schedule['matches'], mid)
     overview = unique(capture['league']['matches'], mid)
-    require(event['statusId'] == 100 and event['matchStatus'] == 3
-            and all(overview.get(k) == event[k] for k in ('statusId', 'matchStatus', 'bmScores')),
-            'final not corroborated')
-    proof = capture['details'].get(mid)
+    status = (event['statusId'], event['matchStatus'])
+    scheduled = status == (1, 1) and not historical
+    require(all(type(v) is int for v in status) and (status == (100, 3) or scheduled)
+            and all(overview.get(k) == event.get(k) for k in ('statusId', 'matchStatus', 'bmScores')),
+            'status not corroborated')
+    proof = capture.get('details', {}).get(mid)
     if proof:
         evidence['match'] = receipt(proof, row['source'][len(BASE):], now)
         (match,) = proof['found']
-        require(all(match[k] == event[k] for k in ('id', 'sportId', 'statusId', 'matchStatus', 'matchTime', 'bmScores'))
+        require(all(match[k] == event[k] for k in ('id', 'sportId', 'statusId', 'matchStatus', 'matchTime'))
+                and match.get('bmScores') == event.get('bmScores')
                 and all(match['competition'][k] == schedule['competition'][k] for k in ('id', 'sportId', 'name'))
                 and match.get('round') == event.get('round'), 'match page conflict')
         for side, key in (('homeTeam', 'a'), ('awayTeam', 'b')):
@@ -153,7 +161,23 @@ def final(capture, mid, now):
         require(row['discipline'] == 'singles', 'missing partner evidence')
     start = dt.datetime.fromisoformat(row['start'])
     clocks = [dt.datetime.fromisoformat(item['checkedAt']) for item in evidence.values()]
-    require(start <= min(clocks) and start.date() < now.astimezone(TZ).date(), 'not a historical final')
+    local = start.astimezone(ZoneInfo('Asia/Shanghai')).strftime('%d %b %H:%M')
+
+    def confirm_visible(scores):
+        if mid in schedule['dom'] or not proof:
+            shown = ' '.join([local, row['a'], row['b'], scores, 'Overview H2H'])
+            require(schedule['visible'].count(row['source'][len(BASE):]) == 1
+                    and schedule['dom'].get(mid) == shown, 'unconfirmed visible fixture')
+
+    if scheduled:
+        require(start > now and event.get('bmScores') in (None, {}), 'not a future fixture')
+        confirm_visible('- -')
+        row.update(checkedAt=max(clocks).isoformat(), status='scheduled', statusDetail='-',
+                   winner=None, score=[None, None], periodScores=[[], []], clubEvidence=evidence)
+        require(RECEIPTS['aiscore_identity'](row, row['checkedAt']), 'invalid fixture')
+        return row
+    require(start <= min(clocks) and (not historical or start.date() < now.astimezone(TZ).date()),
+            'premature final')
     board = event['bmScores']
     require(all(isinstance(v, list) and len(v) == 2 and all(type(x) is int and 0 <= x <= 20 for x in v)
                 for v in board.values()), 'malformed scores')
@@ -161,14 +185,7 @@ def final(capture, mid, now):
     require(max(scores) == 2 and min(scores) in (0, 1), 'missing match winner')
     keys = ['ft'] + ['p'+str(i+1) for i in range(sum(scores))]
     require(set(board) == set(keys), 'incomplete games')
-    if mid in schedule['dom'] or not proof:
-        visible = ' '.join(str(board[k][i]) for i in (0, 1) for k in keys)
-        # This domestic schedule renders China time. The native epoch is
-        # the source for Bangkok grouping, including any date rollover.
-        local = start.astimezone(ZoneInfo('Asia/Shanghai')).strftime('%d %b %H:%M')
-        shown = ' '.join([local, row['a'], row['b'], visible, 'Overview H2H'])
-        require(schedule['visible'].count(row['source'][len(BASE):]) == 1
-                and schedule['dom'].get(mid) == shown, 'unconfirmed visible result')
+    confirm_visible(' '.join(str(board[k][i]) for i in (0, 1) for k in keys))
     row.update(checkedAt=max(clocks).isoformat(), status='completed', statusDetail='FT',
                winner=scores.index(2)+1, score=list(map(str, scores)), bestOf=3, gamePointTarget=15,
                periodScores=[[board[k][i] for k in keys[1:]] for i in (0, 1)], clubEvidence=evidence)

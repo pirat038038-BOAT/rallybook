@@ -168,6 +168,9 @@ def aiscore_receipts(rows, report):
                            sourceHash=report['sourceHash'], checkedAt=report['checkedAt'],
                            received=raw, validated=len(proofs), matches=len(proofs),
                            eventProofs=proofs, status='partial'))
+        if report.get('leaguePages'):
+            result[-1]['leaguePages'] = [url for url in report['leaguePages'] if isinstance(url, str)
+                                           and re.fullmatch(r'https://www[.]aiscore[.]com/badminton/tournament-/[a-z0-9]{15}', url)][:5]
     return result
 
 

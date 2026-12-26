@@ -540,6 +540,14 @@ def integrate(old, new, sport=None):
     scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'competition')
     if any(old.get(key) != new.get(key) for key in scope):
         return None
+    if (sport == 'badminton' and new.get('provider') == 'AiScore'
+            and not new.get('gender') and old.get('gender') in ('men', 'women', 'mixed')
+            and old.get('categoryBasis') == 'native_league_stage' and old.get('sourceStage')
+            and (old.get('stageEvidence') or old.get('clubEvidence'))
+            and old.get('round') == new.get('round') and not new.get('genderConflict')):
+        # The rolling list often omits the gender. The same ordered native
+        # event keeps its already verified category, including both partners.
+        new = dict(new, gender=old['gender'])
     if sport == 'football':
         old = complete_football_scope(old, new)
         if old is None:
@@ -738,6 +746,20 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                 or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)):
             withheld += 1
             continue
+        if sport == 'badminton' and day < str(now.astimezone(TZ).date()):
+            # Never import a stale listing as a prior-day match. Require the
+            # exact dated response clock, including the page for paginated rows.
+            provider = row['provider']
+            if row.get('status') != 'completed' or instant(row['start']) > instant(row['checkedAt']):
+                withheld += 1
+                continue
+            if provider in ('Scores24', 'Betapilive', 'SportsAPI') and mid not in crossings:
+                if not any(r.get('provider') == provider and (
+                        r.get('checkedAt') == row['checkedAt'] if provider != 'Betapilive' else
+                        any(p.get('checkedAt') == row['checkedAt'] and not p.get('retainedObservation')
+                            for p in r.get('pageProofs', []))) for r in proven_reports):
+                    withheld += 1
+                    continue
         prev = old.get(mid)
         if (sport == 'badminton' and prev and prev.get('round') and row.get('round')
                 and RECEIPTS['normalized'](prev['round']) != RECEIPTS['normalized'](row['round'])):
@@ -1038,10 +1060,15 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 days.extend(day for day in week if football_reports(meta, day, stamp))
                 if sampled and sampled not in days:
                     days.append(sampled)
-        yesterday = (today - dt.timedelta(days=1)).isoformat()
-        if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') in ('Badminton API', 'AiScore')
-                                       and badminton_board_receipt(r, yesterday, now) for r in meta.get('sources', [])):
-            days.append(yesterday)
+        if sport == 'badminton':
+            # Reuse exact boards already collected by the hourly worker.
+            # A date range, a stale page or an empty result cannot open a new day.
+            for offset in (-2, -1, 2):
+                extra = str(today + dt.timedelta(days=offset))
+                if (any((badminton_board_receipt(r, extra, now) or ('', 0))[1] > 0
+                        for r in meta.get('sources', []))
+                        or any(r.get('date') == extra for r in (order or {}).values())):
+                    days.append(extra)
         for day in days:
             path = f'sports-daily/{sport}/{day}.json.gz'
             try:
@@ -1218,6 +1245,10 @@ def push_assets(base, assets):
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         dependencies = ['dist/daily/index.json']
+        if 'data/badminton-auto-state.json' in assets:
+            dependencies.extend(['dist/sports-daily/index.json', 'dist/sports-daily/badminton',
+                                 'dist/sports-detail/badminton/history.json.gz', BACKOFF,
+                                 'data/badminton-fixture-receipts.json'])
         if 'dist/badminton-ranking/index.json' in assets:
             dependencies.extend(['dist/sports-daily/index.json', 'dist/sports-daily/badminton',
                                  'dist/sports-detail/badminton/history.json.gz', 'data/badminton-ranking-inbox'])
@@ -1350,7 +1381,7 @@ def main():
     # An unsuccessful refresh must still be distinguishable from a provider
     # zero. Keep diagnostics separate from the last confirmed public board.
     receipts = {}
-    for n in (0, 1):
+    for n in range(-6, 2):
         day = (now.date() + dt.timedelta(days=n)).isoformat()
         path = f'sports-daily/badminton/{day}.json.gz'
         try:
@@ -1360,14 +1391,26 @@ def main():
         except (OSError, ValueError, EOFError):
             continue
     if receipts:
-        scoped['data/badminton-fixture-receipts.json'] = encoded(dict(days=receipts))
+        # The undated rolling board may have returned zero. Record the check
+        # separately so it suppresses duplicate reads without claiming a date.
+        capture = dict(days=receipts, attemptedAt=now.isoformat())
+        current = load(read_new(INDEX)).get('sports', {}).get('badminton', {})
+        for report in current.get('sources', []):
+            if (isinstance(report, dict) and report.get('provider') == 'AiScore' and not report.get('date')
+                    and report.get('source') == RECEIPTS['AISCORE_BOARD'] and not report.get('retainedObservation')
+                    and report.get('status') in ('ok', 'partial') and PLAN['recent'](report.get('checkedAt'), now)):
+                capture['rollingCheckedAt'] = report['checkedAt']
+                break
+        scoped['data/badminton-fixture-receipts.json'] = encoded(capture)
     if args.tennis_archive_only and args.apply:
         try:
-            # Recover only dates outside the active board publication window.
-            # Capture any shared host pause before persisting the source policy.
+            # Start from already verified days so a detail check cannot undo
+            # a newer board from this cycle. Keep the shared host pause.
             results = runpy.run_path(str(ROOT / 'scripts/badminton-final-recovery.py'))
             context = runpy.run_path(str(ROOT / 'scripts/refresh-sports-context.py'))
-            scoped.update(results['refresh'](read_committed, now, context))
+            def latest(path):
+                return scoped[path] if path in scoped else read_committed(path)
+            scoped.update(results['refresh'](latest, now, context))
         except (ImportError, ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Retaining badminton results due to', type(error).__name__)
     policy_file = ROOT / BACKOFF

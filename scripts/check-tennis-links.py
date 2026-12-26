@@ -521,3 +521,84 @@ def test_profile_heading():
     print('PASS exact profile URL, full name, collisions, date of birth, country, tour and publication date')
 
 test_profile_heading()
+
+# Navigation-only links. Rebuild against the current edition and the original
+# ordered roster. A stale label or a different opponent must leave a gap.
+with tempfile.TemporaryDirectory() as temp:
+    from copy import deepcopy
+    from urllib.parse import urlencode
+    root=Path(temp)
+    entry=dict(source='https://entries.ticktocktennis.com/atp',sourceDate='2026-12-15',
+               checkedAt='2026-12-16T00:00:00Z',events=[['2026-12-21','itf',
+               {'name':'M15 Example - Claycourt','main':[[333,'Nicholas Smith','USA']]}]])
+    put('daily/entries',dict(snapshots=dict(men=entry)))
+    anchor=dict(day='2026-12-01',id='te-123',opponent='older',listingEvent='Old',historyEvent='Old Event')
+    athlete=dict(slug='smith',archiveId=5,name='Nick Smith',country='US',nation='USA',
+                 registration='Nicholas Smith',schedule='N. Smith',listing='Nicholas Smith',anchor=anchor)
+    rule=dict(week='2026-12-21',event='M15 Example',edition='3',draw='singles',tournament='77',
+              participant='1234',players=[athlete])
+    person=dict(id=5,name='Nick Smith',gender='men',birthDate='1996-04-23',country='US',
+                url='https://www.tennisexplorer.com/player/smith/')
+    put('daily/dates/'+anchor['day'],dict(date=anchor['day'],players={'player/smith':person,
+        'player/older':dict(name='Peter Older')},events={'event':dict(title='Old Event')},
+        matches=[['te-123','15:00','event','player/older','player/smith','completed',1,'',None,None,'singles',
+                  None,None,None,None,'men']]))
+    put('tennis-net/history-s',{'smith':{'/match-detail/?id=123':dict(date=anchor['day'],draw='singles',
+        event='Old Event',a='Older P.',b='Smith N.')}})
+    def offer(d,i,opponent,title):
+        start=d+'T08:00:00Z'
+        return dict(id=f'mo-tennis-{i}-aabb',date=d,sourceMatchId=str(i),source='https://moviodds.com/odds?sport=tennis',
+                    checkedAt=start,time='15:00',start=start,competition=title,a='Nicholas Smith',b=opponent,
+                    provider='MoviOdds',supplemental=True,
+                    sourceSignature=dict(home='Nicholas Smith',away=opponent,league=title,kickoffUtc=start))
+    boards={anchor['day']:{'moviodds-daily':{'matches':[offer(anchor['day'],1,'Peter Older','Old')]}}}
+    directory=dict(fixtures={},sourceMembers={},byId={'smith':'men'},byName={})
+    for n,family in enumerate(['Brown','Gold','Green','Black'],22):
+        d=f'2026-12-{n}'
+        event='Example 3 ITF'
+        tournament='/live-tournament/?'+urlencode(dict(key=77,tour='atp-men',name=event))
+        source='https://tennisexplorer.net/live-match-detail/?'+urlencode(dict(id=n,p1=1234,p2=n,dt=d,tname=event,turl=tournament))
+        base=dict(date=d,start=d+'T06:00:00Z',time='13:00',a='N. Smith',b='J. '+family,
+                  gender='men',checkedAt=d+'T09:00:00Z')
+        m=dict(base,provider='LiveTennisAPI',competition='M15 Example 3',id='lta-tennis-'+str(n),
+               isQualifying=False,roundCode='SF' if n==25 else 'QF')
+        raw=dict(base,id='net-'+str(n),draw='singles',title=event,source=source,tournament=tournament,
+                 playerIds=[None,family.lower()],final={'winnerSide':1} if n<25 else None)
+        listing=offer(d,n,'James '+family,'M15 Example')
+        boards[d]={'live-tennis-daily':{'matches':[m]},'moviodds-daily':{'matches':[listing]},'tennis-net':{'matches':[raw]}}
+        for field,r in [('fixtures',m),('sourceMembers',listing)]:
+            directory[field][d+'|'+r['id']]=dict(date=d,title=r['competition'],gender='men',
+                a=r['a'],b=r['b'],start=r['start'],ids=[None,family.lower()])
+    def replay(docs=boards,person_record=person,config=rule,idx=directory,as_of=d):
+        return profiles['reviewed_profile_links'](root,docs,idx,{'smith':person_record},as_of,[config])
+    before=deepcopy(directory)
+    links,byathlete=replay()
+    assert len(links)==len(byathlete['smith'])==2 and directory==before
+    assert all(v['ids']==['smith',None] for v in links.values())
+    assert all(v['profileOnly'] and 'score' not in v and 'winner' not in v for v in byathlete['smith'])
+    check=profiles['daily_profile_check']([m,listing],dict(directory,reviewedMembers=links))
+    assert (check['linked'],check['positions'],check['reviewed'])==(4,4,2)
+    assert len(profiles['daily_profile_check']([m,listing],dict(directory,reviewedMembers={}))['missing'])==2
+    assert profiles['daily_profile_check']([m,m],directory)['excluded']==2
+    assert not replay(as_of='2026-12-22')[0]
+    for patch in [dict(birthDate='1996-04-24'),dict(country='GB'),dict(gender='women'),dict(countryConflict=True)]:
+        assert not replay(person_record=dict(person,**patch))[0]
+    for patch in [dict(week='2026-12-28'),dict(edition='4'),dict(tournament='76'),dict(participant='1235')]:
+        assert not replay(config=dict(rule,**patch))[0]
+    for source,patch in [('tennis-net',dict(a='J. Black',b='N. Smith')),('tennis-net',dict(notice='cancelled')),
+                         ('live-tennis-daily',dict(gender='women')),('moviodds-daily',dict(sourceSignature={})),
+                         ('moviodds-daily',dict(competition='M25 Example'))]:
+        docs=deepcopy(boards)
+        docs[d][source]['matches'][0].update(patch)
+        assert not replay(docs)[0]
+    clash=deepcopy(directory)
+    clash['sourceMembers'][d+'|'+listing['id']]['ids'][1]='different-person'
+    assert not replay(idx=clash)[0]
+    assert not profiles['reviewed_profile_links'](root,boards,directory,{'smith':person},d,[rule,rule])[0]
+    bad=deepcopy(boards)
+    bad['2026-12-23']['tennis-net']['matches'][0]['final']['winnerSide']=2
+    assert not replay(bad)[0]
+    conflict=deepcopy(boards)
+    conflict[d]['moviodds-daily']['matches'].append(listing)
+    assert not replay(conflict)[0]
+    print('PASS scoped alias, registration and history, three prior wins, side, provider, country, date, duplicates, daily checks')
