@@ -532,6 +532,10 @@ def build(public, today, *, stage=False, extra_board=None):
 
     # Only complete dated archives are valid fallback profile pages. Never
     # project a previous rank onto this week's fixture.
+    # Publish the verified file inventory with the same snapshot as the
+    # profile bindings. Partial WTA observations never populate a full draw.
+    catalog = dict(publications={tour+'-'+draw: [] for tour in TOURS for draw in ('singles','doubles')},
+                   official={'women-singles': [], 'women-doubles': []})
     ranking = public / 'daily/rankings'
     for tour in TOURS:
         for draw in ('singles', 'doubles'):
@@ -545,6 +549,7 @@ def build(public, today, *, stage=False, extra_board=None):
                         and doc.get('gender') == tour and doc.get('discipline') == draw
                         and source.startswith('https://www.tennisexplorer.com/ranking/')
                         and parse_qs(urlsplit(source).query).get('date') == [week]):
+                    catalog['publications'][tour+'-'+draw].append(week)
                     for url, p in doc['players'].items():
                         add(url, p, tour, week)
                         if match := PLAYER.fullmatch(url):
@@ -555,7 +560,7 @@ def build(public, today, *, stage=False, extra_board=None):
     by_id = {slug: next(iter(tours[slug]), '') if len(tours[slug]) <= 1 else None
              for slug in sorted(saved | weeks.keys())}
     by_name = {key: next(iter(ids)) if len(ids) == 1 else None for key, ids in names.items()}
-    result = dict(byId=by_id, byName=by_name,
+    result = dict(byId=by_id, byName=by_name, rankCatalog=catalog,
                   weeks={k: v for k, v in weeks.items() if k not in saved})
     # The weekly job maps WTA IDs after verifying the full name and birth date.
     for draw in ('singles', 'doubles'):
@@ -566,6 +571,8 @@ def build(public, today, *, stage=False, extra_board=None):
                     or doc.get('positiveOnly') is not True or doc.get('complete') is not False
                     or not doc.get('source', '').startswith('https://api.wtatennis.com/tennis/players/ranked?')):
                 continue
+            if doc['date'] <= today:
+                catalog['official']['women-'+draw].append(doc['date'])
             for url, p in doc.get('players', {}).items():
                 match = PLAYER.fullmatch(url)
                 if (match and by_id.get(match[1]) == 'women' and type(p.get('officialId')) is int

@@ -278,3 +278,20 @@ with tempfile.TemporaryDirectory() as temp:
     put('daily/entry-ranks',dict(schema=1,lists=dict(women=updated)))
     assert not check(ix(root),live,names)
 print('PASS retained entry ranks, order, publication scope, later withdrawals and unknown identity')
+
+with tempfile.TemporaryDirectory() as temp:
+    root=Path(temp)
+    put('careers/index',{'players':{}})
+    pub=dict(date='2026-12-14',gender='men',discipline='singles',complete=True,players={},
+             source='https://www.tennisexplorer.com/ranking/atp/?date=2026-12-14')
+    put('daily/rankings/2026-12-14-men-singles',pub)
+    put('daily/rankings/2026-12-14-men-doubles',pub)  # mismatched draw
+    partial=dict(date='2026-12-21',gender='women',discipline='doubles',provider='WTA Official',
+                 positiveOnly=True,complete=False,source='https://api.wtatennis.com/tennis/players/ranked?type=rankDoubles')
+    put('official-ranking-history/2026-12-21-women-doubles',partial)
+    put('official-ranking-history/2026-12-28-women-doubles',dict(partial,date='2026-12-28'))
+    catalog=profiles['build'](root,day)['rankCatalog']
+    assert catalog['publications']=={'men-singles':['2026-12-14'],'men-doubles':[],
+                                     'women-singles':[],'women-doubles':[]}
+    assert catalog['official']=={'women-singles':[],'women-doubles':['2026-12-21']}
+print('PASS: verified publication inventory excludes future and mismatched draws')

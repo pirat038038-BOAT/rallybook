@@ -974,18 +974,23 @@ function supplementRead(path,request){
  const result=Promise.resolve().then(request).catch(()=>{supplementRequests.delete(path);return null});
  supplementRequests.set(path,result);return result;
 }
-async function supplementRankReads(week,date){
+async function supplementRankReads(week,date,catalog=index?.tennisProfiles?.rankCatalog){
  const types=supplementGender.flatMap(g=>['singles','doubles'].map(d=>g+'-'+d));
+ // Older releases have no catalog. Preserve their direct reads if the
+ // catalog is absent or incomplete, including during a rolling deployment.
+ const known=types.every(t=>Array.isArray(catalog?.publications?.[t])&&
+  (!t.startsWith('women-')||Array.isArray(catalog?.official?.[t])));
  const read=async day=>Object.fromEntries(await Promise.all(types.map(async type=>{
   const path='daily/rankings/'+day+'-'+type+'.json.gz';
-  const retained=await supplementRead(path,()=>get(path));
-  if(retained||day!==week||!type.startsWith('women-'))return [type,retained];
+  const retained=known&&!catalog.publications[type].includes(day)?null:await supplementRead(path,()=>get(path));
+  if(retained||day!==week||!type.startsWith('women-')||
+    (known&&!catalog.official[type].includes(day)))return [type,retained];
   const official='official-ranking-history/'+day+'-'+type+'.json.gz';
   return [type,await supplementRead(official,()=>get(official))];
  })));
  const publications=await read(week);
  if(types.every(type=>publications[type]?.complete===true)||date<TODAY)return {publications};
- const idx=await supplementRead('daily/rankings/index.json',()=>get('daily/rankings/index.json'));
+ const idx=known?catalog:await supplementRead('daily/rankings/index.json',()=>get('daily/rankings/index.json'));
  const latest=(idx?.publications?.[types[0]]||[]).filter(d=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(d)&&
   d<week&&Date.parse(week)-Date.parse(d)<=56*86400000&&types.every(t=>idx.publications[t]?.includes(d))).sort().at(-1);
  return {publications,older:latest?{week:latest,publications:await read(latest)}:null};
@@ -2534,11 +2539,15 @@ const DAILY_AUTO_REFRESH_MS=120000;
 let refreshingDaily=false,lastDailyAutoCheck=null;
 function dailyAutoRefreshDue(now,last){return last===null||now<last||now-last>=DAILY_AUTO_REFRESH_MS}
 async function refreshDailyAssets(now=Date.now()){
- if(document.hidden||value('section-select')!=='daily'||refreshingDaily)return;
+ if(document.hidden||value('section-select')!=='daily')return;
  const rollover=dailyRolloverDue(now);
+ if(refreshingDaily||$('daily-results')?.dataset.dailyLoadComplete==='false'){
+  // A pre-midnight request may still be waiting. Supersede it only when
+  // following Today. The render sequence discards its late response.
+  if(rollover&&index)return selectDailyDate(bangkokDay(now),true);
+  return;
+ }
  if(!rollover&&!dailyAutoRefreshDue(now,lastDailyAutoCheck))return;
- // Never replace an in-flight initial/date selection load with a competing background render.
- if($('daily-results')?.dataset.dailyLoadComplete==='false')return;
  const seq=renderSeq;
  refreshingDaily=true;lastDailyAutoCheck=now;TODAY=bangkokDay(now);
  try{
