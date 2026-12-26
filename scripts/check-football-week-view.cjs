@@ -44,3 +44,8 @@ assert.equal(S.metrics(rows,'volleyball').other,5);
 const strip=S.dateStrip({dates:{'2026-12-26':{matches:8},'2027-01-02':{matches:46},'2027-01-03':{matches:17}}},original.date,'football');
 assert.match(strip,/2027-01-02/);assert.doesNotMatch(strip,/2027-01-03/);
 console.log('PASS: football peer review, no field transfers, Bangkok week rollover, stale states and filters');
+const receipt={state:'recovered',updated:2,added:1,retained:5,observedAt:original.checkedAt};
+const doc={matches:rows,attemptedAt:original.checkedAt,hourlyRecovery:receipt};
+assert.match(S.footballUpdateText(doc),/อัปเดต 2 · เพิ่ม 1 · คงข้อมูลเดิม 5/);
+assert.doesNotMatch(S.footballUpdateText({...doc,matches:[a]}),/อัปเดต/);
+assert.doesNotMatch(S.footballUpdateText({...doc,attemptedAt:final.checkedAt}),/อัปเดต/);
