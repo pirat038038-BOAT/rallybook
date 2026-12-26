@@ -297,6 +297,11 @@ def main():
  names.update(n for n in files if n.endswith('/'+today+'.json.gz') and n.startswith(('daily/dates/','sports-daily/','sports-extra/','odds-history/','markets/dates/','moviodds-daily/')))
  priority_sports=('football','basketball','volleyball','badminton')
  names.add('sports-daily/priority-odds-health.json')
+ for offset in range(8):
+  day=(dt.date.fromisoformat(today)+dt.timedelta(days=offset)).isoformat()
+  for folder in ('sports-daily/football','sports-detail/football/form'):
+   name=f'{folder}/{day}.json.gz'
+   if name in files:names.add(name)
  names.update(f'sports-daily/{sport}/{tomorrow}.json.gz' for sport in priority_sports)
  names.update(f'{folder}/{sport}/{tomorrow}.json.gz' for folder in ('moviodds-daily','odds-history') for sport in (*priority_sports,'tennis'))
  if recovery_path in files:

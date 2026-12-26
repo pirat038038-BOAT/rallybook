@@ -43,6 +43,7 @@ FIXTURE_HOSTS = {
 BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
 BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
 SPORT_CONTEXT = runpy.run_path(str(ROOT/'scripts/sports-context.py'))
+FOOTBALL_RULES = runpy.run_path(str(ROOT/'scripts/football-daily-field-recovery.py'))
 PRIOR_FORM = runpy.run_path(str(ROOT/'scripts/prepare-independent.py'))['prior_form']
 PREVIOUS_RANKS = runpy.run_path(str(ROOT/'scripts/team-match-form.py'))['previous_ranks']
 RESULTS = runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
@@ -89,6 +90,118 @@ def receipt(report, day):
     if type(count) is not int or count < 0:
         return None
     return report['provider'], count
+
+
+def football_source(report, day, stamp):
+    """Bind an upcoming receipt to the exact football board collected in this run."""
+    if (report.get('date') != day or report.get('retainedObservation')
+            or report.get('scope', 'board') != 'board' or report.get('checkedAt', stamp) != stamp):
+        return False
+    provider = report.get('provider')
+    if provider == 'ESPN':
+        expected = ('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard'
+                    '?dates=' + day.replace('-', '') + '&limit=1000')
+        if report.get('feed') != 'soccer/all' or report.get('source') != expected:
+            return False
+        if report.get('status') == 'failed':
+            return True
+        starts = report.get('eventStarts')
+        # Duplicate IDs collapse in the collector's map, invalidating the count.
+        return (report.get('checkedAt') == stamp and isinstance(starts, dict)
+                and type(report.get('accepted')) is int and len(starts) == report['accepted'])
+    if provider == 'Scores24':
+        return report.get('source') == 'https://scores24.live/en/soccer/' + day
+    return provider == 'Betapilive' and report.get('source') == 'https://stats.betapilive.com/football/' + day
+
+
+def football_reports(meta, day, stamp):
+    """Preserve the original scoreboard date when a kickoff crosses Bangkok midnight."""
+    previous = (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+    reports = []
+    for r in meta.get('sources', []):
+        if not isinstance(r, dict):
+            continue
+        if football_source(r, day, stamp):
+            reports.append(r)
+        elif (r.get('provider') == 'ESPN' and football_source(r, previous, stamp)
+              and r.get('status') in ('ok', 'partial')):
+            starts = {mid: value for mid, value in r['eventStarts'].items()
+                      if (kick := instant(value)) and kick.astimezone(TZ).date().isoformat() == day}
+            if starts:
+                reports.append(dict(provider='ESPN', feed='soccer/all', source=r['source'],
+                                    date=day, sourceBoardDate=previous, checkedAt=stamp,
+                                    status='partial', accepted=len(starts), eventStarts=starts))
+    return reports
+
+
+def football_rotation(meta, saved, today, now):
+    """Keep a single verified ESPN attempt, even when it yielded no publishable fixtures."""
+    slot = meta.get('rotatingUpcomingBoard')
+    stamp = meta.get('lastAttemptAt')
+    if (not isinstance(slot, dict) or slot.get('policy') != 'one_existing_espn_scoreboard_slot'
+            or slot.get('horizonDays') != 120 or not PLAN['recent'](stamp, now)):
+        return None
+    day = slot.get('date')
+    try:
+        offset = (dt.date.fromisoformat(day) - today).days
+    except (TypeError, ValueError):
+        return None
+    if not 2 <= offset <= 120 or day != (today + dt.timedelta(days=offset)).isoformat():
+        return None
+    reports = [r for r in meta.get('sources', []) if isinstance(r, dict)
+               and r.get('provider') == 'ESPN' and r.get('date') == day]
+    observations = meta.get('upcomingEspnObservations')
+    entry = observations.get(day) if isinstance(observations, dict) else None
+    if (len(reports) != 1 or not football_source(reports[0], day, stamp)
+            or not isinstance(entry, dict) or entry.get('attemptedAt') != stamp
+            or entry.get('sampledHorizonDays') != offset or entry.get('status') != reports[0].get('status')):
+        return None
+    source = reports[0]
+    status = source.get('status')
+    if status not in ('ok', 'partial', 'failed'):
+        return None
+    previous = saved.get('upcomingEspnObservations') or {}
+    prior = previous.get(day, {}) if isinstance(previous, dict) else {}
+    if not isinstance(prior, dict):
+        return None
+    last = instant(prior.get('attemptedAt'))
+    if last and last >= instant(stamp):
+        return None
+    observation = dict(prior, attemptedAt=stamp, sampledHorizonDays=offset, status=status)
+    if status != 'failed':
+        count = source.get('accepted')
+        if (type(count) is not int or count < 0 or entry.get('lastUsableAt') != stamp
+                or type(entry.get('lastAccepted')) is not int or entry['lastAccepted'] != count):
+            return None
+        observation.update(lastUsableAt=stamp, lastAccepted=count)
+    # Never import unverified observations for other dates from the candidate index.
+    dates = {(today + dt.timedelta(days=n)).isoformat() for n in range(2, 121)}
+    retained = {d: v for d, v in previous.items() if d in dates} if isinstance(previous, dict) else {}
+    saved['upcomingEspnObservations'] = {**retained, day: observation}
+    saved['rotatingUpcomingBoard'] = {k: slot[k] for k in ('date', 'horizonDays', 'policy')}
+    for key in ('missingBoardDemand', 'unresolvedSourceDemand'):
+        if type(slot.get(key)) is int and slot[key] >= 0:
+            saved['rotatingUpcomingBoard'][key] = slot[key]
+    return day
+
+
+def football_future_row(row, reports, stamp):
+    """Exclude stale rows carried in an otherwise fresh board and premature results."""
+    provider = row.get('provider')
+    if (row.get('status') not in ('scheduled', 'cancelled', 'postponed') or row.get('winner') is not None
+            or row.get('score') not in (None, [], [None, None])
+            or not row['id'].startswith(provider.lower() + '-football-')):
+        return False
+    if provider == 'Betapilive':
+        return any(isinstance(page, dict) and not page.get('retainedObservation')
+                   and page.get('checkedAt') == row.get('checkedAt') and instant(row['checkedAt']) >= instant(stamp)
+                   for r in reports if r['provider'] == provider for page in r.get('pageProofs', []))
+    if provider == 'ESPN':
+        starts = [r['eventStarts'][row['id']] for r in reports
+                  if r['provider'] == provider and row['id'] in r['eventStarts']]
+        if starts != [row['start']] or not re.fullmatch(r'espn-football-[1-9][0-9]*', row['id']):
+            return False
+    return row.get('checkedAt') == stamp
 
 
 def badminton_board_receipt(report, day, now):
@@ -295,6 +408,9 @@ def fill_football_metadata(old, new, result):
     if not isinstance(stored,dict) or stored and any(stored.get(k)!=meta.get(k) for k in
             ('eventId','source','teamIds','provider','start','homeAwayVerified')):
         return
+    if (old.get('kickoffConfirmed') is None and new.get('kickoffConfirmed') is True
+            and instant(new['start']) and instant(new['start']).astimezone(TZ).strftime('%H:%M') == new.get('time')):
+        result['kickoffConfirmed'] = True
     merged = dict(stored or {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start','homeAwayVerified')})
     proof = {k:meta[k] for k in ('provider','source','checkedAt','teamIds','eventId','start')}
     for field in ('attendance','neutralSite','officials','lineups','events','regulationHalves','venue'):
@@ -308,14 +424,54 @@ def fill_football_metadata(old, new, result):
                     or [sum(score_pair(s)) for s in scores]!=score_pair(new.get('score'))):
                 continue
         merged[field] = value
+        if field == 'regulationHalves':
+            merged['regulationHalvesCheckedAt'] = meta['checkedAt']
+            merged['regulationHalvesSource'] = meta['source']
         result['fieldEvidence'] = {**result.get('fieldEvidence',{}), 'matchMetadata.'+field:proof}
     result['matchMetadata'] = merged
 
 
+def complete_football_scope(old, new):
+    """Reproduce missing classification from the same ordered native fixture."""
+    changed = [k for k in ('gender', 'discipline') if old.get(k) != new.get(k)]
+    if not changed:
+        return old
+    if (any(old.get(k) not in (None, '') or not new.get(k) for k in changed)
+            or old.get('source') != new.get('source') or not instant(new.get('checkedAt'))
+            or any(r.get('supplemental') or r.get('genderConflict') or r.get('disciplineConflict')
+                   or r.get('sourceConflicts') or r.get('kickoffConfirmed') is False
+                   or not isinstance(r.get('fieldEvidence', {}), dict)
+                   or any(not isinstance(p, dict) or p.get('mappingConflict') for p in r.get('alsoReportedBy') or [])
+                   for r in (old, new))):
+        return None
+    probe = dict(new, fieldEvidence={})
+    for key in changed:
+        probe.pop(key)
+    FOOTBALL_RULES['recover_verified_competition_type'](probe, instant(new['checkedAt']))
+    evidence = dict(old.get('fieldEvidence', {}))
+    for key in changed:
+        proof = probe['fieldEvidence'].get(key)
+        if (not proof or new.get('fieldEvidence', {}).get(key) != proof
+                or probe.get(key) != new[key] or key in evidence):
+            return None
+        evidence[key] = proof
+    result = {**old, **{k:new[k] for k in changed}, 'fieldEvidence':evidence}
+    if ('gender' in changed and new['provider'] == 'ESPN' and not old.get('sourceContexts')
+            and new.get('sourceContexts')):
+        result['sourceContexts'] = new['sourceContexts']
+    return result
+
+
 def integrate(old, new, sport=None):
     """Keep retained values. Observe an exact fixture and verified forward result."""
-    scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'gender', 'discipline', 'competition')
+    scope = ('id', 'date', 'provider', 'aId', 'bId', 'a', 'b', 'start', 'competition')
     if any(old.get(key) != new.get(key) for key in scope):
+        return None
+    if sport == 'football':
+        old = complete_football_scope(old, new)
+        if old is None:
+            return None
+    elif any(old.get(key) != new.get(key) for key in ('gender', 'discipline')):
         return None
     def contexts(row):
         return {c['tableKey'] for c in (row.get('sourceContexts') or []) if isinstance(c,dict)
@@ -379,6 +535,13 @@ def integrate(old, new, sport=None):
         old_score, new_score = score_pair(old.get('score')), score_pair(new.get('score'))
         if new_score is not None and (old_score is None or all(a <= b for a, b in zip(old_score, new_score))):
             result['score'] = new['score']
+    elif (sport == 'football' and old_status in ('scheduled','unconfirmed')
+          and new_status in ('postponed','cancelled')):
+        if (old.get('source') != new.get('source') or old.get('supplemental') or new.get('supplemental')
+                or any(r.get('score') not in (None, [], [None,None]) or r.get('winner') is not None
+                       for r in (old, new))):
+            return None
+        result.update(status=new_status, statusDetail=new.get('statusDetail') or new_status)
     elif old_status == 'unconfirmed' and new_status == 'scheduled':
         result['status'] = 'scheduled'
     return result
@@ -405,6 +568,16 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             candidate.get('connectionStatus') not in ('ok', 'partial')):
         raise ValueError('inconsistent_or_stale_board')
     reports = [r for r in meta.get('sources', []) if isinstance(r, dict) and r.get('date') == day]
+    future = sport == 'football' and day >= (now.astimezone(TZ).date() + dt.timedelta(days=2)).isoformat()
+    if future:
+        if stamp != meta.get('lastAttemptAt'):
+            raise ValueError('stale_football_attempt')
+        reports = football_reports(meta, day, stamp)
+        if day > (now.astimezone(TZ).date() + dt.timedelta(days=7)).isoformat():
+            reports = [r for r in reports if r['provider'] == 'ESPN']
+    elif sport == 'football' and stamp == meta.get('lastAttemptAt'):
+        # The previous ESPN board sometimes carries all of today's early kickoffs.
+        reports.extend(r for r in football_reports(meta, day, stamp) if r.get('sourceBoardDate'))
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     if sport != 'basketball':
@@ -428,7 +601,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             proven_reports.append(reports[-1])
     else:
         approved = set()
-    verified_empty = not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
+    verified_empty = not future and not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
     if not providers and not verified_empty:
         raise ValueError('no_verified_source_for_day')
     lookup, detail = (history or {}).get('lookup'), (history or {}).get('matches')
@@ -451,7 +624,15 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                                     and r['eventProofs'].get(mid) == proof for r in proven_reports):
                 withheld += 1
                 continue
+        if sport == 'football' and not future and row.get('provider') == 'ESPN':
+            receipts = [r for r in proven_reports if r.get('provider') == 'ESPN' and 'eventStarts' in r]
+            if receipts and not any(r.get('checkedAt') == stamp == row.get('checkedAt')
+                                    and isinstance(r['eventStarts'], dict)
+                                    and r['eventStarts'].get(mid) == row.get('start') for r in receipts):
+                withheld += 1
+                continue
         if (not verified_row(row, sport, day, providers, now)
+                or future and not football_future_row(row, proven_reports, stamp)
                 or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)):
             withheld += 1
             continue
@@ -504,7 +685,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                             patch.update(start=result['start'], time=result.get('time'), kickoffConfirmed=True)
                         if patch:
                             advanced[mid] = {**target, **patch}
-            for field in ('time','country','round','season','venue','periodScores','halfScores','winner'):
+            for field in ('time','country','gender','discipline','round','season','venue','periodScores','halfScores','winner'):
                 if result.get(field) and result.get(field)!=prev.get(field):
                     recovered[field] = recovered.get(field,0)+1
             for field in result.get('fieldEvidence') or {}:
@@ -660,6 +841,7 @@ def recover_form(sport, doc, prior, history, previous, now):
 def bundle(read_old, read_new, now, outage, previous=None, order=None):
     today = now.astimezone(TZ).date()
     prior, candidate = load(read_old(INDEX)), load(read_new(INDEX))
+    sampled = None
     assets, status = {}, {'checkedAt': now.isoformat(), 'mode': 'independent_hourly_recovery',
                           'tennis': outage, 'sports': {}}
     for sport in SPORTS:
@@ -671,7 +853,18 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None):
         outcomes = status['sports'][sport] = {}
         days = [today.isoformat(), (today + dt.timedelta(days=1)).isoformat()]
         if sport == 'basketball':
-            days.extend(str(today + dt.timedelta(days=i)) for i in range(2, BASKETBALL_WINDOW['HORIZON'] + 1))
+            week = (str(today + dt.timedelta(days=i)) for i in range(2, BASKETBALL_WINDOW['HORIZON'] + 1))
+            days.extend(day for day in week if day in meta.get('dates', {}))
+        if sport == 'football':
+            # The collector already rotates a single ESPN request. Publish only
+            # the week dates it actually attempted plus its validated distant slot.
+            sampled = football_rotation(meta, new_meta, today, now)
+            stamp = meta.get('lastAttemptAt')
+            if PLAN['recent'](stamp, now):
+                week = [(today + dt.timedelta(days=n)).isoformat() for n in range(2, 8)]
+                days.extend(day for day in week if football_reports(meta, day, stamp))
+                if sampled and sampled not in days:
+                    days.append(sampled)
         yesterday = (today - dt.timedelta(days=1)).isoformat()
         if sport == 'badminton' and any(isinstance(r, dict) and r.get('provider') == 'Badminton API'
                                        and badminton_board_receipt(r, yesterday, now) for r in meta.get('sources', [])):
@@ -704,11 +897,17 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None):
             except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as error:
                 reason = str(error) if isinstance(error, ValueError) and re.fullmatch('[a-z_]+', str(error)) else 'invalid_or_missing_evidence'
                 outcomes[day] = {'state': 'retained', 'reason': reason}
+        if sport == 'football' and (sampled or any(v['state'] == 'recovered' and v['observedAt'] == stamp
+                                                  for v in outcomes.values())):
+            last = instant(old_meta.get('lastAttemptAt'))
+            if not last or last < instant(stamp):
+                new_meta['lastAttemptAt'] = stamp
         if new_meta != old_meta:
             prior['sports'][sport] = new_meta
         if history != initial_history:
             assets[history_path] = gzip.compress(encoded(history), mtime=0)
-    if assets:
+    # A failed rotating slot consumes its turn without changing any fixture clock.
+    if assets or sampled:
         assets[INDEX] = encoded(prior)
         assets[HEALTH] = encoded(status)
     return assets, status

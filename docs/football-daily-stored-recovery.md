@@ -20,3 +20,34 @@ Round/competition aliases apply only with matching native identity.
 Prices use the existing archive bridges, import missing cells only, retain
 source times, and do not populate a market if no validated records exist.
 The audit separates saved from stage-verified recent A/X/B odds.
+
+## Football Daily วันนี้และอีก 7 วันตามเวลาไทย
+
+ตารางยังใช้ 25 คอลัมน์เดิมของ `dist/sports-daily.js` วันที่ยึดตามเวลาเริ่มแข่งใน `Asia/Bangkok` รอบรายชั่วโมงยังให้ความสำคัญกับวันนี้และพรุ่งนี้ จากนั้นหมุนเวียนตรวจโปรแกรมล่วงหน้าด้วยคำขอ ESPN ที่มีอยู่เดิม วันที่ 2–7 จึงอาจมีเวลาตรวจต่างกัน ถ้ามีคู่เตะหลังเที่ยงคืนไทยในหน้าวันก่อนหน้า ต้องตรวจรหัสการแข่งขันและเวลาเตะที่ ESPN ส่งกลับก่อนนำมาใช้
+
+* `hourly-sport-recovery.py` รับวันล่วงหน้าที่มีหลักฐานจากรอบนั้น รวมถึงวันไกลที่ตัวเก็บข้อมูลเดิมเลือกเป็นครั้งคราว เก็บข้อมูลเดิมเมื่อแหล่งล้มเหลว และแยกเวลาพยายามดึงจากเวลาที่พบข้อมูลจริง
+* `enrich-football-week.py` ทำงานในขั้นตอนอัปเดตราคาที่อ่านข้อมูลหลังเก็บโปรแกรม ใช้ตารางคะแนน ESPN และคลังเดิมเพื่อเติมอันดับและสถิติของทั้งสองฝั่งเมื่อจับคู่ทีม ลีก ฤดูกาล และเวลาตรวจได้ สถิติก่อนแข่งแยกจากสถิติฤดูกาล ผลครึ่งเวลาต้องตรงกับผลรวมที่ยืนยันแล้ว
+* ใช้ LiveScore เฉพาะเลขนัดในลีกที่ตรวจสอบแล้ว ต้องตรงทั้งประเทศ ลีก ทีมเหย้าและเยือนตามลำดับ เวลาเตะ และสถานะ เก็บหลักฐานใน `fieldEvidence.round` ข้อมูลนี้ไม่ใช้สร้างคู่ ราคา หรือผลแข่งขัน
+* แต่ละรอบขอข้อมูลส่วนเพิ่มสูงสุด 12 ตารางลีกและ 8 หน้ารายวันจากแหล่งสาธารณะ เริ่มคำขอตารางภายใน 45 วินาทีและคำขอรอบแข่งขันภายใน 60 วินาที ใช้แคชและช่วงพักของตัวดึงข้อมูลเดิม ไม่ต้องใช้กุญแจใหม่
+* `project-priority-daily-odds.py` ตรวจราคาที่เก็บไว้ถึงวันที่ 7 สำหรับฟุตบอล กีฬาอื่นยังใช้วันนี้กับพรุ่งนี้ ราคาเก่าคงเวลาต้นทางและต้องแยกจากราคาที่เพิ่งตรวจ
+* `football-daily-90-demand.py` แสดงจำนวนที่มีและยังขาดในแต่ละวัน ไม่ถือว่าช่องที่ยังไม่ถึงเวลาใช้งานหรือ AI ที่ยังไม่ได้วัดผ่านเกณฑ์
+
+### ตรวจสอบในเครื่อง
+
+ใช้ Python 3.11 ขึ้นไปที่โฟลเดอร์หลักของโครงการ และติดตั้ง lxml เมื่อต้องการดึงจากภายนอก
+
+```sh
+python3 scripts/check-hourly-sport-recovery.py
+python3 scripts/check-football-week-standings.py
+python3 scripts/check-football-week-rounds.py
+python3 scripts/check-enrich-football-week.py
+python3 scripts/project-priority-daily-odds.py --self-test
+python3 scripts/enrich-football-week.py
+python3 scripts/enrich-football-week.py --fetch
+python3 scripts/project-priority-daily-odds.py --dry-run
+python3 scripts/football-daily-90-demand.py
+```
+
+หากต้องการบันทึกลงสำเนาโปรเจกต์ให้ใช้ `python3 scripts/enrich-football-week.py --fetch --write` ร่วมกับ `python3 scripts/project-priority-daily-odds.py` คำสั่งหลังประมวลผลราคาให้กีฬาที่รองรับทั้งหมดตามช่วงวันของแต่ละกีฬา การทดสอบที่ใช้ `--fetch` อาจบันทึกแคชและช่วงพักเมื่อผู้ให้บริการจำกัดจำนวนคำขอ
+
+รายงาน `gains` นับค่าที่เพิ่มในข้อมูลหลักของแต่ละวัน แยกจำนวนครั้งที่ใช้สถิติย้อนหลังไว้ใน `form` ส่วนการแสดงผลบนหน้าเว็บอาจมีข้อมูลเสริมจากแหล่งอื่น ตัวเลขจึงอาจต่างกัน
