@@ -10,6 +10,9 @@ on:
       - "scripts/check-badminton-ranking-center.py"
       - "scripts/build-badminton-ranking-center.py"
       - "scripts/fetch-badminton-ranking-feed.py"
+      - "scripts/fetch-badminton-order-feed.py"
+      - "scripts/check-badminton-order-feed.py"
+      - ".github/workflows/hourly-tennis-data.yml"
       - "scripts/check-badminton-ranking-feed.py"
       - "scripts/badminton-ranking.py"
       - "scripts/check-badminton-ranking.py"
@@ -37,6 +40,7 @@ jobs:
       - run: python scripts/check-badminton-ranking.py
       - run: python scripts/check-badminton-ranking-center.py
       - run: python scripts/check-badminton-ranking-feed.py
+      - run: python scripts/check-badminton-order-feed.py
       - run: node scripts/check-badminton-ranking-center.cjs
       - run: python -m py_compile scripts/build-badmintok-private-library.py
       - run: node --check dist/badmintok-private-library.js
@@ -44,3 +48,4 @@ jobs:
       - run: python scripts/check-badminton-data-quality.py
       - run: node scripts/check-sports-daily.cjs
       - run: node scripts/check-daily-export.cjs
+
