@@ -1,0 +1,27 @@
+#rbImport {display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:10px 0 16px;min-width:0;color:#183b37;font-size:14px}
+#rbImport:empty {display:none}
+#rbImport * {box-sizing:border-box}
+#rbImport details {border:1px solid #c9dcd5;border-radius:10px;min-width:0;max-width:100%;background:white}
+#rbImport details[open] {flex-basis:100%;padding:0 14px 12px}
+#rbImport summary {cursor:pointer;padding:10px 14px;color:#0c695f;font-weight:650}
+#rbImport details[open] summary {padding-inline:0}
+#rbImport .rbc-row {display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:8px 0 2px}
+#rbImport label {display:grid;gap:4px;min-width:0;max-width:100%;font-size:14px}
+#rbImport :is(select,input,button) {font:inherit;min-height:40px;max-width:100%;width:auto;margin:0;background:white;border:1px solid #b6cdc7;border-radius:7px;color:#195c53;padding:7px 12px}
+#rbImport button {cursor:pointer;font-weight:600}
+#rbImport button:disabled {opacity:.6;cursor:wait}
+#rbImport :is(#rbCsvConfirm,#rbCsvPreview) {color:white;background:#0c695f;border-color:#0c695f}
+#rbImport :focus-visible {outline:3px solid #c88b17;outline-offset:2px}
+#rbImport p {margin:8px 0;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+#rbImport .rbc-error {color:#aa2d18}
+#rbImport dialog {color:inherit;border:none;background:white;border-radius:14px;width:min(960px,95vw);max-height:92vh;padding:20px}
+#rbImport dialog::backdrop {background:#122c3280}
+#rbImport dialog h2 {font-size:19px;margin:0}
+#rbImport dialog .rbc-row {justify-content:flex-end}
+#rbImport #rbCsvSummary {max-height:48vh;overflow:auto}
+#rbImport .rbc-scroll {overflow:auto}
+#rbImport table {border-collapse:collapse;min-width:0;width:100%;font-variant-numeric:tabular-nums;font-size:13px}
+#rbImport :is(td,th) {padding:7px 10px;white-space:nowrap;text-align:right;border-bottom:1px solid #dde9e5}
+#rbImport :is(td,th):first-child {text-align:left}
+#rbImport th {background:#eaf4ee}
+#rbImport #rbCsvSummary td:last-child {white-space:pre-wrap;overflow-wrap:anywhere;min-width:96px}

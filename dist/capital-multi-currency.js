@@ -2,8 +2,8 @@
 // Manual multi-currency cash ledger. No currency trading or real transfers.
 const FX_CURRENCIES={THB:2,USD:2,EUR:2,JPY:0,CNY:2},FX_KINDS=["real","virtual"],FX_CAP=10000000000;
 const fxToday=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
-const fxDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
-const fxOwn=(o,k)=>Object.hasOwn(o,k),fxCopy=s=>JSON.parse(JSON.stringify(s)),fxBlank=()=>({version:1,accounts:[],tx:[],rates:[],nextId:1});
+const fxDate=d=>typeof d==="string"&&!d.startsWith("0000-")&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const fxOwn=(o,k)=>typeof k==="string"&&Object.hasOwn(o,k),fxCopy=s=>JSON.parse(JSON.stringify(s)),fxBlank=()=>({version:1,accounts:[],tx:[],rates:[],nextId:1});
 const fxAmount=n=>Number.isSafeInteger(n)&&n>=0&&n<=FX_CAP;
 function fxParse(s,c){if(!fxOwn(FX_CURRENCIES,c)||typeof s!=="string")return NaN;const d=FX_CURRENCIES[c],m=s.trim().match(/^(\d+)(?:\.(\d+))?$/);if(!m||(m[2]||"").length>d)return NaN;const n=Number(m[1])*10**d+Number((m[2]||"").padEnd(d,"0"));return fxAmount(n)?n:NaN}
 function fxRateParse(s){const m=String(s).trim().match(/^(\d+)(?:\.(\d{1,6}))?$/);if(!m)return NaN;const n=Number(m[1])*1e6+Number((m[2]||"").padEnd(6,"0"));return Number.isSafeInteger(n)&&n>0&&n<=1e12?n:NaN}

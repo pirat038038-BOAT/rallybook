@@ -3,7 +3,7 @@
 const MP_TYPES={bank:"ธนาคาร",cash:"เงินสด",reserve:"เงินสำรอง",other:"บัญชีทั่วไป",virtual:"บัญชีจำลอง"};
 const MP_MAX=100000000000,MP_LIMIT=10000;
 const mpDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
-const mpDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const mpDate=v=>typeof v==="string"&&!v.startsWith("0000-")&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const mpAmount=v=>Number.isSafeInteger(v)&&v>=0&&v<=MP_MAX;
 const mpCents=v=>/^\d+(?:\.\d{1,2})?$/.test(v.trim())?Math.round(Number(v)*100):NaN;
 const mpMoney=v=>v==null?"—":(v/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -22,7 +22,7 @@ function mpCompute(s,asOf=mpDay()){
 function mpValidate(s,now=mpDay()){
  if(!s||s.version!==1||!Array.isArray(s.accounts)||s.accounts.length>100||!Array.isArray(s.transactions)||s.transactions.length>MP_LIMIT||!Number.isSafeInteger(s.nextId)||s.nextId<1||s.nextId>1000000000)throw Error("โครงสร้างทะเบียนไม่ถูกต้อง");
  const map=new Map(),ids=new Set(),str=(v,n)=>typeof v==="string"&&v===v.trim()&&v.length<=n;
- for(const a of s.accounts){if(!a||typeof a.id!=="string"||!/^AC-[A-Z0-9_-]{1,24}$/.test(a.id)||map.has(a.id)||!str(a.name,100)||!a.name||!Object.hasOwn(MP_TYPES,a.type)||!mpDate(a.start)||a.start>now||!mpAmount(a.initial))throw Error("บัญชีไม่ถูกต้องหรือรหัสซ้ำ");map.set(a.id,a)}
+ for(const a of s.accounts){if(!a||typeof a.id!=="string"||!/^AC-[A-Z0-9_-]{1,24}$/.test(a.id)||map.has(a.id)||!str(a.name,100)||!a.name||typeof a.type!=="string"||!Object.hasOwn(MP_TYPES,a.type)||!mpDate(a.start)||a.start>now||!mpAmount(a.initial))throw Error("บัญชีไม่ถูกต้องหรือรหัสซ้ำ");map.set(a.id,a)}
  for(const t of s.transactions){const a=map.get(t?.account),b=map.get(t?.to);if(!t||!Number.isSafeInteger(t.id)||t.id<1||t.id>=s.nextId||ids.has(t.id)||!a||!mpDate(t.date)||t.date>now||t.date<a.start||!["in","out","transfer"].includes(t.type)||!mpAmount(t.amount)||t.amount===0||!mpAmount(t.fee)||!str(t.note,300)||t.type==="in"&&t.fee!==0||t.type!=="transfer"&&t.to!==""||t.type==="transfer"&&(!b||b.id===a.id||t.date<b.start||mpKind(a)!==mpKind(b)))throw Error("ธุรกรรมผิดหรือโอนข้ามเงินจริง/จำลอง");ids.add(t.id)}
 
  if(s.statements!==undefined){
