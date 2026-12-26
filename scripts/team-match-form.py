@@ -704,6 +704,9 @@ def build(sport, matches, daily_rows, keys, save, football_tables=None, basketba
                     old=json.loads(gzip.decompress(out.read_bytes()))
                     if isinstance(old,dict):saved=old
                 except (OSError,ValueError):pass
+                # The independent table pass is bound to the exact fixture again in the browser.
+                if isinstance(saved.get('footballTeamSeasons'),dict):
+                    doc['footballTeamSeasons']=saved['footballTeamSeasons']
                 old_matches=saved.get('matches')
                 if isinstance(old_matches,dict):
                     for mid,rec in records.items():retain_football_daily_form(rec,old_matches.get(mid),date,mid)

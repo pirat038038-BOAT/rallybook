@@ -59,7 +59,11 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
       - run: python3 scripts/check-hourly-sport-recovery.py
+      - run: python3 -m pip install --disable-pip-version-check lxml
       - run: python3 scripts/check-football-week-standings.py
+      - run: python3 scripts/check-football-week-league-source.py
+      - run: python3 scripts/check-football-week-previous.py
+      - run: python3 scripts/check-football-week-team-records.py
       - run: python3 scripts/check-football-week-rounds.py
       - run: python3 scripts/check-enrich-football-week.py
       - run: python3 scripts/check-football-week-overlay.py

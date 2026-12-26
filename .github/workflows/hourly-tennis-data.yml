@@ -571,6 +571,8 @@ jobs:
           fi
           python scripts/enrich-football-week.py --fetch --write
           python scripts/football-week-overlay.py --write
+          python scripts/football-week-team-records.py --fetch --write
+          if [[ -f data/football-week-team-attempts.json ]]; then git add -- data/football-week-team-attempts.json; fi
           git add -- dist/sports-detail/football/form data/sports-source-backoff.json
           python scripts/project-priority-daily-odds.py --self-test
           python scripts/project-priority-daily-odds.py

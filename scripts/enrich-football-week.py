@@ -29,7 +29,49 @@ TZ = AUDIT['TZ']
 INVALID = (HTTPException, OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, EOFError, zlib.error)
 
 
-def requested_tables(boards):
+def due_for_refresh(row, now):
+    """Only a complete, dated pre-kickoff board can replace a retained pair."""
+    pair = row.get('standings')
+    start = TABLES['instant'](row.get('start'))
+    if (row.get('provider') != 'ESPN' or row.get('status') != 'scheduled'
+            or not start or start <= now or row.get('kickoffConfirmed') is not True
+            or row.get('standingsEvidence') or not isinstance(pair, list) or len(pair) != 2):
+        return False
+    for standing in pair:
+        if not isinstance(standing, dict) or standing.get('provider') not in ('ESPN', 'Scores24'):
+            return False
+        checked = TABLES['instant'](standing.get('checkedAt'))
+        if not checked or checked.astimezone(TZ).date() >= now.astimezone(TZ).date():
+            return False
+    return True
+
+
+def refresh_pairs(rows, tables, day, now):
+    choices = TABLES['tables_by_title'](tables, dt.date.fromisoformat(day), now)
+    changed = 0
+    for row in rows:
+        if not due_for_refresh(row, now):
+            continue
+        proposal = dict(row, standings=[None, None])
+        code = TABLES['recover_pair'](proposal, choices.get(row['competition'], []), day, now)
+        if not code:
+            continue
+        pairs = list(zip(row['standings'], proposal['standings']))
+        if any(TABLES['instant'](new['checkedAt']).astimezone(TZ).date() != now.astimezone(TZ).date()
+               or new['checkedAt'] == old['checkedAt']
+               or (old['provider'] == 'ESPN' and (str(old.get('teamId')) != new['teamId']
+                   or old.get('seasonYear') != new['seasonYear']))
+               or any(isinstance(old.get(k), (int, float)) and old[k] > new[k]
+                      for k in ('played', 'wins', 'draws', 'losses'))
+               for old, new in pairs):
+            continue
+        row['standings'] = proposal['standings']
+        row['sourceContexts'] = proposal['sourceContexts']
+        changed += 1
+    return changed
+
+
+def requested_tables(boards, now=None):
     """Only query reviewed league codes on the fixed ESPN host."""
     jobs = Counter()
     for day, board in boards.items():
@@ -37,7 +79,7 @@ def requested_tables(boards):
         year = date.year if date.month >= 7 else date.year - 1
         for r in board['matches']:
             if (r.get('provider') != 'ESPN' or r.get('status') != 'scheduled'
-                    or r.get('standings') not in (None, [None, None])
+                    or (r.get('standings') not in (None, [None, None]) and not (now and due_for_refresh(r, now)))
                     or r.get('sourceConflicts') or r.get('supplemental')):
                 continue
             for code, titles in TABLES['TITLES'].items():
@@ -49,7 +91,7 @@ def requested_tables(boards):
 def fetch_sources(boards, fetch, parse_table, now):
     started = time.monotonic()
     tables, rounds, errors = [], {}, {}
-    for (code, year), _ in requested_tables(boards)[:12]:
+    for (code, year), _ in requested_tables(boards, now())[:12]:
         if time.monotonic() - started >= 45:
             errors['tables'] = 'deferred'
             break
@@ -183,6 +225,7 @@ def process(board, form, tables, retained, rounds, history, prior, recent, now):
     day = board['date']
     rows = board['matches']
     before = AUDIT['measure'](rows, form['matches'], day, now)['columns']
+    refreshed = refresh_pairs(rows, tables, day, now)
     paired = TABLES['apply'](rows, tables, day, now)
     # A fresh table that rejects this pair takes precedence over an older
     # snapshot of the same competition, even when the older names match.
@@ -200,7 +243,7 @@ def process(board, form, tables, retained, rounds, history, prior, recent, now):
              if v['available'] != before[k]['available']}
     if any(n < 0 for n in gains.values()):
         raise ValueError('Existing coverage regressed')
-    return dict(fixtures=len(rows), standings=paired, retainedStandings=archived, sameFixtureStandings=bridged,
+    return dict(fixtures=len(rows), refreshedPairs=refreshed, standings=paired, retainedStandings=archived, sameFixtureStandings=bridged,
                 metadata=metadata, rounds=round_report, form=form_report, gains=gains)
 
 

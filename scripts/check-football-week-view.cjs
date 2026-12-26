@@ -49,3 +49,44 @@ const doc={matches:rows,attemptedAt:original.checkedAt,hourlyRecovery:receipt};
 assert.match(S.footballUpdateText(doc),/อัปเดต 2 · เพิ่ม 1 · คงข้อมูลเดิม 5/);
 assert.doesNotMatch(S.footballUpdateText({...doc,matches:[a]}),/อัปเดต/);
 assert.doesNotMatch(S.footballUpdateText({...doc,attemptedAt:final.checkedAt}),/อัปเดต/);
+
+const fixture={...original,start:'2026-12-26T18:30:00+07:00',country:'England',competition:'England. National League North',
+ time:'18:30',a:'Alpha',b:'Brackley Town',discipline:'teams',standings:[null,null]};
+function sampleStanding(i,previous){
+ const year=previous?2025:2026,season=previous?'2025–26 National League':'2026–27 National League';
+ const source='https://en.wikipedia.org/wiki/'+encodeURIComponent(season.replaceAll(' ','_'));
+ const teamId=fixture[i?'b':'a'].replaceAll(' ','_')+'_F.C.';
+ const overall={rank:i+1,played:4,wins:3-i,draws:i,losses:1};
+ return {...overall,views:{overall},source,teamId,sourceTeamId:teamId,league:fixture.competition,scope:'North',
+  provider:'Wikipedia',license:'https://creativecommons.org/licenses/by-sa/4.0/',seasonYear:year,season,asOf:'2026-12-19',
+  basis:previous?'closed_same_league_verified_club_article':'reviewed_league_ordered_club_articles',checkedAt:fixture.checkedAt};
+}
+const pair=[sampleStanding(0,false),sampleStanding(1,false)];
+const observation={binding:{...fixture,sourceMatchId:null,gender:null},sourceTeamIds:pair.map(s=>s.teamId),source:pair[0].source,
+ asOf:pair[0].asOf,checkedAt:pair[0].checkedAt,standings:pair,previous:[sampleStanding(0,true),sampleStanding(1,true)]};
+const project=(row=fixture,obs=observation)=>S.footballTeamSeasons(row,{footballTeamSeasons:{[fixture.id]:obs}},now);
+const withStats=project();
+assert.equal(S.footballRecordCoverage([withStats]).flat().join(','),'1,1,1,1,1,1,1,1,1,1');
+assert.equal(S.rowCells(withStats,'football').length,25);
+assert.match(S.rowCells(withStats,'football').join(''),/Wikipedia contributors.*CC BY-SA 4.0/);
+assert.equal(S.footballRecordReport([withStats]).split('<b>1 / 1</b>').length,11);
+assert.deepEqual(fixture.standings,[null,null]);
+for(const change of [{start:'2026-12-26T19:00:00+07:00'},{aId:'other'},{b:'Other'},{competition:'Cup'},
+ {gender:'women'},{provider:'ESPN'},{kickoffConfirmed:false},{sourceConflicts:true}]){
+ const row={...fixture,...change};
+ assert.equal(project(row),row);
+}
+for(const change of [{sourceTeamIds:observation.sourceTeamIds.slice().reverse()},{standings:[pair[0],pair[0]]},
+ {standings:[{...pair[0],played:8},pair[1]]},{checkedAt:fixture.start},{asOf:'2026-12-30'}]){
+ assert.equal(project(fixture,{...observation,...change}),fixture);
+}
+const native={...fixture,provider:'ESPN',standings:pair};
+const adjacent={rank:2,basis:'closed_adjacent_espn_division',checkedAt:fixture.checkedAt,sourceMatchId:native.id,sourceTeamId:native.aId,
+ league:'English League Championship',season:'2025-26 English League Championship',country:'England',leagueSlug:'eng.2',
+ currentLeagueSlug:'eng.1',source:'https://site.api.espn.com/apis/v2/sports/soccer/eng.2/standings?season=2025&groups=50&limit=1000'};
+const withPrior=item=>S.footballTeamSeasons({...native,competition:'English Premier League',form:{start:native.start,
+ ids:[native.aId,native.bId],priorDivision:[item,null]}},{},now);
+assert.equal(withPrior(adjacent).form.previous[0],adjacent);
+assert.equal(withPrior({...adjacent,sourceTeamId:native.bId}).form.previous,undefined);
+assert.equal(withPrior({...adjacent,currentLeagueSlug:'eng.5'}).form.previous,undefined);
+console.log('PASS daily team records, 10 fields, 25 columns, attribution and ordered identity');
