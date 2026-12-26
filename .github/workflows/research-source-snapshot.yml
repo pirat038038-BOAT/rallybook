@@ -1,0 +1,31 @@
+name: Research source snapshot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research-source-snapshot
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/research_sources
+            dist/research-data
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -B scripts/research_sources/collector.py
+      - run: python -B -m unittest discover -s scripts/research_sources
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-data-for-review
+          path: dist/research-data/
+          retention-days: 7
+          if-no-files-found: error
