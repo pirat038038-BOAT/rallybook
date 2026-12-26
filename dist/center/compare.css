@@ -42,9 +42,9 @@
 .rb-compare .rc-value progress::-moz-progress-bar{background:var(--rc-series);border-radius:8px}
 .rb-compare td:first-child progress{transform:scaleX(-1)}
 .rb-compare td:last-child .rc-value{flex-direction:row-reverse}
-.rb-compare .rc-run{gap:4px}
+.rb-compare .rc-run{gap:4px;flex-wrap:wrap;max-height:156px;overflow-y:auto}
 .rb-compare .rc-run span,.rb-compare li b{border-radius:6px;font-weight:730;text-align:center;font-size:12px;line-height:22px;min-width:0}
-.rb-compare .rc-run span{width:22px}
+.rb-compare .rc-run span{width:22px;flex-shrink:0}
 .rb-compare .rc-W{color:#0d559f;background:#daefff}
 .rb-compare .rc-D{color:#805500;background:#fff0b6}
 .rb-compare .rc-L{color:#ac1759;background:#ffe3ef}

@@ -3,7 +3,7 @@
   const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   })[c])
-  const venues = {all:'ทุกสนาม',home:'เหย้า',away:'เยือน',neutral:'สนามกลาง'}
+  const venues = {all:'รวมทุกสนาม',home:'เหย้า',away:'เยือน',neutral:'สนามกลาง',unknown:'ไม่ระบุเหย้าเยือน'}
   const results = {W:'ชนะ',D:'เสมอ',L:'แพ้'}
   const units = {FB:'ประตู',BB:'แต้ม',VB:'เซต'}
   const dates = new Intl.DateTimeFormat('th-TH-u-ca-gregory',{
@@ -15,7 +15,7 @@
   }
   const pair = p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isInteger(n) && n >= 0)
   const has = (m,t) => m.home === t || m.away === t
-  const place = (m,t) => m.neutral ? 'neutral' : m.home === t ? 'home' : 'away'
+  const place = (m,t) => m.unverifiedSides ? 'unknown' : m.neutral ? 'neutral' : m.home === t ? 'home' : 'away'
   const won = m => Number(m.diff > 0)
   const tied = m => Number(m.diff === 0)
   const sum = (list, fn) => list.reduce((total,m) => total + fn(m), 0)
@@ -31,18 +31,23 @@
       opponent:i ? game.home : game.away, venue:place(game,team)}
   }
 
+  function teamGames(games, team, venue) {
+    return games.filter(m => complete(m) && has(m,team) &&
+      (venue === 'all' || place(m,team) === venue)).sort(newest)
+  }
+
   function select(allGames, teams, opts) {
     const venue = Object.hasOwn(venues,opts.venue) ? opts.venue : 'all'
     const n = String(opts.n ?? '10')
     const cap = n === '0' || n === 'all' ? Infinity : [5,10,15,20,25].includes(+n) ? +n : 10
     const [a,b] = teams
-    const played = allGames.filter(m => complete(m) && (has(m,a) || has(m,b))).sort(newest)
-    const pick = (t, opponent) => played.filter(m => has(m,t) && (!opponent || has(m,opponent)) &&
-      (venue === 'all' || place(m,t) === venue)).slice(0,cap).map(m => perspective(m,t))
+    const played = teams.map(t => teamGames(allGames,t,venue))
+    const samples = played.map((list,i) => list.slice(0,cap).map(m => perspective(m,teams[i])))
+    const meetings = played[0].filter(m => has(m,b)).slice(0,cap).map(m => perspective(m,a))
     // H2H uses team A's venue, just like the match list. Independent form
     // samples apply the same choice from each team's own perspective.
     const seasons = [...new Set(allGames.map(m => m?.season).filter(Boolean))].sort().join(', ')
-    return {samples:teams.map(t => pick(t)), meetings:pick(a,b), venue, cap, seasons}
+    return {samples, meetings, venue, cap, seasons}
   }
 
   const average = (matches, measure) => {
@@ -120,7 +125,7 @@
   }
   function form(list) {
     if (!list.length) return '<span class="rc-none">ไม่มีผล</span>'
-    return '<div class="rc-run">'+list.slice(0,5).reverse().map(m =>
+    return '<div class="rc-run">'+list.slice().reverse().map(m =>
       `<span class="rc-${m.result}" title="${esc(matchLabel(m))}" aria-label="${esc(matchLabel(m))}" role="img">${m.result}</span>`
     ).join('')+'</div>'
   }
@@ -195,7 +200,7 @@
       <table aria-label="ผลงานแยกรายทีมกับทุกคู่แข่ง">
         <thead><tr>${teamHead(teamA,left,code)}<th scope="col">ผลงาน</th>${teamHead(teamB,right,code)}</tr></thead>
         <tbody>
-          <tr><td>${form(left)}</td><th scope="row">ฟอร์ม 5 นัดล่าสุด<small>เก่า → ใหม่</small></th><td>${form(right)}</td></tr>
+          <tr><td>${form(left)}</td><th scope="row">ฟอร์ม ${cap===Infinity?'ทุกนัด':cap+' นัดล่าสุด'}<small>เก่า → ใหม่</small></th><td>${form(right)}</td></tr>
           <tr><td>${counts(left)}</td><th scope="row">ชนะ / เสมอ / แพ้</th><td>${counts(right)}</td></tr>
           ${metrics.map(m=>m.html).join('')}
         </tbody>
@@ -219,5 +224,5 @@
     }
   }
 
-  window.rbCompare={render}
+  window.rbCompare={render,teamGames}
 })()

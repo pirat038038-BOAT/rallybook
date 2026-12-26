@@ -29,7 +29,6 @@
         row.ra += pair[1 - side]
       }
     }
-    if (row.last.length === 5) row.last.shift()
     row.last.push(result)
   }
 
@@ -64,7 +63,7 @@
       ratio(b.gf, b.ga) - ratio(a.gf, a.ga) || ratio(b.rf, b.ra) - ratio(a.rf, a.ra)
   }
 
-  window.leagueTable = function leagueTable(games, sport, venue = 'all') {
+  window.leagueTable = function leagueTable(games, sport, venue = 'all', formCount = 5) {
     const table = new Map()
     const finals = []
     for (const m of games) {
@@ -72,13 +71,13 @@
       for (const t of [m.home, m.away]) {
         if (!table.has(t)) table.set(t, blank(t))
       }
-      if (Array.isArray(m.ft) && m.ft.length === 2 && m.ft.every(Number.isFinite)) finals.push(m)
+      if (!m.live && !m.liveScore && Array.isArray(m.ft) && m.ft.length === 2 && m.ft.every(Number.isFinite)) finals.push(m)
     }
     // Input may be ordered newest-first. Sort a fresh list, never the caller's array.
     finals.sort((a, b) => kickoff(a) - kickoff(b))
     for (const m of finals) {
       for (const side of [0, 1]) {
-        const location = m.neutral ? 'neutral' : side ? 'away' : 'home'
+        const location = m.unverifiedSides ? 'unknown' : m.neutral ? 'neutral' : side ? 'away' : 'home'
         if (venue === 'all' || location === venue) {
           record(table.get(side ? m.away : m.home), m, side, sport === 'VB')
         }
@@ -90,7 +89,10 @@
 
     const order = compare[sport] || compare.FB
     rows.sort((a, b) => order(a, b) || a.t.localeCompare(b.t))
-    return rows.map(({ rf, ra, tie, ...row }, i) => ({ ...row, rank: i + 1 }))
+    // Limit only the form column. Zero keeps every result in this venue.
+    return rows.map(({ rf, ra, tie, last, ...row }, i) => ({
+      ...row, last: formCount > 0 ? last.slice(-formCount) : last, rank: i + 1
+    }))
   }
 })()
 
