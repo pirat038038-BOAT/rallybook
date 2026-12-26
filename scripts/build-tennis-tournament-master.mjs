@@ -77,7 +77,8 @@ async function selfTest(){
  const retired=api.performanceAppearances([{...scan.rows[0],status:'retired'}]);assert.equal(api.perfAggregate(retired.rows,'players')[0].d,0);
  assert.equal(api.performanceChart(app.rows.filter(x=>x.key==='player/b'),'B').includes('100%'),true);
  assert.equal(api.perfCSVText(['Name'],[['=1+1']]).includes("'=1+1"),true);
- assert.throws(()=>api.perfPlan({...family,rows:[{...r,last:'2026-06-01'}]},''),/93/);
+ const long=api.perfPlan({...family,rows:[{...r,last:'2026-06-01'}]},'');
+ assert.deepEqual(long.windows.map(w=>w.length),[93,59]);
  const empty=await api.scanPerformance({dates:{}},plan,signal,()=>{},async()=>{throw Error('unexpected fetch')});assert.equal(empty.missing.length,1);assert.equal(empty.rows.length,0);
  const failed=await api.scanPerformance(index,plan,signal,()=>{},async()=>{throw Error('missing')});assert.equal(failed.failed.length,1);assert.equal(failed.ok,0);
  console.log('Tournament performance self-test passed');
