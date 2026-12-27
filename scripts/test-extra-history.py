@@ -29,6 +29,30 @@ class TestHistory(unittest.TestCase):
         self.doc=board()
         self.job=lib['link'](self.doc,[fixture])[0]
         self.specs=lib['selections']([market])
+    def test_free_account_preflight(self):
+        gate=runpy.run_path(str(d/'oddspapi-access.py'))['check']
+        cfg={'ODDSPAPI_FREE_KEY':'example-offline'}
+        def response(key,**changes):
+            plan=dict(subscription_id='active',is_active=True,price=None,auto_renew=False,
+                      request_limit=250,request_count=1,sport_ids=[29],bookmakers={'bet365':{}})
+            return dict(current_subscription_id='active',api_key=key,subscriptions=[dict(plan,**changes)])
+        self.assertEqual(gate({},now,response),'missing_key')
+        self.assertEqual(gate(cfg,now,response),'eligible')
+        self.assertEqual(gate(dict(cfg,RALLYBOOK_API_LIFECYCLE_JSON='{"oddspapi":{"enabled":false}}'),now,response),'disabled_by_policy')
+        for change,status in [(dict(price=100),'free_plan_unconfirmed'),(dict(request_count=250),'quota_exhausted'),
+                              (dict(is_active=False),'no_active_plan'),(dict(sport_ids=[12]),'unavailable_sports'),
+                              (dict(bookmakers={'other':{}}),'unavailable_books'),(dict(valid_until=at(8)),'expired')]:
+            self.assertEqual(gate(cfg,now,lambda key:response(key,**change)),status)
+        def reject(key):raise HTTPError('url',401,key,{},None)
+        self.assertEqual(gate(cfg,now,reject),'unauthorized')
+    def test_ab_sides_are_bound_by_id_and_reversed_together(self):
+        two=dict(market,marketType='moneyline',period='result',outcomes=market['outcomes'][::2][::-1])
+        specs=lib['selections']([two])
+        data=list(lib['ticks'](sample(),self.job,specs,now))
+        self.assertEqual([q['market'] for q in data],['ha']*3)
+        self.assertEqual(data[-1]['prices'],[2.8,3])
+        self.assertEqual(data[-1]['sideTimes'],[at(10),at(12)])
+        self.assertFalse(lib['selections']([dict(two,outcomes=two['outcomes'][:1])]))
     def test_pairing(self):
         for change in [dict(sportId=28),dict(startTime=at(12)),dict(statusId=1),dict(participant2Name='A')]:
             self.assertFalse(lib['link'](self.doc,[dict(fixture,**change)]))

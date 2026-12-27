@@ -211,6 +211,15 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check supplementary odds access without consuming data quota
+        id: extra_odds_access
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || vars.ODDSPAPI_PUBLICATION_APPROVED == 'yes' }}
+        continue-on-error: true
+        env:
+          ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY || secrets.ODDSPAPI_API_KEY }}
+          ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+        run: python scripts/oddspapi-access.py
       - name: Verify shared refresh Python syntax
         run: |
           python -m py_compile scripts/run-github-refresh.py scripts/refresh-daily.py scripts/build-odds-history.py scripts/badminton-data-quality.py scripts/refresh-sports-daily.py scripts/refresh-sports-context.py scripts/refresh-sports-odds-fallback.py scripts/refresh-sports-histories.py scripts/publish-github-data.py scripts/prepare-odds-archive-parts.py
@@ -468,7 +477,7 @@ jobs:
         id: recovery_main
         if: ${{ !cancelled() && (steps.provider_refresh.outputs.legacy_tennis_retired == 'true' || (failure() && steps.tennis_today_proof.outcome == 'failure')) }}
         env:
-          ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY }}
+          ODDSPAPI_FREE_KEY: ${{ steps.extra_odds_access.outputs.enabled == 'yes' && (secrets.ODDSPAPI_FREE_KEY || secrets.ODDSPAPI_API_KEY) || '' }}
           ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
           RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           PYTHONDONTWRITEBYTECODE: "1"
