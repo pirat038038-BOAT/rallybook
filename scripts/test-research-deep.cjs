@@ -53,6 +53,8 @@ module.exports=async function testDeep(page,origin,sports){
       assert.equal(await page.locator('#gameTable tbody tr').first().innerText(),match);
     }
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
+    assert.ok(await page.locator('#sports button').evaluateAll(tabs=>
+      tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)),sport+' labels fit on mobile');
     result.push({sport,verified:true});
     if(sport==='tennis')await page.setViewportSize({width:375,height:850});
   }

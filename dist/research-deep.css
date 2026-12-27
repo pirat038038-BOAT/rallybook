@@ -50,7 +50,7 @@ select,input{width:100%;text-overflow:ellipsis;padding:7px 9px;color:var(--ink);
 .metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .metrics>div{background:white;border:1px solid var(--line);border-radius:12px;padding:14px}
 .metrics>div:first-child{background:#103b3b;color:white;border-color:#103b3b}
-.metrics b{display:block;font-size:25px;line-height:1.45}
+.metrics b{display:block;font-size:clamp(21px,1.58vw,25px);line-height:1.45}
 .metrics small{display:block;color:var(--muted)}.metrics>div:first-child small{color:#b9e7d5}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .stat{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #edf1ef}
@@ -90,7 +90,7 @@ h1{font-size:22px}h2{font-size:18px}
 .card{padding:13px}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #sports{display:flex;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding-bottom:4px}
-#sports button{white-space:nowrap}
+#sports button{flex:0 0 auto;white-space:nowrap}
 .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .metrics>div{padding:10px}.metrics>div:first-child{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .metrics b{font-size:22px}.metrics small{font-size:12px}
