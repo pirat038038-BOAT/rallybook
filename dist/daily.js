@@ -1146,6 +1146,12 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
  const participants=[],fixture=savedFixture(row,dir),listing=sourceMemberRecord(row,dir);
  const reviewed=reviewedPositions(row,fixture||listing,dir);
  function resolve(p,side,position=0){
+  // A retained row can outlive the directory that produced its fallback.
+  // Resolve from the current Rallybook index before choosing an external link.
+  if(p.profileIssue||p.explorerSlug){
+   const {profileIssue,explorerSlug,explorerFixture,...source}=p;
+   p=source;
+  }
   const slot=side===row.b?(row.discipline==='doubles'?2:1):0;
   const saved=fixture?.ids[slot+position],listed=listing?.ids[slot+position];
   const alias=reviewed[slot+position];
@@ -2861,6 +2867,10 @@ async function refreshDailyAssets(now=Date.now()){
   const previousIndex=index,latest=await get('daily/index.json');
   if(seq!==renderSeq||value('section-select')!=='daily')return;
   if(!latest?.dates||typeof latest.updatedAt!=='string'||!Number.isFinite(Date.parse(latest.updatedAt)))throw Error('Invalid daily index');
+  // A partial publication is not proof that a stored profile disappeared.
+  const priorProfiles=previousIndex?.tennisProfiles;
+  if(priorProfiles?.byId&&priorProfiles.byName&&(!latest.tennisProfiles?.byId||!latest.tennisProfiles.byName))
+   latest.tennisProfiles=priorProfiles;
   // An unchanged index alone cannot prove independent odds/profile assets are unchanged.
   // Retain the board, but still check both supplement and profile on the normal refresh cycle.
   if(previousIndex&&previousIndex.updatedAt===latest.updatedAt&&previousIndex.lastSuccessAt===latest.lastSuccessAt){

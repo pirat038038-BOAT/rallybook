@@ -1686,7 +1686,8 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert(html.includes('href="https://tennisexplorer.net/player/arora-7091a/" target="_blank" rel="noopener noreferrer"'));
  assert(html.includes('data-explorer-search="'+raw.b+'"'));
  assert(!html.includes('data-daily-profile')&&!api.bindDailyProfiles(row,dir).a.url);
- const local=render(row,{...dir,byId:{local:'women'},byName:{'arora rhea':'local'}});
+ const updated={...dir,byId:{local:'women'},byName:{'arora rhea':'local'}};
+ const local=render(row,updated);
  assert(local.includes('source=rb%3Alocal')&&!local.includes('arora-7091a'));
  assert(!render(row,{...dir,byName:{'arora rhea':null}}).includes('data-explorer-profile'));
  assert(!render(row,{...dir,explorerLinks:{'women|arora rhea':'../unsafe'}}).includes('data-explorer-profile'));
@@ -1699,6 +1700,24 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert(ordered.indexOf('/player/left/')>=0&&ordered.indexOf('/player/left/')<ordered.indexOf('/player/right/'));
  for(const change of [{a:raw.b},{orderedPlayerIds:undefined},{orderedPlayerIds:['same','same']},{source:'https://other.test/'}])
   assert(!render({...row,net:{...net,...change}},{byId:{},byName:{}}).includes('data-explorer-profile'));
+ // Reuse the SAME previously rendered rows, including the old fallback,
+ // when only the directory changes. External cache entries may still exist.
+ for(const initial of [row,pair,{...row,net}]){
+  const old=api.bindDailyProfiles(initial,dir);
+  const current=api.bindDailyProfiles(old,updated);
+  const member=current.a.members?.[1]||current.a;
+  assert(!member.profileIssue&&!member.explorerSlug&&!member.explorerFixture);
+  assert.equal(member.url,'https://www.tennisexplorer.com/player/local/');
+  const markup=api.supplementalTennisCells(current);
+  assert.equal((markup.match(/data-daily-profile/g)||[]).length,1);
+  assert(markup.includes('source=rb%3Alocal')&&!markup.includes('arora-7091a')&&!markup.includes('/player/left/'));
+  assert.equal(current.b.name,initial.b.name);
+  assert((old.a.members?.[1]||old.a).profileIssue);
+ }
+ const addedAfterSearch=api.bindDailyProfiles(api.bindDailyProfiles(row,dir),
+  {...updated,byId:{second:'women'},byName:{'prashantkumar thakkar saily':'second'}});
+ assert(api.supplementalTennisCells(addedAfterSearch).includes('source=rb%3Asecond'));
+ assert(!api.supplementalTennisCells(addedAfterSearch).includes('data-explorer-search'));
  console.log('PASS daily external links, internal precedence, search, doubles and ordered fixture guards');
 }
 
@@ -1728,3 +1747,36 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert.equal(bound.a.explorerSlug,'two');assert.equal(bound.b.explorerSlug,'one');
  console.log('PASS keep Rallybook order, archive orientation, source times and disputed scores');
 }
+
+// A profile-only publication should change the link in an open Daily tab,
+// even when the fixture timestamp and cached TennisExplorer link are unchanged.
+(async()=>{
+ const day='2026-12-27',updatedAt=day+'T03:00:00Z';
+ const fields={'section-select':{value:'history'},'daily-date':{value:day},'daily-range':{},'daily-results':{dataset:{}}};
+ const old={version:'v1',byId:{},byName:{},explorerLinks:{'women|arora rhea':'arora-7091a'}};
+ const board={dates:{},updatedAt,tennisProfiles:old};
+ const next={...board,tennisProfiles:{...old,version:'v2',byId:{local:'women'},byName:{'arora rhea':'local'}}};
+ const calls=[],renders=[];
+ const env={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>fields[id]},
+  location:{search:'?day='+day},Intl,Date,URLSearchParams,setInterval(){},board,day,renders,
+  fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({...next})}}};
+ const probe=source.replace("window.addEventListener('rallybook:view'",`
+  index=board;lastLoadedDailyDate=day;
+  const fixture=supplementalTennisRow({id:'lta-tennis-12',a:'Rhea Arora',b:'Player Two',competition:'W15 Test',gender:'women'},day,'LiveTennisAPI');
+  lastRows=[bindDailyProfiles(fixture)];
+  refreshCareerHigh=()=>{};refreshDailySupplement=async()=>{};
+  drawDaily=()=>renders.push(table(lastRows));
+  drawDaily();
+  window.addEventListener('rallybook:view'`);
+ vm.runInNewContext(probe,env);
+ fields['section-select'].value='daily';
+ const now=Date.parse(updatedAt);
+ assert(renders[0].includes('https://tennisexplorer.net/player/arora-7091a/'));
+ await env.window.dailyTest.refreshDailyAssets(now);
+ assert(renders[1].includes('source=rb%3Alocal')&&!renders[1].includes('arora-7091a'));
+ next.tennisProfiles=undefined;
+ await env.window.dailyTest.refreshDailyAssets(now+120000);
+ assert.equal(renders.length,2);
+ assert.deepStrictEqual(calls,['daily/index.json','daily/index.json']);
+ console.log('PASS open Daily tab reverts to Rallybook after profile-only publication and retains it during a partial refresh');
+})().catch(e=>{console.error(e);process.exitCode=1});
