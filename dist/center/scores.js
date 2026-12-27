@@ -14,6 +14,8 @@ const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'
 const initial=new URLSearchParams(location.search)
 let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
 if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))day=now()
+// Only the unpinned volleyball day view follows midnight in Bangkok.
+let vbFollowDay=sport==='VB'&&!initial.has('day')&&!initial.has('game')?day:null
 const sourceCredits=$('#sourceCredits')
 if(sourceCredits&&sport==='AF')sourceCredits.innerHTML='<a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · แปลงเป็นเวลาไทยและราคาทศนิยม · ราคาย้อนหลังที่ไม่มีเวลาบันทึกจะแสดงโดยไม่ระบุเวลา'
 if(sourceCredits&&sport==='BV')sourceCredits.innerHTML='ผลเก่าบางรายการจาก <a href="https://en.wikipedia.org/wiki/Beach_volleyball_at_the_Commonwealth_Games">Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบรายชื่อและแปลงเวลาไทย'
@@ -186,9 +188,28 @@ document.addEventListener('click',e=>{
  else if(b.id==='today')day=now()
  else if(['prev','next'].includes(b.id))day=shift(day,b.id==='prev'?-7:7)
  else return
+ if(sport==='VB')vbFollowDay=b.id==='today'||d.day===now()?day:null
  filter=0;$('#q').value='';load()
 })
-$('#date').onchange=e=>{if(e.target.value){day=e.target.value;filter=0;load()}}
+$('#date').onchange=e=>{if(e.target.value){vbFollowDay=null;day=e.target.value;filter=0;load()}}
 $('#q').oninput=applyDailyFilters
-setInterval(()=>{if(!location.hash&&!document.hidden&&day===now())load(true)},60000)
+function followVolleyballDay(){
+ if(!vbFollowDay||document.hidden||modal?.open||pending||
+    (location.hash&&location.hash!=='#day')||$('#daily')?.hidden)return false
+ if(day!==vbFollowDay){vbFollowDay=null;return false}
+ const next=now()
+ if(next===day)return false
+ // Reset the board before requesting the new date. Preserve search and status.
+ day=vbFollowDay=next
+ rows=[];filteredGames=[]
+ load()
+ return true
+}
+if(sport==='VB'){
+ document.addEventListener('visibilitychange',followVolleyballDay)
+ window.addEventListener('pageshow',followVolleyballDay)
+ window.addEventListener('hashchange',()=>setTimeout(followVolleyballDay,0))
+ modal?.addEventListener('close',followVolleyballDay)
+}
+setInterval(()=>{if(!followVolleyballDay()&&!location.hash&&!document.hidden&&day===now())load(true)},60000)
 if(location.hash)controls();else load()
