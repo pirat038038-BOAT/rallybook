@@ -42,7 +42,9 @@ await check('/football-leagues.html?league=FAKE&season=2026&tab=teams&team=Arsen
 await check('/basketball-center.html?league=BB0001&view=upcoming&season=2026','sport=BB#league/NBA/2026?view=next')
 await check('/volleyball-league-center.html?league=VB_ITA_M_01&view=standings&season=2026','sport=VB#league/VBM/2026')
 await check('/sports.html?sport=football&date=2026-02-30&url=https://other.test','sport=FB#day')
-for(const page of ['/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html']){
+await check('/sports.html?sport=basketball&layout=table','sport=BB#day')
+await check('/sports.html?sport=football&layout=other','sport=FB#day')
+for(const page of ['/sports.html?sport=football&layout=table','/sports.html?sport=football&layout=table&date=2027-01-01','/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html']){
  const response=await call(page)
  assert.equal(response.status,200,page)
  assert.equal(response.headers.has('location'),false)

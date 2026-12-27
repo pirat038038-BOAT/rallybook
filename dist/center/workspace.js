@@ -2,12 +2,19 @@
 ;(()=>{
  'use strict'
  const embedded=window.parent!==window
- const updateDay=value=>{if(/^(?:19|20)\d\d-\d\d-\d\d$/.test(value||'')&&Number.isFinite(Date.parse(value)))day=value}
+ const updateDay=value=>{if(/^(?:19|20)\d\d-\d\d-\d\d$/.test(value||'')&&Number.isFinite(Date.parse(value)))selectBoardDay(value)}
  function paths(active){
   $('#sectionLink').href='#overview'
   $('#sectionTitle').textContent=active||'ศูนย์ข้อมูล'
   const top=$('#sectionPaths')
   top.innerHTML='<a href="#overview">ภาพรวม'+sports[sport]+'</a><a href="#archive">ผลย้อนหลังทุกลีก</a><a href="#quality">ตรวจสอบข้อมูล</a>'+`<a href="/sports-center.html?hub=seasons&amp;sport=${sport}">รายฤดูกาล</a><a href="/sports-center.html?hub=fixtures&amp;sport=${sport}">โปรแกรมทุกลีก</a><a href="/sports-center.html?hub=odds&amp;sport=${sport}">ราคา A/B</a>`
+  if(sport==='FB'&&active==='ผลรายวัน'){
+   const table=document.createElement('a')
+   table.href=footballTableURL()
+   table.textContent='ตาราง 25 คอลัมน์'
+   table.title='ดูผลงานชนะ เสมอ แพ้ และอันดับของทั้งสองทีม'
+   top.prepend(table)
+  }
  }
  function changeDate(value){
   updateDay(value)

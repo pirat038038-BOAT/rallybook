@@ -72,6 +72,7 @@ jobs:
       - run: python scripts/tennis-workers-sidecar.py --self-test
       - run: python -m py_compile scripts/prepare-independent.py
       - run: node scripts/check-daily-ui.cjs && node --check tests/tennis-workers-live.cjs
+      - run: node tests/tennis-workers-live.cjs --self-test
   collect:
     needs: offline
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[tennis-fixture-sweep]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_free_request && inputs.sample_history))
@@ -268,4 +269,5 @@ jobs:
       - name: Verify source labels, timestamps and actual rows on Workers
         env:
           SIDECAR_DAY: ${{ needs.publish_workers.outputs.day }}
+          TENNIS_DEPLOY_RESULT: ${{ needs.deploy_workers.result }}
         run: node tests/tennis-workers-live.cjs
