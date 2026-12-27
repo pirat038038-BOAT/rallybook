@@ -647,7 +647,8 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
         return True
     today_path=BASE+today.isoformat()+'.json.gz'
     due_in=.5 if load(read,today_path).get('matches') else .15
-    if attempt('daily',due_in):
+    collecting=attempt('daily',due_in)
+    if collecting:
         groups=defaultdict(dict)
         # Build a plan without claiming any of the optional requests. A denial
         # must not start a six-hour cooldown for a page that was never sent.
@@ -745,7 +746,7 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                              audit=audit_profiles,collect=collect_profiles)
         except errors as exc:
             print('::warning::Profiles kept',type(exc).__name__)
-    if state.get('daily')==now.isoformat():
+    if collecting:
         for offset in (0,1):
             day=(today+dt.timedelta(days=offset)).isoformat()
             path=BASE+day+'.json.gz'

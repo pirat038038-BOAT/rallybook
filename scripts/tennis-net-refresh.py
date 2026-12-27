@@ -75,16 +75,16 @@ def main():
         raise SystemExit('Run on GitHub Actions main only')
     base=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     now=dt.datetime.now(feed['TH'])
-    if os.getenv('GITHUB_EVENT_NAME')=='workflow_run':
-        if not standby_due(feed['load'](read,feed['STATE']),now):
-            print('Scheduled monitor fallback · collection attempted within the last hour')
-            return
+    previous=feed['load'](read,feed['STATE'])
+    if os.getenv('GITHUB_EVENT_NAME')=='workflow_run' and not standby_due(previous,now):
+        print('Scheduled monitor fallback · collection attempted within the last hour')
+        return
     files=feed['refresh'](read,now,audit_profiles=True)
     verify(files)
     today=feed['BASE']+now.date().isoformat()+'.json.gz'
-    state=json.loads(files[feed['STATE']]) if feed['STATE'] in files else feed['load'](read,feed['STATE'])
-    attempted=state.get('daily')==now.isoformat()
-    missing=feed['missing_pages'](now,state)
+    state=json.loads(files[feed['STATE']]) if feed['STATE'] in files else previous
+    attempted=state.get('daily')!=previous.get('daily') and state.get('daily')==now.isoformat()
+    missing=feed['missing_pages'](now,state) if attempted else []
     if today in files:
         report=json.loads(gzip.decompress(files[today]))
         print('Thai day',report['date'],'matches',len(report['matches']),'final scores',
