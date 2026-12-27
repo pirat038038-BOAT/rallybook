@@ -137,7 +137,7 @@ function movement(e,s,options){
   const o={market:q.market,book:q.book,period:q.period,unit:q.unit??null,index:options.index,phase};
   if(q.line!=null)o.lineMin=o.lineMax=q.line;
   if(archive)return e.r.localArchive?O.selectLocal(e.x,s,o):select(e,s,o);
-  return O.select(e.x,s,o);
+  return O.describe(e.x,s,o);
  };
  const first=archive?(pick('archiveOpen')||pick('archive')):pick('open'),last=pick(archive?'archiveClose':'close');
  if(!first||!last||!archive&&Date.parse(first.q.at)>=Date.parse(last.q.at))return null;

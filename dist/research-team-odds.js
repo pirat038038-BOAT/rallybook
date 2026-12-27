@@ -20,7 +20,7 @@ function teamRole(q){
  return difference<0?'fav':difference>0?'dog':'even';
 }
 
-function select(x,sport,o){
+function observed(x,sport,o,displayOnly){
  if(!Array.isArray(x?.r?.quotes)||!x.r.quotes.length||!C.sports.includes(sport)||!o)return null;
  const {market,period='ft',unit=null,book='',phase='latest',index=0,
   lineMin=null,lineMax=null,minPrice=null,maxPrice=null,role=''}=o;
@@ -51,11 +51,20 @@ function select(x,sport,o){
  if(role&&role!==actualRole)return null;
  if((period!=='ft'||unit)&&!Array.isArray(x.r.periods))return null;
  const score=C.value(x,sport,period,unit);
+ // A real points line can be present even if only the match winner and game
+ // count were published. Keep such observations out of settlement and returns.
+ if(displayOnly&&score==null&&period==='ft'&&withLine&&C.sets(sport)&&
+    unit===(sport==='tennis'?'GAMES':'POINTS')&&C.value(x,sport,'ft')){
+  return {q,price:q.prices[index],grade:null,score:null,role:actualRole};
+ }
  if(!Array.isArray(score)||score.length!==2||!score.every(n=>Number.isSafeInteger(n)&&n>=0))return null;
  // A moneyline draw has a score and a price, but no settled grade.
  const grade=M.grade(market,index,score,q.line);
  return {q,price:q.prices[index],grade,score,role:actualRole};
 }
+
+function select(x,sport,o){return observed(x,sport,o,false)}
+function describe(x,sport,o){return observed(x,sport,o,true)}
 
 // Explicit file columns only, never included in the default time-verified feed.
 // The source gives no observation timestamp. Neither column is a live "latest".
@@ -106,7 +115,7 @@ function bands(entries,edges){
  return groups;
 }
 
-const api=Object.freeze({select,selectLocal,bands});
+const api=Object.freeze({select,describe,selectLocal,bands});
 if(commonJS)module.exports=api;
 else root.ResearchTeamOdds=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -278,3 +278,25 @@ test('draw on double chance excludes the 12 leg for either participant', () => {
     assert.deepEqual([0,1,2].map(index=>pick(e,{market:'dc',index}).grade),['W','L','W']);
   }
 });
+
+test('verified points offers remain visible without rally scores and cannot settle from games', () => {
+  const options = {market:'ah',index:0,phase:'close',unit:'POINTS'};
+  const q = quote({...options,at:'2024-05-01T01:00:00Z',line:-5.5,prices:[3.5,1.28]});
+  const open = {...q,at:'2024-05-01T00:00:00Z',phase:'open',prices:[3.25,1.30]};
+  const row = match({start:'2024-05-01T02:00:00Z',periods:[],historical:false,quotes:[open,q]});
+  const study = (opts={}) => Player.study({id:'b',rows:[row]},'badminton',{
+    period:'ft',priced:true,odds:{...options,...opts}
+  }).selected;
+  const [e] = study();
+  assert.deepEqual([e.result,e.quote.price,e.quote.q.line,e.quote.grade,e.quote.score],['l',1.28,5.5,null,null]);
+  assert.deepEqual(Archive.movement(e,'badminton',options),[1.30,1.28]);
+  assert.equal(require('../dist/research-team-odds').select(e.x,'badminton',options),null);
+  const stats = Player.stats([e]);
+  assert.deepEqual([stats.prices,stats.graded,stats.w,stats.l],[1,0,0,1]);
+  assert.equal(study({minPrice:1.3}).length,0);
+  assert.equal(study({lineMax:0}).length,0);
+  row.periods = [[21,9],[17,21],[21,12]];
+  assert.equal(study()[0].quote.grade,'L');
+  row.start = q.at;
+  assert.equal(study().length,0);
+});
