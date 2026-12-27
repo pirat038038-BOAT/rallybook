@@ -72,7 +72,11 @@ async function test(){
  match.get('dialog').open=false
  match.handlers.close()
  assert.equal(match.calls.at(-1),'2027-01-01')
- const other=start('?sport=BB')
+ const basketball=start('?sport=BB')
+ basketball.midnight()
+ assert.equal(basketball.calls.at(-1),'2027-01-01')
+ assert.equal(basketball.table(),undefined)
+ const other=start('?sport=IH')
  assert.equal(other.timers.length,0)
  assert.equal(other.table(),undefined)
  await new Promise(resolve=>setImmediate(resolve))

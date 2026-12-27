@@ -765,7 +765,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         verified_empty = verified_empty and vb_offset >= 0 and any(
             r['provider'] in ('Scores24','Betapilive') and r.get('boardStatus') == 'ok'
             and r.get('checkedAt') and PLAN['recent'](r['checkedAt'],now)
-            and not r.get('retainedObservation') for r in proven_reports)
+            and not r.get('retainedObservation') and VB_CALENDAR['source_zero'](r, stamp) for r in proven_reports)
     if not providers and not verified_empty and not crossings:
         raise ValueError('no_verified_source_for_day')
     lookup, detail = (history or {}).get('lookup'), (history or {}).get('matches')
@@ -948,6 +948,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
     if vb:
+        merged_entry['tournaments'] = BASKETBALL_WINDOW['tournament_count'](doc['matches'])
         reports = VB_CALENDAR['public_reports'](reports)
         doc['sourceHealth'] = candidate.get('sourceHealth', [])
         doc['errors'] = VB_CALENDAR['public_reports'](candidate.get('errors', []))
@@ -1185,6 +1186,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
 
                 if sport == 'basketball' and day == str(today):
                     new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'])
+                    if isinstance(meta.get('betaPaginationHints'), dict) and doc['attemptedAt'] == meta.get('lastAttemptAt'):
+                        new_meta['betaPaginationHints'] = meta['betaPaginationHints']
                     if price_context:
                         outcome['historicalClosingPairs'] = BASKETBALL_CLOSE['apply'](
                             doc['matches'], dt.datetime.now(TZ), price_context)

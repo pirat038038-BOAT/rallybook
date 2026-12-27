@@ -16,7 +16,7 @@ let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',d
 const validSelectedDay=/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&shift(day,0)===day
 if(!validSelectedDay)day=now()
 // Remember the unpinned day so a date changed by another view stays selected.
-const automaticDaySport=sport==='FB'||sport==='VB'
+const automaticDaySport=sport==='FB'||sport==='VB'||sport==='BB'
 let followDay=automaticDaySport&&!initial.has('game')&&(!initial.has('day')||!validSelectedDay)?day:null
 function selectBoardDay(value,follow=false){
  day=value
@@ -59,7 +59,7 @@ let filter=Math.max(0,dailyStatus.indexOf(initial.get('status'))),rows=[],league
 const classify=m=>m.ft?3:m.live?1:m.sourceStatus==='postponed'?5:m.sourceStatus==='cancelled'?6:m.sourceStatus==='unconfirmed'?7:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 function link(id,d=day){
  const params=new URLSearchParams({sport,day:d})
- if(!id&&sport==='FB'&&followDay===day&&d===day)params.delete('day')
+ if(!id&&automaticDaySport&&followDay===day&&d===day)params.delete('day')
  if(id)params.set('game',id)
  else{
   if($('#q').value.trim())params.set('q',$('#q').value.trim())
@@ -141,7 +141,11 @@ function showGame(m,l){
 }
 let loadedBoardDay=''
 async function load(refresh=false){
- if(followDay===day&&!modal?.open&&!pending&&day!==now())day=followDay=now()
+ if(followDay===day&&!modal?.open&&!pending&&day!==now()){
+  day=followDay=now()
+  rbArchive.invalidate?.()
+  window.hourly?.invalidate?.()
+ }
  if(automaticDaySport&&loadedBoardDay!==day){
   // Keep yesterday's fixtures out of filters and downloads during rollover.
   loadedBoardDay=day
@@ -205,7 +209,7 @@ document.addEventListener('click',e=>{
  if(d.filter!=null){filter=+d.filter;return applyDailyFilters()}
  if(b.id==='refresh'||b.id==='retry')return load(b.id==='refresh')
  if(b.id==='clear'){filter=0;$('#q').value='';return applyDailyFilters()}
- if(d.day)selectBoardDay(d.day,sport==='VB'&&d.day===now())
+ if(d.day)selectBoardDay(d.day,(sport==='VB'||sport==='BB')&&d.day===now())
  else if(b.id==='today')selectBoardDay(now(),true)
  else if(['prev','next'].includes(b.id))selectBoardDay(shift(day,b.id==='prev'?-7:7))
  else return

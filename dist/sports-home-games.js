@@ -136,6 +136,11 @@
   }
 
   const pending=new Map();
+  function invalidate(){
+    pending.clear();
+    window.rbArchive?.invalidate?.();
+    window.hourly?.invalidate?.();
+  }
   async function readCenter(sport,date) {
     const code=centers[sport];
     const [data,catalog]=await Promise.all([
@@ -169,7 +174,12 @@
     signal?.throwIfAborted();
     if(centers[sport]&&window.rbArchive?.daily){
       const key=sport+'/'+date;
-      if(!pending.has(key))pending.set(key,readCenter(sport,date).finally(()=>pending.delete(key)));
+      if(!pending.has(key)){
+        const job=readCenter(sport,date).finally(()=>{
+          if(pending.get(key)===job)pending.delete(key);
+        });
+        pending.set(key,job);
+      }
       const board=await pending.get(key);
       signal?.throwIfAborted();
       return board;
@@ -232,5 +242,5 @@
     if (daily) result.badminton={hasPrimary:daily.view.hasPrimary,notice:daily.notice,sources:daily.sources,review:daily.view.review.length};
     return result;
   }
-  window.RallybookHomeGames={read,badmintonPrimary};
+  window.RallybookHomeGames={read,badmintonPrimary,invalidate};
 })();

@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const {summarize,aggregate,detailSummary,detailPath,pathFor,makeSummaryCache}=require('../dist/sport-center-dashboard.js');
 const home=require('../dist/sports-home-dashboard.js');
 async function run(){
+ await require('./check-home-rollover.cjs')();
  const dates={'2026-12-01':{matches:0,tournaments:0},'2026-12-02':{matches:5,tournaments:2,checkedAt:'2026-12-02T08:00:00Z'},'2026-12-04':{matches:3}};
  const root={dates},now=Date.parse('2026-12-02T08:30:00Z');
  // Main-sport navigation and daily source storage have different groupings.

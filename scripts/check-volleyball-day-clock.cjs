@@ -27,11 +27,14 @@ view.tick()
 assert.deepEqual(view.calls,['2027-01-01'])
 assert.equal(view.el('#date').value,'2027-01-01')
 assert.equal(view.el('#q').value,'Thailand')
-for(const q of ['?sport=VB&day=2026-12-31','?sport=VB&game=VBM/2026/68','?sport=FB&day=2026-12-31','?sport=BB']){
+for(const q of ['?sport=VB&day=2026-12-31','?sport=VB&game=VBM/2026/68','?sport=FB&day=2026-12-31','?sport=BB&day=2026-12-31','?sport=IH']){
  const pinned=board(q)
  pinned.advance();pinned.tick()
  assert.deepEqual(pinned.calls,[])
 }
+const basketball=board('?sport=BB')
+basketball.advance();basketball.tick()
+assert.deepEqual(basketball.calls,['2027-01-01'])
 const football=board('?sport=FB')
 football.advance();football.tick()
 assert.deepEqual(football.calls,['2027-01-01'])

@@ -41,6 +41,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/volleyball-calendar.py"
       - "scripts/basketball-daily-window.py"
       - "scripts/basketball-scoreboard-records.py"
       - "scripts/basketball-previous-season.py"
@@ -128,6 +129,8 @@ on:
   schedule:
     # Tennis has its own schedule. Avoid using the retired cache as a retry trigger.
     - cron: "17 * * * *"
+    # 00:37 Bangkok gives missing boards a second chance after the 00:17 run.
+    - cron: "37 17 * * *"
     # Football only at 00:05 Asia/Bangkok. Keep hourly retries in the same queue.
     - cron: "5 17 * * *"
   workflow_run:
@@ -494,6 +497,8 @@ jobs:
         run: |
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/check-volleyball-daily-window.py
+          python scripts/check-daily-fixture-window.py
           python scripts/check-hourly-sport-recovery.py
           python scripts/check-basketball-daily-window.py
           python scripts/check-basketball-scoreboard-records.py
