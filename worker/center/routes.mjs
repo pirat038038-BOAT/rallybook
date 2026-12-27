@@ -5,6 +5,14 @@ const sports=new Map([['football','FB'],['basketball','BB'],['volleyball','VB'],
 for(const [id,code] of Object.entries({beachvolleyball:'BV',baseball:'BS',hockey:'IH',icehockey:'IH',americanfootball:'AF',tabletennis:'TT'})){
  sports.set(id,code);sports.set(code.toLowerCase(),code)
 }
+export const extraSports=new Map(Object.entries({"futsal": "FS", "snooker": "SN", "chess": "CH", "mma": "MMA", "boxing": "BOX", "muaythai": "MT", "handball": "HB", "rugby": "RG", "cricket": "CR"}))
+for(const [name,code] of [...extraSports]){
+ extraSports.set(code.toLowerCase(),code)
+ sports.set(name,code);sports.set(code.toLowerCase(),code)
+}
+export function supplementalPage(url){
+ return url.pathname==='/sports-center.html'&&extraSports.has(norm(url.searchParams.get('sport')))
+}
 const fixed=new Map([['football-leagues','FB'],['football-league-center','FB'],['football-standings','FB'],['football','FB'],['basketball-center','BB'],['volleyball-league-center','VB']])
 const shared=new Set(['sports','sports-match','sport-center'])
 const topics=new Map()
@@ -127,6 +135,8 @@ export async function legacyRedirect(u,env){
    if(['a','b'].includes(p.get('side')))target.searchParams.set('side',p.get('side'))
   }
   target.hash='day'
+ }else if(extraSports.has(sport.toLowerCase())){
+  target.hash='overview'
  }else{
   try{target.hash=await leaguePage(env,u,sport,page,day||today())}
   catch{target.hash='catalog?sport='+sport}

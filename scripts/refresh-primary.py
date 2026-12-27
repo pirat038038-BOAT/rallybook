@@ -162,6 +162,7 @@ def refresh(read_committed):
     with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
+        supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None
         for job, host in jobs.items():
             try:
@@ -175,4 +176,6 @@ def refresh(read_committed):
             try:assets.update(espn.result())
             except Exception as error:
                 print('::warning::Retained international ESPN archives',type(error).__name__)
+        try:assets.update(supplements.result())
+        except Exception as exc:print('::warning::Keeping supplementary feeds',type(exc).__name__)
     return assets

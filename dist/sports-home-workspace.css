@@ -174,3 +174,16 @@ html.rb-center-active{overflow:hidden;overscroll-behavior:none}
  #league-pane nav a,#league-pane button{padding-inline:4px}
  #league-pane nav{gap:0}
 }
+.sports-home .rb-icon,#rb-global-nav .rb-icon,#rb-sidebar .rb-icon{width:22px;height:22px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.sports-home article h3{display:flex;align-items:center;gap:10px}
+.sports-home article h3 .rb-icon{width:36px;height:36px;background:#e4f4ec;color:#006e60;padding:5px;border-radius:10px}
+#extra-sports a[data-secondary]{display:block;padding:9px 12px;background:#08674f;color:white;text-decoration:none;border-radius:8px;font-weight:650}
+#extra-sports a[data-secondary]:hover{background:#075440}
+#home-dashboard .league-row-link{gap:7px;justify-content:flex-start}
+#home-dashboard .league-row-link svg{width:20px;height:20px}
+
+#secondary-picker{display:flex;gap:7px;padding:9px 0 4px;overflow-x:auto;scrollbar-width:thin;align-items:stretch}
+#secondary-picker a{display:flex;align-items:center;justify-content:center;flex:auto;gap:7px;background:#fff;border:1px solid #d4e4de;border-radius:9px;font-size:14px;color:#174b46;text-decoration:none;padding:9px 11px;white-space:nowrap}
+#secondary-picker a.secondary-label{background:#dbf2e9;color:#10554c;font-weight:700}
+#secondary-picker a:hover{border-color:#006e60;background:#e8f8f3}
+@media(max-width:650px){#secondary-picker a{font-size:13px;padding:8px 10px}}

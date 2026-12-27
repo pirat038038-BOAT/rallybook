@@ -1,11 +1,12 @@
 (()=>{'use strict';
-const sports=[['football','ฟุตบอล'],['tennis','เทนนิส'],['basketball','บาสเกตบอล'],['volleyball','วอลเลย์บอล'],['badminton','แบดมินตัน'],['beachvolleyball','วอลเลย์บอลชายหาด'],['futsal','ฟุตซอล'],['baseball','เบสบอล'],['hockey','ฮอกกี้น้ำแข็ง'],['americanfootball','อเมริกันฟุตบอล'],['snooker','สนุกเกอร์'],['tabletennis','เทเบิลเทนนิส'],['chess','หมากรุก']];
+const sports=[['football','ฟุตบอล'],['tennis','เทนนิส'],['basketball','บาสเกตบอล'],['volleyball','วอลเลย์บอล'],['badminton','แบดมินตัน'],['beachvolleyball','วอลเลย์บอลชายหาด'],['futsal','ฟุตซอล'],['baseball','เบสบอล'],['hockey','ฮอกกี้น้ำแข็ง'],['americanfootball','อเมริกันฟุตบอล'],['snooker','สนุกเกอร์'],['tabletennis','เทเบิลเทนนิส'],['chess','หมากรุก'],['mma','MMA'],['boxing','มวยสากล'],['muaythai','มวยไทย'],['handball','แฮนด์บอล'],['rugby','รักบี้'],['cricket','คริกเก็ต']];
 const file=location.pathname.split('/').pop()||'index.html',q=new URLSearchParams(location.search);
 const leagues=new Map([['football','FB'],['basketball','BB'],['volleyball','VB'],['beachvolleyball','BV'],['baseball','BS'],['hockey','IH'],['americanfootball','AF'],['tabletennis','TT']]);
+const secondary={"futsal": "FS", "snooker": "SN", "chess": "CH", "mma": "MMA", "boxing": "BOX", "muaythai": "MT", "handball": "HB", "rugby": "RG", "cricket": "CR"};
 const selectedDay=q.get('day')||q.get('date');
-const leaguePath=id=>'sports-center.html?sport='+leagues.get(id)+(/^20\d\d-\d\d-\d\d$/.test(selectedDay)?'&day='+selectedDay:'');
-const daily=id=>leagues.has(id)?leaguePath(id):id==='tennis'?'index.html?section=daily':'sports.html?sport='+id;
-const center=id=>leagues.has(id)?leaguePath(id)+'#overview':'sport-center.html?sport='+id;
+const leaguePath=id=>'sports-center.html?sport='+(leagues.get(id)||secondary[id])+(/^20\d\d-\d\d-\d\d$/.test(selectedDay)?'&day='+selectedDay:'');
+const daily=id=>leagues.has(id)||secondary[id]?leaguePath(id):id==='tennis'?'index.html?section=daily':'sports.html?sport='+id;
+const center=id=>leagues.has(id)||secondary[id]?leaguePath(id)+'#overview':'sport-center.html?sport='+id;
 const sport=['index.html','players.html','player.html','doubles.html','ranking-summary.html','tennis-profile-audit.html'].includes(file)?'tennis':file==='sports.html'?(sports.some(([id])=>id===q.get('sport')&&id!=='chess'&&id!=='tennis')?q.get('sport'):'football'):file==='badminton-league-center.html'?'badminton':q.get('sport');
 const leaguePages=[
  ['#overview','ภาพรวมลีกและทีม','overview'],['','ผลรายวัน','scores'],
@@ -22,7 +23,7 @@ const activeLeague=leagues.has(sport)&&file!=='sports-home.html';
 const researchGroup='Sport Research';
 const groups=[
  ['กีฬาหลัก',sports.filter(([id])=>mainSport(id)).map(([id,name])=>[center(id),name])],
- ['กีฬาเพิ่มเติม',sports.filter(([id])=>!mainSport(id)).map(([id,name])=>[center(id),name])],
+ ['กีฬาเสริม',sports.filter(([id])=>!mainSport(id)).map(([id,name])=>[center(id),name])],
  ['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],
  ['วิเคราะห์การแข่งขัน',[['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],
  [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-deep.html','เจาะลึก 10 กีฬา · ลีก ทีม และราคา'],['research-deep.html?view=club','วิเคราะห์รายทีมและช่วงราคา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
@@ -36,7 +37,7 @@ function leagueShortcut(){
  a.className='rb-league-shortcut';
  return a;
 }
-function mount(){if(document.getElementById('rb-global-nav'))return;const header=document.querySelector('body > header');if(!header)return;const shell=el('div');shell.id='rb-global-nav';const nav=el('nav');nav.setAttribute('aria-label','เมนูกลาง Rallybook Sports');nav.append(link('sports-home.html','หน้าแรกกีฬา'));const match=sports.find(([id])=>id===sport);if(match&&!leagues.has(sport)){const [id,name]=match;const items=[[center(id),'หน้าแรก'+name]];if(id!=='chess')items.push([daily(id),'การแข่งขัน / ผล / ส่งออก'],['daily-overview.html?view=tournaments&sports='+id+'#tournament-center','ลีก / ทัวร์นาเมนต์']);if(id==='tennis')items.push(['index.html?section=tournaments','ปฏิทินทัวร์นาเมนต์'],['players.html?tour=men','อันดับชาย'],['players.html?tour=women','อันดับหญิง'],['players.html?view=unranked','นักเทนนิสไม่มีอันดับ'],['players.html?view=dropouts','นักเทนนิสหลุดอันดับรายสัปดาห์'],['ranking-summary.html','สรุปอันดับทั้ง 5 ประเภท'],['tennis-profile-audit.html','ตรวจสอบความครบถ้วนประวัติ'],['index.html?section=history','ประวัติ / เปรียบเทียบ'],['doubles.html','ประเภทคู่']);if(id==='badminton')items.push(['badminton-league-center.html','ประเทศ / ลีก / ฤดูกาล'],['sports.html?sport=badminton&section=ranking','อันดับโลก BWF']);groups.unshift(['เมนู'+name,items]);}
+function mount(){if(document.getElementById('rb-global-nav'))return;const header=document.querySelector('body > header');if(!header)return;const shell=el('div');shell.id='rb-global-nav';const nav=el('nav');nav.setAttribute('aria-label','เมนูกลาง Rallybook Sports');nav.append(link('sports-home.html','หน้าแรกกีฬา'));const match=sports.find(([id])=>id===sport);if(match&&!leagues.has(sport)&&!secondary[sport]){const [id,name]=match;const items=[[center(id),'หน้าแรก'+name]];if(id!=='chess')items.push([daily(id),'การแข่งขัน / ผล / ส่งออก'],['daily-overview.html?view=tournaments&sports='+id+'#tournament-center','ลีก / ทัวร์นาเมนต์']);if(id==='tennis')items.push(['index.html?section=tournaments','ปฏิทินทัวร์นาเมนต์'],['players.html?tour=men','อันดับชาย'],['players.html?tour=women','อันดับหญิง'],['players.html?view=unranked','นักเทนนิสไม่มีอันดับ'],['players.html?view=dropouts','นักเทนนิสหลุดอันดับรายสัปดาห์'],['ranking-summary.html','สรุปอันดับทั้ง 5 ประเภท'],['tennis-profile-audit.html','ตรวจสอบความครบถ้วนประวัติ'],['index.html?section=history','ประวัติ / เปรียบเทียบ'],['doubles.html','ประเภทคู่']);if(id==='badminton')items.push(['badminton-league-center.html','ประเทศ / ลีก / ฤดูกาล'],['sports.html?sport=badminton&section=ranking','อันดับโลก BWF']);groups.unshift(['เมนู'+name,items]);}
 if(activeLeague){
  nav.append(leagueShortcut());
  groups.unshift(['เมนู'+match[1],leaguePages.slice(1).map(([route,label])=>[leaguePath(sport)+(route==='#catalog'?route+'?sport='+leagues.get(sport):route),topic(sport,route,label)])]);
@@ -69,8 +70,10 @@ const result=el('div');result.id='rb-nav-results';result.hidden=true;
 const note=el('p');note.setAttribute('role','status');note.className='rb-search-note';
 const entries=new Map();
 function add(url,name,group,keywords=''){const prior=entries.get(url);if(prior){prior.keywords+=' '+name+' '+group+' '+keywords;return}entries.set(url,{url,name,group,keywords})}
-const english=['Football','Tennis','Basketball','Volleyball','Badminton','Beach Volleyball','Futsal','Baseball','Ice Hockey','American Football','Snooker','Table Tennis','Chess'];
-sports.forEach(([id,name],i)=>{add(center(id),'หน้าแรก '+name,'Sport Center',id+' '+english[i]);if(id!=='chess')add(daily(id),name+' · การแข่งขันประจำวัน','Match Center',id+' '+english[i]+' daily fixtures ผล ราคา export')});
+const english=['Football','Tennis','Basketball','Volleyball','Badminton','Beach Volleyball','Futsal','Baseball','Ice Hockey','American Football','Snooker','Table Tennis','Chess','Mixed Martial Arts','Boxing','Muay Thai','Handball','Rugby','Cricket'];
+sports.forEach(([id,name],i)=>{add(center(id),'หน้าแรก '+name,'Sport Center',id+' '+english[i]);add(daily(id),name+' · การแข่งขันประจำวัน','Match Center',id+' '+english[i]+' daily fixtures ผล ราคา export')});
+for(const [id,name] of sports.filter(([k])=>secondary[k]))for(const [hash,label] of [['catalog','ประเทศและรายการ'],['next','โปรแกรมล่วงหน้า'],['archive','ผลย้อนหลัง'],['team','ประวัติ'],['h2h','H2H'],['league','สถิติ']])
+ add(leaguePath(id)+'#'+hash,name+' · '+label,'กีฬาเสริม',id+' '+hash)
 for(const [id,name] of leagueSports)for(const [route,label,terms] of leaguePages)
  add(leaguePath(id)+(route==='#catalog'?route+'?sport='+leagues.get(id):route),name+' · '+topic(id,route,label),'Rallybook · '+name,id+' '+terms);
 for(const [group,items] of groups)for(const [url,name] of items)

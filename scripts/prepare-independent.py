@@ -260,6 +260,7 @@ def main():
  run=os.environ.get('GITHUB_RUN_ID','')
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
  status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'leagueCenters':center['sports'],'fileCount':total+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
+ status['supplementarySports']=center.get('supplement',{})
  # Each sport keeps its own evidence clock. A partial release must not
  # assign the deployment timestamp to a retained source.
  audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))

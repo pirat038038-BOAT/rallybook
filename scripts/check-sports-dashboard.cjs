@@ -16,11 +16,11 @@ async function run(){
  assert.equal(main.length,10);
  for(const id of [...fromExtra,'tennis'])assert.equal(main.find(r=>r.id===id).value,5);
  const extra=home.compareSports(feeds,date,date,'matches','extra');
- assert.deepEqual(extra.map(r=>r.id).sort(),['futsal','snooker']);
+ assert.deepEqual(extra.map(r=>r.id).sort(),['boxing', 'chess', 'cricket', 'futsal', 'handball', 'mma', 'muaythai', 'rugby', 'snooker']);
  const mainDay=home.trend(feeds,date,date,'day','matches','main')[0];
  assert.deepEqual([mainDay.expected,mainDay.known,mainDay.value],[10,6,30]);
  const extraDay=home.trend(feeds,date,date,'day','matches','extra')[0];
- assert.deepEqual([extraDay.expected,extraDay.known,extraDay.value],[2,1,5]);
+ assert.deepEqual([extraDay.expected,extraDay.known,extraDay.value],[9,1,5]);
  const s=summarize(root,'tennis','2026-12-02',now);
  assert.equal(s.matches,5);assert.equal(s.previous.matches,0);assert.equal(s.future.matches,3);assert.equal(s.stale,false);
  assert.equal(summarize(root,'tennis','2026-12-03',now).matches,null);
@@ -45,6 +45,6 @@ async function run(){
  assert.equal((await cache.get('a',load)).value,2);assert.equal((await cache.get('a',load,true)).value,3);
  await cache.get('b',load);await cache.get('c',load);assert.equal((await cache.get('a',load)).cached,false);
  await assert.rejects(cache.get('bad',()=>Promise.reject(Error('bad'))));assert.equal((await cache.get('bad',()=>7)).value,7);
- console.log('PASS: dashboard summary, all 12 sport adapters, periods, missing values, snapshot checks, cache');
+ console.log('PASS: dashboard summary, 19 sports and legacy adapters, periods, missing values, snapshot checks, cache');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

@@ -328,6 +328,9 @@ def build(public, capacity):
         before=len(list((public/'center/data').rglob('*.json.gz')))
         added=runpy.run_path(str(ROOT/'scripts/stage-primary.py'))['build'](public,write)
         result['sports'].update(added)
+        result['supplement']=runpy.run_path(str(ROOT/'scripts/extra-center.py'))['stage'](public)
+        result['samples'].append('center/data/supplement.json')
+        result['addedFiles']+=1
         result['addedFiles']+=len(list((public/'center/data').rglob('*.json.gz')))-before
         result['samples'].extend('center/data/catalog/'+s+'.json.gz' for s in added)
         if result['addedFiles']>capacity:raise ValueError('Center exceeds Workers asset budget')

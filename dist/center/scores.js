@@ -8,14 +8,8 @@ const shift=(d,k)=>new Date(Date.parse(d)+86400000*k).toISOString().slice(0,10)
 const fmt=(d,opt)=>new Date(d).toLocaleString('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok',...opt})
 const time=d=>d?fmt(d,{hour:'2-digit',minute:'2-digit'}):'รอเวลา'
 const digits=s=>s?.map(Number).join(' – ')||'VS'
-const equipment={
- BV:'M2 13C4 9 7 5 13 3M4 17c4-4 10-7 16-7M9 21c1-3 5-6 11-7M4 6c6 1 11 7 12 15',
- BS:'M5 5c6 3 6 11 0 14M19 5c-6 3-6 11 0 14M7 9l3-1M7 14l3 1M14 8l3 1M14 15l3-1',
- IH:'M2 12c0-5 20-5 20 0s-20 5-20 0m0 0v4c0 5 20 5 20 0v-4M7 6l2-3h6l2 3',
- AF:'M3 21C1 8 8 1 21 3c2 13-5 20-18 18ZM8 16l8-8M13 7l4 4m-7-1 4 4m-7-1 4 4',
- TT:'M6 5a8 8 0 1 1 11 11c-3 3-6 1-8 3l-3 3-4-4 4-4c1-2-3-5 0-9Zm0 7 6 6M2 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0'
-}
-const ball=(s)=>equipment[s]?`<svg viewBox="0 0 24 24" aria-hidden="true">${['BS','BV'].includes(s)?'<circle cx="12" cy="12" r="10"/>':''}<path d="${equipment[s]}"/></svg>`:`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="${s==='FB'?'M12 7 7 10l2 5h6l2-5zM12 7V3M7 10 3 9m6 6-2 5m8-5 2 5m0-10 4-1':s==='BB'?'M3 9q9-2 11-7M10 22q2-6 11-7M5 19 19 5M5 5l14 14':'M12 12Q8 8 7 4M12 12q7-2 10-1M12 12q-1 5-6 8M3.5 7q1 5 5 8m7-4q1 5-5 11M9 8q5-3 11-2'}"/></svg>`
+const primaryIcons={FB:'football',BB:'basketball',VB:'volleyball',BV:'beachvolleyball',BS:'baseball',IH:'hockey',AF:'americanfootball',TT:'tabletennis'}
+const ball=s=>`<svg class="rb-icon" viewBox="0 0 32 32" aria-hidden="true"><use href="/center/sport-icons.svg#${primaryIcons[s]}"/></svg>`
 const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'เยอรมนี',Spain:'สเปน',France:'ฝรั่งเศส',USA:'สหรัฐฯ','United States':'สหรัฐฯ',Thailand:'ไทย','Multi-country':'นานาชาติ',Australia:'ออสเตรเลีย',Japan:'ญี่ปุ่น',Brazil:'บราซิล'}
 const initial=new URLSearchParams(location.search)
 let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()

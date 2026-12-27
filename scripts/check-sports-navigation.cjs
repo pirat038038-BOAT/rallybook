@@ -1,6 +1,8 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const root=path.resolve(__dirname,'../dist'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const ids=['football','tennis','basketball','volleyball','badminton','beachvolleyball','futsal','baseball','hockey','americanfootball','snooker','tabletennis','chess'];
+const secondary={"futsal": "FS", "snooker": "SN", "chess": "CH", "mma": "MMA", "boxing": "BOX", "muaythai": "MT", "handball": "HB", "rugby": "RG", "cricket": "CR"};
+ids.push('mma','boxing','muaythai','handball','rugby','cricket');
 const home=read('sports-home.html'),center=read('sport-center.html'),nav=read('sports-navigation.js');
 const unified={football:'FB',basketball:'BB',volleyball:'VB',beachvolleyball:'BV',baseball:'BS',hockey:'IH',americanfootball:'AF',tabletennis:'TT'};
 for(const source of [home,center,nav]){
@@ -8,10 +10,10 @@ for(const source of [home,center,nav]){
  assert(!/\b(?:sports|sport-center)\.html\?sport=(?:football|basketball|volleyball|beachvolleyball|baseball|hockey|americanfootball|tabletennis)\b/.test(source),'Old daily or center link');
 }
 for(const id of ids){
- const target=unified[id]?'sports-center.html?sport='+unified[id]:'sport-center.html?sport='+id;
+ const target=secondary[id]?'sports-center.html?sport='+secondary[id]:unified[id]?'sports-center.html?sport='+unified[id]:'sport-center.html?sport='+id;
  assert(home.includes('href="'+target+'"'),id+' missing homepage link');
- assert(center.includes('<section id="'+id+'" class="center"'),id+' missing center');
- assert(center.includes('<option value="'+id+'"'),id+' missing selector');
+ if(!secondary[id])assert(center.includes('<section id="'+id+'" class="center"'),id+' missing center');
+ if(!secondary[id])assert(center.includes('<option value="'+id+'"'),id+' missing selector');
  assert(nav.includes("['"+id+"',"),id+' missing shared navigation');
 }
 const main=home.split('id="main-sports"')[1].split('id="extra-sports"')[0];
@@ -24,6 +26,12 @@ for(const [id,code] of Object.entries(unified)){
  for(const page of ['#league','#team','#h2h','#odds','#catalog?sport='+code])
   assert(main.includes('href="sports-center.html?sport='+code+page+'"'),id+' missing route '+page);
 }
+const sprite=read('center/sport-icons.svg')
+for(const id of ids){
+ assert(home.includes('sport-icons.svg#'+id+'"'),id+' missing icon')
+ assert(sprite.includes('<symbol id="'+id+'"'),id+' missing symbol')
+ if(secondary[id])assert(extras.includes('data-secondary="'+id+'"'),id+' missing extra card')
+}
 const checked=new Set();
 function check(raw,source){
  const url=new URL(raw.replace(/&amp;/g,'&'),'https://test.invalid/'+source);
@@ -32,6 +40,10 @@ function check(raw,source){
  assert(fs.existsSync(path.join(root,file)),source+' -> '+raw+' missing file');
  if(file==='sports-center.html'){
   const sport=url.searchParams.get('sport');
+  if(Object.values(secondary).includes(sport)){
+   assert(['','#day','#next','#catalog','#archive','#team','#h2h','#overview'].includes(url.hash),raw);
+   checked.add(source+' -> '+raw);return
+  }
   assert(Object.values(unified).includes(sport),raw+' invalid sport');
   if(url.hash)assert(['#overview','#league','#team','#h2h','#odds','#catalog?sport='+sport].includes(url.hash),raw+' invalid center route');
  }else if(url.hash){const anchor=decodeURIComponent(url.hash.slice(1));assert(read(file).includes('id="'+anchor+'"'),source+' -> '+raw+' missing anchor')}

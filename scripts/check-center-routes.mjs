@@ -23,6 +23,15 @@ for(const [name,s] of [['football','FB'],['basketball','BB'],['volleyball','VB']
  await check('/sports.html?sport='+name+'&date=2026-12-26','sport='+s+'&day=2026-12-26#day','HEAD')
  await check('/sports-match.html?sport='+name+'&date=2026-12-26&id=ABC-123&side=a','sport='+s+'&day=2026-12-26&game=ABC-123&side=a#day')
 }
+for(const [name,s] of Object.entries({"futsal": "FS", "snooker": "SN", "chess": "CH", "mma": "MMA", "boxing": "BOX", "muaythai": "MT", "handball": "HB", "rugby": "RG", "cricket": "CR"})){
+ await check('/sport-center.html?sport='+name,'sport='+s+'#overview')
+ await check('/sports-match.html?sport='+name+'&date=2026-12-26&id=abc','sport='+s+'&day=2026-12-26&game=abc#day')
+ for(const k of [s,name]){
+  const page=await call('/sports-center.html?sport='+k)
+  assert.equal(page.status,200)
+  assert.match(await page.text(),/extra-center\.js/)
+ }
+}
 await check('/football-leagues.html','sport=FB#catalog?sport=FB')
 await check('/football-standings.html','sport=FB#catalog?sport=FB&has=ranked')
 const key=encodeURIComponent(JSON.stringify(['England','senior','Premier League']))
@@ -33,7 +42,7 @@ await check('/football-leagues.html?league=FAKE&season=2026&tab=teams&team=Arsen
 await check('/basketball-center.html?league=BB0001&view=upcoming&season=2026','sport=BB#league/NBA/2026?view=next')
 await check('/volleyball-league-center.html?league=VB_ITA_M_01&view=standings&season=2026','sport=VB#league/VBM/2026')
 await check('/sports.html?sport=football&date=2026-02-30&url=https://other.test','sport=FB#day')
-for(const page of ['/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html','/sports-match.html?sport=snooker']){
+for(const page of ['/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html']){
  const response=await call(page)
  assert.equal(response.status,200,page)
  assert.equal(response.headers.has('location'),false)

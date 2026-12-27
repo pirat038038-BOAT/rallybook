@@ -1,0 +1,47 @@
+"""Offline checks on archived identities, result preservation and source backoff."""
+from pathlib import Path
+import runpy
+import time
+from urllib.error import HTTPError
+
+ROOT = Path(__file__).resolve().parents[1]
+cue=runpy.run_path(str(ROOT/'scripts/extra-cue.py'))
+
+
+def main():
+    for sport in ('chess','snooker','futsal'):
+        doc=cue['read'](ROOT/'dist/center-feeds'/('EX-'+sport+'.json.gz'))
+        rows={m['id']:m for m in doc['matches']}
+        assert doc['sport']==sport and len(rows)==len(doc['matches'])>0
+        for m in rows.values():
+            assert m['a']!=m['b'] and m['source'].startswith('https://')
+            assert m['winner'] in ('a','b','draw',None)
+            if m.get('start'):
+                assert cue['day'](cue['instant'](m['start']))==m['date']
+            if m['status']=='completed':
+                assert m['score'] and m['winner']
+            else:
+                assert not m['winner']
+        for old in cue['prior_rows'](sport):
+            final=rows[old['id']]
+            assert (old['a'],old['b'])==(final['a'],final['b'])
+            if old['status']=='completed':
+                assert old['score']==final['score'] and old['winner']==final['winner']
+        final=next(m for m in rows.values() if m['status']=='completed')
+        for change in ({'a':'Other'}, {'provider':'Other'}, {'status':'scheduled','score':None,'winner':None}):
+            cue['merge'](rows,{**final,**change},{})
+            assert rows[final['id']]==final
+        print('PASS',sport,'validated',len(rows),'identities and results')
+    reader=cue['Reader']('chess',{}, {},time.monotonic()+10)
+    def limited(*args,**kwargs):
+        raise HTTPError('https://lichess.org',429,'limited',{'Retry-After':'7200'},None)
+    cue['Reader'].get.__globals__['urlopen']=limited
+    reader.get('https://lichess.org/api/broadcast')
+    reader.get('https://lichess.org/api/broadcast')
+    assert reader.attempts==1 and reader.retry>time.time()+7190
+    assert not cue['Reader']('chess',{'retryAfter':reader.retry},{},time.monotonic()+60).allowed()
+    print('PASS simulated 429 persisted to next reader')
+
+
+if __name__=='__main__':
+    main()

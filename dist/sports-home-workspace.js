@@ -11,7 +11,7 @@
   const gamesDay = $('games-day'), day = $('home-date');
   const games = $('games-list'), message = $('games-state'), standalone = $('open-research');
   const query = new URL(location.href).searchParams;
-  const cardLinks=Array.from(document.querySelectorAll('#main-sports a[href^="sports-center.html?"]'));
+  const cardLinks=Array.from(document.querySelectorAll('#main-sports a[href^="sports-center.html?"],#extra-sports a[href^="sports-center.html?"],#secondary-picker [data-extra]'));
   function applyDate(date){
     for(const tab of tabs.values()){
       const url=new URL(tab.href);

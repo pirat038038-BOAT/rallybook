@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#103339"><title>กีฬาเสริม · Rallybook Sports Center</title>
+<link rel="icon" href="/center/mark.svg"><link rel="stylesheet" href="/center/extra-center.css?v=3009">
+<script defer src="/api/data/center/files.js?v=3009"></script><script defer src="/api/data/center/extra-center.js?v=3009"></script>
+</head><body>
+<header><div class="wrap">
+<a class="brand" href="/sports-home.html#home-dashboard"><img src="/center/mark.svg" alt="" width="31" height="31">Rallybook</a>
+<a class="home" href="/sports-home.html#extra-sports">กีฬาเสริม</a>
+<a class="home" href="/sports-home.html#main-sports">กีฬาหลัก</a>
+<button id="share">แชร์ลิงก์</button></div></header>
+<nav id="switch" class="wrap" aria-label="เลือกกีฬาเสริม"></nav>
+<div class="wrap layout">
+<aside><details id="drawer" open><summary>ประเทศและรายการ</summary>
+<input id="lookup" type="search" aria-label="ค้นหาประเทศและรายการ" placeholder="ค้นหาประเทศ / ลีก">
+<div id="tree"></div></details></aside>
+<main>
+<section class="hero"><div><div class="tag">RALLYBOOK &nbsp; / &nbsp; SPORT CENTER</div><h1 id="title">กีฬาเสริม</h1><p id="scope"></p></div><div id="metrics"></div></section>
+<nav id="tabs" aria-label="หัวข้อกีฬา"></nav>
+<div class="filters"><input type="search" id="query" placeholder="ค้นหาชื่อ รายการ ประเทศ" aria-label="ค้นหาข้อมูล">
+<select id="season" aria-label="ฤดูกาล"></select><select id="gender" aria-label="ประเภท"></select>
+<button id="reset">ล้างตัวกรอง</button><button id="reload" title="โหลดข้อมูลที่เผยแพร่ล่าสุด">↻ รีเฟรช</button></div>
+<div id="chips"></div><div id="tools"></div>
+<div class="bar"><span id="count" role="status">กำลังโหลดข้อมูล…</span><span id="exports" hidden><button data-export="csv">CSV</button><button data-export="xlsx">Excel</button></span></div>
+<section id="results" aria-label="ผลการค้นหา"></section>
+<footer><div id="sync"></div><div id="credit"></div><a href="#quality">แหล่งข้อมูลและความครบถ้วน</a> · <a href="/sports-home.html#home-dashboard">กลับหน้าแรกกีฬา</a></footer>
+</main></div>
+<dialog id="detail"></dialog><div id="notice" role="status" hidden></div>
+</body></html>

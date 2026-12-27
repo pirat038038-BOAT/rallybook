@@ -23,6 +23,7 @@
   nav.setAttribute('aria-label','เปลี่ยนกีฬา')
   nav.className='rb-code-switch'
   nav.innerHTML=Object.keys(sports).map(s=>`<a href="/sports-center.html?sport=${s}&amp;day=${day}" data-switch="${s}" ${s===sport?'aria-current="page"':''}>${ball(s)} ${sports[s]}</a>`).join('')
+  nav.insertAdjacentHTML('beforeend','<a href="/sports-home.html#extra-sports">กีฬาเสริม →</a>')
   $('header').append(nav)
   const active=nav.querySelector('[aria-current]')
   if(active)nav.scrollLeft=active.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
