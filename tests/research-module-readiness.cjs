@@ -17,8 +17,8 @@ function selected(sport, facts = {}) {
   };
 }
 const state = (source, i) => status({i, pass:true}, source);
-test('all 53 actions resolve, broken structure overrides even complete input, 5 sports stay isolated', () => {
-  assert.equal(sports.length, 5);
+test('all 53 actions resolve, broken structure overrides even complete input, 10 sports stay isolated', () => {
+  assert.deepEqual(Array.from(sports), ['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis']);
   for (const sport of sports) {
     const ctx = selected(sport, {one:true, pair:true, meetings:3, period:true, model:true, multiple:true, candidates:true, fuzzy:true});
     for (const other of sports) {
@@ -74,4 +74,58 @@ test('empty and failed archives, changed audit dates and cancelled odds reads ar
   ctx.to = '2026-01-31';
   assert.equal(read().histCount, null);
   assert.equal(read().oddsChecked, false);
+});
+
+test('extra sports share verified archive scope, audit, score orientation and missing-price status', async () => {
+  const context = vm.createContext({});
+  context.window=context;
+  for (const name of ['research-markets.js','research-deep-core.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist',name),'utf8'),context);
+  }
+  const source=html.slice(html.indexOf('async function collectAutoImport('),html.indexOf('let autoImportEpoch='));
+  const collect=vm.runInContext([
+    "const today='2026-04-01';",
+    html.match(/^const autoImportSports=.*$/m)[0],
+    html.match(/^const validDate=.*$/m)[0],
+    "const day=x=>new Date(x).toISOString().slice(0,10);",
+    html.match(/^function researchArchiveLimit.*$/m)[0],
+    source, 'collectAutoImport'
+  ].join('\n'),context);
+  for (const sport of sports.slice(5)) {
+    const sets=['beachvolleyball','tabletennis'].includes(sport);
+    const row={id:'1',date:from,provider:'Fixture',league:'League',a:'A',b:'B',ak:'a',bk:'b',
+      score:sets?[2,0]:[2,1],periods:sets?[[21,15],[21,14]]:[[1,1],[1,0],[0,0],[0,0]]};
+    const read=async file=>{
+      assert.equal(file,'research-data/deep-'+sport+'.json.gz');
+      return {sport,schema:1,rows:[row,{...row,id:'2',score:[-1,1]}]};
+    };
+    const v=await collect(sport,from,to,read);
+    assert.deepEqual([v.sport,v.sourceRows,v.rows.length,v.rejected,v.dayAudit.length],[sport,2,1,1,30]);
+    assert.equal(v.rows[0].winner,1);
+    assert.deepEqual(Array.from(v.rows[0].scorePair),row.score);
+    assert.deepEqual(Array.from(v.rows[0].periods,p=>[p.a,p.b]),row.periods);
+    assert.equal(v.lastQuoteDay,'');
+    assert.equal(state(sourceFor(sport,selected(sport,{noQuotedDays:true})),15),'NO_QUOTED_DAYS');
+    await assert.rejects(collect(sport,from,to,read,()=>false), /CANCELLED/);
+    const recent=[sport,'2026-03-03','2026-04-01',read,undefined,undefined,undefined,true];
+    const empty=await collect(...recent);
+    assert.deepEqual([empty.from,empty.rows.length],['2026-03-03',0]);
+    const shifted=await collect(...recent,{manual:true,recent:true});
+    assert.deepEqual([shifted.to,shifted.rows.length,shifted.shifted],[from,1,true]);
+  }
+});
+
+test('extra daily boards use only an indexed file for that date and exact sport',async()=>{
+  const code=html.slice(html.indexOf('async function researchDailyBoard('),html.indexOf('async function hm58Read('));
+  const daily=vm.runInNewContext(code+'; researchDailyBoard',{today:to,validDate:d=>d===from});
+  for (const sport of sports.slice(5)) {
+    const read=async file=>{
+      if(file==='sports-extra/index.json')return {sports:{[sport]:{dates:{[from]:{matches:1}}}}};
+      assert.equal(file,'sports-extra/'+sport+'/'+from+'.json.gz');
+      return {sport,date:from,matches:[{id:'example'}]};
+    };
+    assert.equal((await daily(sport,from,read)).sport,sport);
+    await assert.rejects(daily(sport,to,read),/ไม่มีข้อมูลรายวัน/);
+    await assert.rejects(daily(sport,from,async f=>f.endsWith('gz')?{sport:'tennis',date:from,matches:[1]}:read(f)),/ไม่ตรงกับดัชนี/);
+  }
 });

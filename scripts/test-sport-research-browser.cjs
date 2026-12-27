@@ -10,6 +10,11 @@ const { chromium } = require('playwright');
 const root = path.resolve('dist');
 const evidence = process.env.RESEARCH_EVIDENCE_DIR || 'tennis-research-evidence';
 const sports = ['football', 'tennis', 'basketball', 'volleyball', 'badminton'];
+const centerCodes = {
+  football:'FB', basketball:'BB', volleyball:'VB', beachvolleyball:'BV',
+  baseball:'BS', hockey:'IH', americanfootball:'AF', tabletennis:'TT'
+};
+const extendedSports = Object.keys(centerCodes).filter(sport => !sports.includes(sport));
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' }).format(new Date());
 const origin = 'http://127.0.0.1';
 const report = {
@@ -390,6 +395,52 @@ async function testMenu(page) {
   report.menu = { ready, thaiSearch: true, mobileSportSwitch: true };
 }
 
+// Compare resolved local URLs, so relative and absolute hrefs have the same
+// meaning while the exact center, sport code, date and fragment remain tested.
+async function checkDailyRoutes(page,sport,day) {
+  const code=centerCodes[sport];
+  const center=code && 'sports-center.html?sport='+code+'&day='+day;
+  const daily=sport==='tennis'?'index.html?section=daily&day='+day:'sports.html?sport='+sport+'&date='+day;
+  for(const [selector,route] of [
+    ['#all-games',center||daily],
+    ['#sport-center',center?center+'#overview':'sport-center.html?sport='+sport+'&date='+day]
+  ]){
+    const href=await page.locator(selector).evaluate(a=>a.href);
+    assert.equal(href,origin+'/'+route,sport+' '+selector+' route');
+  }
+}
+
+async function testExtendedSports(page) {
+  report.extendedSports = [];
+  for (const sport of extendedSports) {
+    // The daily centers for these sports are assembled at release time.
+    // Check their routes separately from the research archives in this checkout.
+    const file=path.join(root,'research-data','deep-'+sport+'.json.gz');
+    const archive=JSON.parse(gunzipSync(fs.readFileSync(file)));
+    const day=archive.rows.map(r=>r.date).filter(d=>d<today).sort().at(-1);
+    assert(day, sport+': no historical samples');
+    await page.goto(origin+'/sports-home.html?sport='+sport+'&date='+day);
+    assert.equal(await page.locator('#sport-picker [aria-current=true]').getAttribute('data-game'),sport);
+    await checkDailyRoutes(page,sport,day);
+    const open=page.locator('header #open-research');
+    assert.equal(await open.getAttribute('href'),'sports-research.html?sport='+sport);
+    await open.click();
+    await page.waitForURL(origin+'/sports-research.html?sport='+sport);
+    await page.waitForFunction(()=>!document.getElementById('load').disabled,null,{timeout:120000});
+    assert.equal(await page.locator('#sport').inputValue(),sport);
+    assert.equal(await page.locator('#research-deep-link').getAttribute('href'),'research-deep.html?sport='+sport);
+    assert.equal(await page.locator('#together-link').getAttribute('href'),'sports-home.html?sport='+sport);
+    assert.equal(await page.locator('#status').getAttribute('data-archive-state'),'READY',sport);
+    assert.equal(await page.locator('#autoCoverageTable tbody tr').count(),30);
+    assert.equal(await page.evaluate(()=>window.researchModuleReadiness().length),53);
+    await page.locator('#research-compare').click();
+    assert(await page.locator('#headtable tbody tr').count(),sport+': missing H2H');
+    for(let i=1;i<=53;i++)await route(page,i);
+    report.extendedSports.push({sport,day,routes:53,periodRows:await page.locator('#periodTable tbody tr').count()});
+    assert.deepEqual(report.errors,[]);
+  }
+}
+
 async function testSeparatePages(page) {
   // The schedule can use ordinary sports archives. A Research page, its
   // assets and supplementary catalog should load only after a deliberate click.
@@ -421,9 +472,7 @@ async function testSeparatePages(page) {
     assert.equal(url.searchParams.get('sport'),sport);
     assert.equal(url.searchParams.get('date'),day);
     assert.equal(await open.getAttribute('href'),'sports-research.html?sport='+sport);
-    assert.equal(await page.locator('#all-games').getAttribute('href'),sport==='tennis'
-      ? 'index.html?section=daily&day='+day : 'sports.html?sport='+sport+'&date='+day);
-    assert.equal(await page.locator('#sport-center').getAttribute('href'),'sport-center.html?sport='+sport+'&date='+day);
+    await checkDailyRoutes(page,sport,day);
   }
   await page.setViewportSize({ width: 360, height: 900 });
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
@@ -532,6 +581,7 @@ async function run() {
       assert.deepEqual(report.errors, []);
     }
     await testMenu(page);
+    await testExtendedSports(page);
     await testSeparatePages(page);
     await page.goto(origin+'/research-source-center.html');
     await page.locator('#check').click();
@@ -540,6 +590,8 @@ async function run() {
     assert.equal(await page.locator('#results td[data-failed]').count(),0,await page.locator('#results').textContent());
     assert.match(await page.locator('#release').textContent(),/404/);
     report.sourceAudit=await page.locator('#progress').textContent();
+    await page.setViewportSize({width:1440,height:900});
+    report.deep=await require('./test-research-deep.cjs')(page,origin,[...sports,...extendedSports]);
     assert.deepEqual(report.errors, []);
   } catch (e) {
     report.failure = e.stack;

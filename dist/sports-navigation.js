@@ -25,7 +25,7 @@ const groups=[
  ['กีฬาเพิ่มเติม',sports.filter(([id])=>!mainSport(id)).map(([id,name])=>[center(id),name])],
  ['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],
  ['วิเคราะห์การแข่งขัน',[['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],
- [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
+ [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-deep.html','เจาะลึก 10 กีฬา · ลีก ทีม และราคา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
  ['ข้อมูลและระบบ',[['coverage.html','ความครบถ้วนข้อมูล'],['daily-overview.html#quality-panel','Data Quality'],['api-management.html','API Management'],['hub.html?view=status','สถานะอัปเดต'],['rallybook-systems.html','ศูนย์รวมระบบ']]]
 ];
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n};
@@ -75,7 +75,7 @@ for(const [id,name] of leagueSports)for(const [route,label,terms] of leaguePages
  add(leaguePath(id)+(route==='#catalog'?route+'?sport='+leagues.get(id):route),name+' · '+topic(id,route,label),'Rallybook · '+name,id+' '+terms);
 for(const [group,items] of groups)for(const [url,name] of items)
  add(url,name,group,group===researchGroup?'วิจัย sports research':'');
-for(const [id,name] of sports.filter(([id])=>['football','tennis','basketball','volleyball','badminton'].includes(id)))
+for(const [id,name] of sports.filter(([id])=>['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis'].includes(id)))
  add('sports-research.html?sport='+id,'วิจัย'+name,researchGroup,id+' sports research');
 add('players.html?tour=men','เทนนิส · อันดับชาย ATP','Ranking Center','tennis ranking player');
 add('players.html?tour=women','เทนนิส · อันดับหญิง WTA','Ranking Center','tennis ranking player');

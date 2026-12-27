@@ -115,6 +115,11 @@
     tennis:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2.4 15A11 11 0 0 0 15 2.4 M9 21.6A11 11 0 0 1 21.6 9',
     basketball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M2 12h20 M12 2v20 M5 5q8 7 0 14 M19 5q-8 7 0 14',
     volleyball:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 12q0-6 5-8 M12 12q-6 3-6 8 M12 12q5 3 10 1 M8 15q-1-8 4-13 M12 8q5 3 9 1 M14 13q-5 4-4 9',
+    beachvolleyball:'M2 20h20M4 17h16M13 10a5 5 0 1 1-10 0 5 5 0 1 1 10 0 M8 5v5l-4 2 M8 10l4 2 M17 4h5M17 8h4M15 12h7',
+    baseball:'M2 12a10 10 0 1 0 20 0 10 10 0 0 0-20 0 M4 6q11 6 0 12 M20 6q-11 6 0 12 M6 8l-2 2 M7 12H5 M6 16l-2-2 M18 8l2 2 M17 12h2 M18 16l2-2',
+    hockey:'M3 3l8 16h10v-4h-8L7 3z M2 17h5v3H2z',
+    americanfootball:'M3 21Q0 1 21 3Q24 23 3 21Z M8 16l8-8 M8 12l4 4 M12 8l4 4 M14 3l7 7 M3 14l7 7',
+    tabletennis:'M5 13a8 8 0 1 1 6 5L6 22l-4-4z M5 12l7 7 M4 5a2 2 0 1 0 0-.01',
     badminton:'M4 15l5 5M4 15a3.55 3.55 0 0 0 5 5 M4 15 9 3l4 1 3-2 2 4 4 2-2 3 1 4-12 5 M7 17 14 4 M8 18l12-7 M6 11l7 7'
   };
   let downloadAudit;
@@ -192,9 +197,14 @@
     function syncNavigation(){
       const sport=$('sport').value;
       if(!Object.hasOwn(icons,sport))return;
+      // The supplementary catalog lists five primary sports. Other sources are on the study page.
+      const main=['football','tennis','basketball','volleyball','badminton'].includes(sport);
       $('together-link').href='sports-home.html?sport='+sport;
+      $('research-deep-link').href='research-deep.html?sport='+sport;
       for(const link of document.querySelectorAll('[data-research-sources]')){
-        link.href='research-source-center.html?sport='+sport;
+        link.href=main?'research-source-center.html?sport='+sport:'research-deep.html?sport='+sport+'#sources';
+        if(!link.dataset.originalLabel)link.dataset.originalLabel=link.textContent;
+        link.textContent=main?link.dataset.originalLabel:'ที่มาข้อมูล';
       }
     }
     document.addEventListener('DOMContentLoaded',syncNavigation,{once:true});
