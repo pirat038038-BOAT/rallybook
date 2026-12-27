@@ -55,6 +55,8 @@ class TestHistory(unittest.TestCase):
         calls=[]
         def client(key,path,args):
             calls.append(path)
+            if path in ('fixtures','historical-odds'):
+                self.assertEqual(args['bookmakers'],'bet365,pinnacle+30,1xbet')
             return dict(markets=[market],fixtures=[fixture],**{'historical-odds':sample()})[path]
         state={}
         def run(env):
@@ -67,6 +69,17 @@ class TestHistory(unittest.TestCase):
         self.assertEqual(state['cost'],2)
         self.assertEqual(len(self.doc['matches'][0]['quotes']),3)
         self.assertNotIn('example-offline',str(state)+str(self.doc))
+    def test_self_service_book_and_market_identity(self):
+        payload=sample()
+        book=payload['bookmakers']['bet365']
+        payload['bookmakers']={'pinnacle+30':book,'pinnacle':book}
+        ticks=list(lib['ticks'](payload,self.job,self.specs,now))
+        self.assertEqual([q['book'] for q in ticks],['pinnacle+30']*3)
+        self.assertIn('pinnacle%2B30',lib['urlencode']({'bookmakers':','.join(lib['BOOKS'])}))
+        row=self.doc['matches'][0]
+        self.assertTrue(lib['insert'](row,ticks[0]))
+        self.assertFalse(lib['insert'](row,ticks[0]))
+        self.assertTrue(lib['insert'](row,dict(ticks[0],marketId='other')))
     def test_backoff(self):
         state={}
         def reject(*args):raise HTTPError('url',429,'rate',{'Retry-After':'7200'},None)

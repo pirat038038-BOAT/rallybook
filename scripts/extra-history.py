@@ -14,7 +14,8 @@ UTC=timezone.utc
 SPORTS={'mma':20,'boxing':21,'handball':22,'snooker':24,'rugby':26,'cricket':27,'futsal':29,'chess':84}
 DOCS='https://oddspapi.io/en/docs/get-historical-odds'
 LEDGER='data/extra-odds-cursor.json'
-BOOKS=('bet365','pinnacle','1xbet')
+# v4 self-service slug, with 30s delay. The unqualified name is B2B-only.
+BOOKS=('bet365','pinnacle+30','1xbet')
 def instant(v):
     if not isinstance(v,str) or 'T' not in v:raise ValueError('timestamp missing')
     dt=datetime.fromisoformat(v.replace('Z','+00:00'))
@@ -23,7 +24,7 @@ def instant(v):
 def stamp(v):return v.astimezone(UTC).isoformat().replace('+00:00','Z')
 def encode(o):return json.dumps(o,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()
 def clean(v):return ''.join(c for c in unicodedata.normalize('NFKD',v.casefold()) if c.isalnum())
-def fmt(m):return (m['provider'],m['book'],m['market'],m.get('line'),m['phase'],m.get('at'),m.get('tickAt'),tuple(m['prices']))
+def fmt(m):return (m['provider'],m['book'],m['market'],m.get('line'),m['phase'],m.get('at'),m.get('tickAt'),tuple(m['prices']),m.get('marketId'))
 
 def insert(m,q):
     history=m.get('quotes',[])
@@ -132,7 +133,7 @@ class NoRedirect(HTTPRedirectHandler):
 def fetch(key,endpoint,params):
     # Never log URLs or exception data. v4 uses query authentication.
     url='https://api.oddspapi.io/v4/'+endpoint+'?'+urlencode(dict(params,apiKey=key))
-    req=Request(url,headers={'Accept':'application/json'})
+    req=Request(url,headers={'Accept':'application/json','User-Agent':'Rallybook/1.0 (historical sports data)'})
     with build_opener(NoRedirect()).open(req,timeout=10) as res:
         if res.url!=url or res.status!=200:raise ValueError('request denied')
         body=res.read(14_000_001)
@@ -175,7 +176,7 @@ def collect(state,get_doc,env,now,client=fetch,sleep=time.sleep):
                 days=8*(1+(n//(2*len(covered)))%blocks)
             end=now-timedelta(days=days)
             state.update(slot=slot,cost=state['cost']+1)
-            fixtures=call('fixtures',sportId=SPORTS[sport],statusId=2,hasOdds='true',
+            fixtures=call('fixtures',sportId=SPORTS[sport],statusId=2,hasOdds='true',bookmakers=','.join(BOOKS),
                      **{'from':stamp(end-timedelta(days=9)),'to':stamp(end),'language':'en'})
             known=set(done)|{p[2] for p in queue}
             for p in link(get_doc(sport),fixtures):
@@ -191,7 +192,11 @@ def collect(state,get_doc,env,now,client=fetch,sleep=time.sleep):
                 queue.pop(0);continue
             sleep(3.25)
             payload=call('historical-odds',fixtureId=fid,bookmakers=','.join(BOOKS))
-            history=list(ticks(payload,job,state['specs'],now))
+            try:history=list(ticks(payload,job,state['specs'],now))
+            except (ValueError,AttributeError,TypeError,KeyError,IndexError):
+                # Isolate this fixture so a malformed payload cannot block other leagues.
+                queue.append(queue.pop(0))
+                break
             if len(history)>180:
                 grouped=defaultdict(list)
                 for q in history:grouped[q['book'],q['marketId']].append(q)
