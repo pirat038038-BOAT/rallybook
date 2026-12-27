@@ -64,6 +64,14 @@ class Catalog(unittest.TestCase):
                     self.assertLessEqual({r[3] for r in rows},set(open_data.SERIES[item['sport']].values()))
                     self.assertTrue(all((not r[1] or r[1]>=r[0]) and r[5].startswith('Q') for r in rows))
         self.assertEqual(sports,set(open_data.SERIES))
+        history = {
+            'extended': 'tennis badminton tabletennis snooker chess boxing muaythai futsal basketball volleyball beachvolleyball baseball hockey americanfootball handball rugby cricket',
+            'consensus': 'tennis badminton tabletennis mma boxing basketball volleyball baseball hockey americanfootball',
+            'center': 'tabletennis beachvolleyball'
+        }
+        for prefix, sports_list in history.items():
+            for sport in sports_list.split():
+                detailed.add(f'{prefix}-{sport}.json.gz')
         self.assertEqual({f.name for f in directory.iterdir()},detailed|{'sources.json','player-tennis.json.gz','player-badminton.json.gz','player-chess.json.gz','player-football.json.gz'}|
                          {f'deep-{s}.json.gz' for s in ('football', 'tennis', 'basketball', 'volleyball', 'badminton', 'beachvolleyball', 'baseball', 'hockey', 'americanfootball', 'tabletennis')})
 

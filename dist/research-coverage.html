@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตรวจข้อมูล 19 กีฬา · Rallybook Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-player.css?v=4">
+<script defer src="/api/data/research-archive-index.js?v=1"></script>
+<script defer src="/api/data/research-coverage.js?v=1"></script>
+</head><body>
+<header><div class="shell row">
+<a class="brand" href="sports-research.html"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
+<nav><a href="sports-research.html">ศูนย์วิเคราะห์</a><a href="research-player.html">นักกีฬาและทีม</a><a href="#apis">แหล่งฟรีและ API</a></nav></div></header>
+<main class="shell">
+<div class="row mast"><h1>ตรวจข้อมูล 19 กีฬา</h1><button id="download">ส่งออกตาราง CSV</button></div>
+<p>กดชื่อแหล่งข้อมูลเพื่อเปิดโปรไฟล์ตัวอย่างและปรับตัวกรอง สถิติแต่ละแหล่งอาจมีการแข่งขันซ้ำกัน จึงแยกนับเป็นรายแหล่ง</p>
+<div id="figuresSummary" class="arcTiles"></div>
+<section class="card">
+<div class="scopeGrid">
+<label>กีฬา<select id="sportFilter"><option value="">ทุกกีฬา</option></select></label>
+<label>ข้อมูลที่ต้องการ<select id="need"><option value="">ทุกแหล่ง</option><option value="periods">มีสกอร์รายช่วง</option><option value="priced">มีราคา</option><option value="paired">มีเปิดและปิดเทียบกันได้</option><option value="ml">Moneyline</option><option value="1x2">1X2</option><option value="ah">A/H</option><option value="ou">O/U</option><option value="dc">ราคา Double Chance</option></select></label>
+</div>
+<p id="totals" role="status"></p>
+<p class="hint">จำนวนเป็นนัดหรือไฟต์ และเปอร์เซ็นต์คิดจากผลจบของแถวนั้น ข้อมูล ณ วันที่สร้างดัชนี <span id="asOf"></span> ฐานหลักอาจอัปเดตภายหลัง</p>
+<div class="scroll" tabindex="0"><table id="sourceGrid"><thead><tr><th>กีฬา</th><th>แหล่ง · เปิดดู</th><th>วันที่ผลจบ</th><th>ผลจบ</th><th>มีรายช่วง</th><th>มีราคา</th><th>เปิด–ปิด</th><th>ตลาด</th></tr></thead><tbody></tbody></table></div>
+<p class="hint">เปิด–ปิดนับเฉพาะนัดที่มีคู่ราคาในตลาด หน่วย ผู้ให้ราคา และเส้นตรงกันอย่างน้อยหนึ่งคู่ ราคาไม่ระบุช่วงแยกจากราคาปิด ข้อมูลจากไฟล์ส่วนตัวและตารางรวม 12 ลีกกับ UFC อยู่นอกดัชนีนี้</p>
+</section>
+<section id="apis" class="card"><h2>แหล่งข้อมูลและ API ฟรี</h2>
+<p class="hint">ลิงก์เอกสารสำหรับตรวจเงื่อนไขและโควตาปัจจุบัน ข้อมูลในคลังมีที่มาและขอบเขตที่ท้ายหน้าโปรไฟล์</p>
+<div id="freeList"></div></section>
+</main></body></html>

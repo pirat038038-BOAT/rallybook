@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>วิเคราะห์รายบุคคลและทีม · Rallybook Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link rel="stylesheet" href="research-player.css?v=3">
+<link rel="stylesheet" href="research-player.css?v=4">
 <script defer src="/api/data/research-markets.js?v=1"></script>
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
 <script defer src="/api/data/research-team-odds.js?v=2"></script>
-<script defer src="/api/data/research-player-core.js?v=2"></script>
+<script defer src="/api/data/research-archive.js?v=1"></script>
+<script defer src="/api/data/research-archive-index.js?v=1"></script>
+<script defer src="/api/data/research-import-universal.js?v=1"></script>
+<script defer src="/api/data/research-player-core.js?v=3"></script>
 <script defer src="/api/data/research-player-extra.js?v=2"></script>
 <script defer src="/api/data/research-tennis-meta.js?v=1"></script>
 <script defer src="/api/data/research-situations-field.js?v=1"></script>
@@ -20,8 +23,8 @@
 <script defer src="/api/data/research-import-football.js?v=1"></script>
 <script defer src="/api/data/research-import-mma.js?v=1"></script>
 <script defer src="/api/data/research-import-stats.js?v=1"></script>
-<script defer src="/api/data/research-import-panel.js?v=1"></script>
-<script defer src="/api/data/research-player.js?v=3"></script>
+<script defer src="/api/data/research-import-panel.js?v=2"></script>
+<script defer src="/api/data/research-player.js?v=4"></script>
 </head>
 <body>
 <header><div class="shell row">
@@ -34,10 +37,18 @@
 <div id="notice" role="status">กำลังตรวจข้อมูลการแข่งขัน…</div><button id="retry" hidden>ลองอีกครั้ง</button>
 <div id="app" hidden>
 <div class="actions" id="nationLinks" hidden></div>
+<section id="library" class="card">
+<div class="row"><h2>คลังผลและราคาย้อนหลัง</h2><a href="research-coverage.html">ตรวจข้อมูล 19 กีฬา</a></div>
+<div id="packLinks" class="actions"></div>
+<p id="packStatus" class="hint"></p>
+<details id="libraryDetails"><summary>เปรียบเทียบแหล่งข้อมูลและเปิดตัวอย่าง</summary>
+<p class="hint">แยกแต่ละแหล่งเพื่อป้องกันการนับซ้ำ จำนวนในตารางนับเป็นนัด กดชื่อแหล่งเพื่อเปิดตัวอย่าง</p>
+<div id="libraryTable"></div></details>
+</section>
 <div id="supplement" hidden>
 <details id="archivePanel" class="card">
 <summary id="archiveTitle">คลังย้อนหลังและนำเข้า CSV</summary>
-<div id="archiveBody">
+<div id="archiveBody"><div id="staticArchive">
 <div class="row">
 <div><h2 id="archiveHeading"></h2><p class="hint" id="archiveDescription"></p></div>
 <button id="archiveExport" class="ghost">สรุป CSV</button>
@@ -49,7 +60,13 @@
 <div class="arcTiles" id="archiveFigures" role="status"></div>
 <p class="hint" id="archiveNote"></p>
 <div id="archiveTable"></div>
-<div id="archiveLinks" class="actions"></div>
+<div id="archiveLinks" class="actions"></div></div>
+<div id="genericImport" hidden>
+<button class="ghost" id="templateCsv">ดาวน์โหลดหัวตาราง CSV</button>
+<p class="hint">บันทึกแบบ UTF-8 หนึ่งนัดต่อแถว ระบุ sport ตามรหัสด้านล่าง ใช้ id ที่ไม่ซ้ำ วันที่ YYYY-MM-DD พร้อม league และชื่อ a กับ b ใส่ scoreA และ scoreB หรือเว้นคะแนนสำหรับกีฬาต่อสู้ ระบุ outcome เป็น A, B หรือ D สำหรับผู้ชนะหรือเสมอ จำเป็นสำหรับคริกเก็ตและมวย ช่อง home ใช้ a, b, neutral หรือเว้นว่าง</p>
+<p class="hint">ใส่สกอร์รายช่วงตามลำดับใน periods เช่น 1:0|0:1 ถ้ามีราคาให้ใส่ book และ market เป็น ml, 1x2, dc, ah หรือ ou กรอกราคาทศนิยมครบทุกฝั่งคั่นด้วย | ใน openPrices, closePrices หรือ prices เมื่อไม่ทราบช่วง เรียง A|B, A|เสมอ|B, 1X|12|X2 หรือ สูง|ต่ำ ตามตลาด</p>
+<p class="hint">A/H ใช้ line ฝั่ง A และ O/U ใช้ line ของยอดรวม กีฬาที่นับเซตหรือเกมต้องระบุ unit ตามหน่วยตลาด เช่น SETS, GAMES หรือ POINTS</p>
+</div>
 <div class="rule"></div>
 <h2>วิเคราะห์รายนัดจากไฟล์ในเครื่อง</h2>
 <p class="hint" id="fileInstructions"></p>
@@ -163,13 +180,16 @@
 <section class="card">
 <h2>ฟอร์มย้อนหลัง</h2><p class="hint">ใช้เงื่อนไขเดียวกันทุกแถว แล้วนับนัดล่าสุดตามจำนวนที่เลือก</p><div id="history"></div>
 </section>
+<section class="card" id="periodCompare">
+<div class="row"><h2>ทุกช่วงและผล Double Chance</h2><button class="ghost" id="periodCsv">ส่งออกตามช่วง CSV</button></div>
+<p class="hint" id="periodNote"></p><div id="periodTable"></div></section>
 <section class="card" id="scoring">
 <div class="row"><h2 id="scoreTitle">คะแนนสูง–ต่ำ</h2><div class="actions"><label><span id="metricLabel">คะแนนที่เทียบ</span><select id="metric"></select></label><label><span id="cutLabel">เส้นตัวอย่าง</span><input id="cut" type="number" min="0" max="100000" step="any"></label></div></div>
 <p class="hint" id="lineNote"></p><div id="scoreTable"></div>
 </section>
 <section class="card" id="odds">
 <div class="row"><h2>ผลตามช่วงราคา</h2><label><span id="priceByLabel">จัดกลุ่ม</span><select id="priceBy"></select></label></div>
-<p class="hint" id="priceNote"></p><div id="priceTable"></div><div id="movements" hidden><h3>ราคาในไฟล์เทียบราคาปิด</h3><p class="hint" id="moveNote"></p><div id="moveResults"></div></div>
+<p class="hint" id="priceNote"></p><div id="priceTable"></div><div id="movements" hidden><h3>เปรียบเทียบชุดแรกกับราคาปิด</h3><p class="hint" id="moveNote"></p><div id="moveResults"></div></div>
 </section>
 <section class="card" id="games">
 <div class="row"><h2 tabindex="-1" id="gamesTitle">ตรวจผลรายนัด</h2><button class="ghost" id="gamesCsv">ส่งออกรายนัด CSV</button></div>

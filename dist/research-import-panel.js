@@ -24,10 +24,23 @@ function bind({sport,archive,table,init={},activate,remove,onToggle,signal}){
   version++;prepared=null;files.value='';apply.disabled=true;cancel.hidden=true;summary.replaceChildren();
  }
  reset();active.hidden=true;
- $('supplement').hidden=!soccer&&sport!=='mma';
+ const generic=!soccer&&sport!=='mma';
+ $('supplement').hidden=false;
+ $('staticArchive').hidden=generic;
+ $('genericImport').hidden=!generic;
  panel.ontoggle=null;panel.open=false;
  if($('supplement').hidden||!stats){$('supplement').hidden=true;return}
  panel.ontoggle=()=>{if(!signal.aborted)onToggle()};
+ if(generic){
+  set('archiveTitle','นำเข้าผลและราคาจาก CSV');
+  set('fileInstructions','รหัสกีฬาในไฟล์ · '+sport+' · ต้องตรงกับกีฬาที่เลือก');
+  panel.open=init.archive==='1';
+  $('templateCsv').onclick=()=>{
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob(['\ufeff',root.ResearchImportUniversal.headers.join(','),'\r\n'],{type:'text/csv;charset=utf-8'}));
+   link.download='rallybook-'+sport+'-template.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+  };
+ }else{
  set('archiveTitle',soccer?'สถิติ 12 ลีก · ดูผลและนำเข้า CSV':'วิธีจบไฟต์ UFC · สถิติรายปีและนำเข้า CSV');
  set('archiveHeading',soccer?'ผลและราคา Bet365 · ฤดูกาล 2025/26':'วิธีจบไฟต์ UFC แยกตามปี');
  set('archiveDescription',soccer?'12 ลีกยุโรปจาก Football-Data.co.uk · แยกจากทีมที่เลือกด้านล่าง':'เฉพาะไฟต์ที่จับคู่กับ ESPN ได้ · แยกจากสถิติรายบุคคลด้านล่าง');
@@ -89,7 +102,7 @@ function bind({sport,archive,table,init={},activate,remove,onToggle,signal}){
    price?['ลีก · CSV','มีราคา','ได้เต็ม','ได้ครึ่ง','คืนทุน','เสียครึ่ง','เสียเต็ม']:
     ['ลีก · CSV','นัด','เหย้าชนะ','เสมอ','เยือนชนะ','ประตูเฉลี่ย','ยิงทั้งคู่'];
   const note=soccer?'กดชื่อลีกเพื่อดาวน์โหลด CSV · '+(dc?'คำนวณจากผลในช่วงที่เลือก แต่ละนัดเข้าได้สองเงื่อนไข จึงรวมได้ 200% · ไม่มีราคา Double Chance ในไฟล์':price?'นับเฉพาะนัดที่มีราคาครบทุกฝั่งและมีเส้นเมื่อจำเป็น ไม่มีเวลาบันทึก ชุดแรกในไฟล์อาจไม่ใช่ราคาเปิด':'สัดส่วนใช้จำนวนนัดของแต่ละลีก ประตูเฉลี่ยและยิงทั้งคู่คำนวณในช่วงที่เลือก'):
-   'จาก '+fmt(stats.checked)+' แถว จับคู่ตามรายการ คู่ชก ผู้ชนะ ยกและวันตรงหรือวันถัดไปตามเขตเวลา ตัดคู่ซ้ำและไฟต์ที่มีวิธีตัดสินแล้ว จบยกแรกนับซ้อนกับวิธีชนะได้';
+   'จาก '+fmt(stats.checked)+' แถวในชุดสรุปที่บันทึกไว้ ฐาน ESPN ล่าสุดอาจมีวิธีตัดสินเพิ่มและทำให้จำนวนที่นำเข้าได้เปลี่ยนไป · จับคู่ตามรายการ คู่ชก ผู้ชนะ ยกและวันตรงหรือวันถัดไปตามเขตเวลา ตัดคู่ซ้ำและไฟต์ที่มีวิธีตัดสินแล้ว จบยกแรกนับซ้อนกับวิธีชนะได้';
   set('archiveNote',note);
   const all=[{title:'รวม',v:total},...entries];
   table('archiveTable',heads,all,e=>{
@@ -107,6 +120,7 @@ function bind({sport,archive,table,init={},activate,remove,onToggle,signal}){
  metric.onchange=()=>{if(!soccer&&phase.value<metric.value)phase.value=metric.value;draw();onToggle()};
  phase.onchange=()=>{if(!soccer&&metric.value>phase.value)metric.value=phase.value;draw();onToggle()};
  draw();
+ }
  files.onchange=async()=>{
   const token=++version;
   prepared=null;apply.disabled=true;summary.replaceChildren();
@@ -117,7 +131,7 @@ function bind({sport,archive,table,init={},activate,remove,onToggle,signal}){
    const batch=await root.ResearchImportCsv.read(files.files,sport);
    if(token!==version||signal.aborted)return;
    const module=soccer?root.ResearchImportFootball:root.ResearchImportMma;
-   const result=module.build(archive.rows,batch);
+   const result=generic?root.ResearchImportUniversal.build(sport,batch):module.build(archive.rows,batch);
    const explain=document.createElement('b');
    explain.textContent='ใช้ได้ '+fmt(result.rows.length)+' จาก '+fmt(result.read)+' แถว · ข้าม '+fmt(result.rejected)+' แถว';
    summary.replaceChildren(explain);
