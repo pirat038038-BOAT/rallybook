@@ -9,6 +9,7 @@ import gzip,hashlib,json,re,runpy,unicodedata
 HERE=Path(__file__).resolve().parent
 series=runpy.run_path(str(HERE/'stage-series.py'))
 backfill=runpy.run_path(str(HERE/'season-recovery.py'))
+archives=runpy.run_path(str(HERE/'archive-link.py'))
 standings=runpy.run_path(str(HERE/'season-tables.py'))
 CODES=series['CODES']
 CORE=series['CORE']
@@ -52,10 +53,12 @@ def normalize(r,code,now):
 def summary(meta,rows):
     states=Counter(r['status'] for r in rows)
     assert sum(states[s] for s in STATES)==len(rows)
-    return dict(meta,first=rows[0]['date'],last=rows[-1]['date'],total=len(rows),
+    return dict(meta,first=rows[0]['date'] if rows else '',last=rows[-1]['date'] if rows else '',total=len(rows),
                 teams=len({norm(r[k]) for r in rows for k in ('a','b') if not re.fullmatch(r'(tbd|tba|unknown)( home| away)?',norm(r[k]))}),
                 finished=states['completed'],upcoming=states['scheduled'],live=states['live'],
                 pending=states['unconfirmed']+states['postponed'],cancelled=states['cancelled'],
+                history=sum(bool(r.get('history',{}).get('opening')) for r in rows),
+                timed=sum(bool(r.get('history',{}).get('openAt') and r.get('history',{}).get('closeAt')) for r in rows),
                 priced=sum(bool(r.get('prices')) for r in rows),
                 scored=sum(bool(r.get('score')) and r['status']=='completed' for r in rows))
 
@@ -96,6 +99,11 @@ def sport(public,code,items,now,dest):
     if expected and expected!=len(seen):
         print(f'::warning::{code} season count {len(seen)} vs {expected} in registry',flush=True)
     linked,changes=backfill['apply'](code,meta,records,pending,now,globals())
+    archival=archives['process'](code,meta,records,pending,linked,changes,now,globals())
+    if code not in ('FB','BB','VB','BS','IH','AF'):
+        prior=runpy.run_path(str(HERE/'archive-others.py'))['supplement'](code,meta,records,globals())
+        changes['added']+=prior
+        changes['expanded']['otherGames']=prior
     make_table=standings['prepare'](public,code)
     pack={};number=1;count=0;catalog=[]
     def name():return 'sn-'+code+'-'+str(number).zfill(3)
@@ -105,10 +113,14 @@ def sport(public,code,items,now,dest):
         rows=records[uid]
         rows.sort(key=lambda r:(r['date'],r.get('start') or '~',r['id']))
         info=summary(meta[uid],rows)
-        table=make_table(info,rows)
+        table=archival.get(uid) or make_table(info,rows)
+        if not rows:
+            assert table
+            info['teams']=len({r[1] for g in table['groups'] for r in g['rows']})
+            info['tableOnly']=True
         if table:info['tableKind']=table['type']
         parts=[]
-        for offset in range(0,len(rows),6500):
+        for offset in range(0,max(1,len(rows)),6500):
             block=rows[offset:offset+6500]
             if count and count+len(block)>7000:
                 save()
@@ -116,19 +128,19 @@ def sport(public,code,items,now,dest):
             parts.append(name())
             pack[uid]=block
             if offset==0 and table:pack.setdefault('_tables',{})[uid]=table
-            count+=len(block)
+            count+=max(1,len(block))
         catalog.append(dict(info,parts=parts))
     save()
     totals=dict(leagues=len({m['division'] for m in catalog}),seasons=len(catalog),
                 years=sum(m['basis']=='year' for m in catalog),empty=len(pending),packs=number,
                 duplicates=duplicates,rejected=rejected,expected=expected or None)
-    for k in ('total','finished','upcoming','live','pending','cancelled','priced','scored'):
+    for k in ('total','finished','upcoming','live','pending','cancelled','priced','scored','history','timed'):
         totals[k]=sum(m[k] for m in catalog)
     all_ids={r['id'] for rows in records.values() for r in rows}
     assert totals['total']==len(seen)+changes['added']==len(all_ids) and seen<=all_ids
     totals['tables']=dict(Counter(m['tableKind'] for m in catalog if m.get('tableKind')))
     print('Recovery',code,changes,flush=True)
-    if changes['quotes']:backfill['publish_quotes'](dest,code,meta,records,write)
+    if changes['quotes'] or totals['history']:backfill['publish_quotes'](dest,code,meta,records,write)
     print('Seasons',code,totals,flush=True)
     return catalog,pending,totals,linked,changes
 

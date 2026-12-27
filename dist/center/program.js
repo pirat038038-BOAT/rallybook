@@ -10,7 +10,11 @@ const escape=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>'
 const icon=c=>`<svg aria-hidden="true"><use href="/center/sport-icons.svg#${sports[c][0]}"/></svg>`
 const fmt=options=>new Intl.DateTimeFormat('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok',...options})
 const dateFmt=fmt({day:'numeric',month:'short',year:'numeric'}),timeFmt=fmt({hour:'2-digit',minute:'2-digit'}),dayFmt=fmt({weekday:'short',day:'numeric',month:'short'})
-const date=d=>dateFmt.format(new Date(d)),time=d=>timeFmt.format(new Date(d)),stamp=d=>d?date(d)+' '+time(d):''
+const secondFmt=fmt({hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+const date=d=>d&&Number.isFinite(Date.parse(d))?dateFmt.format(new Date(d)):''
+const time=d=>timeFmt.format(new Date(d)),stamp=d=>d&&date(d)?date(d)+' '+time(d):''
+const explicit=d=>typeof d==='string'&&/T\d\d:\d\d.*(?:Z|[+-]\d\d:?\d\d)$/i.test(d)&&Number.isFinite(Date.parse(d))
+const quoteTime=d=>explicit(d)?date(d)+' '+secondFmt.format(new Date(d)):''
 const iso=t=>new Date(t+25200000).toISOString().slice(0,10)
 const country=r=>r.country||'ไม่ระบุภูมิภาค'
 const ext=(url,label)=>/^https:\/\/[^/]/.test(url||'')?`<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)} →</a>`:escape(label)
@@ -42,22 +46,57 @@ function state(r){
  if(r.status==='live'&&(seen?now-Date.parse(seen)>14400000:!r.start||now-Date.parse(r.start)>28800000))return 'unconfirmed'
  return r.status
 }
-function chips(r){
- if(!r.prices)return '<span class="missing">ยังไม่มีราคา A/B จากแหล่งข้อมูล</span>'
- const keys=r.prices.length===3?['a','draw','b']:['a','b']
- const text=r.prices.map((v,i)=>{
-  const result=r.winner?(r.winner===keys[i]?'win':r.winner==='draw'&&keys.length===2?'draw':'lose'):''
+function chipList(prices,winner){
+ const keys=prices.length===3?['a','draw','b']:['a','b']
+ return '<div class="chips">'+prices.map((v,i)=>{
+  const result=winner?(winner===keys[i]?'win':winner==='draw'&&keys.length===2?'draw':'lose'):''
   return `<span class="${result}"><i>${keys[i]==='draw'?'X':keys[i].toUpperCase()}</i> ${v.toFixed(2)}</span>`
- }).join('')
- const timing=r.at?'ออกราคา '+stamp(r.at):r.tickAt?'เปลี่ยนราคา '+stamp(r.tickAt):'ไม่ระบุเวลาออกราคา'
- return `<div class="chips">${text}</div><div class="stamp">${ext(r.source,r.book)} · ${phase[r.phase]} · ${timing}${r.checkedAt?' · ตรวจ '+stamp(r.checkedAt):''}</div>`
+ }).join('')+'</div>'
+}
+const hasLine=values=>Array.isArray(values)&&[2,3].includes(values.length)&&values.every(v=>Number.isFinite(v)&&v>0)
+const historyComplete=r=>hasLine(r.history?.opening)&&hasLine(r.history.closing)&&r.history.opening.length===r.history.closing.length
+const historyTimed=r=>historyComplete(r)&&explicit(r.history.openAt)&&explicit(r.history.closeAt)&&Date.parse(r.history.openAt)<=Date.parse(r.history.closeAt)
+const hasPrices=r=>!!r.prices||hasLine(r.history?.closing)
+const splitLine=line=>hasLine(line)?[line[0],line.length===3?line[1]:'',line.at(-1)]:['','','']
+const historyFields=['เจ้ามือในประวัติ','ราคาเปิด A','ราคาเปิด X','ราคาเปิด B','เวลาเปิด (UTC+7)','ราคาปิด A','ราคาปิด X','ราคาปิด B','เวลาปิด (UTC+7)','อัปเดตราคาล่าสุด (UTC+7)','แหล่งประวัติราคา','ลิงก์ประวัติราคา']
+function historyCells(r){
+ const h=r.history||{}
+ return [h.book||'',...splitLine(h.opening),quoteTime(h.openAt),...splitLine(h.closing),quoteTime(h.closeAt),quoteTime(h.lastAt),h.provider||'',h.source||'']
+}
+const priceHistory={complete:historyComplete,timed:historyTimed,priced:hasPrices,fields:historyFields,cells:historyCells,stamp:quoteTime}
+function quotePanel(r){
+ const h=r.history
+ if(!h||!hasLine(h.closing))return ''
+ const row=(label,prices,at)=>{
+  const valid=hasLine(prices)
+  const clock=quoteTime(at)
+  const value=valid?chipList(prices,r.winner):'<span class="quote-none">ไม่พบราคาเปิด</span>'
+  return `<div class="quote-step"><div><b>ราคา${label}</b>${value}</div><small>${clock?`<time datetime="${escape(at)}">${clock}</time> น.`:valid?'ไม่ระบุเวลา'+label:'—'}</small></div>`
+ }
+ const last=quoteTime(h.lastAt)
+ const book=escape(h.book||'ไม่ระบุเจ้ามือ')
+ const change=last?`<small class="quote-last">อัปเดตราคาล่าสุด ${last} น. · ใช้เวลาปิดเฉพาะที่ต้นทางยืนยัน</small>`:''
+ return `<section class="quote-history" aria-label="ประวัติราคาเปิดและปิด">
+   <div class="quote-source"><b>${book}</b><small>${ext(h.source,h.provider||'ดูต้นทาง')} · เวลาไทย</small></div>
+   ${row('เปิด',h.opening,h.openAt)}${row('ปิด',h.closing,h.closeAt)}${change}
+ </section>`
+}
+function chips(r){
+ if(!r.prices)return hasPrices(r)?'':'<span class="missing">ยังไม่มีราคา A/B จากแหล่งข้อมูล</span>'
+ const at=quoteTime(r.at),tick=quoteTime(r.tickAt),checked=quoteTime(r.checkedAt)
+ const timing=at?'ออกราคา '+at:tick?'อัปเดตราคาล่าสุด '+tick:'ไม่ระบุเวลาออกราคา'
+ return chipList(r.prices,r.winner)+`<div class="stamp">${ext(r.source,r.book)} · ${phase[r.phase]||phase.unknown} · ${timing}${checked?' · ตรวจ '+checked:''}</div>`
+}
+function otherBooks(r){
+ if(!r.otherBooks?.length)return ''
+ return `<details class="quote-more"><summary>เปรียบเทียบอีก ${num(r.otherBooks.length)} เจ้ามือ</summary>${r.otherBooks.map(history=>quotePanel({history,winner:r.winner})).join('')}</details>`
 }
 function fixture(r){
  const s=state(r),kind=r.timeBasis==='event'?'เริ่มรายการ ':r.timeBasis==='round'?'เริ่มรอบ ':''
  const score=['live','completed'].includes(s)&&r.score?r.score:r.winner?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ'})[r.winner]:'VS'
  const teams=`<b class="${r.winner==='a'?'win':''}"><i>A</i> ${escape(participant(r.a))}</b><strong>${escape(score)}<small>${states[s]}</small></strong><b class="${r.winner==='b'?'win':''}"><i>B</i> ${escape(participant(r.b))}</b>`
  const pair=r.url?`<a class="versus" href="${escape(r.url)}">${teams}</a>`:`<div class="versus">${teams}</div>`
- return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div></article>`
+ return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${r.matchSource?'<small>'+ext(r.matchSource,r.matchProvider)+'</small>':!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div>${quotePanel(r)}${otherBooks(r)}</article>`
 }
 function groups(rows){
  const map=new Map()
@@ -102,7 +141,7 @@ function render(p,hub,code){
   for(const c of codes)countsNow[c].events=countsNow[c].tournaments=countsNow[c].leagues.size
   for(const r of schedule.events)if(r.end>=today)countsNow[r.code].events++
  }
- const lookup=(c,key)=>hub==='seasons'?window.rbYears.index.sports[c][key]:countsNow[c]?.[key]??index.sports[c][key],sum=key=>(code?[code]:codes).reduce((n,c)=>n+lookup(c,key),0)
+ const lookup=(c,key)=>hub==='seasons'?(window.rbYears.index.sports[c]?.[key]??0):countsNow[c]?.[key]??index.sports[c][key],sum=key=>(code?[code]:codes).reduce((n,c)=>n+lookup(c,key),0)
  const counts={seasons:'leagues',fixtures:'upcoming',live:'live',results:'finished',odds:'priced',calendar:'events'}
  const q=p.get('q')||'',area=p.get('country')||'',league=p.get('league')||'',day=p.get('day')||'',range=p.get('range')||''
  const matchTerm=s=>s.toLowerCase().includes(q.trim().toLowerCase())
@@ -112,7 +151,8 @@ function render(p,hub,code){
  $('heading').textContent=views[hub]+(code?' · '+sports[code][1]:' · ทุกกีฬา')
  document.title=$('heading').textContent+' · Rallybook'
  $('time').textContent='ข้อมูล ณ '+stamp(hub==='seasons'?window.rbYears.index.built:index.built)+' น. · เวลาไทย'
- const viewSport=c=>select({...reset,sport:c},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):codes.reduce((total,k)=>total+lookup(k,counts[hub]),0)):''}</small>`,c===code)
+ const stay=(hub==='seasons'&&['linked','expanded','history','timed'].includes(range))||(isOdds&&['history','timed'].includes(range))
+ const viewSport=c=>select({...reset,sport:c,range:stay?range:null},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):codes.reduce((total,k)=>total+lookup(k,counts[hub]),0)):''}</small>`,c===code)
  $('sports').innerHTML=['',...codes].map(viewSport).join('')
  $('tabs').innerHTML=Object.entries(views).map(([k,v])=>select({...reset,hub:k},v,k===hub)).join('')
  if(code){
@@ -124,13 +164,13 @@ function render(p,hub,code){
  $('season').parentNode.hidden=hub!=='seasons'
  $('railInfo').textContent=hub==='seasons'?'จำนวนลีก':'19 กีฬา'
  if(hub==='seasons'){
-  exportRows=window.rbYears.draw({p,code,$,num,escape,sports,select,fixture,date,time,stamp,state,states,phase,reset,country,options,icon,path})
+  exportRows=window.rbYears.draw({p,code,$,num,escape,sports,select,fixture,date,time,stamp,state,states,phase,reset,country,options,icon,path,priceHistory})
   return
  }
  delete $('league').dataset.scope
  $('q').placeholder=catalog?'ค้นหาชนิดกีฬา':'ทีม นักกีฬา ลีก ทัวร์นาเมนต์'
  $('day').value=day
- const ranges=isOdds?{next:'ล่วงหน้า',past:'จบแล้ว',two:'A/B',three:'1X2'}:hub==='fixtures'||calendar?{'7':'7 วัน','30':'30 วัน','90':'90 วัน'}:{}
+ const ranges=isOdds?{next:'ล่วงหน้า',past:'จบแล้ว',two:'A/B',three:'1X2',history:'มีราคาเปิด–ปิด',timed:'มีเวลาเปิด–ปิดครบ'}:hub==='fixtures'||calendar?{'7':'7 วัน','30':'30 วัน','90':'90 วัน'}:{}
  if(hub==='fixtures')ranges.priced='มีราคา A/B'
  $('range').innerHTML=catalog?'':select({range:null,day:null},'ทั้งหมด',!range&&!day)+Object.entries(ranges).map(([key,label])=>select({range:key,day:null},label,range===key)).join('')
  $('strip').innerHTML=hub==='fixtures'||hub==='results'?Array.from({length:7},(_,i)=>{
@@ -145,8 +185,8 @@ function render(p,hub,code){
  $('pages').innerHTML=''
  if(catalog){
   const list=codes.filter(c=>matchTerm(c+' '+sports[c].join(' ')))
-  $('total').textContent='เลือกกีฬาเพื่อดูคู่แข่งขันและราคา · ยอดรวมทั้งย้อนหลังและล่วงหน้า ณ เวลาที่จัดชุดข้อมูล'
-  output.innerHTML=`<div class="catalog">${list.map(c=>select({...reset,sport:c},icon(c)+sports[c][1]+`<span>${num(lookup(c,'priced'))} นัด · ล่วงหน้ามีราคา ${num(lookup(c,'pricedNext'))} นัด →</span>`)).join('')||'<div class="empty">ไม่พบกีฬา</div>'}</div>`
+  $('total').textContent='เลือกกีฬาเพื่อดูคู่แข่งขันและราคา · เลือกช่วงปีเพื่อดูราคาเปิด–ปิดและเวลาที่ต้นทางระบุ'
+  output.innerHTML=`<div class="catalog">${list.map(c=>select({...reset,sport:c,range:stay?range:null},icon(c)+sports[c][1]+`<span>${num(lookup(c,'priced'))} นัด · ล่วงหน้ามีราคา ${num(lookup(c,'pricedNext'))} นัด →</span>`)).join('')||'<div class="empty">ไม่พบกีฬา</div>'}</div>`
   exportRows=[['กีฬา','ราคา A/B รวม','ล่วงหน้ามีราคา','โปรแกรมล่วงหน้า','เวลาไทย'],...list.map(c=>[sports[c][1],lookup(c,'priced'),lookup(c,'pricedNext'),lookup(c,'upcoming'),stamp(hub==='seasons'?window.rbYears.index.built:index.built)])]
   return
  }
@@ -165,14 +205,15 @@ function render(p,hub,code){
  const until=/^(7|30|90)$/.test(range)?iso(now+(Number(range)-1)*86400000):''
  function filter(r){
   return (!area||area===country(r))&&(!league||league===r.league)&&(!day||r.date<=day&&(r.end||r.date)>=day)
-   &&(!until||r.date<=until)&&(!q||matchTerm([sports[r.code][1],r.a,r.b,r.league,country(r),r.book,r.provider].join(' ')))
+   &&(!until||r.date<=until)&&(!q||matchTerm([sports[r.code][1],r.a,r.b,r.league,country(r),r.book,r.provider,r.history?.book,r.history?.provider].join(' ')))
  }
  rows=rows.filter(filter)
- if(hub==='fixtures'&&range==='priced')rows=rows.filter(r=>r.prices)
- if(isOdds&&range)rows=rows.filter(r=>range==='next'?state(r)==='scheduled':range==='past'?state(r)==='completed':range==='two'?r.prices.length===2:range==='three'?r.prices.length===3:true)
+ if(hub==='fixtures'&&range==='priced')rows=rows.filter(hasPrices)
+ if(isOdds&&range)rows=rows.filter(r=>range==='next'?state(r)==='scheduled':range==='past'?state(r)==='completed':range==='two'?(r.prices||r.history?.closing)?.length===2:range==='three'?(r.prices||r.history?.closing)?.length===3:range==='history'?historyComplete(r):range==='timed'?historyTimed(r):true)
  if(range==='next'&&isOdds)rows.reverse()
  const periods=range==='priced'?[]:events.filter(filter),lists=groups(rows)
- let note=`${num(rows.length)} นัด · ${num(lists.length)} ลีก / รายการ · มีราคา A/B ${num(rows.filter(r=>r.prices).length)} นัด`
+ let note=`${num(rows.length)} นัด · ${num(lists.length)} ลีก / รายการ · มีราคา A/B ${num(rows.filter(hasPrices).length)} นัด`
+ if(isOdds)note+=' · มีราคาเปิด–ปิด '+num(rows.filter(historyComplete).length)+' นัด · มีเวลาเปิด–ปิดครบ '+num(rows.filter(historyTimed).length)+' นัด'
  if(league&&code&&['fixtures','results','pending','live'].includes(hub)){
   note+=' · '+select({day:null,range:null,q:null,hub:hub==='fixtures'?'results':'fixtures'},hub==='fixtures'?'ผลล่าสุดของรายการนี้ →':'โปรแกรมถัดไปของรายการนี้ →')
  }
@@ -204,7 +245,7 @@ function render(p,hub,code){
  }
  if(last>1)$('pages').innerHTML=(page>1?select({page:page-1},'← ก่อนหน้า'):'')+`<span>หน้า ${num(page)} / ${num(last)}</span>`+(page<last?select({page:page+1},'ถัดไป →'):'')
  exportRows=()=>calendar?[['กีฬา','ประเทศ','รายการ','วันเริ่ม','วันสิ้นสุด','นัดที่พบ','ที่มา'],...rows.map(r=>[sports[r.code][1],country(r),r.league,r.date,r.end,r.count||'',r.source||'Rallybook'])]:
- [['กีฬา','ประเทศ','รายการ','วันที่ไทย','เวลาไทย','ประเภทเวลา','A','B','สถานะ','สกอร์','ผู้ชนะ','ราคา A','X','ราคา B','เจ้ามือ','ช่วง','ออกราคา (UTC+7)','เปลี่ยน (UTC+7)','ตรวจ (UTC+7)','ที่มา','ลิงก์'],...rows.map(r=>[sports[r.code][1],country(r),r.league,r.date,r.start?time(r.start):'',r.timeBasis||'',r.a,r.b,states[state(r)],r.score||'',r.winner||'',r.prices?.[0]??'',r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1)??'',r.book||'',phase[r.phase]||'',stamp(r.at),stamp(r.tickAt),stamp(r.checkedAt||r.matchCheckedAt),r.provider||'',r.source||''])]
+ [['กีฬา','ประเทศ','รายการ','วันที่แข่งขัน','เวลาไทย','ประเภทเวลา','A','B','สถานะ','สกอร์','ผู้ชนะ','ราคา A','X','ราคา B','เจ้ามือ','ช่วง','ออกราคา (UTC+7)','เปลี่ยน (UTC+7)','ตรวจ (UTC+7)','ที่มา','ลิงก์',...historyFields],...rows.map(r=>[sports[r.code][1],country(r),r.league,r.date,r.start?time(r.start):'',r.dateBasis==='source'?'วันที่ตามต้นทาง':r.timeBasis||'',r.a,r.b,states[state(r)],r.score||'',r.winner||'',r.prices?.[0]??'',r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1)??'',r.book||'',phase[r.phase]||'',quoteTime(r.at),quoteTime(r.tickAt),quoteTime(r.checkedAt||r.matchCheckedAt),r.provider||'',r.source||'',...historyCells(r)])]
  if(!rows.length)exportRows=[]
 }
 
@@ -274,9 +315,13 @@ window.addEventListener('popstate',()=>refresh())
 $('clear').onclick=()=>navigate(path(reset))
 $('update').onclick=()=>refresh(true)
 $('q').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>navigate(path({q:$('q').value}),true),210)}
+const preserveRange=(allowLinked=false)=>{
+ const key=new URLSearchParams(location.search).get('range')
+ return ['history','timed'].includes(key)||allowLinked&&['linked','expanded'].includes(key)?key:null
+}
 const seasonal=()=>new URLSearchParams(location.search).get('hub')==='seasons'
-$('country').onchange=()=>navigate(path(seasonal()?{...reset,country:$('country').value}:{country:$('country').value,league:null}))
-$('league').onchange=()=>navigate(path(seasonal()?{division:$('league').value,season:null,edition:null,day:null,range:null,q:null}:{league:$('league').value}))
+$('country').onchange=()=>navigate(path(seasonal()?{...reset,country:$('country').value,range:preserveRange(true)}:{country:$('country').value,league:null}))
+$('league').onchange=()=>navigate(path(seasonal()?{division:$('league').value,season:null,edition:null,day:null,range:preserveRange(),q:null}:{league:$('league').value}))
 $('season').onchange=()=>navigate(path(window.rbYears.choose($('season').value)))
 $('day').onchange=()=>navigate(path({day:$('day').value,range:null}))
 $('share').onclick=async()=>{

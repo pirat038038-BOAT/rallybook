@@ -156,13 +156,38 @@ def collect(group, read_committed):
     return assets
 
 
+def archives(read_committed):
+    # Run these in sequence to avoid simultaneous traffic to the same host.
+    merged={}
+    now=int(time.time())
+    for name in ('season-free','archive-fb','archive-vb','archive-bb','archive-markets','archive-fiba-prices'):
+        try:
+            script=ROOT/'scripts'/(name+'.py')
+            if not script.exists():continue
+            if name in ('archive-bb','archive-fb','archive-fiba-prices'):
+                stamp_path='data/season-gaps/'+name+'-checked.json'
+                try:last=json.loads(read_committed(stamp_path))['next']
+                except FileNotFoundError:last=0
+                if now<last:continue
+            proposals=runpy.run_path(str(script))['refresh'](lambda path:merged[path] if path in merged else read_committed(path))
+            for path,body in proposals.items():
+                if (not path.startswith('data/season-gaps/') or '/' in path[len('data/season-gaps/'):]
+                        or not isinstance(body,bytes) or len(body)>18_000_000):raise ValueError('invalid archive')
+            merged.update(proposals)
+            if name in ('archive-bb','archive-fb','archive-fiba-prices'):
+                seconds=86400*(7 if name=='archive-fb' else 1)
+                merged[stamp_path]=json.dumps({'next':now+seconds}).encode()
+        except Exception as exc:print('::warning::Keeping previous files for',name,type(exc).__name__)
+    return merged
+
+
 def refresh(read_committed):
     assets = {}
     world=runpy.run_path(str(ROOT/'scripts/refresh-world.py'))
     with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
-        historical=pool.submit(runpy.run_path(str(ROOT/'scripts/season-free.py'))['refresh'],read_committed)
+        historical=pool.submit(archives,read_committed)
         calendar=pool.submit(runpy.run_path(str(ROOT/'scripts/refresh-racket-calendar.py'))['refresh'],read_committed)
         supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None

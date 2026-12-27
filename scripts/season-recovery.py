@@ -256,7 +256,11 @@ def publish_quotes(dest,code,meta,records,write):
     for uid,rows in records.items():
         m=meta[uid]
         for r in rows:
-            if not r.get('addedPrice') or r['id'] in keep:continue
+            if not r.get('addedPrice') and not r.get('history'):continue
+            if r['id'] in keep:
+                old=keep[r['id']]
+                if r.get('history') and (old['a'],old['b'])==(r['a'],r['b']):old['history']=r['history']
+                continue
             url=r.get('url') or '/sports-center.html?'+urlencode(dict(hub='seasons',sport=code,
                 division=m['division'],edition=uid,q=r['id']))
             keep[r['id']]=dict(r,code=code,country=m['country'],league=m['league'],url=url)
