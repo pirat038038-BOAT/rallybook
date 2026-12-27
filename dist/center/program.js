@@ -2,8 +2,8 @@
 ;(()=>{
 'use strict'
 const sports={FB:['football','ฟุตบอล'],TN:['tennis','เทนนิส'],BB:['basketball','บาสเกตบอล'],VB:['volleyball','วอลเลย์บอล'],BD:['badminton','แบดมินตัน'],BV:['beachvolleyball','วอลเลย์บอลชายหาด'],BS:['baseball','เบสบอล'],IH:['hockey','ฮอกกี้น้ำแข็ง'],AF:['americanfootball','อเมริกันฟุตบอล'],TT:['tabletennis','เทเบิลเทนนิส'],FS:['futsal','ฟุตซอล'],SN:['snooker','สนุกเกอร์'],CH:['chess','หมากรุก'],MMA:['mma','MMA'],BOX:['boxing','มวยสากล'],MT:['muaythai','มวยไทย'],HB:['handball','แฮนด์บอล'],RG:['rugby','รักบี้'],CR:['cricket','คริกเก็ต']}
-const views={fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B'}
-const states={scheduled:'ยังไม่แข่ง',completed:'จบแล้ว',live:'กำลังแข่ง',unconfirmed:'รอยืนยัน',postponed:'เลื่อนแข่ง'}
+const views={fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',seasons:'คลังรายฤดูกาล',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B'}
+const states={cancelled:'ยกเลิก',scheduled:'ยังไม่แข่ง',completed:'จบแล้ว',live:'กำลังแข่ง',unconfirmed:'รอยืนยัน',postponed:'เลื่อนแข่ง'}
 const phase={close:'ราคาปิด',pre:'ก่อนแข่ง',open:'ราคาเปิด',live:'ระหว่างแข่ง',archive:'ย้อนหลัง',unknown:'ไม่ระบุช่วง'}
 const $=s=>document.getElementById(s), codes=Object.keys(sports), num=n=>(n||0).toLocaleString('en-US')
 const escape=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
@@ -20,7 +20,7 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={day:null,q:null,country:null,league:null,range:null}
+const reset={division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
@@ -89,7 +89,7 @@ function render(p,hub,code){
  const isOdds=hub==='odds',catalog=isOdds&&!code,calendar=hub==='calendar'
  // Kickoffs can pass between two publications. Recount without claiming a final.
  const countsNow={}
- if(!isOdds){
+ if(!isOdds&&hub!=='seasons'){
   for(const c of codes)countsNow[c]={upcoming:0,pricedNext:0,live:0,tournaments:0,events:0,leagues:new Set()}
   for(const r of schedule.rows){
    const st=state(r),n=countsNow[r.code]
@@ -102,17 +102,17 @@ function render(p,hub,code){
   for(const c of codes)countsNow[c].events=countsNow[c].tournaments=countsNow[c].leagues.size
   for(const r of schedule.events)if(r.end>=today)countsNow[r.code].events++
  }
- const lookup=(c,key)=>countsNow[c]?.[key]??index.sports[c][key],sum=key=>(code?[code]:codes).reduce((n,c)=>n+lookup(c,key),0)
- const counts={fixtures:'upcoming',live:'live',results:'finished',odds:'priced',calendar:'events'}
+ const lookup=(c,key)=>hub==='seasons'?window.rbYears.index.sports[c][key]:countsNow[c]?.[key]??index.sports[c][key],sum=key=>(code?[code]:codes).reduce((n,c)=>n+lookup(c,key),0)
+ const counts={seasons:'leagues',fixtures:'upcoming',live:'live',results:'finished',odds:'priced',calendar:'events'}
  const q=p.get('q')||'',area=p.get('country')||'',league=p.get('league')||'',day=p.get('day')||'',range=p.get('range')||''
  const matchTerm=s=>s.toLowerCase().includes(q.trim().toLowerCase())
- const titles=isOdds?['ราคา A/B','ล่วงหน้ามีราคา','นัดล่วงหน้า']:['นัดล่วงหน้า','ลีก / รายการ','มีราคา A/B']
- const metrics=isOdds?['priced','pricedNext','upcoming']:['upcoming','tournaments','pricedNext']
+ const titles=hub==='seasons'?['ลีก / รายการ','ฤดูกาล / ปี','นัดในคลัง']:isOdds?['ราคา A/B','ล่วงหน้ามีราคา','นัดล่วงหน้า']:['นัดล่วงหน้า','ลีก / รายการ','มีราคา A/B']
+ const metrics=hub==='seasons'?['leagues','seasons','total']:isOdds?['priced','pricedNext','upcoming']:['upcoming','tournaments','pricedNext']
  $('metrics').innerHTML=metrics.map((k,i)=>`<div><b>${num(sum(k))}</b>${titles[i]}</div>`).join('')
  $('heading').textContent=views[hub]+(code?' · '+sports[code][1]:' · ทุกกีฬา')
  document.title=$('heading').textContent+' · Rallybook'
- $('time').textContent='ข้อมูล ณ '+stamp(index.built)+' น. · เวลาไทย'
- const viewSport=c=>select({...reset,sport:c},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):sum(counts[hub])):''}</small>`,c===code)
+ $('time').textContent='ข้อมูล ณ '+stamp(hub==='seasons'?window.rbYears.index.built:index.built)+' น. · เวลาไทย'
+ const viewSport=c=>select({...reset,sport:c},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):codes.reduce((total,k)=>total+lookup(k,counts[hub]),0)):''}</small>`,c===code)
  $('sports').innerHTML=['',...codes].map(viewSport).join('')
  $('tabs').innerHTML=Object.entries(views).map(([k,v])=>select({...reset,hub:k},v,k===hub)).join('')
  if(code){
@@ -121,6 +121,13 @@ function render(p,hub,code){
  }
  for(const id of ['country','league','day'])$(id).parentNode.hidden=catalog
  if($('q').value!==q)$('q').value=q
+ $('season').parentNode.hidden=hub!=='seasons'
+ $('railInfo').textContent=hub==='seasons'?'จำนวนลีก':'19 กีฬา'
+ if(hub==='seasons'){
+  exportRows=window.rbYears.draw({p,code,$,num,escape,sports,select,fixture,date,time,stamp,state,states,phase,reset,country,options,icon,path})
+  return
+ }
+ delete $('league').dataset.scope
  $('q').placeholder=catalog?'ค้นหาชนิดกีฬา':'ทีม นักกีฬา ลีก ทัวร์นาเมนต์'
  $('day').value=day
  const ranges=isOdds?{next:'ล่วงหน้า',past:'จบแล้ว',two:'A/B',three:'1X2'}:hub==='fixtures'||calendar?{'7':'7 วัน','30':'30 วัน','90':'90 วัน'}:{}
@@ -136,7 +143,7 @@ function render(p,hub,code){
   const list=codes.filter(c=>matchTerm(c+' '+sports[c].join(' ')))
   $('total').textContent='เลือกกีฬาเพื่อดูคู่แข่งขันและราคา · ยอดรวมทั้งย้อนหลังและล่วงหน้า ณ เวลาที่จัดชุดข้อมูล'
   output.innerHTML=`<div class="catalog">${list.map(c=>select({...reset,sport:c},icon(c)+sports[c][1]+`<span>${num(lookup(c,'priced'))} นัด · ล่วงหน้ามีราคา ${num(lookup(c,'pricedNext'))} นัด →</span>`)).join('')||'<div class="empty">ไม่พบกีฬา</div>'}</div>`
-  exportRows=[['กีฬา','ราคา A/B รวม','ล่วงหน้ามีราคา','โปรแกรมล่วงหน้า','เวลาไทย'],...list.map(c=>[sports[c][1],lookup(c,'priced'),lookup(c,'pricedNext'),lookup(c,'upcoming'),stamp(index.built)])]
+  exportRows=[['กีฬา','ราคา A/B รวม','ล่วงหน้ามีราคา','โปรแกรมล่วงหน้า','เวลาไทย'],...list.map(c=>[sports[c][1],lookup(c,'priced'),lookup(c,'pricedNext'),lookup(c,'upcoming'),stamp(hub==='seasons'?window.rbYears.index.built:index.built)])]
   return
  }
  const eligible=r=>!code||r.code===code
@@ -165,6 +172,7 @@ function render(p,hub,code){
  if(league&&code&&['fixtures','results','pending','live'].includes(hub)){
   note+=' · '+select({day:null,range:null,q:null,hub:hub==='fixtures'?'results':'fixtures'},hub==='fixtures'?'ผลล่าสุดของรายการนี้ →':'โปรแกรมถัดไปของรายการนี้ →')
  }
+ if(league&&code)note+=' · '+select({...reset,hub:'seasons',country:area,q:league},'ทุกฤดูกาล →')
  if(hub==='results')note+=' · ตั้งแต่ '+date(index.fromDay)
  if(hub==='pending')note+=' · ยังไม่มีผลยืนยันจากต้นทาง'
  if(hub==='fixtures'&&periods.length)note+=' · '+select({hub:'calendar'},'ปฏิทินผู้จัด '+num(periods.length)+' รายการ →')
@@ -201,17 +209,26 @@ async function refresh(force=false,scroll=false){
  const code=codes.includes(p.get('sport'))?p.get('sport'):'',hub=Object.hasOwn(views,p.get('hub'))?p.get('hub'):'fixtures'
  const suffix=force?'?t='+Date.now():''
  $('results').setAttribute('aria-busy','true')
+ if(force)window.rbYears?.clear()
  $('notice').textContent=''
  $('csv').disabled=$('xlsx').disabled=true
  $('update').textContent='กำลังโหลด…'
  try{
   const prices=hub==='odds'&&code
+  if(hub==='seasons'){
+   const frame=await window.rbYears.load(p,data,suffix)
+   if(id!==generation)return
+   window.rbYears.index=frame
+   if(force||index?.built!==frame.built){schedule=null;archive=null}
+   index=null
+  }else{
   const [idx,body]=await Promise.all([!force&&index||data('index',suffix),prices?(!force&&archive?.code===code?archive:data(code,suffix)):hub!=='odds'?(!force&&schedule||data('schedule',suffix)):null])
   if(id!==generation)return
   if(force||idx.built!==index?.built){schedule=null;archive=null}
   index=idx
   if(prices)archive=body
   else if(body)schedule=body
+  }
   render(p,hub,code)
   $('csv').disabled=$('xlsx').disabled=Array.isArray(exportRows)&&exportRows.length<2
   if(scroll)$('total').scrollIntoView({block:'start'})
@@ -248,8 +265,10 @@ window.addEventListener('popstate',()=>refresh())
 $('clear').onclick=()=>navigate(path(reset))
 $('update').onclick=()=>refresh(true)
 $('q').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>navigate(path({q:$('q').value}),true),210)}
-$('country').onchange=()=>navigate(path({country:$('country').value,league:null}))
-$('league').onchange=()=>navigate(path({league:$('league').value}))
+const seasonal=()=>new URLSearchParams(location.search).get('hub')==='seasons'
+$('country').onchange=()=>navigate(path(seasonal()?{...reset,country:$('country').value}:{country:$('country').value,league:null}))
+$('league').onchange=()=>navigate(path(seasonal()?{division:$('league').value,season:null,edition:null,day:null,range:null,q:null}:{league:$('league').value}))
+$('season').onchange=()=>navigate(path(window.rbYears.choose($('season').value)))
 $('day').onchange=()=>navigate(path({day:$('day').value,range:null}))
 $('share').onclick=async()=>{
  try{await navigator.clipboard.writeText(location.href);$('share').textContent='คัดลอกแล้ว';setTimeout(()=>$('share').textContent='แชร์ลิงก์',1800)}
@@ -257,7 +276,7 @@ $('share').onclick=async()=>{
 }
 for(const format of ['csv','xlsx'])$(format).onclick=()=>{
  const p=new URLSearchParams(location.search)
- window.saveRows('Rallybook-'+(p.get('sport')||'all')+'-'+p.get('hub'),typeof exportRows==='function'?exportRows():exportRows,format)
+ window.saveRows('Rallybook-'+(p.get('sport')||'all')+'-'+p.get('hub')+(seasonal()?'-'+(p.get('division')||'all')+'-'+(p.get('season')||p.get('edition')||'all'):''),typeof exportRows==='function'?exportRows():exportRows,format)
 }
 async function poll(){
  if(document.hidden||$('results').getAttribute('aria-busy')==='true')return

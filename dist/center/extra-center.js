@@ -107,7 +107,7 @@ function header(ms){
  $('scope').textContent=[opt.c,leagues.get(opt.l)?.[0].competition,opt.y,opt.g].filter(Boolean).join(' · ')||'ทุกรายการในคลัง · เวลาไทย'
  $('metrics').innerHTML=[['catalog',group(ms,league).size,'รายการ'],['archive',count(ms,ended),'ผลจบ'],['next',count(ms,upcoming),'ล่วงหน้า']].map(([k,n,t])=>`<a href="${esc(path(k))}"><strong>${amount(n)}</strong>${t}</a>`).join('')
  $('tabs').innerHTML=Object.entries(labels).map(([k,t])=>`<a href="${esc(path(k))}"${active(k===view)}>${t}</a>`).join('')
- $('tabs').insertAdjacentHTML('beforeend',`<a href="/sports-center.html?hub=fixtures&amp;sport=${code}">ปฏิทินทัวร์นาเมนต์</a><a href="/sports-center.html?hub=odds&amp;sport=${code}">ราคา A/B</a>`)
+ $('tabs').insertAdjacentHTML('beforeend',`<a href="/sports-center.html?hub=seasons&amp;sport=${code}">รายฤดูกาล</a><a href="/sports-center.html?hub=fixtures&amp;sport=${code}">ปฏิทินทัวร์นาเมนต์</a><a href="/sports-center.html?hub=odds&amp;sport=${code}">ราคา A/B</a>`)
  focusTab('switch');focusTab('tabs')
 }
 function calendar(ms){

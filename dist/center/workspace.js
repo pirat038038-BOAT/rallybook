@@ -7,7 +7,7 @@
   $('#sectionLink').href='#overview'
   $('#sectionTitle').textContent=active||'ศูนย์ข้อมูล'
   const top=$('#sectionPaths')
-  top.innerHTML='<a href="#overview">ภาพรวม'+sports[sport]+'</a><a href="#archive">ผลย้อนหลังทุกลีก</a><a href="#quality">ตรวจสอบข้อมูล</a>'+`<a href="/sports-center.html?hub=fixtures&amp;sport=${sport}">โปรแกรมทุกลีก</a><a href="/sports-center.html?hub=odds&amp;sport=${sport}">ราคา A/B</a>`
+  top.innerHTML='<a href="#overview">ภาพรวม'+sports[sport]+'</a><a href="#archive">ผลย้อนหลังทุกลีก</a><a href="#quality">ตรวจสอบข้อมูล</a>'+`<a href="/sports-center.html?hub=seasons&amp;sport=${sport}">รายฤดูกาล</a><a href="/sports-center.html?hub=fixtures&amp;sport=${sport}">โปรแกรมทุกลีก</a><a href="/sports-center.html?hub=odds&amp;sport=${sport}">ราคา A/B</a>`
  }
  function changeDate(value){
   updateDay(value)
