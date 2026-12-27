@@ -69,6 +69,40 @@ module.exports=async function testPlayer(page,origin){
   await page.locator('#scenarioDetail summary').click();
   assert.ok(await $('scenarioSplits').isVisible(),sport);
   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
+  if(['football','mma'].includes(sport)){
+   await $('archiveTitle').click();
+   const count=page.locator('#archiveFigures b').first();
+   assert.equal(await count.innerText(),sport==='football'?'3,997':'7,682');
+   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport+' archive');
+   if(sport==='football'){
+    await $('arcMetric').selectOption('dc');
+    assert.match(await $('archiveFigures').innerText(),/2,768/);
+    await $('arcMetric').selectOption('ahAway');
+    await $('arcPhase').selectOption('archiveClose');
+    await page.reload();await ready();
+    assert.equal(await $('arcMetric').inputValue(),'ahAway');
+    assert.equal(await $('arcPhase').inputValue(),'archiveClose');
+    assert.equal(await count.innerText(),'3,995');
+    await page.locator('#nationLinks button').last().click();
+    assert.match(await $('sample').innerText(),/306/);
+    const csv='Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,HTHG,HTAG,B365H,B365D,B365A,B365CH,B365CD,B365CA\nE0,01/09/2025,Demo One,Demo Two,2,1,1,1,2,3,4,1.9,3.1,4\n';
+    await $('arcFiles').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await $('arcApply').click();
+    assert.ok(await $('share').isDisabled());
+    assert.equal(new URL(page.url()).searchParams.has('team'),false);
+    assert.equal(await $('advanced').getAttribute('href'),null);
+    await $('toggle').click();
+    await $('phase').selectOption('archiveClose');
+    await $('toggle').click();
+    assert.ok(await $('movements').isVisible());
+    await $('arcRemove').click();
+    assert.ok(await $('share').isEnabled());
+   }else{
+    await $('arcMetric').selectOption('2020');
+    await $('arcPhase').selectOption('2024');
+    assert.equal(await page.locator('#archiveTable tbody tr').count(),6);
+   }
+  }
   if(sport==='chess'){
    await $('toggle').click();
    assert.equal(await page.locator('#role option').count(),3);

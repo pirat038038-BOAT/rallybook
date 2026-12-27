@@ -126,7 +126,8 @@ function study(person,s,q){
   if(!e){missingPeriod++;continue}
   if(q.role&&e.role!==q.role)continue;
   eligible++;
-  e.quote=r.quotes?.length&&q.odds?Odds.select(e.x,s,{...q.odds,period}):null;
+  const select=q.local===true&&r.localArchive===true?Odds.selectLocal:Odds.select;
+  e.quote=r.quotes?.length&&q.odds?select(e.x,s,{...q.odds,period}):null;
   if(e.quote)priced++;
   if(q.priced&&!e.quote)continue;
   if(e.measure){
