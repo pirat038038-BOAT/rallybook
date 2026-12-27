@@ -154,3 +154,11 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
 #import-check-table th:first-child{text-align:left}
 #import-check-table tbody th{background:white;position:static;font-weight:600}
 #import-check-table td:nth-child(3){color:#075c54;font-weight:700}
+
+#module-range{margin-top:10px;border-top:1px solid #ceded7;padding-top:8px}
+#module-range summary{font-weight:700;cursor:pointer;color:#116044;overflow-wrap:anywhere}
+#module-range [hidden]{display:none!important}
+#module-range .mr-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+#module-range :is(label,input,select){min-width:0;width:100%;max-width:100%}
+#module-range .mr-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#module-range .mr-buttons button{width:auto}

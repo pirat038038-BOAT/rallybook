@@ -55,7 +55,41 @@ module.exports=async function testDeep(page,origin,sports){
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
     assert.ok(await page.locator('#sports button').evaluateAll(tabs=>
       tabs.every(tab=>tab.scrollWidth<=tab.clientWidth+1)),sport+' labels fit on mobile');
-    result.push({sport,verified:true});
+    await page.goto(origin+'/research-deep.html?sport='+sport+'&view=compare');
+    await ready();
+    assert.ok(await page.locator('#summaryRows .scoreMean').count()>=2,sport);
+    await select('preset','year');
+    await select('dimension','year');
+    await select('measure','for');
+    assert.ok(await page.locator('#compareResults').isVisible(),sport);
+    await page.check('#completeOnly');
+    await page.uncheck('#completeOnly');
+    assert.ok(await page.locator('#drillRows tbody tr').count(),sport);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
+    if(sport==='football'){
+      await select('provider','OpenLigaDB');
+      await select('preset','year');
+      await select('venue','away');
+      assert.equal(await page.locator('#summaryRows .scoreMean').count(),3);
+      await select('timeline','month');
+      await page.locator('#groupRows tbody tr').nth(1).locator('button').first().click();
+      assert.equal(await page.inputValue('#drillPeriod'),'h1');
+      await page.fill('[data-threshold=h1]','0');
+      await page.dispatchEvent('[data-threshold=h1]','change');
+      await select('band','over');
+      await page.check('#separate');
+      await tab('overview');
+      await select('preset','30');
+      await tab('compare');
+      assert.equal(await page.inputValue('#preset'),'year');
+      assert.equal(await page.inputValue('#drillPeriod'),'h1');
+      assert.equal(await page.inputValue('#band'),'over');
+      assert.equal(await page.inputValue('[data-threshold=h1]'),'0');
+      await tab('overview');
+      assert.equal(await page.inputValue('#preset'),'30');
+    }
+    await tab('overview');
+    result.push({sport,verified:true,compare:true});
     if(sport==='tennis')await page.setViewportSize({width:375,height:850});
   }
   return result;
