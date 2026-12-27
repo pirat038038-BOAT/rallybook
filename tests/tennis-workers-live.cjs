@@ -3,32 +3,44 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const {createHash}=require('node:crypto');
-const {chromium}=require('playwright');
 const origin='https://rallybook-sports.pirat038038.workers.dev';
 const today=process.env.SIDECAR_DAY;
-assert(/^\d{4}-\d{2}-\d{2}$/.test(today||''));
+
 const pathFor=day=>'live-tennis-daily/tennis/'+day+'.json.gz';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-async function verify(day){
+// A pending deploy may be superseded by a different sport's publication.
+// Give that publisher time to finish without increasing the 12-probe limit.
+const sharedDelaySeconds=[10,10,15,20,30,40,50,60,60,60,60];
+async function waitForRelease(probe,deadline,shared,clock=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))){
+ for(let i=0;i<12;i++){
+  const bytes=await probe();
+  if(bytes)return bytes;
+  if(i===11)break;
+  const delay=(shared?sharedDelaySeconds[i]:10)*1000;
+  // Keep room for a final read. Both Bangkok dates share one wait budget.
+  if(clock()+delay+20000>deadline)break;
+  if(!i)console.log(shared?'Waiting for shared Workers publication':'Waiting for Workers readback');
+  await sleep(delay);
+ }
+ return null;
+}
+async function verify(day,deadline){
+ const {chromium}=require('playwright');
  const path=pathFor(day);
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage({timezoneId:'Asia/Bangkok'});
   const expected=hash(fs.readFileSync('dist/'+path));
-  let raw;
-  // A queued deployment can be replaced by a newer job that deploys the same
-  // committed sidecar. Wait for the actual public release, never for job names.
-  for(let i=0;i<12;i++){
+  const raw=await waitForRelease(async()=>{
    const opt={headers:{'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'Rallybook-Release-Check/1'},timeout:20000};
    try{
     const [data,html]=await Promise.all([page.request.get(origin+'/api/data/'+path,opt),page.request.get(origin+'/index.html',opt)]);
     if(data.ok()&&html.ok()&&new URL(data.url()).origin===origin&&new URL(html.url()).origin===origin&&(await html.text()).includes('id="daily-live-source-summary"')){
      const bytes=await data.body();
-     if(hash(bytes)===expected){raw=bytes;break;}
+     if(hash(bytes)===expected)return bytes;
     }
    }catch(error){console.warn('Workers readback retry:',error.message);}
-   if(i<11)await new Promise(r=>setTimeout(r,10000));
-  }
+  },deadline,process.env.TENNIS_DEPLOY_RESULT==='cancelled');
   assert(raw,'Production reader and matching committed sidecar are not both live');
   const doc=JSON.parse(gunzipSync(raw));
   assert.equal(doc.provider,'LiveTennisAPI');
@@ -120,11 +132,32 @@ async function verify(day){
  }finally{await browser.close()}
 }
 async function run(){
- const current=await verify(today);
+ assert(/^\d{4}-\d{2}-\d{2}$/.test(today||''));
+ const deadline=Date.now()+450000;
+ const current=await verify(today,deadline);
  const next=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
  const file='dist/'+pathFor(next);
  if(!fs.existsSync(file))return;
  const future=JSON.parse(gunzipSync(fs.readFileSync(file)));
- if(future.checkedAt===current.checkedAt)await verify(next);
+ if(future.checkedAt===current.checkedAt)await verify(next,deadline);
 }
-run().catch(error=>{console.error(error);process.exitCode=1});
+async function checkReadback(){
+ let elapsed=0,attempts=0;
+ const runProbe=(ready,shared=true,limit=450000)=>{
+  elapsed=0;attempts=0;
+  return waitForRelease(()=>{attempts++;return elapsed>=ready?'matching bytes':null;},
+   limit,shared,()=>elapsed,ms=>{elapsed+=ms;});
+ };
+ assert.equal(await runProbe(0),'matching bytes');
+ assert.equal(attempts,1);
+ assert.equal(await runProbe(210000),'matching bytes');
+ assert(elapsed>=210000&&elapsed<450000);
+ assert.equal(await runProbe(Infinity),null);
+ assert.equal(attempts,12);
+ assert.equal(await runProbe(Infinity,false),null);
+ assert.equal(elapsed,110000);
+ assert.equal(await runProbe(Infinity,true,35000),null);
+ assert.equal(attempts,2);
+ console.log('PASS immediate, shared publication delay, stale release, 12-probe cap and common deadline');
+}
+(process.argv[2]==='--self-test'?checkReadback():run()).catch(error=>{console.error(error);process.exitCode=1});
