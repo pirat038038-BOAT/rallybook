@@ -13,7 +13,18 @@ const ball=s=>`<svg class="rb-icon" viewBox="0 0 32 32" aria-hidden="true"><use 
 const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'เยอรมนี',Spain:'สเปน',France:'ฝรั่งเศส',USA:'สหรัฐฯ','United States':'สหรัฐฯ',Thailand:'ไทย','Multi-country':'นานาชาติ',Australia:'ออสเตรเลีย',Japan:'ญี่ปุ่น',Brazil:'บราซิล'}
 const initial=new URLSearchParams(location.search)
 let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
-if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))day=now()
+const validSelectedDay=/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&shift(day,0)===day
+if(!validSelectedDay)day=now()
+let followFootballToday=sport==='FB'&&!initial.get('game')&&(!initial.get('day')||!validSelectedDay)
+function selectBoardDay(value,follow=false){
+ day=value
+ followFootballToday=sport==='FB'&&follow
+}
+function footballTableURL(){
+ const params=new URLSearchParams({sport:'football',layout:'table'})
+ if(!followFootballToday)params.set('date',day)
+ return '/sports.html?'+params
+}
 const sourceCredits=$('#sourceCredits')
 if(sourceCredits&&sport==='AF')sourceCredits.innerHTML='<a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · แปลงเป็นเวลาไทยและราคาทศนิยม · ราคาย้อนหลังที่ไม่มีเวลาบันทึกจะแสดงโดยไม่ระบุเวลา'
 if(sourceCredits&&sport==='BV')sourceCredits.innerHTML='ผลเก่าบางรายการจาก <a href="https://en.wikipedia.org/wiki/Beach_volleyball_at_the_Commonwealth_Games">Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบรายชื่อและแปลงเวลาไทย'
@@ -46,6 +57,7 @@ let filter=Math.max(0,dailyStatus.indexOf(initial.get('status'))),rows=[],league
 const classify=m=>m.ft?3:m.live?1:m.sourceStatus==='postponed'?5:m.sourceStatus==='cancelled'?6:m.sourceStatus==='unconfirmed'?7:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 function link(id,d=day){
  const params=new URLSearchParams({sport,day:d})
+ if(!id&&followFootballToday&&d===day)params.delete('day')
  if(id)params.set('game',id)
  else{
   if($('#q').value.trim())params.set('q',$('#q').value.trim())
@@ -125,7 +137,16 @@ function details(id){
 function showGame(m,l){
  window.rbMatch.open(m,l)
 }
+let footballBoardDate=''
 async function load(refresh=false){
+ if(followFootballToday&&!modal.open&&day!==now())day=now()
+ if(sport==='FB'&&footballBoardDate!==day){
+  // Keep yesterday's fixtures out of filters and downloads during rollover.
+  footballBoardDate=day
+  rows=[];filteredGames=[];leagues={};todayBook=null
+  $('#reviewDaily').hidden=true
+  refresh=false
+ }
  const v=++serial
  if(!refresh){controls();$('#board').innerHTML='<div class="empty">กำลังโหลดคะแนน…</div>';$('#summary').innerHTML='';$('#count').textContent=''}
  $('#sync').textContent='กำลังตรวจข้อมูล…'
@@ -150,7 +171,7 @@ async function load(refresh=false){
     const ref=data.moved?.[key]||await rbArchive.resolveGame(sport,key).catch(()=>null)
     if(v!==serial)return
     if(ref&&ref[0]!==day&&initial.get('resolved')!==day){
-     initial.set('resolved',ref[0]);day=ref[0];return load()
+     initial.set('resolved',ref[0]);selectBoardDay(ref[0]);return load()
     }
     if(ref)game=locateGame(data,ref[1])
    }
@@ -182,13 +203,30 @@ document.addEventListener('click',e=>{
  if(d.filter!=null){filter=+d.filter;return applyDailyFilters()}
  if(b.id==='refresh'||b.id==='retry')return load(b.id==='refresh')
  if(b.id==='clear'){filter=0;$('#q').value='';return applyDailyFilters()}
- if(d.day)day=d.day
- else if(b.id==='today')day=now()
- else if(['prev','next'].includes(b.id))day=shift(day,b.id==='prev'?-7:7)
+ if(d.day)selectBoardDay(d.day)
+ else if(b.id==='today')selectBoardDay(now(),true)
+ else if(['prev','next'].includes(b.id))selectBoardDay(shift(day,b.id==='prev'?-7:7))
  else return
  filter=0;$('#q').value='';load()
 })
-$('#date').onchange=e=>{if(e.target.value){day=e.target.value;filter=0;load()}}
+$('#date').onchange=e=>{if(e.target.value){selectBoardDay(e.target.value);filter=0;load()}}
 $('#q').oninput=applyDailyFilters
-setInterval(()=>{if(!location.hash&&!document.hidden&&day===now())load(true)},60000)
+function checkFootballDate(){
+ if(!followFootballToday||document.hidden||modal.open||$('#daily').hidden||location.hash||day===now())return false
+ load()
+ return true
+}
+if(sport==='FB'){
+ function scheduleMidnight(){
+  const next=Date.parse(now()+'T00:00:00+07:00')+86400000
+  setTimeout(()=>{checkFootballDate();scheduleMidnight()},Math.max(100,next-Date.now()+50))
+ }
+ scheduleMidnight()
+ document.addEventListener('visibilitychange',checkFootballDate)
+ modal.addEventListener('close',checkFootballDate)
+ window.addEventListener('pageshow',checkFootballDate)
+}
+setInterval(()=>{
+ if(!checkFootballDate()&&!location.hash&&!document.hidden&&day===now()&&(sport!=='FB'||!modal.open))load(true)
+},60000)
 if(location.hash)controls();else load()
