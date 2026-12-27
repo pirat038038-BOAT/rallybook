@@ -4,10 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>วิเคราะห์ลีก ทีม และราคา · Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link rel="stylesheet" href="research-deep.css?v=1">
+<link rel="stylesheet" href="research-deep.css?v=2">
 <script defer src="/api/data/research-markets.js?v=1"></script>
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
-<script defer src="/api/data/research-deep.js?v=1"></script>
+<script defer src="/api/data/research-breakdown.js?v=1"></script>
+<script defer src="/api/data/research-deep.js?v=2"></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -20,16 +21,31 @@
 <p id="message" role="status"></p>
 <button id="retry" hidden>โหลดข้อมูลอีกครั้ง</button>
 <div id="study" hidden>
+<nav id="views" aria-label="มุมมองวิจัย">
+<button data-view="overview">ภาพรวม</button><button data-view="compare">เทียบผลและสูง–ต่ำ</button><button data-view="leagues">ลีกและถ้วย</button><button data-view="teams">ทีมและ H2H</button><button data-view="periods">แยกช่วง</button><button data-view="markets">อัตราต่อรอง</button><button data-view="games">รายแมตช์</button>
+</nav>
+
 <section class="card filters" aria-label="ตัวกรอง">
 <div class="filters-head"><h2 id="sportName"></h2><span id="range"></span><button class="link" id="reset">ล้างตัวกรอง</button></div>
-<div class="grid" id="scope">
+<div class="grid calendar">
 <label class="wide">แหล่งข้อมูล<select id="provider"></select></label>
-<label>ตั้งแต่<input type="date" id="from"></label>
-<label>ถึงวันที่<input type="date" id="to"></label>
+<label>ฤดูกาลตามต้นทาง<select id="season"></select></label>
+<label>เลือกเวลา<select id="preset"><option value="all">ทุกวันที่มีข้อมูล</option><option value="year">ช่วงปี ค.ศ.</option><option value="date">ระบุวันที่</option><option value="7">7 วันล่าสุด</option><option value="30">30 วันล่าสุด</option><option value="90">90 วันล่าสุด</option><option value="365">365 วันล่าสุด</option></select></label>
+<label class="yearField" hidden>ตั้งแต่ปี ค.ศ.<select id="yearStart"></select></label>
+<label class="yearField" hidden>ถึงปี ค.ศ.<select id="yearEnd"></select></label>
+<label class="dateField">ตั้งแต่<input type="date" id="from"></label>
+<label class="dateField">ถึงวันที่<input type="date" id="to"></label>
+</div>
+<div class="calendar-note">
+<label class="toggle"><input type="checkbox" id="separate">จำตัวกรองแยกตามแท็บ</label>
+<span id="windowText" role="status"></span>
+</div>
+<div id="dateHelp" hidden></div>
+<div class="grid" id="scope">
 <label>ประเภทการแข่งขัน<select id="kind"></select></label>
 <label>ประเทศ / เขต<select id="country"></select></label>
 <label class="wide">ลีก ถ้วย หรือทัวร์นาเมนต์<select id="league"></select></label>
-<label>ฤดูกาล<select id="season"></select></label>
+
 <label>รอบการแข่งขัน<select id="round"></select></label>
 <label>เพศ / ประเภท<select id="format"></select></label>
 <label id="surfaceField">พื้นสนาม<select id="surface"></select></label>
@@ -41,15 +57,48 @@
 <label class="more">จำนวนนัดล่าสุด<select id="last"><option value="">ทั้งหมด</option><option>5</option><option>10</option><option>20</option><option>50</option><option>100</option></select></label>
 </div>
 <div id="teamResults" hidden></div>
-<button class="ghost" id="moreFilters" aria-expanded="false" aria-controls="scope venue last">เลือกวันที่ รอบ และสนาม</button>
+<button class="ghost" id="moreFilters" aria-expanded="false" aria-controls="scope venue last">ประเทศ รอบ และสนาม</button>
 <p class="muted" id="focusText"></p>
 </section>
-<nav id="views" aria-label="มุมมองวิจัย">
-<button data-view="overview">ภาพรวม</button><button data-view="leagues">ลีกและถ้วย</button><button data-view="teams">ทีมและ H2H</button><button data-view="periods">แยกช่วง</button><button data-view="markets">อัตราต่อรอง</button><button data-view="games">รายแมตช์</button>
-</nav>
-<div class="heading summary"><span id="matches" role="status"></span><label>ช่วงวิเคราะห์<select id="period"></select></label></div>
+<div class="heading summary"><span id="matches" role="status"></span><label id="periodField">ช่วงวิเคราะห์<select id="period"></select></label></div>
 <div class="metrics" id="metrics"></div>
 <div id="periodHint" class="warning" hidden></div>
+<section class="card" id="compare" hidden>
+<div class="heading"><h2>ผลและคะแนนสูง–ต่ำ</h2><button id="compareCsv" class="ghost">ส่งออกตาราง CSV</button></div>
+<div class="compareOptions">
+<label>จัดกลุ่มตาม<select id="dimension">
+<option value="league">ลีกและทัวร์นาเมนต์</option><option value="season">ฤดูกาล</option><option value="year">ปี ค.ศ.</option><option value="month">เดือน</option><option value="round">รอบการแข่งขัน</option><option value="venue">สนามของฝ่าย A</option><option value="all">รวมทุกคู่</option>
+</select></label>
+<label id="timelineField">แยกกลุ่มย่อย<select id="timeline"><option value="">ไม่แยกเพิ่ม</option><option value="season">ฤดูกาล</option><option value="year">ปี ค.ศ.</option><option value="month">เดือน</option></select></label>
+<label>นับคะแนน<select id="measure"><option value="total">รวมสองฝ่าย</option><option value="for">ฝ่าย A ทำได้</option><option value="against">ฝ่าย A เสีย</option></select></label>
+<label id="basisField">คะแนนเต็มแมตช์<select id="basis"></select></label>
+</div>
+<div class="scale-head"><strong>เลือกช่วงที่ต้องการเทียบและกำหนดเส้นสูง–ต่ำ</strong><button id="allSplits" class="link">เลือกทุกช่วง</button><button id="defaultSplits" class="link">คืนค่าเริ่มต้น</button></div>
+<div id="splitOptions"></div>
+<label class="toggle"><input type="checkbox" id="completeOnly">ใช้เฉพาะคู่ที่มีสกอร์ครบทุกช่วงที่เลือก</label>
+<p id="compareStatus" class="muted" role="status"></p>
+
+<div id="compareResults">
+<h3>ภาพรวมทุกคู่ที่เข้าเกณฑ์</h3>
+<div id="summaryRows"></div>
+<div id="compareMiddle"><h3 id="groupHeading"></h3><p class="muted">กดชื่อกลุ่มหรือช่วงเพื่อดูผลทีละคู่ด้านล่าง</p><div id="groupRows"></div></div>
+<div id="drill">
+<div class="heading"><h3 id="drillHeading" tabindex="-1">เจาะลึกผลรายคู่</h3><button class="ghost" id="drillCsv">ส่งออกรายคู่ CSV</button></div>
+<div class="compareOptions">
+<label>รายการที่เลือก<select id="drillGroup"></select></label>
+<label>ช่วงแข่งขัน<select id="drillPeriod"></select></label>
+<label>ผลฝ่าย A<select id="outcome"><option value="">ทุกผล</option><option value="w">ชนะ</option><option value="d">เสมอ</option><option value="l">แพ้</option></select></label>
+<label>คะแนนเทียบเส้น<select id="band"><option value="">ทุกคะแนน</option><option value="over">สูงกว่า</option><option value="equal">เท่ากับ</option><option value="under">ต่ำกว่า</option></select></label>
+</div>
+<p id="drillNote" class="muted" role="status"></p><div id="drillRows"></div>
+</div>
+</div>
+<details><summary>วิธีอ่านผลชนะ–เสมอ–แพ้และสูง–ต่ำ</summary>
+<p>ตัวเลขในแต่ละแถวใช้เฉพาะคู่ที่มีสกอร์ของช่วงนั้น ผลชนะ เสมอ แพ้อ่านจากฝ่าย A ของช่วงที่เลือก เมื่อเลือกทีม ผลจะอิงจากทีมนั้น สกอร์เต็มแมตช์ยึดผลจบของแหล่งข้อมูล ครึ่งหลังไม่รวมช่วงต่อเวลา</p>
+<p>เส้นเป็นเกณฑ์เปรียบเทียบคะแนนที่แก้ไขได้ สูงกว่าหรือเท่ากับหรือต่ำกว่าคิดจากคะแนนจริง หารด้วยจำนวนคู่ที่มีสกอร์ในแถว เป็นสถิติผลย้อนหลัง ไม่มีการแบ่งผลตามกติกาอัตราต่อรอง</p>
+<p>กีฬาที่นับเซตหรือเกมใช้จำนวนเซตหรือเกมที่ชนะเพื่อตัดสินผลเต็มแมตช์ แม้จะเลือกดูแต้มรวม หากแหล่งข้อมูลขาดสกอร์ย่อยจะไม่นำคู่นั้นมาหาค่าเฉลี่ยแต้มรวม</p>
+</details>
+</section>
 <section class="card" id="overview">
 <div class="heading"><h2>ทิศทางการแข่งขัน</h2><span class="sub" id="trendTitle"></span></div>
 <div id="trend"></div>

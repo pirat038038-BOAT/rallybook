@@ -170,6 +170,20 @@ class VenueTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertIsNone(deep.venue_proof(dict(self.row,**changes),self.game,self.detail,'NBA','2026'))
 
+    def test_verified_league_label_only_fills_missing_seasons(self):
+        with tempfile.TemporaryDirectory() as d:
+            public = Path(d)
+            for label, prior, expected in [('2026/27','','2026/27'), ('2026/27','2027','2027'),
+                                           ('2025/26','',''), ('','','')]:
+                for folder,doc in [('league',dict(code='NBA',season='2026',label=label,rows=[self.game])),
+                                   ('details',dict(games={self.detail['id']:self.detail}))]:
+                    path = public/'center/data'/folder/'NBA'/'2026.json.gz'
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    path.write_bytes(gzip.compress(json.dumps(doc).encode()))
+                row = dict(self.row,season=prior)
+                deep.attach_venues(public,'basketball',[row],[])
+                self.assertEqual(row['season'],expected)
+
     def test_ambiguous_games_not_attached(self):
         with tempfile.TemporaryDirectory() as d:
             public = Path(d)
@@ -180,6 +194,33 @@ class VenueTests(unittest.TestCase):
                 path.write_bytes(gzip.compress(json.dumps(doc).encode()))
             deep.attach_venues(public,'basketball',[self.row],[])
             self.assertEqual(self.row['home'],'unknown')
+
+
+class CalendarSeasonTests(unittest.TestCase):
+    def test_only_one_confirmed_edition_and_no_overwrite(self):
+        event = dict(id='open-2026', name='2026 Korea Open', provider='Badminton API',
+                     status='finished',dateStatus='confirmed_range',country='KOR',
+                     **{'from':'2026-11-03','to':'2026-11-08'})
+        fixture = dict(date='2026-11-03',league='Korea Open, Mixed Doubles',country='Korea',season='')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def check(events,**changes):
+                doc = dict(schema=1,seasons={'2026':dict(events=events)})
+                (root/'badminton-season-calendar.json').write_text(json.dumps(doc))
+                row = dict(fixture,**changes)
+                deep.attach_badminton_seasons(root,[row],[dict(note='source')])
+                return row['season']
+
+            self.assertEqual(check([event]),'2026')
+            self.assertEqual(check([event],league='Korea Open, MS',country='World'),'2026')
+            self.assertEqual(check([event],season='other'),'other')
+            self.assertEqual(check([event],date='2026-11-09'),'')
+            self.assertEqual(check([event],country='India'),'')
+            self.assertEqual(check([event],league='Korea Open 2024, MS'),'')
+            self.assertEqual(check([event,dict(event,id='other')]),'')
+            self.assertEqual(check([dict(event,dateStatus='provisional')]),'')
+            self.assertEqual(check([dict(event,status='cancelled')]),'')
 
 
 class ShippedDataTests(unittest.TestCase):

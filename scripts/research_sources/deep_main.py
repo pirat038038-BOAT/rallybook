@@ -487,6 +487,7 @@ def attach_venues(public, sport, rows, sources):
         return
     root = public/'center/data'
     candidates = defaultdict(list)
+    labels = {}
     for code in codes:
         for path in sorted((root/'league'/code).glob('*.json.gz')):
             season = path.name.split('.')[0]
@@ -496,6 +497,11 @@ def attach_venues(public, sport, rows, sources):
             league = load(path)
             if league.get('code')!=code or league.get('season')!=season:
                 continue
+            # Some leagues identify the season by start year, while ESPN
+            # uses its end year. Copy only the explicit league display label.
+            label = text(league.get('label'))
+            if re.fullmatch(r'\d{4}(?:[/–-](?:\d{2}|\d{4}))?',label) and label[:4]==season:
+                labels[code,season] = label
             details = load(detail_path)['games']
             for game in league['rows']:
                 key = venue_key(game.get('date'), instant(game.get('utc')),game.get('home'),game.get('away'))
@@ -504,6 +510,7 @@ def attach_venues(public, sport, rows, sources):
     keys = [venue_key(r['date'],instant(r.get('start')),r['a'],r['b']) for r in rows]
     counts = Counter(keys)
     used = Counter()
+    season_counts = Counter()
     for row,key in zip(rows,keys):
         if row['home']!='unknown' or not key or counts[key]!=1 or len(candidates.get(key,()))!=1:
             continue
@@ -511,11 +518,70 @@ def attach_venues(public, sport, rows, sources):
         home = venue_proof(row,game,detail,code,season)
         if home:
             row.update(home=home,venueRef=game['id'])
+            if not row.get('season') and (code,season) in labels:
+                row['season'] = labels[code,season]
+                season_counts[code,season] += 1
             used[code,season] += 1
     for (code,season),n in sorted(used.items()):
+        extra = ''
+        if season_counts[code,season]:
+            extra = f' · เติมฤดูกาล {labels[code,season]} จากป้ายกำกับลีก {season_counts[code,season]} นัด'
         sources.append(dict(name=f'Rallybook · {code} {season}',
             url=f'/api/data/center/data/details/{code}/{season}.json.gz',
-            note=f'ยืนยันสนาม {n} นัดจากชื่อสนามและสถานะสนามกลาง ตรวจชื่อทีม เวลาเริ่ม และสกอร์กับผลเดิม ไม่เดาฝั่งจากลำดับทีม'))
+            note=f'ยืนยันสนาม {n} นัดจากชื่อสนามและสถานะสนามกลาง ตรวจชื่อทีม เวลาเริ่ม และสกอร์กับผลเดิม ไม่เดาฝั่งจากลำดับทีม'+extra))
+
+
+def attach_badminton_seasons(public, rows, sources):
+    """A confirmed tournament calendar, not a match date or title year, supplies the season."""
+    path = public/'badminton-season-calendar.json'
+    if not path.is_file():
+        return
+    doc = json.loads(path.read_bytes())
+    if doc.get('schema') != 1 or not isinstance(doc.get('seasons'),dict):
+        return
+    events = defaultdict(list)
+    for season, edition in doc['seasons'].items():
+        if not re.fullmatch(r'20[0-9]{2}',season) or not isinstance(edition,dict):
+            continue
+        for event in edition.get('events',[]):
+            if (not isinstance(event,dict) or event.get('provider')!='Badminton API'
+                    or event.get('status')!='finished' or event.get('dateStatus')!='confirmed_range'
+                    or not text(event.get('id'))):
+                continue
+            start, end = text(event.get('from')), text(event.get('to'))
+            try:
+                if any(dt.date.fromisoformat(v).isoformat()!=v for v in (start,end)) or end<start:
+                    continue
+            except ValueError:
+                continue
+            name = norm(event.get('name'))
+            if not name.startswith(season+' '):
+                continue
+            events[name[len(season)+1:]].append((start,end,season,norm(event.get('country'))))
+
+    # Keep edition years embedded in provider titles. A stale 2024 label
+    # must not match a similarly named 2026 event, even on the right dates.
+    suffix = re.compile(r'(?:,? (?:men|women|singles|doubles|mixed|md|ms|wd|ws|xd))+$')
+    countries = {'india':'ind','korea':'kor'}
+    filled = Counter()
+    for row in rows:
+        if row.get('season'):
+            continue
+        name = suffix.sub('',norm(row.get('league')))
+        country = norm(row.get('country'))
+        hits = [(season,host) for start,end,season,host in events.get(name,())
+                if start<=row['date']<=end]
+        if len(hits)!=1:
+            continue
+        season,host = hits[0]
+        if country not in ('','world','international') and countries.get(country,country)!=host:
+            continue
+        row['season'] = season
+        filled[season] += 1
+    if filled and sources:
+        counts = ' · '.join(f'{season} จำนวน {n} นัด' for season,n in sorted(filled.items()))
+        sources[0]['note'] += (' · เติมฤดูกาลจาก Badminton API ใน badminton-season-calendar.json '
+                               'เฉพาะชื่อรายการและช่วงวันที่ตรงกันเพียงรายการเดียว ' + counts)
 
 
 def build(public, sport, today, days=90):
@@ -542,6 +608,8 @@ def build(public, sport, today, days=90):
         sources.append(dict(name='Rallybook · Odds History',url='odds-history.html?sport='+sport,
             note='เฉพาะราคาครบทุกฝั่งจากผู้ให้บริการและเจ้ามือเดียวกันที่ตรวจก่อนเริ่มแข่ง เวลาอ้างอิงคือเวลาตรวจจริง เก็บราคาครั้งแรกและล่าสุดตามเส้นที่มีข้อมูลมากสุดไม่เกิน 6 เส้นต่อประเภท ไม่ถือว่าราคาครั้งแรกหรือครั้งสุดท้ายเป็นราคาเปิดหรือปิดโดยอัตโนมัติ'))
     attach_venues(public,sport,rows,sources)
+    if sport=='badminton':
+        attach_badminton_seasons(public,rows,sources)
     if sport=='football':
         rows.extend(historical(public,last,sources))
     rows.sort(key=lambda r:(r['date'],r['provider'],r['id']),reverse=True)
