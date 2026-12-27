@@ -219,3 +219,11 @@ td:first-child{min-width:120px}
  #club .compareOptions{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:370px){#clubKPIs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+header #research-player-link{display:inline-flex;align-items:center;gap:7px;background:#acf1c8;color:#073d35;padding:7px 11px;border-radius:8px}
+header #research-player-link:hover{background:#d6fae4}
+header #research-player-link:focus-visible{outline:2px solid white;outline-offset:3px}
+@media(max-width:520px){
+ header nav{width:100%;justify-content:space-between;gap:6px 9px}
+ header #research-player-link{font-size:12px;gap:4px;padding:6px 7px}
+}

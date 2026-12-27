@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>วิเคราะห์รายบุคคลและทีม · Rallybook Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-player.css?v=1">
+<script defer src="/api/data/research-markets.js?v=1"></script>
+<script defer src="/api/data/research-deep-core.js?v=1"></script>
+<script defer src="/api/data/research-team-odds.js?v=1"></script>
+<script defer src="/api/data/research-player-core.js?v=1"></script>
+<script defer src="/api/data/research-player-extra.js?v=1"></script>
+<script defer src="/api/data/research-tennis-meta.js?v=1"></script>
+<script defer src="/api/data/research-player.js?v=1"></script>
+</head>
+<body>
+<header><div class="shell row">
+<a class="brand" href="sports-research.html"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
+<nav><a id="hub" href="sports-research.html">ศูนย์วิเคราะห์</a><a id="daily" href="sports-home.html">หน้ากีฬา</a><a href="#sources">แหล่งข้อมูล</a></nav>
+</div></header>
+<main class="shell">
+<div class="row mast"><h1>วิเคราะห์รายบุคคลและทีม</h1>
+<div class="actions"><label class="sportChoice"><svg aria-hidden="true" viewBox="0 0 32 32"><use id="symbol"/></svg><select id="sport" aria-label="เลือกกีฬา"></select></label><button class="ghost" id="share" disabled>คัดลอกลิงก์</button></div></div>
+<div id="notice" role="status">กำลังตรวจข้อมูลการแข่งขัน…</div><button id="retry" hidden>ลองอีกครั้ง</button>
+<div id="app" hidden>
+<section class="searchbox card">
+<label><span id="providerLabel">แหล่งสถิติ</span><select id="provider"></select></label>
+<div class="lookup"><label><span id="findLabel">ค้นหานักกีฬา</span><input id="find" type="search" placeholder="พิมพ์ชื่อภาษาอังกฤษ" autocomplete="off" aria-controls="hits"></label><div id="hits" hidden></div></div>
+<button id="browse">ดูรายชื่อ</button>
+</section>
+<dialog id="directory">
+<div class="row"><h2 id="dirTitle">เลือกผู้แข่งขัน</h2><button class="ghost" id="close">ปิด</button></div>
+<div class="pair"><label><span id="nameSearchLabel">ค้นหาชื่อ</span><input id="nameSearch" type="search" autocomplete="off" placeholder="พิมพ์บางส่วนของชื่อ"></label><label><span id="dirTypeLabel">ประเภท</span><select id="dirType"></select></label></div>
+<div id="dirScope" class="directoryGrid">
+<label><span id="dir_levelLabel">ระดับ</span><select id="dir_level"></select></label>
+<label>รายการ<select id="dir_league"></select></label>
+<label>พื้นคอร์ต<select id="dir_surface"></select></label>
+<label>ปี ค.ศ.<select id="dir_year"></select></label>
+</div>
+<p id="dirHint" class="hint"></p><div id="dirList"></div>
+</dialog>
+<div class="layout">
+<aside>
+<div class="row"><h2>กำหนดเงื่อนไข</h2><button class="ghost" id="toggle" aria-expanded="false" aria-controls="filters">ตัวกรอง</button><button id="reset" class="link">ล้างตัวกรอง</button></div>
+<div id="filters">
+<label><span id="levelLabel">ระดับการแข่งขัน</span><select id="level"></select></label>
+<label><span id="leagueLabel">ทัวร์นาเมนต์ / ลีก</span><select id="league"></select></label>
+<div class="pair"><label><span id="roundLabel">รอบ</span><select id="round"></select></label><label><span id="countryLabel">ประเทศ / เขต</span><select id="country"></select></label></div>
+<div class="pair"><label><span id="disciplineLabel">ประเภท</span><select id="discipline"></select></label><label><span id="genderLabel">เพศ</span><select id="gender"></select></label></div>
+<label><span id="categoryLabel">กลุ่ม</span><select id="category"></select></label>
+<label><span id="methodLabel">วิธีตัดสิน</span><select id="method"></select></label>
+<label><span id="roleLabel">เหย้า / เยือน</span><select id="role"></select></label>
+<label><span id="opponentLabel">คู่แข่งที่พบกัน · H2H</span><select id="opponent"></select></label>
+<div class="rule"></div>
+<div class="pair"><label><span id="seasonLabel">ฤดูกาล</span><select id="season"></select></label><label><span id="lastLabel">ย้อนหลัง</span><select id="last"></select></label></div>
+<div class="pair"><label><span id="yearLabel">ตั้งแต่ปี ค.ศ.</span><select id="year"></select></label><label><span id="yearEndLabel">ถึงปี ค.ศ.</span><select id="yearEnd"></select></label></div>
+<div class="pair"><label><span id="fromLabel">ตั้งแต่วันที่</span><input id="from" type="date"></label><label><span id="toLabel">ถึงวันที่</span><input id="to" type="date"></label></div>
+<label><span id="periodLabel">ช่วงแข่งขัน</span><select id="period"></select></label>
+<label><span id="unitLabel">หน่วยคะแนน</span><select id="unit"></select></label>
+<details id="priceFilter">
+<summary>ราคาก่อนแข่ง</summary>
+<label><span id="pricedLabel">กลุ่มตัวอย่าง</span><select id="priced"></select></label>
+<label><span id="marketLabel">ตลาดและหน่วย</span><select id="market"></select></label>
+<label><span id="pickLabel">ฝั่งราคา</span><select id="pick"></select></label>
+<label><span id="advantageLabel">สถานะต่อรอง</span><select id="advantage"></select></label>
+<label><span id="bookLabel">ผู้ให้ราคา</span><select id="book"></select></label>
+<label><span id="phaseLabel">ช่วงบันทึก</span><select id="phase"></select></label>
+<div class="pair"><label><span id="minPriceLabel">ราคาต่ำสุด</span><input id="minPrice" type="number" min="1" step="any"></label><label><span id="maxPriceLabel">ราคาสูงสุด</span><input id="maxPrice" type="number" min="1" step="any"></label></div>
+<div class="pair" id="lines"><label><span id="lineMinLabel">เส้นต่ำสุด</span><input id="lineMin" type="number" step="0.25"></label><label><span id="lineMaxLabel">เส้นสูงสุด</span><input id="lineMax" type="number" step="0.25"></label></div>
+</details>
+</div>
+<button id="toResults">ดูผลวิเคราะห์</button>
+</aside>
+<article id="profile" tabindex="-1">
+<section class="banner">
+<div class="row"><div><div id="caption"></div><h2 id="player"></h2></div><button id="switch">เปลี่ยนคน</button></div>
+<div id="scopeNote"></div><div id="figures"></div><div id="form"></div>
+</section>
+<div id="courts" class="card" hidden><div class="row"><h2>พื้นคอร์ต</h2><small>เลือกได้มากกว่าหนึ่งพื้น</small></div><div id="surface"></div></div>
+<div class="row status"><div id="sample" role="status"></div><a id="advanced" href="research-deep.html">สถิติเชิงลึกในคลังเดิม</a></div>
+<div class="actions" id="active"></div>
+<div id="empty" class="card" hidden><p id="problem"></p><button id="clear">ดูข้อมูลทั้งหมดของชื่อนี้</button></div>
+<div id="results">
+<section class="card" id="splits">
+<div class="row"><h2>เปรียบเทียบผลงาน</h2><button class="ghost" id="summaryCsv">ส่งออกสรุป CSV</button></div>
+<div id="dimensions" class="actions"></div><p class="hint" id="splitNote"></p>
+<div id="groupTable"></div><div id="special"></div>
+</section>
+<section class="card">
+<h2>ฟอร์มย้อนหลัง</h2><p class="hint">ใช้เงื่อนไขเดียวกันทุกแถว แล้วนับนัดล่าสุดตามจำนวนที่เลือก</p><div id="history"></div>
+</section>
+<section class="card" id="scoring">
+<div class="row"><h2 id="scoreTitle">คะแนนสูง–ต่ำ</h2><div class="actions"><label><span id="metricLabel">คะแนนที่เทียบ</span><select id="metric"></select></label><label><span id="cutLabel">เส้นตัวอย่าง</span><input id="cut" type="number" min="0" max="100000" step="any"></label></div></div>
+<p class="hint" id="lineNote"></p><div id="scoreTable"></div>
+</section>
+<section class="card" id="odds">
+<div class="row"><h2>ผลตามช่วงราคา</h2><label><span id="priceByLabel">จัดกลุ่ม</span><select id="priceBy"></select></label></div>
+<p class="hint" id="priceNote"></p><div id="priceTable"></div>
+</section>
+<section class="card" id="games">
+<div class="row"><h2 tabindex="-1" id="gamesTitle">ตรวจผลรายนัด</h2><button class="ghost" id="gamesCsv">ส่งออกรายนัด CSV</button></div>
+<div class="actions">
+<label><span id="segmentLabel">กลุ่มที่เลือก</span><select id="segment"></select></label>
+<label><span id="outcomeLabel">ผลแข่งขัน</span><select id="outcome"></select></label>
+<label><span id="bandLabel">สูง–ต่ำ</span><select id="band"></select></label>
+<label><span id="gradeLabel">ผลตามราคา</span><select id="grade"></select></label></div>
+<p class="hint" id="gamesNote"></p><div id="gameTable"></div>
+</section>
+</div>
+</article></div>
+<section class="card" id="sources"><h2>ที่มาและขอบเขตข้อมูล</h2><p id="quality"></p><div id="references"></div>
+<p>ระบบแยกรหัสผู้แข่งขันตามแหล่งข้อมูล ประเภทคู่ใช้รหัสของคู่นั้น ผลย้อนหลังใช้จำนวนที่มีจริงในคลัง จึงอาจไม่ครบตลอดอาชีพ วันที่เท่ากันเรียงตามเวลาที่ระบุและรหัสนัด ช่องว่างหมายถึงไม่มีข้อมูลที่ยืนยันได้</p>
+</section>
+</div></main>
+</body></html>

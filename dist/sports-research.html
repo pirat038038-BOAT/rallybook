@@ -25,7 +25,7 @@
 #research-favorite-list-v310 button{min-height:32px;width:30px;padding:0;font-size:14px;color:#164c3c;background:white;border:1px solid #b1c7ba}
 #research-favorite-list-v310 a{font-size:13px;padding:6px}
 #research-favorite-toggle-v310[aria-pressed="true"]{background:#e8bd57;color:#44320c;border-color:#c1983f}
-</style><style>#rxTable .rx-odds-a{color:#167047;font-weight:700}#rxTable .rx-odds-b{color:#b65e12;font-weight:700}#rxOddsLoad,#rxOddsCancel{width:auto}#rxOddsPhase,#rxOddsBook{min-width:180px}.rx-odds-auto{display:flex;flex-direction:row;align-items:center;gap:8px}.rx-odds-auto input{width:18px;min-height:18px;accent-color:#17644c}</style><style id="db59Style">.db59-sports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}.db59-card{border:1px solid #c9dcd1;border-radius:10px;background:#f6faf8;padding:12px;min-width:0;overflow-wrap:anywhere}.db59-card[data-current="true"]{border:2px solid #17644c;background:#edf7f1}.db59-card h4{margin:0 0 5px}.db59-card p{margin:5px 0;font-size:14px}.db59-card a{display:inline-block;font-size:14px;margin-top:5px}.db59-state{font-weight:700}.db59-state[data-state="FRESH"]{color:#17644c}.db59-state[data-state="DELAYED"]{color:#93610b}.db59-state[data-state="STALE"],.db59-state[data-state="READ_FAILED"]{color:#b52c3f}#dashboardV59{margin:16px 0}#dashboardV59 .row a{padding:7px 10px;border:1px solid #c9dcd1;border-radius:7px;background:white}#dashboardV59 .metric b{font-size:22px}main>section.panel .scroll{max-width:100%}@media(max-width:600px){main{padding:10px}.panel{padding:12px}#research-view-title{flex-basis:100%}#dashboardV59 .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><link rel="stylesheet" href="research-workspace.css?v=5"></head><body class="research-workspace">
+</style><style>#rxTable .rx-odds-a{color:#167047;font-weight:700}#rxTable .rx-odds-b{color:#b65e12;font-weight:700}#rxOddsLoad,#rxOddsCancel{width:auto}#rxOddsPhase,#rxOddsBook{min-width:180px}.rx-odds-auto{display:flex;flex-direction:row;align-items:center;gap:8px}.rx-odds-auto input{width:18px;min-height:18px;accent-color:#17644c}</style><style id="db59Style">.db59-sports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}.db59-card{border:1px solid #c9dcd1;border-radius:10px;background:#f6faf8;padding:12px;min-width:0;overflow-wrap:anywhere}.db59-card[data-current="true"]{border:2px solid #17644c;background:#edf7f1}.db59-card h4{margin:0 0 5px}.db59-card p{margin:5px 0;font-size:14px}.db59-card a{display:inline-block;font-size:14px;margin-top:5px}.db59-state{font-weight:700}.db59-state[data-state="FRESH"]{color:#17644c}.db59-state[data-state="DELAYED"]{color:#93610b}.db59-state[data-state="STALE"],.db59-state[data-state="READ_FAILED"]{color:#b52c3f}#dashboardV59{margin:16px 0}#dashboardV59 .row a{padding:7px 10px;border:1px solid #c9dcd1;border-radius:7px;background:white}#dashboardV59 .metric b{font-size:22px}main>section.panel .scroll{max-width:100%}@media(max-width:600px){main{padding:10px}.panel{padding:12px}#research-view-title{flex-basis:100%}#dashboardV59 .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><link rel="stylesheet" href="research-workspace.css?v=6"></head><body class="research-workspace">
 <style>
 #research-deep-link{padding:5px 12px;background:#acf1c8;color:#073d35;border-radius:8px;font-weight:700}
 .sport-tabs .research-sport-card{min-width:0;text-align:center}
@@ -55,6 +55,35 @@
   <div class="research-heading"><h1>Sport Research</h1><small>เวลาไทย · UTC+7</small></div>
   <nav class="sport-tabs" aria-label="เลือกกีฬา"><a class="research-sport-card" data-research-sport="football" href="?sport=football"><strong>ฟุตบอล</strong><small>Football</small></a><a class="research-sport-card" data-research-sport="tennis" href="?sport=tennis"><strong>เทนนิส</strong><small>Tennis</small></a><a class="research-sport-card" data-research-sport="basketball" href="?sport=basketball"><strong>บาสเกตบอล</strong><small>Basketball</small></a><a class="research-sport-card" data-research-sport="volleyball" href="?sport=volleyball"><strong>วอลเลย์บอล</strong><small>Volleyball</small></a><a class="research-sport-card" data-research-sport="badminton" href="?sport=badminton"><strong>แบดมินตัน</strong><small>Badminton</small></a><a class="research-sport-card" data-research-sport="beachvolleyball" href="?sport=beachvolleyball"><strong>วอลเลย์บอลชายหาด</strong><small>Beach Volleyball</small></a><a class="research-sport-card" data-research-sport="baseball" href="?sport=baseball"><strong>เบสบอล</strong><small>Baseball</small></a><a class="research-sport-card" data-research-sport="hockey" href="?sport=hockey"><strong>ฮอกกี้น้ำแข็ง</strong><small>Ice Hockey</small></a><a class="research-sport-card" data-research-sport="americanfootball" href="?sport=americanfootball"><strong>อเมริกันฟุตบอล</strong><small>American Football</small></a><a class="research-sport-card" data-research-sport="tabletennis" href="?sport=tabletennis"><strong>เทเบิลเทนนิส</strong><small>Table Tennis</small></a>
 </nav>
+  <div class="research-player-nav">
+    <a id="research-player-link" href="research-player.html?sport=football">
+      <span>วิจัยนักกีฬาและทีม <b id="research-player-sport">ฟุตบอล</b></span><span aria-hidden="true">→</span>
+    </a>
+    <details id="research-player-picker">
+      <summary>เลือกจาก 19 กีฬา</summary>
+      <nav aria-label="เลือกกีฬาเพื่อวิจัยนักกีฬาและทีม">
+        <a data-player-sport="football" href="research-player.html?sport=football"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#football"/></svg>ฟุตบอล</a>
+        <a data-player-sport="tennis" href="research-player.html?sport=tennis"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#tennis"/></svg>เทนนิส</a>
+        <a data-player-sport="basketball" href="research-player.html?sport=basketball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#basketball"/></svg>บาสเกตบอล</a>
+        <a data-player-sport="volleyball" href="research-player.html?sport=volleyball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#volleyball"/></svg>วอลเลย์บอล</a>
+        <a data-player-sport="badminton" href="research-player.html?sport=badminton"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#badminton"/></svg>แบดมินตัน</a>
+        <a data-player-sport="beachvolleyball" href="research-player.html?sport=beachvolleyball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#beachvolleyball"/></svg>วอลเลย์บอลชายหาด</a>
+        <a data-player-sport="baseball" href="research-player.html?sport=baseball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#baseball"/></svg>เบสบอล</a>
+        <a data-player-sport="hockey" href="research-player.html?sport=hockey"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#hockey"/></svg>ฮอกกี้น้ำแข็ง</a>
+        <a data-player-sport="americanfootball" href="research-player.html?sport=americanfootball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#americanfootball"/></svg>อเมริกันฟุตบอล</a>
+        <a data-player-sport="tabletennis" href="research-player.html?sport=tabletennis"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#tabletennis"/></svg>เทเบิลเทนนิส</a>
+        <a data-player-sport="futsal" href="research-player.html?sport=futsal"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#futsal"/></svg>ฟุตซอล</a>
+        <a data-player-sport="snooker" href="research-player.html?sport=snooker"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#snooker"/></svg>สนุกเกอร์</a>
+        <a data-player-sport="chess" href="research-player.html?sport=chess"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#chess"/></svg>หมากรุก</a>
+        <a data-player-sport="mma" href="research-player.html?sport=mma"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#mma"/></svg>MMA</a>
+        <a data-player-sport="boxing" href="research-player.html?sport=boxing"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#boxing"/></svg>มวยสากล</a>
+        <a data-player-sport="muaythai" href="research-player.html?sport=muaythai"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#muaythai"/></svg>มวยไทย</a>
+        <a data-player-sport="handball" href="research-player.html?sport=handball"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#handball"/></svg>แฮนด์บอล</a>
+        <a data-player-sport="rugby" href="research-player.html?sport=rugby"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#rugby"/></svg>รักบี้</a>
+        <a data-player-sport="cricket" href="research-player.html?sport=cricket"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#cricket"/></svg>คริกเก็ต</a>
+      </nav>
+    </details>
+  </div>
   <p id="research-active-sport" role="status" class="sr-only"></p>
 </section>
 <section id="research-view-v37" class="panel" aria-label="ตำแหน่งและขอบเขตงานวิจัย">
@@ -1366,7 +1395,7 @@
 <script src="/api/data/research-markets.js?v=1"></script>
 <script src="/api/data/research-deep-core.js?v=1"></script>
 <script src="/api/data/research-scopes.js?v=2"></script>
-<script src="/api/data/research-workspace.js?v=7"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/api/data/research-workspace.js?v=8"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
 (function(){'use strict';
 const $=id=>document.getElementById(id), today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()), day=x=>new Date(x).toISOString().slice(0,10), norm=x=>String(x??'').trim(), bad=/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded|default/i;
 let rows=[],scopeRows=[],visible=[],page=0,loaded='',ticket=0,chosenScope='',loadedRange='',refreshInfo='';

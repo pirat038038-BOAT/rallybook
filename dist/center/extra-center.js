@@ -15,6 +15,8 @@ const when=t=>t?df.format(new Date(t))+' '+tf.format(new Date(t))+' น.':'—'
 const icon=s=>`<svg viewBox="0 0 32 32" aria-hidden="true"><use href="/center/sport-icons.svg#${s}"/></svg>`
 const params=new URLSearchParams(location.search)
 const [sport,code,title]=sports.find(([s,c])=>[s,norm(c)].includes(norm(params.get('sport'))))||sports[0]
+$('research-player-link').href='/research-player.html?sport='+sport
+$('research-player-link').title='วิจัยนักกีฬาและทีม · '+title
 const combat=['MMA','BOX','MT'].includes(code),teamSport=['FS','RG','HB','CR'].includes(code)
 const noun=teamSport?'ทีม':combat?'นักสู้':'ผู้เล่น'
 const labels={day:'รายวัน',overview:'ภาพรวม',catalog:'ลีกและรายการ',next:'ล่วงหน้า',archive:'ย้อนหลัง',standings:'ตารางคะแนน',league:'ฟอร์ม',team:teamSport?'ทีม':'ประวัติ',players:'นักกีฬา',h2h:'H2H',odds:'ราคา',saved:'ติดตาม',quality:'ข้อมูล'}
