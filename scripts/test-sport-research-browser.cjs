@@ -592,6 +592,7 @@ async function run() {
     report.sourceAudit=await page.locator('#progress').textContent();
     await page.setViewportSize({width:1440,height:900});
     report.deep=await require('./test-research-deep.cjs')(page,origin,[...sports,...extendedSports]);
+    report.player=await require('./test-research-player.cjs')(page,origin);
     assert.deepEqual(report.errors, []);
   } catch (e) {
     report.failure = e.stack;

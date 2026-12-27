@@ -126,3 +126,7 @@ dd{margin:0;overflow-wrap:anywhere}
  #reset,#reload{padding:8px 10px}
  .choose .grow{min-width:100%}
 }
+
+.hero #research-player-link{display:inline-flex;align-items:center;gap:9px;margin-top:11px;padding:7px 12px;border-radius:8px;background:#acf1c8;color:#073d35;font-size:14px;font-weight:650}
+.hero #research-player-link:hover{background:#d6fae4}
+.hero #research-player-link:focus-visible{outline:2px solid white;outline-offset:3px}

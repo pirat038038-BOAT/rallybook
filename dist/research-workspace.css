@@ -167,3 +167,26 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
 #research-club-selection:not([hidden]){display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px}
 #research-club-selection a:not([hidden]){background:#e6f5ee;padding:5px 9px;color:#0c503b;border-radius:6px;overflow-wrap:anywhere;font-weight:600}
 #research-club-selection small{color:#4c645c}
+
+/* The athlete archive has its own sport list, separate from the 53 modules. */
+.research-player-nav{position:relative;margin-top:12px;padding-top:12px;border-top:1px solid #456369}
+.research-player-nav a,.research-player-nav summary{display:flex;align-items:center;gap:9px;min-height:40px;color:#f3fffa;font-size:14px;font-weight:600;line-height:1.4;text-decoration:none;border-radius:8px}
+.research-player-nav #research-player-link{width:fit-content;max-width:calc(100% - 148px);padding:7px 13px;color:#073d35;background:#acf1c8;font-weight:700}
+#research-player-sport{font-weight:500;margin-left:6px;padding-left:9px;border-left:1px solid #629f83}
+#research-player-picker summary{position:absolute;right:0;top:12px;padding:4px 10px;border:1px solid #719597;list-style:none}
+#research-player-picker summary::-webkit-details-marker{display:none}
+#research-player-picker summary::after{content:"";width:7px;height:7px;border:solid #acf1c8;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+#research-player-picker[open] summary::after{transform:translateY(2px) rotate(225deg)}
+#research-player-picker nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr));gap:6px;margin-top:12px}
+#research-player-picker a{padding:7px 10px;background:#22494f}
+#research-player-picker svg{flex:none;width:22px;height:22px;fill:none;color:#acf1c8;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#research-player-picker :is(a,summary):hover{background:#315e61}
+.research-player-nav :focus-visible{outline-color:#acf1c8}
+.research-player-nav #research-player-link:hover{background:#cdf8dd}
+@media(max-width:560px){
+ .research-player-nav #research-player-link,#research-player-picker summary{padding:5px 9px;font-size:13px;min-height:46px}
+ .research-player-nav #research-player-link{max-width:calc(100% - 126px);gap:5px}
+ #research-player-sport{display:block;padding:0;margin:0;border:0;font-size:12px}
+ #research-player-picker nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #research-player-picker a{padding:5px 6px;font-size:13px;gap:6px}
+}

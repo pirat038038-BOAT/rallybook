@@ -201,6 +201,9 @@
       const main=['football','tennis','basketball','volleyball','badminton'].includes(sport);
       $('together-link').href='sports-home.html?sport='+sport;
       $('research-deep-link').href='research-deep.html?sport='+sport;
+      $('research-player-link').href='research-player.html?sport='+sport;
+      $('research-player-sport').textContent=$('sport').selectedOptions[0].textContent;
+
       for(const link of document.querySelectorAll('[data-research-sources]')){
         link.href=main?'research-source-center.html?sport='+sport:'research-deep.html?sport='+sport+'#sources';
         if(!link.dataset.originalLabel)link.dataset.originalLabel=link.textContent;

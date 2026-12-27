@@ -360,7 +360,24 @@ function compare(){
  for(const id of ['drillGroup','drillPeriod','outcome','band'])$(id).onchange=()=>{drill();sync()};
  drill();
 }
+function syncPlayerLink(ready){
+ const link=$('research-player-link'),params=new URLSearchParams({sport});
+ // Names can collide across providers. Hand off only a verified participant
+ // in the displayed archive, never free text, an opponent or market settings.
+ const provider=read('provider');
+ if(ready&&team&&people.has(team)&&base.some(r=>r.provider===provider&&(r.ak===team||r.bk===team))){
+  params.set('provider',provider);params.set('team',team);
+  const {from,to,season,preset}=timeState();
+  if(season)params.set('season',season);
+  if(preset!=='all'&&C.validDay(from)&&C.validDay(to)&&from<=to){
+   params.set('from',from);params.set('to',to);
+  }
+  link.title='ดูผลงานของ '+people.get(team)+' · '+provider;
+ }else link.title='วิจัยนักกีฬาและทีม · '+C.profiles[sport][0];
+ link.href='research-player.html?'+params;
+}
 function sync(){
+ syncPlayerLink(true);
  filterSummary();calendarSummary();remember();
  const q=new URLSearchParams({sport,view});
  for(const [key,value] of Object.entries(tabState()))if(value)q.set(key,value);
@@ -702,6 +719,7 @@ async function load(s,init={}){
  sport=s;
  for(const b of $('sports').children)b.setAttribute('aria-current',String(b.dataset.sport===s));
  $('modules').href='sports-research.html?sport='+sport;
+ syncPlayerLink(false);
  $('message').className='';$('copy').disabled=true;
  $('study').hidden=$('retry').hidden=$('sources').hidden=true;
  put('message','กำลังตรวจคลัง'+C.profiles[s][0]+'…');

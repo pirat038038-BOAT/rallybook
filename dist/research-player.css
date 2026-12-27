@@ -1,0 +1,147 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#123638;--teal:#006e5d;--dim:#546d6e;--line:#d9e6e2;--bg:#f2f7f5;--green:#adf3c4}
+html{scroll-padding:15px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans Thai",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.shell{max-width:1360px;padding:0 28px;margin:auto}
+header,.banner{background:#103738;color:white}
+header .shell{padding-block:15px}
+a{color:var(--teal);text-underline-offset:3px}
+header a{text-decoration:none;color:white;font-weight:600}
+nav,.row,.actions,.brand,#form,.pager{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+nav{gap:18px;font-size:14px}
+.brand{font-size:20px;font-weight:750}
+.row{justify-content:space-between}
+.mast{margin:21px 0 16px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,3vw,30px);letter-spacing:-.5px}
+h2{font-size:18px}
+button,input,select{font:inherit;color:inherit;font-size:14px;background:white;border:1px solid #bfd1cb;border-radius:8px;min-height:40px;padding:7px 10px;min-width:0;max-width:100%}
+button,summary{font-weight:650;cursor:pointer}
+button{background:var(--teal);color:white;border-color:transparent}
+button.ghost,.pager button,#dimensions button,#surface button{background:white;color:var(--teal);border:1px solid var(--line)}
+button.link{background:none;border:none;padding:0;color:var(--teal);min-height:25px;text-align:left}
+button:hover,a:hover,summary:hover{text-decoration:underline}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #4498cb;outline-offset:2px}
+#profile:focus{outline:none}
+label{font-size:13px;color:#436261;font-weight:600;display:flex;flex-direction:column;gap:4px;min-width:0}
+label input,label select{font-weight:500;color:var(--ink);width:100%}
+.sportChoice{position:relative}
+.sportChoice svg{position:absolute;top:8px;left:12px;width:24px;height:24px;stroke:var(--teal);fill:none;stroke-width:1.9;pointer-events:none}
+.sportChoice select{padding-left:44px;font-weight:700}
+.card,aside,dialog{background:white;border:1px solid var(--line);border-radius:15px;padding:18px;min-width:0;margin:0 0 16px;color:var(--ink)}
+dialog{margin:auto;width:min(880px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(12,39,39,.55)}
+dialog .pair{margin-top:12px}
+.searchbox,.layout,.pair{display:grid;gap:12px;grid-template-columns:minmax(185px,1fr) minmax(200px,2fr) auto;align-items:end}
+.searchbox{padding:12px 18px}
+.lookup{position:relative;min-width:0}
+#hits{position:absolute;z-index:5;top:100%;width:100%;max-height:370px;overflow:auto;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #10383824;padding:8px}
+#hits button{display:block;width:100%;text-align:left;background:white;color:var(--ink);border-radius:6px}
+#hits button:hover{background:#e6f7f1}
+#hits small{display:block;color:var(--dim);font-weight:450}
+.layout{grid-template-columns:292px minmax(0,1fr);align-items:start;gap:18px}
+article,aside{min-width:0}
+#filters,#priceFilter[open]{display:grid;gap:10px}
+#filters{margin-top:14px}
+#priceFilter>*{margin-top:9px}
+.pair{grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:9px}
+.pair:not(:has(label:not([hidden]))){display:none}
+.rule{height:1px;background:var(--line);margin:3px 0}
+#toResults{width:100%;margin-top:12px}
+summary{color:var(--teal)}
+.banner{padding:20px 23px;border-radius:16px}
+#player{font-size:clamp(24px,3.2vw,33px);letter-spacing:-.5px;overflow-wrap:anywhere}
+#caption,#scopeNote{color:#bcdcd4;font-size:13px;overflow-wrap:anywhere}
+#switch{color:var(--green);background:transparent;border:1px solid #5e8684}
+#figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:8px;margin-top:15px}
+#figures div{padding:12px;background:#204749;border:1px solid #325759;border-radius:11px;display:flex;flex-direction:column}
+#figures strong{font-size:23px;line-height:1.5;color:var(--green)}
+#figures small,#form{color:#d3e9e6;font-size:13px}
+#form{gap:5px;margin-top:12px}
+#form b,.result{display:inline-block;min-width:30px;padding:3px 7px;border-radius:6px;font-size:12px;text-align:center}
+.w{color:#06573d;background:#b3f3d4}
+.d{color:#345858;background:#e0e9e8}
+.l{color:#81351b;background:#ffdbc6}
+#courts{margin:12px 0 0}
+#surface{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#surface button{display:flex;align-items:center;gap:7px;color:var(--ink)}
+#surface button:before{content:"";width:14px;height:14px;border-radius:4px;background:var(--dot,#b3c7c0);border:1px solid #0001}
+#surface [data-key=CLAY]{--dot:#bf592f}
+#surface [data-key=GRASS]{--dot:#559848}
+#surface [data-key=HARD]{--dot:#4b88bf}
+#surface [aria-pressed=true],#dimensions [aria-pressed=true]{background:#e2f8ed;color:#094d3e;border-color:#298676}
+#dimensions{gap:6px;margin-top:14px}
+#dimensions button,#active button{font-size:13px;min-height:34px;padding:5px 10px}
+#active{margin-bottom:12px}
+#active button{color:#14534a;background:#d9efe8;overflow-wrap:anywhere}
+.status{margin:13px 0;font-size:14px}
+#sample{font-weight:600;flex:1 1 60%}
+#empty,#notice:not(:empty){background:#fff4de;color:#6b4405;padding:16px;margin:12px 0;border-radius:12px}
+#empty button{margin-top:15px}
+#sources,.hint,small{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.hint,#sources p{margin:9px 0}
+#sources h2{color:var(--ink)}
+.scroll{max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:11px}
+table{border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px;width:100%}
+td,th{padding:11px 13px;border-bottom:1px solid #e7efec;background:white}
+th{background:#edf6f2;color:#355854;font-size:13px}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:110px;max-width:230px}
+tr:hover td{background:#f6fcfa}
+tr:last-child td{border-bottom:none}
+td small{display:block}
+.track{display:block;width:100%;min-width:88px;height:5px;border-radius:8px;background:#dfece8;overflow:hidden;margin-top:5px}
+.track i{display:block;height:100%;border-radius:8px;background:#18815e}
+.pager{justify-content:flex-end;margin-top:8px;font-size:13px}
+.pager button{min-height:30px;font-size:13px}
+#special{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:10px}
+#special div{display:grid;gap:4px;background:#f1f8f6;padding:10px;border-radius:9px;font-size:13px}
+#cut{width:100px}
+#scoring .row,#games .actions{align-items:end}
+#games .actions{margin-top:10px}
+#games .actions label{flex:1 1 108px}
+#games .actions label:first-child{flex:2 1 155px}
+@media(max-width:1080px){#figures{grid-template-columns:repeat(3,minmax(0,1fr))}.shell{padding-inline:15px}.layout{gap:12px}}
+@media(max-width:800px){
+ .layout{display:flex;flex-direction:column;gap:0}
+ aside,article{width:100%}
+ #filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #filters .pair,#priceFilter,.rule{grid-column:1/-1}
+ .pair{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+ .searchbox{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .searchbox>label{grid-column:1/-1}
+ nav{gap:13px;font-size:13px}
+ header .shell{padding-block:12px}
+}
+@media(max-width:550px){
+ .card,aside,dialog,.banner{padding:13px;border-radius:12px}
+ .shell{padding-inline:10px}
+ .mast{margin:13px 0}
+ .mast .actions{width:100%}.sportChoice{flex:1}
+ #figures{gap:5px}
+ #figures div{padding:7px;font-size:12px}
+ #figures strong{font-size:19px}
+ #figures small{font-size:11px}
+ #surface button,#dimensions button{font-size:13px;padding:5px 8px}
+ td,th{padding:9px;font-size:13px}
+ td:first-child,th:first-child{min-width:90px;max-width:112px}
+ h2{font-size:16px}
+ #hits{width:calc(100vw - 48px)}
+ .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:365px){#figures{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#toggle{display:none}
+.directoryGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+#directory .pair{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+#directory{width:min(900px,94vw)}
+#directory select{max-width:100%}
+#directory td:nth-child(3){white-space:normal;min-width:126px;overflow-wrap:anywhere}
+@media(max-width:800px){
+ #toggle{display:block;margin-left:auto}
+ aside:not(.expanded) #filters,aside:not(.expanded) #toResults{display:none}
+ aside:not(.expanded){padding-block:7px}
+ #toggle,#reset{font-size:13px;min-height:34px}
+ #directory .directoryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
