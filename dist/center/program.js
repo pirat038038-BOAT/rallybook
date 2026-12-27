@@ -23,8 +23,14 @@ const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${act
 const reset={day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
+const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
 async function data(file,bust=''){
- const res=await fetch('/api/data/center/data/tour/'+file+'.json.gz'+bust,{cache:'no-store'})
+ const url='/api/data/center/data/tour/'+file+'.json.gz'
+ let res=await fetch(url+bust,{cache:'no-store'})
+ if(!res.ok&&[404,502,503,504].includes(res.status)){
+  await new Promise(resolve=>setTimeout(resolve,1200))
+  res=await fetch(url+'?retry='+Date.now(),{cache:'no-store'})
+ }
  if(!res.ok)throw Error('โหลดข้อมูลไม่สำเร็จ')
  const raw=new Uint8Array(await res.arrayBuffer())
  if(raw[0]===31&&raw[1]===139)return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
@@ -49,7 +55,7 @@ function chips(r){
 function fixture(r){
  const s=state(r),kind=r.timeBasis==='event'?'เริ่มรายการ ':r.timeBasis==='round'?'เริ่มรอบ ':''
  const score=['live','completed'].includes(s)&&r.score?r.score:r.winner?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ'})[r.winner]:'VS'
- const teams=`<b class="${r.winner==='a'?'win':''}"><i>A</i> ${escape(r.a)}</b><strong>${escape(score)}<small>${states[s]}</small></strong><b class="${r.winner==='b'?'win':''}"><i>B</i> ${escape(r.b)}</b>`
+ const teams=`<b class="${r.winner==='a'?'win':''}"><i>A</i> ${escape(participant(r.a))}</b><strong>${escape(score)}<small>${states[s]}</small></strong><b class="${r.winner==='b'?'win':''}"><i>B</i> ${escape(participant(r.b))}</b>`
  const pair=r.url?`<a class="versus" href="${escape(r.url)}">${teams}</a>`:`<div class="versus">${teams}</div>`
  return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':'ยังไม่ระบุเวลา'}</small>${!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div></article>`
 }
@@ -103,7 +109,7 @@ function render(p,hub,code){
  const titles=isOdds?['ราคา A/B','ล่วงหน้ามีราคา','นัดล่วงหน้า']:['นัดล่วงหน้า','ลีก / รายการ','มีราคา A/B']
  const metrics=isOdds?['priced','pricedNext','upcoming']:['upcoming','tournaments','pricedNext']
  $('metrics').innerHTML=metrics.map((k,i)=>`<div><b>${num(sum(k))}</b>${titles[i]}</div>`).join('')
- $('heading').textContent=views[hub]+(code?' · '+sports[code][1]:'ทุกกีฬา')
+ $('heading').textContent=views[hub]+(code?' · '+sports[code][1]:' · ทุกกีฬา')
  document.title=$('heading').textContent+' · Rallybook'
  $('time').textContent='ข้อมูล ณ '+stamp(index.built)+' น. · เวลาไทย'
  const viewSport=c=>select({...reset,sport:c},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):sum(counts[hub])):''}</small>`,c===code)
@@ -118,6 +124,7 @@ function render(p,hub,code){
  $('q').placeholder=catalog?'ค้นหาชนิดกีฬา':'ทีม นักกีฬา ลีก ทัวร์นาเมนต์'
  $('day').value=day
  const ranges=isOdds?{next:'ล่วงหน้า',past:'จบแล้ว',two:'A/B',three:'1X2'}:hub==='fixtures'||calendar?{'7':'7 วัน','30':'30 วัน','90':'90 วัน'}:{}
+ if(hub==='fixtures')ranges.priced='มีราคา A/B'
  $('range').innerHTML=catalog?'':select({range:null,day:null},'ทั้งหมด',!range&&!day)+Object.entries(ranges).map(([key,label])=>select({range:key,day:null},label,range===key)).join('')
  $('strip').innerHTML=hub==='fixtures'||hub==='results'?Array.from({length:7},(_,i)=>{
   const t=now+(hub==='results'?i-6:i)*86400000,d=iso(t)
@@ -150,10 +157,14 @@ function render(p,hub,code){
    &&(!until||r.date<=until)&&(!q||matchTerm([sports[r.code][1],r.a,r.b,r.league,country(r),r.book,r.provider].join(' ')))
  }
  rows=rows.filter(filter)
+ if(hub==='fixtures'&&range==='priced')rows=rows.filter(r=>r.prices)
  if(isOdds&&range)rows=rows.filter(r=>range==='next'?state(r)==='scheduled':range==='past'?state(r)==='completed':range==='two'?r.prices.length===2:range==='three'?r.prices.length===3:true)
  if(range==='next'&&isOdds)rows.reverse()
- const periods=events.filter(filter),lists=groups(rows)
+ const periods=range==='priced'?[]:events.filter(filter),lists=groups(rows)
  let note=`${num(rows.length)} นัด · ${num(lists.length)} ลีก / รายการ · มีราคา A/B ${num(rows.filter(r=>r.prices).length)} นัด`
+ if(league&&code&&['fixtures','results','pending','live'].includes(hub)){
+  note+=' · '+select({day:null,range:null,q:null,hub:hub==='fixtures'?'results':'fixtures'},hub==='fixtures'?'ผลล่าสุดของรายการนี้ →':'โปรแกรมถัดไปของรายการนี้ →')
+ }
  if(hub==='results')note+=' · ตั้งแต่ '+date(index.fromDay)
  if(hub==='pending')note+=' · ยังไม่มีผลยืนยันจากต้นทาง'
  if(hub==='fixtures'&&periods.length)note+=' · '+select({hub:'calendar'},'ปฏิทินผู้จัด '+num(periods.length)+' รายการ →')

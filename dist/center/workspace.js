@@ -49,7 +49,7 @@
  }
  function navigate(to){
   const target=new URL(to,location.href)
-  if(target.origin!==location.origin||target.pathname!==location.pathname)return false
+  if(target.origin!==location.origin||target.pathname!==location.pathname||target.searchParams.has('hub'))return false
   const s=target.searchParams.get('sport')
   if(s&&s!==sport)return false
   const game=target.searchParams.get('game')
