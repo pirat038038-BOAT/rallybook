@@ -4,6 +4,7 @@
 const node=typeof module!=='undefined'&&module.exports;
 const C=node?require('./research-deep-core'):root.ResearchDeep;
 const Odds=node?require('./research-team-odds'):root.ResearchTeamOdds;
+const Q=node?require('./research-archive'):root.ResearchArchive;
 const people=['tennis','badminton','tabletennis','snooker','chess','mma','boxing','muaythai'];
 const teams=['football','futsal','basketball','volleyball','beachvolleyball','baseball','hockey','americanfootball','handball','rugby','cricket'];
 const sports=[...people,...teams];
@@ -127,7 +128,7 @@ function study(person,s,q){
   if(q.role&&e.role!==q.role)continue;
   eligible++;
   const select=q.local===true&&r.localArchive===true?Odds.selectLocal:Odds.select;
-  e.quote=r.quotes?.length&&q.odds?select(e.x,s,{...q.odds,period}):null;
+  e.quote=r.quotes?.length&&q.odds?(r.historical?Q.select(e,s,{...q.odds,period}):select(e.x,s,{...q.odds,period})):null;
   if(e.quote)priced++;
   if(q.priced&&!e.quote)continue;
   if(e.measure){

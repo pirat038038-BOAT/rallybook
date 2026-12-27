@@ -7,6 +7,7 @@ REQUIRED={'sports-home.html','sport-center.html','sports-navigation.js','sports-
 REQUIRED.update({'research-deep.html','research-deep.js','research-deep.css','research-deep-core.js','research-markets.js','research-breakdown.js','research-scopes.js','research-team-odds.js','research-team-report.js','research-club.js'})
 REQUIRED.update({'research-player.html','research-player.css','research-player-core.js','research-player-extra.js','research-tennis-meta.js','research-player.js','research-data/player-tennis.json.gz','research-data/player-badminton.json.gz','research-data/player-chess.json.gz'})
 REQUIRED.update({'research-situations.js','research-situations-field.js','research-situations-racket.js','research-situations-duel.js'})
+REQUIRED.update({'research-coverage.html','research-coverage.js','research-archive-index.js','research-archive.js','research-import-universal.js'})
 REQUIRED.update({'research-import-csv.js','research-import-mma.js','research-import-football.js','research-import-panel.js','research-import-stats.js','research-data/player-football.json.gz'})
 def site_url(value):
  p=urlsplit(value)

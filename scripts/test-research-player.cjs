@@ -109,5 +109,29 @@ module.exports=async function testPlayer(page,origin){
   }
   if(['mma','muaythai','boxing'].includes(sport))assert.equal(await $('scoring').isVisible(),false);
  }
- return {sports,filters:true,download:true};
+ await page.goto(origin+'/research-coverage.html?sport=basketball&need=paired');
+ assert.equal(await $('sportFilter').inputValue(),'basketball');
+ assert.equal(await $('need').inputValue(),'paired');
+ assert.ok(await page.locator('#sourceGrid a').count());
+ await page.locator('#sourceGrid a[href*="pack=extended"]').first().click();
+ await ready();
+ assert.ok(await $('movements').isVisible());
+ assert.equal(await page.locator('#moveResults tbody tr').count(),1);
+ assert.ok(await page.locator('#periodTable tbody tr').count()>=3);
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ const data=page.waitForEvent('download');
+ await $('periodCsv').click();
+ assert.match((await data).suggestedFilename(),/basketball-periods\.csv$/);
+ await $('archiveTitle').click();
+ assert.ok(await $('templateCsv').isVisible());
+ const history='sport,id,date,league,a,b,scoreA,scoreB,outcome,market,book,openPrices,closePrices\n'+
+  'basketball,local-1,2025-09-01,Test,Team Q,Team R,82,81,A,ml,Sample,1.6|2.4,1.7|2.3\n'.repeat(2);
+ await $('arcFiles').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from(history)});
+ await $('arcApply').click();
+ assert.ok(await $('share').isDisabled());
+ assert.equal(new URL(page.url()).searchParams.has('team'),false);
+ assert.equal(await page.locator('#moveResults tbody tr').count(),1);
+ await $('arcRemove').click();
+ assert.equal(new URL(page.url()).searchParams.get('pack'),'extended');
+ return {sports,filters:true,download:true,archive:true};
 };

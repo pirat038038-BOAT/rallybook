@@ -206,3 +206,21 @@ td small{display:block}
  #archiveTitle{font-size:15px}
  .arcTiles div{padding:8px}
 }
+#library{font-size:14px}
+#packLinks{margin:12px 0;gap:7px}
+#packLinks a{border:1px solid #c3dbd3;background:#f3f9f7;border-radius:8px;padding:7px 12px;text-decoration:none;font-weight:600}
+#packLinks a[aria-current=page],#packLinks a:hover{background:#006555;color:white}
+#libraryTable,#periodTable{margin-top:12px}
+#packStatus{font-size:14px}
+#providerNote{margin:5px 0;color:#c8f3de}
+#library a{overflow-wrap:anywhere}
+#libraryTable td:first-child{white-space:normal;min-width:155px;max-width:285px}
+#genericImport{overflow-wrap:anywhere}
+@media(max-width:640px){#library{padding:13px}#packLinks a{font-size:13px;padding:6px 9px}}
+#sourceGrid th,#sourceGrid td{text-align:left;vertical-align:top}
+#sourceGrid td:nth-child(2){white-space:normal;min-width:165px;max-width:250px}
+#sourceGrid td:first-child{font-weight:600}
+#freeList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:0 24px}
+#freeList p{font-size:14px;color:#476261;border-bottom:1px solid var(--line);padding:13px 0}
+#freeList a{font-weight:650}
+#figuresSummary{margin:18px 0}
