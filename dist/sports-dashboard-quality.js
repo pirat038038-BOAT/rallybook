@@ -54,15 +54,16 @@ function combine(items){const out={rows:0,eligible:0,results:emptyResults(),pric
 function coverageTargets(items,indexRows){
  const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const gap=(n,good)=>n>0?Math.max(0,Math.ceil(n*9/10)-good):null;
- return supported.slice(0,5).map(id=>{
+ return supported.filter(id=>!['futsal','snooker'].includes(id)).map(id=>{
   const item=items.find(x=>x.id===id),m=item?.value,idx=indexRows.find(x=>x.id===id),indexed=count(idx?.matches);
   const rows=count(m?.rows),both=count(m?.prices?.both),completed=count(m?.resultMetrics?.completed),confirmed=count(m?.resultMetrics?.confirmed);
   const missingIds=count(m?.integrity?.missingIds),duplicateIds=count(m?.integrity?.duplicateIds);
-  const valid=rows!==null&&both!==null&&both<=rows&&m.eligible===rows&&completed!==null&&completed<=rows&&confirmed!==null&&confirmed<=completed;
+  const priceEligible=core.has(id);
+  const valid=rows!==null&&both!==null&&both<=rows&&(priceEligible?m.eligible===rows:m.eligible===0&&both===0)&&completed!==null&&completed<=rows&&confirmed!==null&&confirmed<=completed;
   const state=!m?'load_failed':!valid?'invalid_snapshot':indexed===null?'index_unknown':rows!==indexed?'count_mismatch':missingIds!==0||duplicateIds!==0?'identity_issue':rows===0?'empty':'checked';
-  const checked=state==='checked',oddsGap=checked?gap(rows,both):null,resultGap=checked?gap(completed,confirmed):null;
-  return {id,indexed,rows,both,completed,confirmed,missingIds,duplicateIds,state,
-    oddsPct:valid&&rows?100*both/rows:null,resultPct:valid&&completed?100*confirmed/completed:null,
+  const checked=state==='checked',oddsGap=checked&&priceEligible?gap(rows,both):null,resultGap=checked?gap(completed,confirmed):null;
+  return {id,indexed,rows,both:priceEligible?both:null,completed,confirmed,missingIds,duplicateIds,state,
+    oddsPct:valid&&priceEligible&&rows?100*both/rows:null,resultPct:valid&&completed?100*confirmed/completed:null,
     oddsGap,resultGap,oddsTarget:oddsGap===null?'unknown':oddsGap===0?'met':'below',
     resultTarget:resultGap===null?'unknown':resultGap===0?'met':'below'};
  });

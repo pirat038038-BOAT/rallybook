@@ -87,7 +87,9 @@
     if (sport === 'BB' && venue === 'all' && ['BX0264', 'BX0265'].includes(finals[0]?.code) &&
         finals.every(m => m.group)) headToHead(rows, finals)
 
-    const order = compare[sport] || compare.FB
+    const additional = ['BS','AF','IH','TT','BV'].includes(sport)
+    if (additional) for (const row of rows) row.pct = row.p ? (row.w + row.d / 2) / row.p : 0
+    const order = additional ? (a,b) => b.pct-a.pct || scores(a,b) : compare[sport] || compare.FB
     rows.sort((a, b) => order(a, b) || a.t.localeCompare(b.t))
     // Limit only the form column. Zero keeps every result in this venue.
     return rows.map(({ rf, ra, tie, last, ...row }, i) => ({
@@ -101,6 +103,7 @@
 ;(()=>{
  const start=m=>m.utc?Date.parse(m.utc):Date.parse(m.date+'T00:00:00+07:00')
  window.refreshRanks=(games,sport,asOf,kind)=>{
+  if (['BS','AF','IH','BV','TT'].includes(sport))return
   const cutoff=Date.parse(asOf)
   const end=m=>start(m)+(m.utc?(sport==='FB'?120:150):1440)*60000
   if(!games.some(m=>m.ft&&end(m)>cutoff))return

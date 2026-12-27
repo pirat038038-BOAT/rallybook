@@ -1,8 +1,26 @@
 const assert=require('node:assert/strict');
 const {summarize,aggregate,detailSummary,detailPath,pathFor,makeSummaryCache}=require('../dist/sport-center-dashboard.js');
+const home=require('../dist/sports-home-dashboard.js');
 async function run(){
  const dates={'2026-12-01':{matches:0,tournaments:0},'2026-12-02':{matches:5,tournaments:2,checkedAt:'2026-12-02T08:00:00Z'},'2026-12-04':{matches:3}};
  const root={dates},now=Date.parse('2026-12-02T08:30:00Z');
+ // Main-sport navigation and daily source storage have different groupings.
+ const fromExtra=['beachvolleyball','baseball','hockey','americanfootball','tabletennis'];
+ const date='2026-12-02',feeds={tennis:root,extra:{sports:Object.fromEntries([...fromExtra,'snooker'].map(id=>[id,root]))}};
+ const summary=home.withCatalogDays(feeds,{baseball:{[date]:{total:16,competitions:4},invalid:{total:100}}});
+ const projected=home.trend(summary,date,date,'day','matches','main')[0];
+ assert.equal(projected.value,41);
+ assert.deepEqual(Object.keys(summary.extra.sports.baseball.dates),[date]);
+ assert.equal(summary.extra.sports.baseball.dates[date].tournaments,4);
+ const main=home.compareSports(feeds,date,date,'matches','main');
+ assert.equal(main.length,10);
+ for(const id of [...fromExtra,'tennis'])assert.equal(main.find(r=>r.id===id).value,5);
+ const extra=home.compareSports(feeds,date,date,'matches','extra');
+ assert.deepEqual(extra.map(r=>r.id).sort(),['futsal','snooker']);
+ const mainDay=home.trend(feeds,date,date,'day','matches','main')[0];
+ assert.deepEqual([mainDay.expected,mainDay.known,mainDay.value],[10,6,30]);
+ const extraDay=home.trend(feeds,date,date,'day','matches','extra')[0];
+ assert.deepEqual([extraDay.expected,extraDay.known,extraDay.value],[2,1,5]);
  const s=summarize(root,'tennis','2026-12-02',now);
  assert.equal(s.matches,5);assert.equal(s.previous.matches,0);assert.equal(s.future.matches,3);assert.equal(s.stale,false);
  assert.equal(summarize(root,'tennis','2026-12-03',now).matches,null);

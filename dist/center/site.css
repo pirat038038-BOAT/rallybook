@@ -108,3 +108,23 @@ header .wrap{height:68px}
 .mini-game a:nth-child(2){text-align:right}
 .mini-game a:nth-child(3){text-align:center}
 @media(max-width:760px){#filters{gap:3px}#filters button{padding:8px 5px}#board .match .status{align-self:start;font-size:11px}}
+
+/* One accessible sport switcher on all screens, including narrow handsets. */
+header .rb-code-switch{display:flex;gap:5px;width:min(1320px,94%);margin:0 auto;padding:8px 0;border-top:1px solid #ffffff24;border-radius:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#548180 transparent;background:transparent;scroll-snap-type:x proximity}
+header .rb-code-switch a{display:flex;align-items:center;justify-content:center;gap:7px;flex:1 0 auto;min-height:38px;padding:6px 10px;scroll-snap-align:center}
+header .rb-code-switch a:hover,header .rb-code-switch a:focus-visible{background:#24555a;color:white}
+header .rb-code-switch a[aria-current]{color:#103e37;background:#c3f4df}
+header .rb-code-switch svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.rb-nearby div,.rp-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:12px 0}
+.rb-nearby a,.rp-tools button,.rp-more{color:#006959;border:1px solid #bcdad1;border-radius:9px;font-weight:600;padding:8px 13px;background:white}
+.rb-nearby a:hover,.rp-tools button:hover,.rp-more:hover{background:#e9f7f1}
+.rp-people{padding:18px 20px;margin:14px 0}
+.rp-people summary{cursor:pointer;color:#12463e;font-weight:700}
+.rp-tools{justify-content:start}.rp-tools :is(input,select){padding:10px;border:1px solid #c1dad2;border-radius:9px;font:inherit;color:inherit;background:white;max-width:100%}
+.rp-tools input{flex:1;min-width:150px}
+.rp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:1px 20px;margin-bottom:14px}
+.rp-list a{display:flex;gap:12px;align-items:center;color:inherit;border-top:1px solid #e1ede9;padding:12px 2px;overflow-wrap:anywhere}
+.rp-list a:hover strong{color:#007568;text-decoration:underline}
+.rp-list small{display:block;color:#486460}.rp-list strong{font-size:15px}
+.rp-num{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:50%;background:#e7f4ef;color:#075748;font-weight:700}
+@media(max-width:860px){header .wrap{padding-block:10px}header .rb-code-switch{padding-block:6px}header .rb-code-switch a{min-height:36px}}

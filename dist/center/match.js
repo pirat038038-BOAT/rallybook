@@ -16,7 +16,7 @@
   let ps=m.periods||[]
   if(sport==='FB'&&m.ht&&m.ft&&m.ht.every((v,i)=>v<=m.ft[i]))ps=[m.ht,m.ft.map((n,i)=>n-m.ht[i])]
   else if(sport==='FB'&&m.ht&&!ps.length)ps=[m.ht]
-  const label=i=>sport==='FB'?['ครึ่งแรก','ครึ่งหลัง'][i]||'ต่อเวลา':sport==='BB'?(i<4?'Q'+(i+1):'OT'+(i-3)):'เซต '+(i+1)
+  const label=i=>sport==='FB'?['ครึ่งแรก','ครึ่งหลัง'][i]||'ต่อเวลา':window.rbPeriod(sport,i)
   const pairs=ps.map((p,i)=>[label(i),p])
   if(sport==='FB'&&m.et)pairs.push(['รวมต่อเวลา',m.et])
   if(sport==='FB'&&m.pen)pairs.push(['จุดโทษ',m.pen])
@@ -29,7 +29,7 @@
   const status=labels[classify(m)]
   const bar=modal.querySelector('.mc-score')
   bar.innerHTML=team(0)+`<div class="mc-outcome"><span class="mc-label">${status}${m.live&&m.clock?' · '+esc(m.clock):''}</span><strong>${!m.ft&&!m.live?time(m.utc):score}</strong>
-   <small>${m.ft||m.live?(sport==='FB'?'ในเวลา 90 นาที':sport==='BB'?'รวมต่อเวลา':'ผลรวมเซต'):'เวลาไทย'}</small></div>`+team(1)
+   <small>${m.ft||m.live?(sport==='FB'?'ในเวลา 90 นาที':({BB:'รวมต่อเวลา',AF:'รวมต่อเวลา',BS:'รันรวม',IH:'ประตูรวม',TT:'เกมที่ชนะ'})[sport]||'ผลรวมเซต'):'เวลาไทย'}</small></div>`+team(1)
   modal.setAttribute('aria-label',l.name+' · '+m.home+' พบ '+m.away)
  }
  function rankInfo(m){

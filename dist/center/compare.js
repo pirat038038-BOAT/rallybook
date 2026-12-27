@@ -5,7 +5,7 @@
   })[c])
   const venues = {all:'รวมทุกสนาม',home:'เหย้า',away:'เยือน',neutral:'สนามกลาง',unknown:'ไม่ระบุเหย้าเยือน'}
   const results = {W:'ชนะ',D:'เสมอ',L:'แพ้'}
-  const units = {FB:'ประตู',BB:'แต้ม',VB:'เซต'}
+  const units = {FB:'ประตู',BB:'แต้ม',VB:'เซต',BV:'เซต',TT:'เกม',IH:'ประตู',BS:'รัน',AF:'แต้ม'}
   const dates = new Intl.DateTimeFormat('th-TH-u-ca-gregory',{
     day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'
   })
@@ -101,10 +101,20 @@
         return pair(ht) && ht.every((v,i) => v <= ft[i]) ? ht[m.i] > ht[1-m.i] : null
       })
     ])
-    if (sport === 'BB') return items.concat([
+    if (sport === 'BB'||sport==='AF') return items.concat([
       share('ชนะควอเตอร์แรก',tookFirst),
       ['แต้มเฉลี่ยควอเตอร์ 4','avg',m => period(m,3)?.[m.i]],
       share('ชนะห่าง 1–5 แต้ม',m => m.diff > 0 && m.diff <= 5)
+    ])
+    if (sport==='BS'||sport==='IH') return items.concat([
+      share(sport==='BS'?'นำเมื่อจบอินนิงแรก':'นำเมื่อจบช่วงแรก',tookFirst),
+      share('ชนะโดยไม่เสีย'+unit,m=>m.diff>0&&m.allowed===0),
+      share('ชนะห่าง 1 '+unit,m=>m.diff===1)
+    ])
+    if (sport==='TT'||sport==='BV') return items.concat([
+      share('ชนะ'+unit+'แรก',tookFirst),
+      share('ชนะโดยไม่เสีย'+unit,m=>m.diff>0&&m.allowed===0),
+      share('ชนะห่าง 1 '+unit,m=>m.diff===1)
     ])
     return items.concat([
       share('ชนะเซตแรก',tookFirst),
@@ -208,7 +218,7 @@
     const code=allGames[0]?.code
     const metrics=measures(sport).map(m => metric(m,samples))
     const count=cap===Infinity?'ทุกนัด':'ไม่เกิน '+cap+' นัดล่าสุด'
-    const scope={FB:'ผล 90 นาทีรวมทดเวลา',BB:'ผลรวมช่วงต่อเวลา',VB:'ผลรวมเป็นเซต'}[sport]
+    const scope={FB:'ผล 90 นาทีรวมทดเวลา',BB:'ผลรวมช่วงต่อเวลา',VB:'ผลรวมเป็นเซต',BV:'ผลรวมเป็นเซต',TT:'จำนวนเกมที่ชนะ',BS:'รันรวมทุกอินนิง',IH:'สกอร์จบเกม',AF:'ผลรวมช่วงต่อเวลา'}[sport]
     const files=typeof window.saveRows==='function' && (left.length || right.length)
       ? '<div class="rc-files"><button type="button" data-rc-file="csv" aria-label="ส่งออกสถิติเปรียบเทียบ CSV">CSV</button><button type="button" data-rc-file="xlsx" aria-label="ส่งออกสถิติเปรียบเทียบ Excel">Excel</button></div>' : ''
     const counts=list=>list.length?tally(list).join(' / '):'—'

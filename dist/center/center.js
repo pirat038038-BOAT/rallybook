@@ -230,7 +230,7 @@ function quality(node,games,map,l,info){
   }
   if(!Array.isArray(ps)||!ps.every(pair))warn('score','สกอร์รายช่วงไม่สมบูรณ์')
   else if(final&&ps.length){
-   const periodSum=[0,1].map(i=>ps.reduce((sum,p)=>sum+(sport==='VB'?Number(p[i]>p[1-i]):p[i]),0))
+   const periodSum=[0,1].map(i=>ps.reduce((sum,p)=>sum+(['VB','BV','TT'].includes(sport)?Number(p[i]>p[1-i]):p[i]),0))
    if(sport==='VB'&&ps.some(p=>p[0]===p[1]))warn('score','พบเซตที่จบเสมอ')
    if((sport!=='FB'||ps.length===2)&&periodSum.some((v,i)=>v!==m.ft[i]))warn('score','ผลรายช่วงรวมไม่ตรง หรือบันทึกไม่ครบ')
   }

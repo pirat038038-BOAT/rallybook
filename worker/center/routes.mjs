@@ -2,6 +2,9 @@
 // Unknown or ambiguous identities open a filtered directory; never guess a club.
 import {catalog} from './database.mjs'
 const sports=new Map([['football','FB'],['basketball','BB'],['volleyball','VB'],['fb','FB'],['bb','BB'],['vb','VB']])
+for(const [id,code] of Object.entries({beachvolleyball:'BV',baseball:'BS',hockey:'IH',icehockey:'IH',americanfootball:'AF',tabletennis:'TT'})){
+ sports.set(id,code);sports.set(code.toLowerCase(),code)
+}
 const fixed=new Map([['football-leagues','FB'],['football-league-center','FB'],['football-standings','FB'],['football','FB'],['basketball-center','BB'],['volleyball-league-center','VB']])
 const shared=new Set(['sports','sports-match','sport-center'])
 const topics=new Map()
@@ -117,6 +120,7 @@ export async function legacyRedirect(u,env){
  const day=[p.get('date'),p.get('day')].find(validDay)
  if(day)target.searchParams.set('day',day)
  if(page==='sports'||page==='sports-match'){
+  for(const k of ['q','status'])if(p.get(k))target.searchParams.set(k,p.get(k).slice(0,220))
   const id=p.get('game')||p.get('id')||p.get('match')
   if(id&&id.length<512){
    target.searchParams.set('game',id)

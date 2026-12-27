@@ -18,7 +18,7 @@ const config=JSON.parse(readFileSync(new URL('../wrangler.independent.json',impo
 for(const page of ['football-leagues','football-standings','football','basketball-center','volleyball-league-center','sports','sports-match','sport-center']){
  assert(config.assets.run_worker_first.includes('/'+page+'.html'),page)
 }
-for(const [name,s] of [['football','FB'],['basketball','BB'],['volleyball','VB']]){
+for(const [name,s] of [['football','FB'],['basketball','BB'],['volleyball','VB'],['beachvolleyball','BV'],['baseball','BS'],['hockey','IH'],['americanfootball','AF'],['tabletennis','TT']]){
  await check('/sport-center.html?sport='+name,'sport='+s+'#overview')
  await check('/sports.html?sport='+name+'&date=2026-12-26','sport='+s+'&day=2026-12-26#day','HEAD')
  await check('/sports-match.html?sport='+name+'&date=2026-12-26&id=ABC-123&side=a','sport='+s+'&day=2026-12-26&game=ABC-123&side=a#day')
@@ -33,7 +33,7 @@ await check('/football-leagues.html?league=FAKE&season=2026&tab=teams&team=Arsen
 await check('/basketball-center.html?league=BB0001&view=upcoming&season=2026','sport=BB#league/NBA/2026?view=next')
 await check('/volleyball-league-center.html?league=VB_ITA_M_01&view=standings&season=2026','sport=VB#league/VBM/2026')
 await check('/sports.html?sport=football&date=2026-02-30&url=https://other.test','sport=FB#day')
-for(const page of ['/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html','/sports-match.html?sport=hockey']){
+for(const page of ['/sports-center.html?sport=FB','/sports.html?sport=badminton','/sport-center.html?sport=tennis','/api/data/football-leagues.html','/sports-match.html?sport=snooker']){
  const response=await call(page)
  assert.equal(response.status,200,page)
  assert.equal(response.headers.has('location'),false)

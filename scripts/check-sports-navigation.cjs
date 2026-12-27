@@ -2,10 +2,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
 const root=path.resolve(__dirname,'../dist'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
 const ids=['football','tennis','basketball','volleyball','badminton','beachvolleyball','futsal','baseball','hockey','americanfootball','snooker','tabletennis','chess'];
 const home=read('sports-home.html'),center=read('sport-center.html'),nav=read('sports-navigation.js');
-const unified={football:'FB',basketball:'BB',volleyball:'VB'};
+const unified={football:'FB',basketball:'BB',volleyball:'VB',beachvolleyball:'BV',baseball:'BS',hockey:'IH',americanfootball:'AF',tabletennis:'TT'};
 for(const source of [home,center,nav]){
  assert(!/\b(?:football(?:-standings|-leagues)?|basketball-center|volleyball-league-center)\.html\b|League Center V13/.test(source),'Unretired team sport link');
- assert(!/\b(?:sports|sport-center)\.html\?sport=(?:football|basketball|volleyball)\b/.test(source),'Old daily or center link');
+ assert(!/\b(?:sports|sport-center)\.html\?sport=(?:football|basketball|volleyball|beachvolleyball|baseball|hockey|americanfootball|tabletennis)\b/.test(source),'Old daily or center link');
 }
 for(const id of ids){
  const target=unified[id]?'sports-center.html?sport='+unified[id]:'sport-center.html?sport='+id;
@@ -13,6 +13,16 @@ for(const id of ids){
  assert(center.includes('<section id="'+id+'" class="center"'),id+' missing center');
  assert(center.includes('<option value="'+id+'"'),id+' missing selector');
  assert(nav.includes("['"+id+"',"),id+' missing shared navigation');
+}
+const main=home.split('id="main-sports"')[1].split('id="extra-sports"')[0];
+const extras=home.split('id="extra-sports"')[1].split('id="follow-games"')[0];
+assert.equal((home.match(/data-game="/g)||[]).length,10);
+for(const [id,code] of Object.entries(unified)){
+ assert(home.includes('data-game="'+id+'"'),id+' missing fixture tab');
+ assert(main.includes('data-league="'+id+'"'),id+' missing main sport card');
+ assert(!extras.includes('?sport='+id+'"'),id+' shown in two groups');
+ for(const page of ['#league','#team','#h2h','#odds','#catalog?sport='+code])
+  assert(main.includes('href="sports-center.html?sport='+code+page+'"'),id+' missing route '+page);
 }
 const checked=new Set();
 function check(raw,source){
@@ -43,7 +53,12 @@ for(const [pathname,search,hash,expected] of [
  let target=null;new Function('location',entry[1])({pathname,search,hash,replace:v=>target=v});
  assert.equal(target,expected,'Root route '+pathname+search+hash);
 }
-console.log('PASS: 7 homepage routing cases');
+for(const code of Object.values(unified)){
+ let url=null;
+ new Function('location',entry[1])({pathname:'/',search:'?sport='+code,hash:'#team',replace:v=>url=v});
+ assert.equal(url,'/sports-center.html?sport='+code+'#team');
+}
+console.log('PASS: homepage routing, 10 main sport tabs and 8 unified sport centers');
 
 require('./check-badminton-league-center.cjs');
 

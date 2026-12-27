@@ -72,8 +72,9 @@ body.sports-home{--ink:#10363c;--accent:#006e60;--rule:#d7e4e2;color:var(--ink);
  #rb-global-nav>.site-menu[open]{flex-basis:100%}
  .sports-home>main{padding:10px}
  #sport-picker{padding:6px;gap:4px;border-radius:10px}
- #sport-picker a{grid-template-columns:1fr;font-size:clamp(10px,2.95vw,14px);justify-items:center;gap:3px;padding:6px 0;border-radius:6px}
+ #sport-picker a{grid-template-columns:1fr;align-content:start;text-align:center;font-size:clamp(10px,2.95vw,14px);justify-items:center;gap:3px;padding:6px 0;border-radius:6px}
  #sport-picker small{display:none}
+ #sport-picker strong{line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
  .home-heading{margin:13px 2px 10px}
  .home-heading h2{font-size:18px}
  .home-heading a,#all-games{font-size:13px}

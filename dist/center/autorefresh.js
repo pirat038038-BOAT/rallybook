@@ -2,7 +2,7 @@
 // The host owns cache invalidation and rendering, including any route cancellation.
 ;(()=>{
  'use strict'
- const scripts={FB:['ฟุตบอล','football'],BB:['บาสเกตบอล','basketball'],VB:['วอลเลย์บอล','volleyball']}
+ const scripts={FB:['ฟุตบอล','football'],BB:['บาสเกตบอล','basketball'],VB:['วอลเลย์บอล','volleyball'],BV:['วอลเลย์บอลชายหาด','beachvolleyball'],BS:['เบสบอล','baseball'],IH:['ฮอกกี้น้ำแข็ง','hockey'],AF:['อเมริกันฟุตบอล','americanfootball'],TT:['เทเบิลเทนนิส','tabletennis']}
  const labels={updated:'พบข้อมูลใหม่',no_changes:'ไม่พบการเปลี่ยนแปลง',no_eligible_events:'ไม่มีนัดเข้าเกณฑ์',archive_unavailable:'คลังไม่พร้อม',feed_unavailable:'รับข้อมูลไม่ได้',partial:'ได้ข้อมูลบางส่วน',failed:'ตรวจไม่สำเร็จ'}
  const h=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
  const number=v=>Number.isFinite(v)?v.toLocaleString('en'):'—'
@@ -196,7 +196,7 @@
     ${alerts.map(a=>'<p class="ra-alert">'+h(a)+'</p>').join('')}
     <dl>${times.map(([label,t])=>`<div><dt>${label}</dt><dd>${when(t)}${stamp(t)?' · '+age(t,now):''}</dd></div>`).join('')}</dl>
     ${sources?`<p>แหล่งข้อมูลในชุดรายวัน · สำเร็จ ${number(sources.ok)} · บางส่วน ${number(sources.partial)} · ไม่สำเร็จ ${number(sources.failed)}</p>`:''}
-    <p>ระบบสลับตรวจ 3 กีฬา โดยแต่ละกีฬาตรวจวันนี้ประมาณทุก 6 นาที ย้อนหลัง 3 วันและล่วงหน้า 7 วันตามรอบชั่วโมง และทยอยเติมประวัติเก่าเฉพาะนัดที่ยืนยันรหัสได้ ผล ราคา และรายละเอียดขึ้นกับแหล่งข้อมูล</p>
+    ${['FB','BB','VB'].includes(sport)?`    <p>ระบบสลับตรวจ 3 กีฬา โดยแต่ละกีฬาตรวจวันนี้ประมาณทุก 6 นาที ย้อนหลัง 3 วันและล่วงหน้า 7 วันตามรอบชั่วโมง และทยอยเติมประวัติเก่าเฉพาะนัดที่ยืนยันรหัสได้ ผล ราคา และรายละเอียดขึ้นกับแหล่งข้อมูล</p>`:'<p>ระบบตรวจแหล่งข้อมูลตามรอบรายชั่วโมง เวลาเผยแพร่ขึ้นกับผู้ให้ข้อมูล รายการที่ยังไม่ยืนยันอาจไม่ครบทุกลีก</p>'}
     ${topicReports?`<h4>รอบล่าสุดที่พบข้อมูลแต่ละหัวข้อ</h4><dl>${topicReports}</dl><p>นับเฉพาะรอบและวันแข่งที่ระบุ จากประวัติการตรวจที่ระบบส่งมา</p>`:''}
     ${attempts.length?`<h4>รอบตรวจแยกตามวันแข่ง</h4><div class="ra-history">${attempts.map(r=>{
      const c=r.check||{}

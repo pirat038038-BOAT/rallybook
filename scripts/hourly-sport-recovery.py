@@ -1532,9 +1532,14 @@ def main():
             scoped.update(rankings['weekly'](read_committed, now))
         except (ValueError, KeyError, TypeError, OSError, AttributeError, EOFError) as error:
             print('::warning::Weekly rankings retained due to', type(error).__name__)
+        try:
+            primary = runpy.run_path(str(ROOT / 'scripts/refresh-primary.py'))
+            scoped.update(primary['refresh'](read_committed))
+        except Exception as error:
+            print('::warning::Retaining primary Sports Center archives due to', type(error).__name__)
     if scoped and args.apply:
         commit = push_assets(base, scoped)
-        if commit and (assets or any(p.startswith(('dist/tennis-net/', 'dist/sports-daily/badminton/', 'dist/badminton-ranking/', 'dist/sports-detail/badminton/ranks/')) for p in scoped) or 'dist/daily/tennis-free.json' in scoped or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
+        if commit and (assets or any(p.startswith(('dist/center-feeds/', 'dist/tennis-net/', 'dist/sports-daily/badminton/', 'dist/badminton-ranking/', 'dist/sports-detail/badminton/ranks/')) for p in scoped) or 'dist/daily/tennis-free.json' in scoped or 'dist/daily/entry-ranks.json.gz' in scoped or calendar_path in scoped or 'dist/ranking-history.json' in scoped or 'dist/badminton-free-results.json' in scoped):
             with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as handle:
                 handle.write('commit=' + commit + '\n')
 

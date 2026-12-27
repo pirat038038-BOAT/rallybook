@@ -8,10 +8,10 @@
     day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'
   })
   const times = new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-  const venueNames = {home:'เหย้า',away:'เยือน',neutral:'สนามกลาง'}
+  const venueNames = {home:'เหย้า',away:'เยือน',neutral:'สนามกลาง',unknown:'ไม่ระบุฝั่ง'}
   const rankTypes = {recorded:'บันทึกก่อนแข่ง',estimated:'คำนวณโดยประมาณ',unknown:'ไม่มีอันดับ'}
   const outcomes = {W:'ชนะ',D:'เสมอ',L:'แพ้'}
-  const units = {FB:'ประตู',BB:'แต้ม',VB:'เซต'}
+  const units = {FB:'ประตู',BB:'แต้ม',VB:'เซต',BV:'เซต',TT:'เกม',IH:'ประตู',BS:'รัน',AF:'แต้ม'}
   const phases = {
     FB:{ht:'ครึ่งแรก',second:'ครึ่งหลัง'},
     BB:{ht:'ครึ่งแรก',p1:'ควอเตอร์ 1',p2:'ควอเตอร์ 2',p3:'ควอเตอร์ 3',p4:'ควอเตอร์ 4',ot:'รวมต่อเวลาเฉพาะช่วง OT'},
@@ -22,6 +22,9 @@
     BB:[['assists','แอสซิสต์'],['rebounds','รีบาวด์'],['turnovers','เสียการครองบอล'],['fieldGoalPct','ยิงลง (%)']],
     VB:[['aces','เอซ'],['kills','ตบทำแต้ม'],['blocks','บล็อก'],['attackPct','ตบสำเร็จ (%)']]
   }
+  const numbered=(word,n)=>Object.fromEntries(Array.from({length:n},(_,i)=>['p'+(i+1),word+' '+(i+1)]))
+  Object.assign(phases,{AF:phases.BB,BS:numbered('อินนิง',9),IH:numbered('ช่วง',3),TT:numbered('เกม',7),BV:numbered('เซต',3)})
+  Object.assign(extra,{AF:[['passingYards','ระยะขว้าง (หลา)'],['rushingYards','ระยะวิ่ง (หลา)']],BS:[['hits','ฮิต'],['errors','ผิดพลาด']],IH:[['shots','ยิง'],['saves','เซฟ']],BV:extra.VB,TT:[]})
   const pair = p => Array.isArray(p) && p.length===2 && p.every(n=>Number.isInteger(n)&&n>=0)
   const result = p => !p?'missing':p[0]===p[1]?'D':p[0]>p[1]?'W':'L'
   const orient = (p,i) => p && [p[i],p[1-i]]
@@ -66,7 +69,7 @@
       return sum(periods.slice(4))
     }
     let ht=m.ht
-    if(!pair(ht)&&sport==='BB'&&pair(periods[0])&&pair(periods[1]))ht=sum(periods.slice(0,2))
+    if(!pair(ht)&&['BB','AF'].includes(sport)&&pair(periods[0])&&pair(periods[1]))ht=sum(periods.slice(0,2))
     if(!pair(ht)||ht.some((v,i)=>v>m.ft[i]))return null
     return key==='second'?m.ft.map((v,i)=>v-ht[i]):ht
   }
@@ -83,7 +86,7 @@
       const entry={
         m,i,ft,res:result(ft),opp:i?m.home:m.away,
         own:rankOf(m,i),rank:rankOf(m,1-i),
-        venue:m.neutral?'neutral':i?'away':'home',
+        venue:m.unverifiedSides?'unknown':m.neutral?'neutral':i?'away':'home',
         // Count calendar days in Thailand between fixtures before applying
         // any user filter. The first observed game has no known rest interval.
         rest:prev?Math.max(0,m.day-prev.day-1):null,previous:prev?.date
@@ -224,7 +227,7 @@
       <p>นับเฉพาะนัดที่จบแล้วของทีมที่เลือกในข้อมูลที่โหลดมา หนึ่งนัดนับครั้งเดียว สนามกลางแยกจากเหย้าและเยือน</p>
       <p>วันพักคือจำนวนวันเต็มตามปฏิทินไทยที่คั่นระหว่างสองนัดในรายการนี้ คำนวณก่อนกรอง ไม่รวมรายการอื่น นัดแรกไม่ทราบวันพัก</p>
       <p>อันดับก่อนแข่งแยกตามที่มา โดย “บันทึก” มีหลักฐานจากแหล่งข้อมูล และ “ประมาณ” มาจากการคำนวณ หากระบุช่วงอันดับ ระบบจะตัดนัดที่ไม่มีอันดับคู่แข่งออก</p>
-      <p>ผลเฉพาะช่วงใช้คัดนัดเท่านั้น สรุปผลจาก${{FB:'สกอร์ในเวลาปกติ',BB:'คะแนนจบเกมรวมต่อเวลา',VB:'จำนวนเซตที่ชนะ ส่วนสกอร์รายเซตแสดงเป็นแต้ม'}[sport]} เครื่องหมาย — หมายถึงไม่มีข้อมูล</p>
+      <p>ผลเฉพาะช่วงใช้คัดนัดเท่านั้น สรุปผลจาก${{FB:'สกอร์ในเวลาปกติ',BB:'คะแนนจบเกมรวมต่อเวลา',AF:'คะแนนจบเกมรวมต่อเวลา',BS:'รันรวมทุกอินนิง',IH:'สกอร์จบเกม',BV:'จำนวนเซตที่ชนะ',TT:'จำนวนเกมที่ชนะ',VB:'จำนวนเซตที่ชนะ ส่วนสกอร์รายเซตแสดงเป็นแต้ม'}[sport]} เครื่องหมาย — หมายถึงไม่มีข้อมูล</p>
     </details><div class="rl-results"></div></div>`
     const controls=target.querySelector('.rl-filters'),out=target.querySelector('.rl-results')
     let current=[],f,phase,max

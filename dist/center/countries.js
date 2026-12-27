@@ -24,13 +24,13 @@
  function stored(s){
   try{const list=JSON.parse(localStorage.getItem(favKey(s))||'[]');return new Set(list.filter(a=>typeof a==='string'))}catch{return new Set()}
  }
- let model,job,version=0,active='',activeCountry='',scope='all',search='',only=false
+ let model,job,version=0,active='',activeCountry='',scope=sport,search='',only=false
  const expanded=new Set()
  const section=document.createElement('section')
  section.id='countryBrowser'
  section.innerHTML=`<div class="ct-switch"><button type="button" data-ct-view="tree" aria-controls="ct-panel">ประเทศ / ลีก</button><button type="button" data-ct-view="topics" aria-controls="destinations">เมนู</button></div>
  <div id="ct-panel"><input type="search" id="ct-search" placeholder="ประเทศ ลีก หรือทีม" aria-label="ค้นหาประเทศ ลีก หรือทีม">
- <select id="ct-scope" aria-label="กรองชนิดกีฬา">${choices([['all','รวมทั้ง 3 กีฬา'],...Object.entries(sports)],scope)}</select>
+ <select id="ct-scope" aria-label="กรองชนิดกีฬา">${choices([['all','รวมทั้ง 8 กีฬา'],...Object.entries(sports)],scope)}</select>
  <label class="ct-stars"><input id="ct-only" type="checkbox"> เฉพาะลีกโปรด</label>
  <div id="ct-total"></div><nav id="ct-list" aria-label="ประเทศ ลีกและทัวร์นาเมนต์">กำลังโหลดรายการ…</nav></div>`
  $('#navQuery').before(section)
@@ -59,7 +59,7 @@
   }
   list.sort((a,b)=>sort(a.country,b.country)||ids.indexOf(a.sport)-ids.indexOf(b.sport)||Number(!!b.code)-Number(!!a.code)||
    (Number(a.level)||999)-(Number(b.level)||999)||sort(a.name,b.name)||sort(a.id,b.id))
-  return {list,byId,aliases,partial:cats.length<3}
+  return {list,byId,aliases,partial:cats.length<ids.length}
  }
  async function load(){
   if(model)return model
@@ -88,7 +88,7 @@
   return `<button type="button" data-ct-star="${h(r.key)}" aria-pressed="${isSet}" aria-label="${isSet?'นำออกจาก':'เพิ่มใน'}ลีกโปรด ${h(r.name)}">${isSet?'★':'☆'}</button>`
  }
  function branchHTML(c,rows,favs){
-  return `<a class="ct-country-link" href="#catalog/${enc(c)}${scope==='all'?'':'?sport='+scope}">ดูรายการใน${h(name(c))} ›</a>`+ids.map(s=>{
+  return `<a class="ct-country-link" href="#catalog/${enc(c)}${'?sport='+scope}">ดูรายการใน${h(name(c))} ›</a>`+ids.map(s=>{
    const list=rows.filter(r=>r.sport===s)
    if(!list.length)return ''
    return `<div class="ct-sport">${sports[s]} <small>${list.length}</small></div>`+list.map(r=>`<div class="ct-leaf"><a href="${h(url(r))}" data-ct-code="${h(r.key)}" ${r.key===active?'aria-current="page"':''}>${h(r.name)}
@@ -183,10 +183,10 @@
   const locations=[...groups(all).keys()]
   const continents=[...new Set(all.map(r=>r.continent).filter(Boolean))].sort(sort)
   const item=(label,key='',values=[])=>[[key,label],...values]
-  const selected=options.get('sport')||(legacy?sport:'all')
+  const selected=options.get('sport')||sport
   root.innerHTML=`<section class="card directory ct-filter"><div class="selectors">
    <input type="search" id="find" placeholder="ค้นหาประเทศ ลีก ทัวร์นาเมนต์ ทีม หรือรหัส" aria-label="ค้นหารายการ" value="${h(options.get('q')||'')}">
-   ${select('ct-game','กีฬา',item('ทั้ง 3 กีฬา','all',Object.entries(sports)),selected)}
+   ${select('ct-game','กีฬา',item('ทั้ง 8 กีฬา','all',Object.entries(sports)),selected)}
    ${select('nation','ประเทศ / เขต',item('ทุกประเทศ','',locations.map(c=>[c,name(c)===c?c:name(c)+' · '+c])),nation)}
    ${select('type','ประเภท',item('ทุกประเภท','',Object.entries(kinds)),options.get('kind'))}
    ${select('gender','ทีม',item('ทั้งหมด','',Object.entries(gender)),options.get('gender'))}
@@ -199,7 +199,7 @@
   function draw(){
    const text=norm(val('find')),s=val('ct-game'),cn=val('nation'),field=val('has'),mode=val('connected')
    const params=new URLSearchParams()
-   for(const [id,key,initial] of [['ct-game','sport','all'],['type','kind',''],['gender','gender',''],['connected','connected','all'],['region','region',''],['has','has',''],['find','q','']]){
+   for(const [id,key,initial] of [['ct-game','sport',sport],['type','kind',''],['gender','gender',''],['connected','connected','all'],['region','region',''],['has','has',''],['find','q','']]){
     if(val(id)!==initial)params.set(key,val(id))
    }
    if(focus)params.set('ref',focus)
@@ -219,7 +219,7 @@
    }
    const grouped=groups(list),n=list.filter(r=>r.code).length
    const cards=!cn&&!text&&!field&&!focus&&mode==='all'
-   hero(cn?name(cn)+' · ลีกและถ้วย':'ประเทศ ลีกและทัวร์นาเมนต์',[(sports[s]||'ทั้ง 3 กีฬา'),model.partial?'บางกีฬายังโหลดไม่ได้':'เลือกประเทศ แล้วเลือกรายการและฤดูกาล'].join(' · '),[[grouped.size,'ประเทศ/เขต'],[list.length,'รายการ'],[n,'มีนัดแข่ง']])
+   hero(cn?name(cn)+' · ลีกและถ้วย':'ประเทศ ลีกและทัวร์นาเมนต์',[(sports[s]||'ทั้ง 8 กีฬา'),model.partial?'บางกีฬายังโหลดไม่ได้':'เลือกประเทศ แล้วเลือกรายการและฤดูกาล'].join(' · '),[[grouped.size,'ประเทศ/เขต'],[list.length,'รายการ'],[n,'มีนัดแข่ง']])
    exportRows=[['กีฬา','ประเทศ','รหัส','ลีก / ถ้วย','ประเภท','ทีม','ระดับ','ฤดูกาล',...metrics.map(x=>x[1])]]
    for(const r of list){
     const ys=seasons(r)

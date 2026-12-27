@@ -62,6 +62,7 @@
  }
  if(typeof module!=='undefined'&&module.exports)module.exports={fixtureIndex,temporary,resolveSeason}
  if(typeof window==='undefined')return
+ const extensions=['BV','BS','IH','AF','TT']
  const months=new Map(), indexes=new Map(), packets=new Map(), bundles=new Map()
  const prefix='/api/data/center/'
  async function read(key,optional=false){
@@ -82,21 +83,23 @@
   }
   return map.get(k)
  }
- const catalog=s=>cached(indexes,s,()=>read('data/catalog/'+s),3)
+ const catalog=s=>cached(indexes,s,()=>read('data/catalog/'+s),8)
  const valid=(code,y)=>/^[A-Z0-9]{1,12}$/.test(code)&&/^\d{4}$/.test(y)
  async function dataset(kind,k,y,s){
   const cat=await catalog(s)
   ;[k,y]=resolveSeason(cat,k,y)
   const l=cat.leagues[k]
   if(!valid(k,y)||!l?.seasons?.[y])throw Error('Invalid season')
-  if(!l.pack)return read('data/'+kind+'/'+k+'/'+y)
-  if(!/^(FB|BB|VB)[a-f0-9]$/.test(l.pack)||!l.pack.startsWith(s))throw Error('Invalid sport')
-  const packet=await cached(packets,l.pack,()=>read('data/pack/'+l.pack),8)
+  const pack=l.seasons[y].pack||l.pack
+  if(!pack)return read('data/'+kind+'/'+k+'/'+y)
+  if(extensions.includes(s)?pack!==k+'Y'+y:!/^(FB|BB|VB)[a-f0-9]$/.test(pack)||!pack.startsWith(s))throw Error('Invalid sport')
+  const packet=await cached(packets,pack,()=>read('data/pack/'+pack),8)
   const entry=packet[k+'/'+y]
   if(!entry||entry.league.code!==k||entry.league.season!==y)throw Error('Unknown season')
   return entry[kind]
  }
  async function changes(s,key){
+  if(extensions.includes(s))return null
   try{
    const res=await fetch('/api/center-state/'+s+'/'+key,{cache:'no-store',signal:AbortSignal.timeout(4500)})
    if(res.ok)return await res.json()
@@ -141,6 +144,7 @@
  }
  function profiles(s,base){
   const clubs=Object.assign(Object.create(null),base.clubs)
+  for(const [name,info] of Object.entries(clubs))if(info?.logo)window.center?.registerBadge?.(s,base.code,name,info.logo)
   for(const row of base.rows.slice().reverse()){
    const teams=row.observed?.teamInfo||row.teamInfo
    if(!Array.isArray(teams))continue
@@ -167,17 +171,25 @@
   if(!l?.seasons?.[y])throw Error('Invalid season')
   const update=l.partial?null:changes(currentSport,k+'/'+y)
   let data=await dataset('league',k,y,currentSport)
+  if(extensions.includes(currentSport))return profiles(currentSport,data)
   if(window.hourly?.league){
    try{data=await window.hourly.league(k,y,structuredClone(data),l)||data}catch{/* offline */}
   }
   return profiles(currentSport,await overlay(currentSport,data,await update))
  }
  async function daily(s,d){
-  if(!/^(FB|BB|VB)$/.test(s)||!/^(?:19|20)\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
+  if(!/^(FB|BB|VB|BS|IH|AF|TT|BV)$/.test(s)||!/^(?:19|20)\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
   const update=changes(s,d)
-  const key=d.slice(0,7)
-  const month=await cached(months,key,()=>read('data/months/'+key,true),2)
+  const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,7)
+  const month=await cached(months,key,()=>read('data/'+key,true),5)
   let data=month?.[d]?.[s]||{asOf:(await catalog(s)).asOf,leagues:{},rows:[],checked:null}
+  if(extensions.includes(s)){
+   if(!data.rows.length){
+    const cat=await catalog(s)
+    return {...data,checked:cat.checked,availableDays:cat.days}
+   }
+   return profiles(s,data)
+  }
   if(window.hourly?.day){
    try{data=await window.hourly.day(s,d,structuredClone(data))||data}catch{/* offline */}
   }
@@ -190,14 +202,14 @@
  }
  async function query(path,s){
   const [,,kind,a,b]=path.split('/')
-  if(kind==='catalog'&&['FB','BB','VB'].includes(a))return catalog(a)
+  if(kind==='catalog'&&['FB','BB','VB',...extensions].includes(a))return catalog(a)
   if(kind==='day')return daily(a,b)
   if(kind==='league')return seasonal(a,b,s)
   if(kind==='details'&&valid(a,b))return dataset('details',a,b,s)
   throw Error('Unknown sports dataset')
  }
  async function resolveGame(s,id){
-  if(!/^(FB|BB|VB)$/.test(s)||!id)return
+  if(!/^(FB|BB|VB|BS|IH|AF|TT|BV)$/.test(s)||!id)return
   const refs=await cached(bundles,'refs/'+s,()=>read('data/refs/'+s),20)
   return Object.hasOwn(refs,id)?refs[id]:null
  }

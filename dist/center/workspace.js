@@ -1,4 +1,4 @@
-// All three sports, including previous deep links, use one score center.
+// All primary sports, including previous deep links, use one score center.
 ;(()=>{
  'use strict'
  const embedded=window.parent!==window
@@ -22,8 +22,10 @@
   const nav=document.createElement('nav')
   nav.setAttribute('aria-label','เปลี่ยนกีฬา')
   nav.className='rb-code-switch'
-  nav.innerHTML=Object.keys(sports).map(s=>`<a href="/sports-center.html?sport=${s}&amp;day=${day}" data-switch="${s}" ${s===sport?'aria-current="page"':''}>${sports[s]}</a>`).join('')
-  $('#share').before(nav)
+  nav.innerHTML=Object.keys(sports).map(s=>`<a href="/sports-center.html?sport=${s}&amp;day=${day}" data-switch="${s}" ${s===sport?'aria-current="page"':''}>${ball(s)} ${sports[s]}</a>`).join('')
+  $('header').append(nav)
+  const active=nav.querySelector('[aria-current]')
+  if(active)nav.scrollLeft=active.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
  }
  let serial=0
  async function openGame(id,d){

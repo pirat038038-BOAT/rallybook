@@ -1,0 +1,159 @@
+"""Hourly Sports Center refresh with isolated collectors and scoped outputs.
+
+Only validated, changed archives are handed to the hourly publisher. No
+collector can overwrite the workflow checkout or another provider's inputs.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import gzip
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+LIMIT = 18_000_000
+TIMEOUT = 110
+# A single ESPN reader shares the provider's 401/403/429 stop across leagues.
+GROUPS = (
+    ('site.api.espn.com', 'center-americas.py', ('AF', 'IH', 'BS')),
+    ('scores24.live', 'center-rackets.py', ('TT',)),
+    ('www.volleyballworld.com', 'center-rackets.py', ('BV',)),
+)
+
+
+def stamp(value):
+    at = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if at.tzinfo is None:
+        raise ValueError('Missing timezone')
+    return at
+
+
+def snapshot(raw, sport):
+    if not raw or len(raw) > LIMIT:
+        raise ValueError('Invalid archive size')
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as src:
+        data = src.read(256_000_001)
+    if len(data) > 256_000_000:
+        raise ValueError('Oversized JSON')
+    doc = json.loads(data)
+    if doc['sport'] != sport or not isinstance(doc.get('matches'), list) or not doc['matches']:
+        raise ValueError('Wrong or empty feed')
+    rows = {}
+    for row in doc['matches']:
+        mid = row['id']
+        if not isinstance(mid, str) or not mid.strip() or mid in rows:
+            raise ValueError('Missing or duplicate match ID')
+        if not all(row.get(k) for k in ('provider', 'competition', 'a', 'b', 'aId', 'bId', 'status', 'start', 'date')):
+            raise ValueError('Incomplete fixture')
+        rows[mid] = row
+    return doc, rows
+
+
+def validate(sport, before, after):
+    doc, rows = snapshot(after, sport)
+    checked = stamp(doc['checkedAt'])
+    if checked > datetime.now(timezone.utc):
+        raise ValueError('Future observation')
+    if before is not None:
+        prior, old = snapshot(before, sport)
+        if checked < stamp(prior['checkedAt']) or not old.keys() <= rows.keys():
+            raise ValueError('Stale or incomplete refresh')
+        for mid, saved in old.items():
+            row = rows[mid]
+            if any(row[k] != saved[k] for k in ('provider', 'aId', 'bId')):
+                raise ValueError('Fixture identity changed')
+            if saved['status'] == 'completed' and (
+                    row['status'] != 'completed' or row.get('score') != saved.get('score')):
+                raise ValueError('Lost or conflicting final result')
+        if (doc.get('lastRun') or {}).get('successful') == 0:
+            # Honor Retry-After without publishing other changes from a failed run.
+            if not doc.get('retryAfter'):
+                return None
+            stamp(doc['retryAfter'])
+            doc = dict(prior, retryAfter=doc['retryAfter'])
+            return gzip.compress(json.dumps(doc, ensure_ascii=False, separators=(',', ':')).encode(), mtime=0)
+    return after
+
+
+def collect(group, read_committed):
+    host, script, sports = group
+    policy = ROOT / 'data/sports-source-backoff.json'
+    if policy.exists() and json.loads(policy.read_bytes()).get(host, {}).get('retryAfter', 0) > time.time():
+        print('Primary feed deferred for provider backoff', host)
+        return {}
+    assets = {}
+    with tempfile.TemporaryDirectory(prefix='rallybook-primary-') as tmp:
+        work = Path(tmp)
+        (work / 'scripts').mkdir()
+        (work / 'dist/center-feeds').mkdir(parents=True)
+        shutil.copyfile(ROOT / 'scripts' / script, work / 'scripts' / script)
+        if script == 'center-rackets.py':
+            for name in ('scores24-sports.py', 'badminton-data-quality.py', 'badminton-title-level.py'):
+                shutil.copyfile(ROOT / 'scripts' / name, work / 'scripts' / name)
+            if 'TT' in sports:
+                for name in ('dist/sports-extra/index.json', 'dist/sports-daily/index.json'):
+                    if (ROOT / name).is_file():
+                        (work / name).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(ROOT / name, work / name)
+        baselines = {}
+        inputs = {sport: f'dist/center-feeds/{sport}.json.gz' for sport in sports}
+        supplemental = 'TT' in sports
+        if supplemental:
+            for name in ('center-extra-primary.py', 'refresh-extra-sports.py'):
+                shutil.copyfile(ROOT / 'scripts' / name, work / 'scripts' / name)
+            for sport in ('AF', 'IH', 'BS'):
+                inputs[sport] = f'dist/center-feeds/{sport}-extra.json.gz'
+        for sport, path in inputs.items():
+            try:
+                raw = read_committed(path)
+            except FileNotFoundError:
+                raw = None
+            if raw is not None:
+                if supplemental:
+                    retry = json.loads(gzip.decompress(raw)).get('retryAfter')
+                    if retry and stamp(retry) > datetime.now(timezone.utc):
+                        print('Scores24 shared backoff', sport)
+                        return {}
+                (work / path).write_bytes(raw)
+            baselines[sport] = (path, raw)
+        command = [sys.executable, 'scripts/' + script, '--refresh']
+        if len(sports) == 1:
+            command.extend(['--sport', sports[0]])
+        subprocess.run(command, cwd=work, timeout=TIMEOUT, check=True, stdin=subprocess.DEVNULL)
+        if supplemental:
+            # Same host as TT. Run sequentially and reuse the newly recorded
+            # Retry-After in this temporary tree before requesting another day.
+            try:
+                subprocess.run([sys.executable, 'scripts/center-extra-primary.py', '--refresh'],
+                               cwd=work, timeout=70, check=True, stdin=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f'::warning::Retaining supplemental Scores24 feeds ({type(error).__name__})')
+                baselines = {'TT': baselines['TT']}
+        for sport, (path, before) in baselines.items():
+            try:
+                with (work / path).open('rb') as src:
+                    after = src.read(LIMIT + 1)
+                if after != before:
+                    verified = validate(sport, before, after)
+                    if verified and len(verified) <= LIMIT:
+                        assets[path] = verified
+            except Exception as error:
+                print(f'::warning::Retaining {sport} feed after validation failure ({type(error).__name__})')
+    return assets
+
+
+def refresh(read_committed):
+    assets = {}
+    with ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
+        jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
+        for job, host in jobs.items():
+            try:
+                assets.update(job.result())
+            except Exception as error:
+                print(f'::warning::Retaining {host} feeds ({type(error).__name__})')
+    return assets

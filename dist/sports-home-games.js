@@ -1,7 +1,8 @@
 // Same-origin snapshots. runtime-data.js maps these relative paths to the data Worker.
 (() => {
   'use strict';
-  const sports = new Set(['football', 'tennis', 'basketball', 'volleyball', 'badminton']);
+  const centers={football:'FB',basketball:'BB',volleyball:'VB',beachvolleyball:'BV',baseball:'BS',hockey:'IH',americanfootball:'AF',tabletennis:'TT'};
+  const sports = new Set(['tennis','badminton',...Object.keys(centers)]);
   const text = v => typeof v === 'string' ? v.trim() : '';
   const stamp = v => /(?:Z|[+-]\d{2}:\d{2})$/i.test(text(v)) && Number.isFinite(Date.parse(v));
   const conflict = v => Array.isArray(v) ? !!v.length : !!v;
@@ -134,7 +135,6 @@
     return {...board,matches:api.badmintonDailyBoard({board,date}).rows};
   }
 
-  const centers={football:'FB',basketball:'BB',volleyball:'VB'};
   const pending=new Map();
   async function readCenter(sport,date) {
     const code=centers[sport];
@@ -157,7 +157,10 @@
         score:score?score.join(' – '):'',seasonRoute,code:m.code,unverifiedSides:!!m.unverifiedSides});
     }
     matches.sort((x,y)=>(x.time||'99:99').localeCompare(y.time||'99:99'));
-    return {matches,provider:'Rallybook Sports',checkedAt:data.checked||data.asOf||'',partial};
+    const nearest=matches.length?null:Object.keys(data.availableDays||catalog?.days||{})
+      .filter(day=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&(data.availableDays||catalog.days)[day]?.total>0)
+      .sort((a,b)=>Math.abs(Date.parse(a)-Date.parse(date))-Math.abs(Date.parse(b)-Date.parse(date)))[0];
+    return {matches,provider:'Rallybook Sports',checkedAt:data.checked||data.asOf||'',partial,nearest};
   }
 
   async function read(sport,date,signal) {
@@ -171,7 +174,8 @@
       signal?.throwIfAborted();
       return board;
     }
-    let response=await fetch((tennis?'daily/dates/':'sports-daily/'+sport+'/')+date+'.json.gz',options);
+    const folder=['football','basketball','volleyball','badminton'].includes(sport)?'sports-daily/':'sports-extra/';
+    let response=await fetch((tennis?'daily/dates/':folder+sport+'/')+date+'.json.gz',options);
     const supplement=tennis && response.status===404;
     if (supplement) response=await fetch('live-tennis-daily/tennis/'+date+'.json.gz',options);
     const missing=sport==='badminton' && response.status===404;

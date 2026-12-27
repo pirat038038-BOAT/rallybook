@@ -1,5 +1,11 @@
 (()=>{'use strict';
 const sports=[['football','ฟุตบอล','core'],['tennis','เทนนิส','tennis'],['basketball','บาสเกตบอล','core'],['volleyball','วอลเลย์บอล','core'],['badminton','แบดมินตัน','core'],['beachvolleyball','วอลเลย์บอลชายหาด','extra'],['futsal','ฟุตซอล','extra'],['baseball','เบสบอล','extra'],['hockey','ฮอกกี้น้ำแข็ง','extra'],['americanfootball','อเมริกันฟุตบอล','extra'],['snooker','สนุกเกอร์','extra'],['tabletennis','เทเบิลเทนนิส','extra'],['chess','หมากรุก',null]];
+const centers={football:'FB',basketball:'BB',volleyball:'VB',beachvolleyball:'BV',baseball:'BS',hockey:'IH',americanfootball:'AF',tabletennis:'TT'};
+// Feed storage and menu groups are independent. The five new sports retain
+// their original sports-extra archive while joining the main sport filters.
+const mainSport=id=>Object.hasOwn(centers,id)||id==='tennis'||id==='badminton';
+const inScope=(id,scope)=>scope==='all'||(scope==='main'?mainSport(id):scope==='extra'?!mainSport(id):id===scope);
+sports.sort(([a],[b])=>Number(mainSport(b))-Number(mainSport(a)));
 const paths={tennis:'daily/index.json',core:'sports-daily/index.json',extra:'sports-extra/index.json'};
 const count=x=>Number.isSafeInteger(x)&&x>=0?x:null;
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
@@ -22,6 +28,20 @@ function rows(feeds,date,now=Date.now()){
  });
 }
 function totals(rows){const supported=rows.filter(r=>r.kind),known=supported.filter(r=>r.matches!==null),t=supported.filter(r=>r.tournaments!==null);return {matches:known.length?known.reduce((n,r)=>n+r.matches,0):null,tournaments:t.length?t.reduce((n,r)=>n+r.tournaments,0):null,known:known.length,tournamentKnown:t.length,supported:supported.length,attention:supported.filter(r=>r.stale||!['available','zero'].includes(r.state)).length}}
+// The club archive also contains dates beyond the daily snapshot window.
+// Use its counts for visual comparisons without changing the raw quality audit.
+function withCatalogDays(feeds,bySport){
+ const extra=feeds.extra||{},sports={...extra.sports};
+ for(const [id,days] of Object.entries(bySport)){
+  const dates={};
+  for(const [date,summary] of Object.entries(days||{})){
+   if(!validDay(date)||count(summary?.total)===null)continue;
+   dates[date]={matches:summary.total,tournaments:count(summary.competitions),checkedAt:summary.checked};
+  }
+  sports[id]={...sports[id],dates};
+ }
+ return {...feeds,extra:{...extra,sports}};
+}
 function trend(feeds,start,end,period,metric,scope='all'){
  if(!validDay(start)||!validDay(end)||start>end||!['day','week','month','year'].includes(period)||!['matches','tournaments'].includes(metric))return [];
  const groups=new Map();let cursor=new Date(start+'T00:00:00Z'),n=0;
@@ -30,7 +50,7 @@ function trend(feeds,start,end,period,metric,scope='all'){
   const key=period==='day'?date:period==='week'?mon.toISOString().slice(0,10):period==='month'?date.slice(0,7):date.slice(0,4);
   if(!groups.has(key))groups.set(key,{key,first:date,last:date,sum:0,known:0,expected:0});
   const g=groups.get(key);g.last=date;
-  for(const row of rows(feeds,date)){if(!row.kind||scope!=='all'&&(scope==='main'?row.kind==='extra':scope==='extra'?row.kind!=='extra':row.id!==scope))continue;g.expected++;if(row[metric]!==null){g.known++;g.sum+=row[metric]}}
+  for(const row of rows(feeds,date)){if(!row.kind||!inScope(row.id,scope))continue;g.expected++;if(row[metric]!==null){g.known++;g.sum+=row[metric]}}
   cursor.setUTCDate(cursor.getUTCDate()+1);
  }
  if(cursor.toISOString().slice(0,10)<=end)throw Error('ช่วงวันที่เกิน 3,660 วัน');
@@ -40,7 +60,7 @@ function compareSports(feeds,start,end,metric,scope='all'){
  if(!validDay(start)||!validDay(end)||start>end||!['matches','tournaments'].includes(metric)||!['all','main','extra'].includes(scope))return [];
  const days=Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1;
  if(days>3660)throw Error('ช่วงวันที่เกิน 3,660 วัน');
- const result=sports.filter(([, ,kind])=>kind&&(scope==='all'||(scope==='main'?kind!=='extra':kind==='extra'))).map(([id,name,kind])=>{
+ const result=sports.filter(([id,,kind])=>kind&&inScope(id,scope)).map(([id,name,kind])=>{
   const root=feeds[kind],dates=(kind==='tennis'?root:root?.sports?.[id])?.dates;let known=0,sum=0;
   for(const [date,row] of Object.entries(dates||{})){if(!validDay(date)||date<start||date>end)continue;const n=count(row?.[metric]);if(n!==null){known++;sum+=n}}
   return {id,name,known,days,value:known?sum:null,coverage:100*known/days};
@@ -64,27 +84,36 @@ function historicalRankCombined(items){
  const completed=valid.reduce((n,r)=>n+r.completed,0);
  return {loaded:valid.length,completed,day:valid.every(r=>r.day&&r.day===valid[0].day)?valid[0].day:null,...Object.fromEntries(historicalRankMetrics.map(k=>[k,valid.reduce((n,r)=>n+r[k],0)])),missingBothTarget:valid.reduce((n,r)=>n+r.missingBothTarget,0),missingChartTarget:valid.reduce((n,r)=>n+r.missingChartTarget,0)};
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={withLiveTennis,rows,totals,validDay,trend,compareSports,historicalRankSummary,historicalRankCombined};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={withCatalogDays,withLiveTennis,rows,totals,validDay,trend,compareSports,historicalRankSummary,historicalRankCombined};return}
 const panel=document.getElementById('home-dashboard');if(!panel)return;
 const q=s=>panel.querySelector(s),date=q('input'),refresh=q('button'),status=q('[role=status]'),body=q('tbody'),metrics=q('.home-metrics'),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const query=new URLSearchParams(location.search);date.value=validDay(query.get('date'))?query.get('date'):today();let feeds={},loaded=false,epoch=0;
-const fmt=v=>v===null?'—':v.toLocaleString('th-TH'),labels={planned:'ยังไม่เชื่อมฐานข้อมูล',error:'โหลดดัชนีไม่สำเร็จ',unavailable:'แหล่งข้อมูลไม่พร้อม',missing:'ไม่มี snapshot',invalid:'จำนวนไม่ยืนยัน',partial:'ข้อมูลบางส่วน',zero:'ดัชนีรายงาน 0',available:'มีข้อมูล'};
+const query=new URLSearchParams(location.search);date.value=validDay(query.get('date'))?query.get('date'):validDay(query.get('day'))?query.get('day'):today();let feeds={},loaded=false,epoch=0;
+const fmt=v=>v===null?'—':v.toLocaleString('th-TH'),labels={planned:'ยังไม่เชื่อมฐานข้อมูล',error:'โหลดดัชนีไม่สำเร็จ',unavailable:'แหล่งข้อมูลไม่พร้อม',missing:'ยังไม่มีรายการในคลังวันนี้',invalid:'จำนวนไม่ยืนยัน',partial:'ข้อมูลบางส่วน',zero:'ดัชนีรายงาน 0',available:'มีข้อมูล'};
 function el(tag,value){const n=document.createElement(tag);n.textContent=value;return n}
-const centers={football:'FB',basketball:'BB',volleyball:'VB'};
 const sportLink=(id,d,tab='overview')=>{
  const code=centers[id];
  return code?'sports-center.html?sport='+code+'&day='+d+(tab?'#'+tab:''):
   tab?'sport-center.html?sport='+id+'&date='+d:id==='tennis'?'index.html?section=daily&day='+d:'sports.html?sport='+id+'&date='+d;
 };
-let revision=0;
+let revision=0,chartFeeds={};
 async function draw(){
  if(!loaded||!validDay(date.value))return;
- const day=date.value,current=++revision,data=rows(feeds,day);
+ const day=date.value,current=++revision,data=rows(feeds,day),archives={};
  if(window.rbArchive?.daily&&window.RallybookHomeGames){
   await Promise.all(data.filter(r=>centers[r.id]).map(async r=>{
    try{
+    const catalog=r.kind==='extra'?await window.rbArchive.catalog(centers[r.id]).catch(()=>null):null;
+    if(catalog?.days)archives[r.id]=catalog.days;
+    const snapshot=catalog?.days?.[day];
+    if(snapshot&&count(snapshot.total)!==null){
+     const stamp=snapshot.checked,age=Date.now()-Date.parse(stamp||'');
+     Object.assign(r,{matches:snapshot.total,tournaments:count(snapshot.competitions),
+      state:snapshot.total?'available':'zero',stamp,stale:!Number.isFinite(age)||age<0||age>3600000});
+     return;
+    }
     const board=await window.RallybookHomeGames.read(r.id,day);
     const n=board.matches.length,stamp=board.checkedAt;
+    if(!n&&board.nearest)r.nearest=board.nearest;
     const age=Date.now()-Date.parse(stamp);
     Object.assign(r,{matches:n||null,tournaments:n?new Set(board.matches.map(m=>m.code||m.competition)).size:null,
      state:!n?'missing':board.partial?'partial':'available',stamp,stale:!Number.isFinite(age)||age<0||age>3600000});
@@ -92,51 +121,57 @@ async function draw(){
   }));
  }
  if(current!==revision||day!==date.value)return;
+ chartFeeds=withCatalogDays(feeds,archives);
  const t=totals(data);metrics.replaceChildren();body.replaceChildren();
  for(const [label,value] of [['แมตช์ที่มีข้อมูล',fmt(t.matches)],['รายการที่มีข้อมูล',fmt(t.tournaments)],['กีฬาที่ทราบจำนวนแมตช์',t.known+' / '+t.supported],['กีฬาที่ทราบจำนวนรายการ',t.tournamentKnown+' / '+t.supported],['กีฬาที่ต้องตรวจสอบ',t.attention+' / '+t.supported]]){const box=el('div','');box.append(el('small',label),el('strong',value));metrics.append(box)}
  for(const r of data){const tr=el('tr',''),name=el('th',r.name);name.scope='row';
  const league=document.querySelector('#main-sports [data-league="'+r.id+'"]');
  if(league){
   const quick=el('a',r.name+' →');
-  quick.href=sportLink(r.id,date.value);
+  quick.href=sportLink(r.id,date.value,'');
   quick.className='league-row-link';
-  quick.setAttribute('aria-label','เปิดศูนย์ลีก'+r.name+' ดูทีมและสถิติ');
+  quick.setAttribute('aria-label','เปิดศูนย์ลีก'+r.name+' ดูผลและโปรแกรม');
   name.replaceChildren(quick);
  }
- const state=el('td',labels[r.state]+(feeds.tennis?.dates?.[date.value]?.provider==='LiveTennisAPI'&&r.id==='tennis'?' · LiveTennisAPI':'')+(r.kind&&r.stale&&r.matches!==null?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':''));state.className=['available','zero'].includes(r.state)&&!r.stale?'hd-ok':'hd-warn';const stamp=Number.isFinite(Date.parse(r.stamp||''))?new Date(r.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'—';const cell=el('td',''),a=el('a',league?'ประเทศและลีก':'เปิดศูนย์กีฬา');a.href=sportLink(r.id,date.value,league?'catalog?sport='+centers[r.id]:'overview');cell.append(a);if(r.kind){const b=el('a','รายวัน');b.href=sportLink(r.id,date.value,'');cell.append(b)}tr.append(name,el('td',fmt(r.matches)),el('td',fmt(r.tournaments)),state,el('td',stamp),cell);body.append(tr)}
+ const state=el('td',labels[r.state]+(feeds.tennis?.dates?.[date.value]?.provider==='LiveTennisAPI'&&r.id==='tennis'?' · LiveTennisAPI':'')+(r.kind&&r.stale&&r.matches!==null?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':''));state.className=['available','zero'].includes(r.state)&&!r.stale?'hd-ok':'hd-warn';const stamp=Number.isFinite(Date.parse(r.stamp||''))?new Date(r.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'—';const cell=el('td',''),a=el('a',league?'ประเทศและลีก':'เปิดศูนย์กีฬา');a.href=sportLink(r.id,date.value,league?'catalog?sport='+centers[r.id]:'overview');cell.append(a);if(r.kind){const b=el('a',league?'ภาพรวม':'รายวัน');b.href=sportLink(r.id,date.value,league?'overview':'');cell.append(b)}
+ if(r.nearest){
+  const link=el('a','ดูวันที่ '+new Date(r.nearest).toLocaleDateString('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'}));
+  link.href=sportLink(r.id,r.nearest,'');cell.append(link);
+ }
+ tr.append(name,el('td',fmt(r.matches)),el('td',fmt(r.tournaments)),state,el('td',stamp),cell);body.append(tr)}
  q('[data-overview]').href='daily-overview.html?date='+date.value;drawTrend();
 }
-const trendBox=document.createElement('section');trendBox.className='hd-trend';trendBox.innerHTML='<h3>แนวโน้มการแข่งขัน · ทุกกีฬา / แยกกีฬา</h3><div class="home-controls"><label>กลุ่มกีฬา <select data-scope><option value="all">รวมทุกกีฬา</option><option value="main">5 กีฬาหลัก</option><option value="extra">7 กีฬาเพิ่มเติม</option></select></label><label>ย้อนหลัง <select data-days><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option><option value="365">365 วัน</option><option value="1095">3 ปี</option></select></label><label>ช่วง <select data-period><option value="day">รายวัน</option><option value="week" selected>รายสัปดาห์</option><option value="month">รายเดือน</option><option value="year">รายปี</option></select></label><label>ตัวชี้วัด <select data-metric><option value="matches">แมตช์</option><option value="tournaments">รายการ-วัน</option></select></label></div><p data-trend-note></p><div data-bars class="hd-bars"></div><p><small>Coverage = จำนวนคู่กีฬา-วันที่มีตัวเลข / จำนวนคู่กีฬา-วันที่คาดหวัง ไม่ใช่ความครบถ้วนของแมตช์ทั่วโลก · รายการ-วันอาจนับรายการเดิมหลายวัน</small></p>';
+const trendBox=document.createElement('section');trendBox.className='hd-trend';trendBox.innerHTML='<h3>แนวโน้มการแข่งขัน · ทุกกีฬา / แยกกีฬา</h3><div class="home-controls"><label>กลุ่มกีฬา <select data-scope><option value="all">รวมทุกกีฬา</option><option value="main">10 กีฬาหลัก</option><option value="extra">2 กีฬาเพิ่มเติมที่มีข้อมูล</option></select></label><label>ย้อนหลัง <select data-days><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option><option value="365">365 วัน</option><option value="1095">3 ปี</option></select></label><label>ช่วง <select data-period><option value="day">รายวัน</option><option value="week" selected>รายสัปดาห์</option><option value="month">รายเดือน</option><option value="year">รายปี</option></select></label><label>ตัวชี้วัด <select data-metric><option value="matches">แมตช์</option><option value="tournaments">รายการ-วัน</option></select></label></div><p data-trend-note></p><div data-bars class="hd-bars"></div><p><small>Coverage = จำนวนคู่กีฬา-วันที่มีตัวเลข / จำนวนคู่กีฬา-วันที่คาดหวัง ไม่ใช่ความครบถ้วนของแมตช์ทั่วโลก · รายการ-วันอาจนับรายการเดิมหลายวัน</small></p>';
 panel.append(trendBox);
 const tq=s=>trendBox.querySelector(s);
 for(const [id,name,kind] of sports)if(kind){const o=el('option',name);o.value=id;tq('[data-scope]').append(o)}
 for(const sel of trendBox.querySelectorAll('select'))sel.addEventListener('change',drawTrend);
 function drawTrend(){if(!loaded||!validDay(date.value))return;const end=date.value,d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-Number(tq('[data-days]').value)+1);const scope=tq('[data-scope]').value,period=tq('[data-period]').value,metric=tq('[data-metric]').value,barBox=tq('[data-bars]'),note=tq('[data-trend-note]');barBox.replaceChildren();drawComparison();
- const data=trend(feeds,d.toISOString().slice(0,10),end,period,metric,scope);
+ const data=trend(chartFeeds,d.toISOString().slice(0,10),end,period,metric,scope);
  if(data.length>366){note.textContent='เลือกช่วงรายสัปดาห์ เดือน หรือปี เพื่อลดจำนวนจุด';return}
  const known=data.reduce((n,g)=>n+g.known,0),expected=data.reduce((n,g)=>n+g.expected,0),sum=data.reduce((n,g)=>n+g.sum,0),max=Math.max(1,...data.map(g=>g.value??0));note.textContent='ยอดในช่วง '+fmt(known?sum:null)+' · Coverage '+(expected?(100*known/expected).toFixed(2)+'%':'—')+' ('+known+'/'+expected+')';
  const fragment=document.createDocumentFragment();
- for(const g of data){const row=el('div','');row.className='hd-bar-row';const a=el('a',g.key);a.href=centers[scope]?sportLink(scope,g.first,''):'daily-overview.html?date='+g.first+(scope==='all'||scope==='main'||scope==='extra'?'&sports='+sports.filter(([id,,kind])=>kind&&(scope==='all'||(scope==='main'?kind!=='extra':kind==='extra'))).map(([id])=>id).join(','):'&sports='+scope);const track=el('div','');track.className='hd-bar-track';const fill=el('span','');fill.style.width=100*(g.value??0)/max+'%';track.append(fill);const val=el('strong',fmt(g.value)),coverage=el('small',g.coverage===null?'—':g.coverage.toFixed(1)+'%');row.append(a,track,val,coverage);fragment.append(row)}barBox.append(fragment);
+ for(const g of data){const row=el('div','');row.className='hd-bar-row';const a=el('a',g.key);a.href=centers[scope]?sportLink(scope,g.first,''):'daily-overview.html?date='+g.first+(scope==='all'||scope==='main'||scope==='extra'?'&sports='+sports.filter(([id,,kind])=>kind&&inScope(id,scope)).map(([id])=>id).join(','):'&sports='+scope);const track=el('div','');track.className='hd-bar-track';const fill=el('span','');fill.style.width=100*(g.value??0)/max+'%';track.append(fill);const val=el('strong',fmt(g.value)),coverage=el('small',g.coverage===null?'—':g.coverage.toFixed(1)+'%');row.append(a,track,val,coverage);fragment.append(row)}barBox.append(fragment);
 }
-const compareBox=document.createElement('section');compareBox.className='hd-trend';compareBox.innerHTML='<h3>เปรียบเทียบจำนวนการแข่งขันระหว่างกีฬา</h3><div class="home-controls"><label>กลุ่มเปรียบเทียบ <select data-compare-scope><option value="all">ทุกกีฬาที่เชื่อมข้อมูล</option><option value="main">5 กีฬาหลัก</option><option value="extra">7 กีฬาเพิ่มเติม</option></select></label></div><p data-compare-note></p><div class="home-table"><table><thead><tr><th scope="col">กีฬา</th><th scope="col">จำนวน</th><th scope="col">สัดส่วนยอดที่ทราบ</th><th scope="col">วันที่มีข้อมูล</th><th scope="col">Coverage วัน</th></tr></thead><tbody data-compare-rows></tbody></table></div><p><small>ใช้วันสิ้นสุด ช่วงย้อนหลัง และตัวชี้วัดเดียวกับกราฟด้านบน · สัดส่วนคำนวณจากยอดที่ทราบเท่านั้น · — คือไม่ทราบ ไม่ใช่ 0 · หมากรุกยังไม่เชื่อมข้อมูล</small></p>';
+const compareBox=document.createElement('section');compareBox.className='hd-trend';compareBox.innerHTML='<h3>เปรียบเทียบจำนวนการแข่งขันระหว่างกีฬา</h3><div class="home-controls"><label>กลุ่มเปรียบเทียบ <select data-compare-scope><option value="all">ทุกกีฬาที่เชื่อมข้อมูล</option><option value="main">10 กีฬาหลัก</option><option value="extra">2 กีฬาเพิ่มเติมที่มีข้อมูล</option></select></label></div><p data-compare-note></p><div class="home-table"><table><thead><tr><th scope="col">กีฬา</th><th scope="col">จำนวน</th><th scope="col">สัดส่วนยอดที่ทราบ</th><th scope="col">วันที่มีข้อมูล</th><th scope="col">Coverage วัน</th></tr></thead><tbody data-compare-rows></tbody></table></div><p><small>ใช้วันสิ้นสุด ช่วงย้อนหลัง และตัวชี้วัดเดียวกับกราฟด้านบน · สัดส่วนคำนวณจากยอดที่ทราบเท่านั้น · — คือไม่ทราบ ไม่ใช่ 0 · หมากรุกยังไม่เชื่อมข้อมูล</small></p>';
 panel.append(compareBox);
 compareBox.querySelector('select').addEventListener('change',drawComparison);
 function drawComparison(){
  if(!loaded||!validDay(date.value))return;
  const end=date.value,d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-Number(tq('[data-days]').value)+1);
  const start=d.toISOString().slice(0,10),metric=tq('[data-metric]').value,scope=compareBox.querySelector('select').value;
- const data=compareSports(feeds,start,end,metric,scope),tbody=compareBox.querySelector('tbody');tbody.replaceChildren();
+ const data=compareSports(chartFeeds,start,end,metric,scope),tbody=compareBox.querySelector('tbody');tbody.replaceChildren();
  const sum=data.reduce((n,r)=>n+(r.value??0),0),known=data.filter(r=>r.value!==null).length;
  compareBox.querySelector('[data-compare-note]').textContent=start+' ถึง '+end+' · '+(metric==='matches'?'จำนวนแมตช์':'จำนวนรายการ-วัน')+' ที่ทราบ '+fmt(known?sum:null)+' · '+known+'/'+data.length+' กีฬา';
  const frag=document.createDocumentFragment();
- for(const r of data){const row=el('tr',''),name=el('th',''),a=el('a',r.name);name.scope='row';a.href=sportLink(r.id,end);name.append(a);
+ for(const r of data){const row=el('tr',''),name=el('th',''),a=el('a',r.name);name.scope='row';a.href=sportLink(r.id,end,centers[r.id]?'':'overview');name.append(a);
  const cell=el('td',''),track=el('div',''),fill=el('span','');track.className='hd-bar-track';fill.style.width=(r.share??0)+'%';track.append(fill);cell.append(el('strong',r.share===null?'—':r.share.toFixed(2)+'%'),track);
  row.append(name,el('td',fmt(r.value)),cell,el('td',r.known+'/'+r.days),el('td',r.coverage.toFixed(2)+'%'));frag.append(row)}
  tbody.append(frag);
 }
 function mountQuality(){
  const api=window.RallybookDashboardQuality;if(!api)return;
- const box=document.createElement('section');box.className='hd-trend';box.innerHTML='<h3>รายละเอียดการแข่งขันและ Coverage ราคา</h3><div class="home-controls"><button type="button" data-quality-core>โหลด 5 กีฬาหลัก</button><button type="button" data-quality-load>โหลดรายละเอียดทุกกีฬาในวันที่เลือก</button><a data-quality-link>ตรวจสอบคุณภาพข้อมูลเพิ่มเติม →</a></div><p data-quality-status role="status">โหลดเมื่อกดปุ่มเท่านั้น</p><div class="home-metrics" data-quality-metrics></div><div class="home-table"><table><thead><tr><th>กีฬา</th><th>แมตช์</th><th>รอแข่ง</th><th>กำลังแข่ง</th><th>จบแล้ว</th><th>ราคา A/B ครบ</th><th>Coverage</th><th>สถานะโหลด</th></tr></thead><tbody data-quality-rows></tbody></table></div><p><small>จำนวนแถว snapshot หลัก ไม่ใช่ Live Score · Coverage ราคาเฉพาะ 5 กีฬาหลัก = ราคา A/B ครบ / แถวที่รองรับการตรวจราคา · ไม่รวม MoviOdds · กีฬาที่โหลดไม่สำเร็จไม่รวมในยอด</small></p>';
+ const box=document.createElement('section');box.className='hd-trend';box.innerHTML='<h3>รายละเอียดการแข่งขันและ Coverage ราคา</h3><div class="home-controls"><button type="button" data-quality-core>โหลด 10 กีฬาหลัก</button><button type="button" data-quality-load>โหลดรายละเอียดทุกกีฬาในวันที่เลือก</button><a data-quality-link>ตรวจสอบคุณภาพข้อมูลเพิ่มเติม →</a></div><p data-quality-status role="status">โหลดเมื่อกดปุ่มเท่านั้น</p><div class="home-metrics" data-quality-metrics></div><div class="home-table"><table><thead><tr><th>กีฬา</th><th>แมตช์</th><th>รอแข่ง</th><th>กำลังแข่ง</th><th>จบแล้ว</th><th>ราคา A/B ครบ</th><th>Coverage</th><th>สถานะโหลด</th></tr></thead><tbody data-quality-rows></tbody></table></div><p><small>จำนวนแถว snapshot หลัก ไม่ใช่ Live Score · Coverage ราคาเฉพาะ 10 กีฬาหลัก = ราคา A/B ครบ / แถวที่รองรับการตรวจราคา · ไม่รวม MoviOdds · กีฬาที่โหลดไม่สำเร็จไม่รวมในยอด</small></p>';
  panel.append(box);
  const k=s=>box.querySelector(s),button=k('[data-quality-load]'),coreButton=k('[data-quality-core]'),message=k('[data-quality-status]'),body=k('[data-quality-rows]'),grid=k('[data-quality-metrics]'),link=k('[data-quality-link]');let generation=0;
  function reset(){generation++;button.disabled=coreButton.disabled=false;grid.replaceChildren();body.replaceChildren();message.textContent='กดโหลดรายละเอียดของวันที่เลือก';link.href='daily-overview.html?date='+date.value+'#quality-panel'}
@@ -151,7 +186,7 @@ function mountQuality(){
  const mode=bk('[data-b-mode]').value,sport=sportSelect.value,country=countrySelect.value,query=bk('[data-b-query]').value,limit=bk('[data-b-limit]').value;
  const data=api.breakdown(bitems,{mode,sport,country,query}),total=data.reduce((n,g)=>n+g.matches,0),shown=limit==='all'?data:data.slice(0,Number(limit));
  bstatus.textContent=bday+' · '+data.length+' กลุ่ม · '+fmt(total)+' แมตช์ตามผลกรอง · แสดง '+shown.length+' กลุ่ม · โหลดสำเร็จ '+bitems.filter(x=>x.value).length+'/'+bitems.length+' กีฬา';
- const frag=document.createDocumentFragment();for(const g of shown){const row=el('tr',''),cell=el('td','');for(const id of g.sports){const a=el('a',sportName(id));a.href=sportLink(id,bday);cell.append(a)}const share=total?100*g.matches/total:null;row.append(el('td',g.country),el('td',g.title||'—'),cell,el('td',fmt(g.matches)),el('td',share===null?'—':share.toFixed(2)+'%'));frag.append(row)}brows.append(frag);
+ const frag=document.createDocumentFragment();for(const g of shown){const row=el('tr',''),cell=el('td','');for(const id of g.sports){const a=el('a',sportName(id));a.href=sportLink(id,bday,centers[id]?'catalog?sport='+centers[id]+'&q='+encodeURIComponent(g.title||g.country):'overview');cell.append(a)}const share=total?100*g.matches/total:null;row.append(el('td',g.country),el('td',g.title||'—'),cell,el('td',fmt(g.matches)),el('td',share===null?'—':share.toFixed(2)+'%'));frag.append(row)}brows.append(frag);
  }
  function setBreakdown(results,day){bitems=results;bday=day;optionList(sportSelect,'ทุกกีฬาที่โหลดสำเร็จ',results.filter(x=>x.value).map(x=>[x.id,sportName(x.id)]));const countries=[...new Set(api.breakdown(results,{mode:'country'}).map(x=>x.country))].sort((a,b)=>a.localeCompare(b,'th'));optionList(countrySelect,'ทุกประเทศ',countries.map(c=>[c,c]));drawBreakdown()}
  for(const select of breakdownBox.querySelectorAll('select'))select.addEventListener('change',drawBreakdown);bk('[data-b-query]').addEventListener('input',drawBreakdown);
@@ -173,14 +208,14 @@ function mountQuality(){
  }
  function setPrices(items){priceItems=items;priceSelect.replaceChildren(new Option('รวมกีฬาที่โหลดสำเร็จ',''),...items.filter(x=>x.value).map(x=>new Option(sportName(x.id),x.id)));drawPrices()}
  priceSelect.addEventListener('change',drawPrices);date.addEventListener('change',clearPrices);
- const targetBox=document.getElementById('five-sport-coverage')||document.createElement('section');targetBox.className='hd-trend';targetBox.id='five-sport-coverage';targetBox.innerHTML='<h3>Five-Sport Data Coverage · เป้าหมาย 90%</h3><p data-target-note role="status">โหลดรายละเอียดของวันที่เลือกก่อน</p><div class="home-table"><table><thead><tr><th scope="col">กีฬา</th><th scope="col">แมตช์ในดัชนี</th><th scope="col">แถวที่โหลด</th><th scope="col">ราคา A/B ครบ</th><th scope="col">Coverage ราคา</th><th scope="col">ขาดถึง 90%</th><th scope="col">ผลยืนยัน / จบแล้ว</th><th scope="col">Coverage ผล</th><th scope="col">ขาดผลถึง 90%</th><th scope="col">ID ขาด / ซ้ำ</th><th scope="col">สถานะตรวจสอบ</th></tr></thead><tbody></tbody></table></div><p><small>เป้าหมายคิดจากจำนวนแมตช์ที่จัดเก็บในวันที่เลือก ไม่ใช่จำนวนแมตช์ทั่วโลก · ราคาใช้คู่ A/B ที่ผ่านเกณฑ์เดิม · ผลใช้แมตช์ completed · จำนวนขาด = ปัดขึ้น 90% ของตัวหาร ลบจำนวนที่ครบ · ตรวจจำนวนกับดัชนี ณ ตอนเริ่มโหลด ไม่ใช่การยืนยัน ID ตรงกันทั้งหมด · ไม่ใช้ข้อมูล 0 หรือโหลดไม่สำเร็จเป็น 100% · ไม่เรียก Provider เพิ่ม</small></p>';box.append(targetBox);
+ const targetBox=document.getElementById('five-sport-coverage')||document.createElement('section');targetBox.className='hd-trend';targetBox.id='five-sport-coverage';targetBox.innerHTML='<h3>ความครบถ้วนของข้อมูล 10 กีฬาหลัก · เป้าหมาย 90%</h3><p data-target-note role="status">โหลดรายละเอียดของวันที่เลือกก่อน</p><div class="home-table"><table><thead><tr><th scope="col">กีฬา</th><th scope="col">แมตช์ในดัชนี</th><th scope="col">แถวที่โหลด</th><th scope="col">ราคา A/B ครบ</th><th scope="col">Coverage ราคา</th><th scope="col">ขาดถึง 90%</th><th scope="col">ผลยืนยัน / จบแล้ว</th><th scope="col">Coverage ผล</th><th scope="col">ขาดผลถึง 90%</th><th scope="col">ID ขาด / ซ้ำ</th><th scope="col">สถานะตรวจสอบ</th></tr></thead><tbody></tbody></table></div><p><small>เป้าหมายคิดจากจำนวนแมตช์ที่จัดเก็บในวันที่เลือก ไม่ใช่จำนวนแมตช์ทั่วโลก · ราคาใช้คู่ A/B ที่ผ่านเกณฑ์เดิม · ผลใช้แมตช์ completed · จำนวนขาด = ปัดขึ้น 90% ของตัวหาร ลบจำนวนที่ครบ · ตรวจจำนวนกับดัชนี ณ ตอนเริ่มโหลด ไม่ใช่การยืนยัน ID ตรงกันทั้งหมด · ไม่ใช้ข้อมูล 0 หรือโหลดไม่สำเร็จเป็น 100% · ไม่เรียก Provider เพิ่ม</small></p>';box.append(targetBox);
  const targetBody=targetBox.querySelector('tbody'),targetNote=targetBox.querySelector('[data-target-note]');
  const targetLabels={load_failed:'โหลดไม่ได้',invalid_snapshot:'snapshot ไม่สอดคล้อง',index_unknown:'ไม่ทราบยอดดัชนี',count_mismatch:'จำนวนไม่ตรงดัชนี',identity_issue:'ID ขาด / ซ้ำ',empty:'ไม่มีแถว · ไม่ประเมิน',checked:'ตรวจจำนวนและ ID ภายในแล้ว'};
  function clearTargets(){targetBody.replaceChildren();targetNote.textContent='โหลดรายละเอียดของวันที่เลือกก่อน'}
  function drawTargets(items,indexRows,day){
   targetBody.replaceChildren();const targets=api.coverageTargets(items,indexRows);
   const eligible=targets.filter(r=>r.oddsGap!==null),resultEligible=targets.filter(r=>r.resultGap!==null);
-  targetNote.textContent=day+' · ราคาเข้าเป้า '+eligible.filter(r=>r.oddsTarget==='met').length+'/'+eligible.length+' กีฬาที่ประเมินได้ · ผลเข้าเป้า '+resultEligible.filter(r=>r.resultTarget==='met').length+'/'+resultEligible.length+' · ประเมินราคาได้ '+eligible.length+'/5 กีฬา';
+  targetNote.textContent=day+' · ราคาเข้าเป้า '+eligible.filter(r=>r.oddsTarget==='met').length+'/'+eligible.length+' กีฬาที่ประเมินได้ · ผลเข้าเป้า '+resultEligible.filter(r=>r.resultTarget==='met').length+'/'+resultEligible.length+' · ประเมินราคาได้ '+eligible.length+'/'+targets.length+' กีฬา';
   for(const r of targets){const tr=el('tr',''),th=el('th',sportName(r.id));th.scope='row';
    const odds=el('td',pct(r.oddsPct)),result=el('td',pct(r.resultPct)),og=el('td',fmt(r.oddsGap)),rg=el('td',fmt(r.resultGap));
    odds.className=og.className=r.oddsTarget==='met'?'hd-ok':'hd-warn';result.className=rg.className=r.resultTarget==='met'?'hd-ok':'hd-warn';
@@ -190,8 +225,8 @@ function mountQuality(){
  }
  date.addEventListener('change',clearTargets);
  const show=(results,day)=>{grid.replaceChildren();body.replaceChildren();const good=results.filter(x=>x.value),t=api.combine(good.map(x=>x.value));for(const [label,value] of [['กีฬาที่โหลดสำเร็จ',good.length+' / '+results.length],['แมตช์ที่โหลดได้',fmt(good.length?t.rows:null)],['รอแข่งขัน',fmt(good.length?t.states.scheduled:null)],['จบการแข่งขัน',fmt(good.length?t.states.completed:null)],['Coverage ราคา A/B',t.coverage===null?'—':t.coverage.toFixed(2)+'%']]){const card=el('div','');card.append(el('small',label),el('strong',value));grid.append(card)}
- for(const x of results){const tr=el('tr',''),th=el('th','');th.scope='row';const a=el('a',sports.find(y=>y[0]===x.id)?.[1]||x.id);a.href=sportLink(x.id,day);th.append(a);const m=x.value;tr.append(th,el('td',fmt(m?.rows??null)),el('td',fmt(m?.states.scheduled??null)),el('td',fmt(m?.states.live??null)),el('td',fmt(m?.states.completed??null)),el('td',fmt(m?.eligible?m.prices.both:null)),el('td',m?.coverage!=null?m.coverage.toFixed(2)+'%':'—'),el('td',m?(x.id==='badminton'?'โหลดสำเร็จ · รอยืนยันผล '+fmt(x.pending)+' · เฉพาะไฟล์หลัก':'โหลดสำเร็จ'):x.error||'กำลังโหลด'));body.append(tr)}};
- async function loadQuality(coreOnly){const day=date.value;if(!validDay(day))return;const gen=++generation,indexRows=rows(feeds,day);button.disabled=coreButton.disabled=true;clearBreakdown();clearResults();clearPrices();clearTargets();grid.replaceChildren();body.replaceChildren();const results=(coreOnly?api.supported.slice(0,5):api.supported).map(id=>({id}));let cursor=0,finished=0;message.textContent='กำลังโหลด 0 / '+results.length;
+ for(const x of results){const tr=el('tr',''),th=el('th','');th.scope='row';const a=el('a',sports.find(y=>y[0]===x.id)?.[1]||x.id);a.href=sportLink(x.id,day,centers[x.id]?'':'overview');th.append(a);const m=x.value;tr.append(th,el('td',fmt(m?.rows??null)),el('td',fmt(m?.states.scheduled??null)),el('td',fmt(m?.states.live??null)),el('td',fmt(m?.states.completed??null)),el('td',fmt(m?.eligible?m.prices.both:null)),el('td',m?.coverage!=null?m.coverage.toFixed(2)+'%':'—'),el('td',m?(x.id==='badminton'?'โหลดสำเร็จ · รอยืนยันผล '+fmt(x.pending)+' · เฉพาะไฟล์หลัก':'โหลดสำเร็จ'):x.error||'กำลังโหลด'));body.append(tr)}};
+ async function loadQuality(coreOnly){const day=date.value;if(!validDay(day))return;const gen=++generation,indexRows=rows(feeds,day);button.disabled=coreButton.disabled=true;clearBreakdown();clearResults();clearPrices();clearTargets();grid.replaceChildren();body.replaceChildren();const results=(coreOnly?api.supported.filter(mainSport):api.supported).map(id=>({id}));let cursor=0,finished=0;message.textContent='กำลังโหลด 0 / '+results.length;
  async function worker(){while(gen===generation&&cursor<results.length){const x=results[cursor++];try{
    if(x.id==='badminton'){
     const board=await window.RallybookHomeGames.badmintonPrimary(day);
@@ -199,7 +234,7 @@ function mountQuality(){
     x.pending=board.matches.filter(m=>m.status==='unconfirmed').length;
    }else x.value=await api.readSnapshot(x.id,day);
   }catch(e){x.error='โหลดไม่ได้: '+e.message}if(gen!==generation)return;finished++;message.textContent='กำลังโหลด '+finished+' / '+results.length}}
- await Promise.all(Array.from({length:3},worker));if(gen!==generation)return;show(results,day);setBreakdown(results,day);drawResults(results);setPrices(results);drawTargets(results,indexRows,day);message.textContent='วันที่ '+day+' · โหลดสำเร็จ '+results.filter(x=>x.value).length+' / '+results.length+' กีฬา'+(coreOnly?' · เฉพาะ 5 กีฬาหลัก':' · หมากรุกยังไม่เชื่อมข้อมูล');button.disabled=coreButton.disabled=false}
+ await Promise.all(Array.from({length:3},worker));if(gen!==generation)return;show(results,day);setBreakdown(results,day);drawResults(results);setPrices(results);drawTargets(results,indexRows,day);message.textContent='วันที่ '+day+' · โหลดสำเร็จ '+results.filter(x=>x.value).length+' / '+results.length+' กีฬา'+(coreOnly?' · เฉพาะ 10 กีฬาหลัก':' · หมากรุกยังไม่เชื่อมข้อมูล');button.disabled=coreButton.disabled=false}
  button.onclick=()=>loadQuality(false);coreButton.onclick=()=>loadQuality(true);
 }
 function mountHistoricalRankQuality(){
@@ -221,10 +256,10 @@ function mountHistoricalRankQuality(){
  }finally{button.disabled=false}};
 }
 async function load(){const n=++epoch;refresh.disabled=true;status.textContent='กำลังโหลดดัชนี 3 ชุด…';const result=await Promise.allSettled(Object.entries({...paths,release:"release-status.json"}).map(async([key,path])=>{const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(key==='release')return [key,data];const obj=key==='tennis'?data?.dates:data?.sports;if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid index');return [key,data]}));if(n!==epoch)return;feeds=Object.fromEntries(result.filter(r=>r.status==='fulfilled').map(r=>r.value));const release=feeds.release;delete feeds.release;const loadedCount=Object.keys(feeds).length;feeds.tennis=withLiveTennis(feeds.tennis,release);loaded=true;refresh.disabled=false;status.textContent='โหลดดัชนี '+loadedCount+'/3 ชุด · ตรวจเมื่อ '+new Date().toLocaleString('th-TH',{timeZone:'Asia/Bangkok'});draw()}
-date.addEventListener('change',()=>{if(!validDay(date.value))return;const u=new URL(location.href);u.searchParams.set('date',date.value);history.replaceState(null,'',u);draw()});refresh.onclick=load;
+date.addEventListener('change',()=>{if(!validDay(date.value))return;const u=new URL(location.href);u.searchParams.set('date',date.value);u.searchParams.delete('day');history.replaceState(null,'',u);draw()});refresh.onclick=load;
 function refreshVisible(){
  if(document.hidden||refresh.disabled)return;
- if(!new URLSearchParams(location.search).has('date'))date.value=today();
+ if(!new URLSearchParams(location.search).has('date')&&!query.has('day'))date.value=today();
  load();
 }
 setInterval(refreshVisible,10*60*1000);

@@ -3,17 +3,17 @@
  'use strict'
  const h=x=>String(x??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
  const route=(...parts)=>'#'+parts.map(encodeURIComponent).join('/')
- const labels={FB:'ฟุตบอล',BB:'บาสเกตบอล',VB:'วอลเลย์บอล'}
- const venueNames={all:'ทั้งหมด',home:'เหย้า',away:'เยือน',neutral:'กลาง'}
+ const labels={FB:'ฟุตบอล',BB:'บาสเกตบอล',VB:'วอลเลย์บอล',BV:'วอลเลย์บอลชายหาด',BS:'เบสบอล',IH:'ฮอกกี้น้ำแข็ง',AF:'อเมริกันฟุตบอล',TT:'เทเบิลเทนนิส'}
+ const venueNames={all:'ทั้งหมด',home:'เหย้า',away:'เยือน',neutral:'กลาง',unknown:'ไม่ระบุฝั่ง'}
  const done=m=>Array.isArray(m.ft)&&m.ft.length===2&&m.ft.every(v=>Number.isSafeInteger(v)&&v>=0)
  const day=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})
  const clock=new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Bangkok'})
  const date=m=>Number.isFinite(Date.parse(m.date))?day.format(new Date(m.date)):'รอวันแข่ง'
- const venue=(m,t)=>m.neutral?'neutral':m.home===t?'home':'away'
+ const venue=(m,t)=>m.unverifiedSides?'unknown':m.neutral?'neutral':m.home===t?'home':'away'
  const opponent=(m,t)=>m.home===t?m.away:m.home
  const side=(m,t)=>m.home===t?0:1
  function performance(games,team,sport){
-  const unit={FB:'ประตูในเวลา',BB:'แต้มรวมต่อเวลา',VB:'เซต'}[sport]
+  const unit={FB:'ประตูในเวลา',BB:'แต้มรวมต่อเวลา',VB:'เซต',BV:'เซต',BS:'รัน',IH:'ประตู',AF:'แต้ม',TT:'เกม'}[sport]
   const lines=Object.entries(venueNames).map(([v,label])=>{
    let w=0,d=0,l=0,gf=0,ga=0
    for(const m of games){
@@ -32,11 +32,11 @@
   const appearances=games.filter(m=>m.lineups?.[side(m,team)]?.length)
   const {all}=window.insights.compile(appearances,{},sport)
   const top=all.filter(p=>p.club===team&&p.apps>0).sort((x,y)=>y.apps-x.apps||x.name.localeCompare(y.name,'th')).slice(0,5)
-  const stat=sport==='FB'?'goals':'points'
+  const [stat,unit]=({FB:['goals','ประตู'],IH:['goals','ประตู'],AF:['passingYards','หลาขว้าง'],BS:['hits','ฮิต'],BV:['setsWon','เซตที่ชนะ'],TT:['gamesWon','เกมที่ชนะ']})[sport]||['points','แต้ม']
   return `<h4>ผู้เล่นที่ลงสนามมากที่สุด</h4><small>มีรายชื่อทีมนี้ ${appearances.length} จาก ${games.length} นัด · นับเฉพาะที่ทราบว่าลงเล่น</small>
    ${top.length?top.map(p=>{
     const amount=p[stat],known=p[stat+'Count']
-    const performance=known&&amount!=null?amount.toLocaleString('th-TH')+(sport==='FB'?' ประตู':' แต้ม')+(known<p.apps?' ใน '+known+' นัด':''):''
+    const performance=known&&amount!=null?amount.toLocaleString('th-TH')+' '+unit+(known<p.apps?' ใน '+known+' นัด':''):''
     return `<a class="rc-player" href="${h(players+'?player='+encodeURIComponent(p.name))}"><span>${h(p.name)}${performance?'<small>'+h(performance)+'</small>':''}</span><b>${p.apps} นัด ›</b></a>`
    }).join(''):'<p>ยังไม่มีข้อมูลยืนยันการลงสนามของผู้เล่น</p>'}`
  }
@@ -92,7 +92,7 @@
     const data=await window.center.archive(code,year)
     if(!panel.isConnected)return
     const list=past.map(m=>window.center.join(m,data?.[m.id])||m)
-    ground=!profile&&list.slice().reverse().find(m=>m.home===team&&!m.neutral&&m.stadium&&!m.groundEstimate)
+    ground=!profile&&list.slice().reverse().find(m=>venue(m,team)==='home'&&m.stadium&&!m.groundEstimate)
     resultsNode.innerHTML=performance(list,team,sport)+(ground?
      `<button type="button" data-rc-venue><small>สนามที่บันทึกในนัดเหย้า · ${date(ground)}</small>
        ${h(ground.stadium)}${Number.isInteger(ground.capacity)&&ground.capacity>0?' · '+ground.capacity.toLocaleString('th-TH')+' ที่นั่ง':''} ›</button>`:'')

@@ -325,5 +325,11 @@ def build(public, capacity):
         subprocess.run(['node',str(ROOT/'scripts/build-center-odds.cjs'),str(public),str(odds)],
                        check=True,timeout=360)
         result = stage_packets(public,additions,odds,capacity)
+        before=len(list((public/'center/data').rglob('*.json.gz')))
+        added=runpy.run_path(str(ROOT/'scripts/stage-primary.py'))['build'](public,write)
+        result['sports'].update(added)
+        result['addedFiles']+=len(list((public/'center/data').rglob('*.json.gz')))-before
+        result['samples'].extend('center/data/catalog/'+s+'.json.gz' for s in added)
+        if result['addedFiles']>capacity:raise ValueError('Center exceeds Workers asset budget')
         print('Sports centers',json.dumps(result))
         return result

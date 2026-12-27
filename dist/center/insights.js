@@ -13,6 +13,7 @@ const date=d=>/^\d{4}-\d\d-\d\d/.test(d)?new Date(d.slice(0,10)+'T12:00:00Z').to
 const note=text=>`<p class="ri-note">${h(text)}</p>`
 const block=(title,body,open=false)=>body?`<details class="ri-block"${open?' open':''}><summary>${h(title)}</summary><div class="ri-section">${body}</div></details>`:''
 const names={
+ hits:'ฮิต',homeRuns:'โฮมรัน',RBIs:'ตีให้ทำรัน',passingYards:'ระยะขว้าง (หลา)',rushingYards:'ระยะวิ่ง (หลา)',receivingYards:'ระยะรับบอล (หลา)',totalYards:'ระยะรวม (หลา)',errors:'ผิดพลาด',gamesWon:'เกมที่ชนะ',setsWon:'เซตที่ชนะ',
  possession:'ครองบอล',xg:'ประตูที่คาดหวัง (xG)',shots:'โอกาสยิง',sot:'ยิงตรงกรอบ',blockedShots:'ยิงติดบล็อก',woodwork:'ชนเสาหรือคาน',corners:'เตะมุม',saves:'เซฟ',offsides:'ล้ำหน้า',fouls:'ฟาวล์',yellow:'ใบเหลือง',red:'ใบแดง',passes:'จ่ายบอล',accuratePasses:'จ่ายบอลสำเร็จ',tackles:'เข้าสกัด',interceptions:'ตัดบอล',goals:'ประตู',
  fieldGoalsMade:'ชู้ตลง',fieldGoalPct:'ชู้ตลง',threePointFieldGoalsMade:'ยิงสามแต้มลง',threePointPct:'สามแต้มลง',freeThrowsMade:'ลูกโทษลง',freeThrowPct:'ลูกโทษลง',rebounds:'รีบาวด์',offensiveRebounds:'รีบาวด์เกมรุก',defensiveRebounds:'รีบาวด์เกมรับ',assists:'แอสซิสต์',steals:'แย่งบอล',blocks:'บล็อก',turnovers:'เสียการครองบอล',fastBreakPoints:'แต้มจากเกมเร็ว',pointsInPaint:'แต้มในเขตโทษ',largestLead:'นำสูงสุด',fgPct:'ชู้ตลง',threePct:'สามแต้มลง',ftPct:'ลูกโทษลง',
  points:'แต้ม',breakPoints:'เบรกพอยต์',serves:'เสิร์ฟ',aces:'เสิร์ฟเอซ',serveErrors:'เสิร์ฟเสีย',receptions:'รับเสิร์ฟ',receptionErrors:'รับเสิร์ฟพลาด',positiveReception:'รับบอลดี',attacks:'บุก',kills:'ตบทำแต้ม',attackPct:'บุกสำเร็จ',attackErrors:'บุกเสีย',errors:'ผิดพลาด'
@@ -46,12 +47,12 @@ function split(m,s){
  if(!ps?.length||!ps.every(pair))return ''
  const tally=[0,0]
  const body=ps.map((p,i)=>{
-  const label=s==='VB'?'เซต '+(i+1):i<4?'Q'+(i+1):'OT'+(i-3)
-  for(const j of [0,1])tally[j]+=s==='BB'?+p[j]:Number(+p[j]>+p[1-j])
+  const label=window.rbPeriod(s,i)
+  for(const j of [0,1])tally[j]+=!['VB','BV','TT'].includes(s)?+p[j]:Number(+p[j]>+p[1-j])
   const extra=s==='VB'&&num(m.setMinutes?.[i])>0?' · '+fmt(m.setMinutes[i])+' นาที':''
   return `<li><small>${label}${extra}</small><b>${score(tally)}</b></li>`
  }).join('')
- return block(s==='VB'?'จำนวนเซตที่ชนะสะสม':'คะแนนสะสมเมื่อจบแต่ละช่วง',`<ol class="ri-phases">${body}</ol>`)
+ return block(s==='TT'?'จำนวนเกมที่ชนะสะสม':['VB','BV'].includes(s)?'จำนวนเซตที่ชนะสะสม':'คะแนนสะสมเมื่อจบแต่ละช่วง',`<ol class="ri-phases">${body}</ol>`)
 }
 function timeline(m){
  const list=events(m).filter(e=>Object.hasOwn(eventTitle,e.type)&&[0,1].includes(e.side))
@@ -70,10 +71,10 @@ function timeline(m){
  }).join('')
  return block('เหตุการณ์ในเกม · '+list.length,`<ol class="ri-timeline">${rows}</ol>`)
 }
-const played=p=>!p.dnp&&!!(p.starter||p.subIn||p.in!=null||p.dnp===false||p.rotation?.some(Boolean)||num(p.minutes)>0||num(p.points)>0)
+const played=p=>!p.dnp&&!!(p.starter||p.appeared||p.subIn||p.in!=null||p.dnp===false||p.rotation?.some(Boolean)||num(p.minutes)>0||num(p.points)>0)
 const role=p=>p.dnp?'ไม่ได้ลงเล่น':p.starter?'ตัวจริง':played(p)?'สำรองลงเล่น':p.starter===false?'มีชื่อสำรอง':'มีชื่อในทีม'
 const position=p=>['SUB','ลงเล่น'].includes(p.pos)?'':p.pos||''
-const statKeys={FB:['goals','assists','yellow','red'],BB:['points','rebounds','assists','minutes'],VB:['points','sets']}
+const statKeys={FB:['goals','assists','yellow','red'],BB:['points','rebounds','assists','minutes'],VB:['points','sets'],BS:['hits','homeRuns','RBIs'],AF:['passingYards','rushingYards','receivingYards'],IH:['goals','assists','shots'],BV:['setsWon','points'],TT:['gamesWon','points']}
 const label={...names,minutes:'นาที',sets:'เซตที่ลงเล่น'}
 function playerStats(m,p,i,s){
  const values={}
@@ -123,7 +124,7 @@ function lineup(m,i,s){
 }
 function match(game,details){
  const m={...details,...game},s=gameSport(m)
- const title=m.live?'สถิติระหว่างแข่ง':s==='FB'?'สถิติในเวลา 90 นาที':s==='BB'?'สถิติรวมช่วงต่อเวลา':'สถิติรวมทุกเซต'
+ const title=m.live?'สถิติระหว่างแข่ง':s==='FB'?'สถิติในเวลา 90 นาที':s==='TT'?'สถิติรวมทุกเกม':['VB','BV'].includes(s)?'สถิติรวมทุกเซต':'สถิติรวมทุกช่วง'
  const players=[0,1].map(i=>lineup(m,i,s)).join('')
  const body=split(m,s)+metadata(m)+block(title,stats(m,m.stats),true)+
  block('สถิติรวมช่วงต่อเวลา',stats(m,m.extraStats))+
@@ -137,7 +138,7 @@ const seasonLabel=p=>{
  const y=String(p.year),split=/^(E[0-3C]|SP[12]|I[12]|D[12]|F[12]|P1|N1|B1|T1|SC[01]|G1)$/.test(p.code)
  return split&&/^\d{4}$/.test(y)?'20'+y.slice(0,2)+'/'+y.slice(2):y
 }
-const place=r=>r.m.neutral?'สนามกลาง':r.side?'เยือน':'เหย้า'
+const place=r=>r.m.unverifiedSides?'ไม่ระบุฝั่ง':r.m.neutral?'สนามกลาง':r.side?'เยือน':'เหย้า'
 const sum=xs=>xs.length?xs.reduce((a,b)=>a+b,0):null
 function totals(rows,s){
  const out={listed:rows.length,apps:rows.filter(r=>played(r.p)).length,

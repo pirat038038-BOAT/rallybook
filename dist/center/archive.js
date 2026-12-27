@@ -1,7 +1,7 @@
 /* Search the same match IDs as the calendar, with additional licensed research sources. */
 ;(()=>{
 'use strict'
-const sports={FB:'football',BB:'basketball',VB:'volleyball'}
+const sports={FB:'football',BB:'basketball',VB:'volleyball',BV:'beachvolleyball',BS:'baseball',IH:'hockey',AF:'americanfootball',TT:'tabletennis'}
 const pageSize=25,base='/api/data/research-data/'
 const fmt=n=>n.toLocaleString('en-US')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -122,6 +122,10 @@ function display(box,set,docs,sport){
   el('comp').innerHTML=option('','ทุกรายการ')+opts(items)
  }
  competitions()
+ if(shared){
+  const criteria=new URLSearchParams(location.hash.split('?')[1])
+  for(const k of ['team','opp'])if(criteria.has(k))el(k).value=criteria.get(k).slice(0,220)
+ }
  let page=0,filtered=[],timer
  function pattern(text){
   const q=clean(text)
@@ -158,7 +162,7 @@ function display(box,set,docs,sport){
    }
    if(left.size===1&&(!b||right.size===1)){
     summary=`<strong>${b?'H2H · ':''}${esc(label([...left][0]))}${b?' พบ '+esc(label([...right][0])):''}</strong>
-     <span>ชนะ ${fmt(wins)}</span>${bb||shared&&sport!=='FB'?'':`<span>เสมอ ${fmt(draws)}</span>`}<span>แพ้ ${fmt(filtered.length-wins-draws)}</span>`
+     <span>ชนะ ${fmt(wins)}</span>${bb||shared&&!['FB','AF','BS','IH'].includes(sport)?'':`<span>เสมอ ${fmt(draws)}</span>`}<span>แพ้ ${fmt(filtered.length-wins-draws)}</span>`
    }else summary='เลือกชื่อทีมให้เจาะจงเพื่อดูสถิติชนะและแพ้'
   }else if(filtered.length&&!events)summary='เลือกชื่อทีมในตารางเพื่อดูผลงาน หรือกด H2H เพื่อเปรียบเทียบคู่นั้น'
   box.querySelector('.rah-report').innerHTML=summary
@@ -259,7 +263,10 @@ async function render(target,sport){
    try{
     const docs=await fetchSet(list[index],sport)
     if(task!==ticket)return
-    if(!docs.some(d=>d.rows.length))throw Error()
+    if(!docs.some(d=>d.rows.length)){
+     body.innerHTML='<p>ยังไม่มีผลจบการแข่งขันที่ยืนยันแล้วในชุดนี้</p>'
+     return
+    }
     const panel=document.createElement("div")
     body.replaceChildren(panel)
     display(panel,list[index],docs,sport)

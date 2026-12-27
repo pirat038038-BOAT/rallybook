@@ -1,4 +1,4 @@
-// The three team sports share the daily board with the full sport center.
+// The league and tournament sports share the daily board with the full sport center.
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -11,8 +11,22 @@
   const gamesDay = $('games-day'), day = $('home-date');
   const games = $('games-list'), message = $('games-state'), standalone = $('open-research');
   const query = new URL(location.href).searchParams;
+  const cardLinks=Array.from(document.querySelectorAll('#main-sports a[href^="sports-center.html?"]'));
+  function applyDate(date){
+    for(const tab of tabs.values()){
+      const url=new URL(tab.href);
+      url.searchParams.set('date',date);
+      tab.href=url.href;
+    }
+    for(const link of cardLinks){
+      const url=new URL(link.href);
+      url.searchParams.set('day',date);
+      link.href=url.href;
+    }
+  }
   const stateLabels = {completed:'จบแล้ว',live:'ระหว่างแข่ง',scheduled:'ตามกำหนด',unconfirmed:'รอยืนยันผล',cancelled:'ยกเลิก',postponed:'เลื่อนแข่ง',abandoned:'ยุติการแข่งขัน',other:'รอยืนยัน'};
-  let selected = tabs.has(query.get('sport')) ? query.get('sport') : 'football';
+  const initial=query.get('sport');
+  let selected=tabs.has(initial)?initial:[...centers].find(([,url])=>new URL(url).searchParams.get('sport')===initial)?.[0]||'football';
   let request;
 
   function status(text, warn=false) {
@@ -89,6 +103,7 @@
       $('all-games').hidden=true;
       return;
     }
+    applyDate(date);
     for(const quick of shortcuts)if(!quick.hidden&&centers.has(sport)){
       const href=new URL(centers.get(sport));
       href.searchParams.set('day',date);
@@ -158,6 +173,12 @@
       const checked=data.checkedAt && new Date(data.checkedAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       const count=data.matches.length?data.matches.length.toLocaleString('th-TH')+' คู่':data.badminton?'รอตารางรายคู่':'ไม่พบคู่แข่งในไฟล์วันที่เลือก';
       status([count,data.partial?'ข้อมูลบางส่วน':'',data.provider,checked?'ตรวจ '+checked:''].filter(Boolean).join(' · '),data.partial);
+      if(data.nearest&&base){
+        const link=document.createElement('a');
+        link.href=centers.get(sport)+'&day='+data.nearest;
+        link.textContent='ดูวันแข่งขันที่ใกล้ที่สุด '+data.nearest;
+        message.append(' · ',link);
+      }
     } catch(error) {
       if(current!==request)return;
       if (retain) {status('โหลดไม่สำเร็จ · คงตารางที่ตรวจพบก่อนหน้า',true);return;}
@@ -181,7 +202,7 @@
       quick.href=centers.get(sport);
       quick.textContent=quick.id==='league-quick'?'ประเทศและลีก':'ภาพรวม'+title+' · ตารางคะแนนและ H2H';
     }
-    standalone.href='sports-research.html?sport='+sport;
+    standalone.href=['football','tennis','basketball','volleyball','badminton'].includes(sport)?'sports-research.html?sport='+sport:'sports-research.html';
     if(updateAddress){
       const url=new URL(location.href);
       url.searchParams.set('sport',sport);
@@ -237,7 +258,7 @@
 // Resolve old dashboard bookmarks in the same tab, keeping their day and team.
 (() => {
   function follow(){
-    const route=/^#center\/(FB|BB|VB)(?:\?(.*))?$/.exec(location.hash);
+    const route=/^#center\/(FB|BB|VB|BV|BS|IH|AF|TT)(?:\?(.*))?$/.exec(location.hash);
     if(!route)return;
     const target=new URL('sports-center.html',location.href);
     const old=new URLSearchParams(route[2]);

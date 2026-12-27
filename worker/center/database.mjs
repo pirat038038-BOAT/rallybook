@@ -9,6 +9,7 @@ const dateOf=stamp=>new Date(stamp+25200000).toISOString().slice(0,10)
 const dateValid=s=>/^(?:19|20)\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
 const json=(x,status=200)=>Response.json(x,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}})
 const absent=()=>json({error:'Not found'},404)
+const extensions=['BV','BS','IH','AF','TT']
 const catalogs=new Map()
 async function read(env,path,optional=false){
  const res=await env.ASSETS.fetch(new Request('https://rallybook-sports.pirat038038.workers.dev/center/data/'+path+'.json.gz'))
@@ -26,7 +27,7 @@ export async function catalog(env,s){
  return value
 }
 async function daily(env,s,d,batch=new Map()){
- const key='months/'+d.slice(0,7)
+ const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,7)
  if(!batch.has(key))batch.set(key,read(env,key,true))
  const raw=await batch.get(key)
  return raw?.[d]?.[s]||{asOf:(await catalog(env,s)).asOf,rows:[],leagues:{},checked:null}
@@ -143,6 +144,7 @@ export async function refreshSports(env,stamp=Date.now()){
  if(results.some(r=>r.status==='rejected'||r.value?.offline))throw Error('One or more sports refreshes failed')
 }
 async function changes(env,s,key,ctx,task='visitor',batch){
+ if(extensions.includes(s))return {rows:[]}
  try{
   if(env.SPORT_CENTER){
    const r=await getStub(env,s).fetch('https://center/'+s+'/'+key+(task==='archive'?'?archive=1':''))
@@ -161,12 +163,17 @@ async function changes(env,s,key,ctx,task='visitor',batch){
 }
 export async function sportAPI(request,env,ctx){
  const path=new URL(request.url).pathname
- const status=path.match(/^\/api\/center-status\/(FB|BB|VB)$/)
+ const status=path.match(/^\/api\/center-status\/(FB|BB|VB|BS|IH|AF|TT|BV)$/)
  if(status){
+  if(extensions.includes(status[1])){
+   const cat=await catalog(env,status[1])
+   return json({sport:status[1],revision:Date.parse(cat.asOf),lastAttempt:cat.checked,lastSuccess:cat.lastSuccess,
+    source:'hourly',coverage:cat.coverage,checks:[]})
+  }
   if(!env.SPORT_CENTER)return json({offline:true},503)
   return getStub(env,status[1]).fetch('https://center/'+status[1]+'/status')
  }
- const updates=path.match(/^\/api\/center-state\/(FB|BB|VB)\/((?:19|20)\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
+ const updates=path.match(/^\/api\/center-state\/(FB|BB|VB|BS|IH|AF|TT|BV)\/((?:19|20)\d\d-\d\d-\d\d|[A-Z0-9]{1,12}\/\d{4})$/)
  if(updates){
   const s=updates[1]
   let key=updates[2]
@@ -177,9 +184,9 @@ export async function sportAPI(request,env,ctx){
   }else if(!dateValid(key))return absent()
   return json(await changes(env,s,key,ctx))
  }
- const index=path.match(/^\/api\/catalog\/(FB|BB|VB)$/)
+ const index=path.match(/^\/api\/catalog\/(FB|BB|VB|BS|IH|AF|TT|BV)$/)
  if(index)return json(await catalog(env,index[1]))
- const day=path.match(/^\/api\/day\/(FB|BB|VB)\/((?:19|20)\d\d-\d\d-\d\d)$/)
+ const day=path.match(/^\/api\/day\/(FB|BB|VB|BS|IH|AF|TT|BV)\/((?:19|20)\d\d-\d\d-\d\d)$/)
  if(day&&dateValid(day[2])){
   const [,s,d]=day
   const [base,cat,patch]=await Promise.all([daily(env,s,d),catalog(env,s),changes(env,s,d,ctx)])
@@ -188,11 +195,13 @@ export async function sportAPI(request,env,ctx){
  const season=path.match(/^\/api\/(league|details)\/([A-Z0-9]{1,12})\/(\d{4})$/)
  if(season){
   const [,type,k,year]=season
-  for(const s of sports){
+  const prefix=k.slice(0,2)
+  for(const s of extensions.includes(prefix)?[prefix]:sports){
    const cat=await catalog(env,s),[code,y]=resolveSeason(cat,k,year),key=code+'/'+y,meta=cat.leagues[code]
    if(!meta?.seasons?.[y])continue
-   const packet=meta.pack?(await read(env,'pack/'+meta.pack))[key]:null
-   const data=meta.pack?packet?.[type]:await read(env,type+'/'+key)
+   const pack=meta.seasons[y].pack||meta.pack
+   const packet=pack?(await read(env,'pack/'+pack))[key]:null
+   const data=pack?packet?.[type]:await read(env,type+'/'+key)
    if(!data)return absent()
    const patch=await changes(env,s,key)
    if(type==='details'){

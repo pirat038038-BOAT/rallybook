@@ -57,8 +57,16 @@ const missing=q.summarize({matches:[{...targetRows[0],id:null}]},'football');
 assert.equal(target(missing,1).missingIds,1);assert.equal(target(missing,1).oddsGap,null);
 assert.equal(target({...targetDoc,eligible:9}).state,'invalid_snapshot');
 assert.equal(target({...targetDoc,resultMetrics:{completed:2,confirmed:3}}).state,'invalid_snapshot');
-assert.equal(q.coverageTargets([],[]).length,5);
+assert.equal(q.coverageTargets([],[]).length,10);
+for(const id of ['beachvolleyball','baseball','hockey','americanfootball','tabletennis']){
+ const day='2026-12-26';
+ assert.equal(q.snapshotPath(id,day),'sports-extra/'+id+'/'+day+'.json.gz');
+ const value=q.summarize({matches:targetRows},id);
+ const record=q.coverageTargets([{id,value}],[{id,matches:targetRows.length}]).find(r=>r.id===id);
+ assert.equal(record.state,'checked');assert.equal(record.resultGap,1);
+ assert.equal(record.oddsGap,null);assert.equal(record.oddsPct,null);
+}
 assert.ok(q.coverageTargets([],[]).every(r=>r.state==='load_failed'&&r.oddsGap===null));
 const tGoal=q.coverageTargets([{id:'tennis',value:tennis}],[{id:'tennis',matches:1}]).find(r=>r.id==='tennis');
 assert.equal(tGoal.oddsTarget,'met');assert.equal(tGoal.resultGap,null);
-console.log('PASS: five-sport targets, exact 90% boundary, rounded gaps, count mismatch, missing/duplicate IDs and empty/failed data');
+console.log('PASS: ten-sport targets, exact 90% boundary, rounded gaps, count mismatch, missing/duplicate IDs and empty/failed data');

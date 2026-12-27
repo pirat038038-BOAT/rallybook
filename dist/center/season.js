@@ -40,7 +40,7 @@
   let chosen=teams.includes(options.get('team'))?options.get('team'):''
   let mode=Object.hasOwn(labels,options.get('status'))?options.get('status'):'all'
   const expanded=new Set()
-  const hasTable=games.some(m=>!m.dailyOnly&&!m.knockout&&(m.group||league.kind==='League'))
+  const hasTable=games.some(m=>!m.dailyOnly&&!m.knockout&&(m.group||league.kind==='League'||league.primary))
   const links=[...(hasTable?[['league','ตารางคะแนน']]:[]),['team','รายทีม'],['h2h','H2H'],['players','ผู้เล่น'],['odds','อัตราต่อรอง'],['research','วิเคราะห์ย้อนหลัง'],['quality','ความครบถ้วน']]
   const nav=links.map(([key,label])=>{
    const href=path(key,code,year)

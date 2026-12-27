@@ -17,9 +17,9 @@
  const note=(k,g)=>({
    '1x2':'1 ทีมแรกชนะ · X เสมอ · 2 ทีมที่สองชนะ ใน 90 นาทีรวมทดเวลา',
    dc:'1X ทีมแรกไม่แพ้ · 12 มีผู้ชนะ · X2 ทีมที่สองไม่แพ้ ในเวลาปกติ',
-   ha:g.sport==='FB'?'ใช้เฉพาะแฮนดิแคป 0 ที่มีราคาจริง เสมอคืนทุน':g.sport==='BB'?'ผู้ชนะรวมช่วงต่อเวลา':'ผู้ชนะตามจำนวนเซต',
-   ah:'แต้มต่อของทีมแรก บวกกับผลต่างสกอร์'+(g.sport==='VB'?'เป็นเซต':''),
-   ou:'เทียบผลรวม'+({FB:'ประตูใน 90 นาที',BB:'แต้มรวมต่อเวลา',VB:'เซต'})[g.sport]+' กับเส้นสูง / ต่ำ'
+   ha:g.sport==='FB'?'ใช้เฉพาะแฮนดิแคป 0 ที่มีราคาจริง เสมอคืนทุน':['VB','BV'].includes(g.sport)?'ผู้ชนะตามจำนวนเซต':g.sport==='TT'?'ผู้ชนะตามจำนวนเกม':'ผู้ชนะเมื่อจบการแข่งขัน',
+   ah:'แต้มต่อของทีมแรก บวกกับผลต่างสกอร์'+(['BV','VB'].includes(g.sport)?'เป็นเซต':''),
+   ou:'เทียบผลรวม'+({FB:'ประตูใน 90 นาที',BB:'แต้มรวมต่อเวลา',VB:'เซต',BV:'เซต',TT:'เกม',BS:'รัน',IH:'ประตู',AF:'แต้ม'})[g.sport]+' กับเส้นสูง / ต่ำ'
  })[k]
  const dateFormat=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})
  const timeFormat=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
@@ -90,7 +90,7 @@
    const d=joinedDetails||game
    if(['id','home','away','date','sport'].some(k=>game[k]!=null&&d[k]!=null&&game[k]!==d[k]))return []
    const s=game.sport||d.sport||sportOf(game),kick=stamp(game.utc||d.utc),now=Date.now()
-   if(!['FB','BB','VB'].includes(s))return []
+   if(!['FB','BB','VB','BV','BS','IH','AF','TT'].includes(s))return []
    const unique=new Map()
    function collect(phase,at,quotes){
      phase=String(phase)
