@@ -180,7 +180,7 @@
  async function daily(s,d){
   if(!/^(FB|BB|VB|BS|IH|AF|TT|BV)$/.test(s)||!/^(?:19|20)\d\d-\d\d-\d\d$/.test(d))throw Error('Invalid date')
   const update=changes(s,d)
-  const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,7)
+  const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,['BV','AF'].includes(s)?4:7)
   const month=await cached(months,key,()=>read('data/'+key,true),5)
   let data=month?.[d]?.[s]||{asOf:(await catalog(s)).asOf,leagues:{},rows:[],checked:null}
   if(extensions.includes(s)){

@@ -23,9 +23,10 @@ const goals=['goal','own','penalty']
 const events=m=>Array.isArray(m.events)?m.events:[]
 function metadata(m){
  const rows=[['สนามแข่งขัน',m.stadium],['สถานที่',m.venueAddress],['ประเภทสนาม',m.neutral?'สนามกลาง':m.neutral===false?'สนามเหย้า · '+m.home:''],
- ['ความจุ',num(m.capacity)>0?fmt(m.capacity)+' ที่นั่ง':''],['ผู้ชม',num(m.attendance)!=null?fmt(m.attendance)+' คน':''],['ผู้ตัดสิน',m.ref]].filter(([,v])=>v)
- if(!rows.length)return ''
- return `<dl class="ri-meta">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`+
+ ['ความจุ',num(m.capacity)>0?fmt(m.capacity)+' ที่นั่ง':''],['ผู้ชม',num(m.attendance)!=null?fmt(m.attendance)+' คน':''],['ผู้ตัดสิน',m.ref],['ควอเตอร์แบ็กตัวจริง · ทีม A / B',m.startingQBs?.join(' / ')]].filter(([,v])=>v)
+ const attribution=/^https:\/\/en\.wikipedia\.org\/wiki\//.test(m.source||'')?`<p class="ri-note"><a href="${h(m.source)}" rel="noreferrer">ผลและรายชื่อจาก Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบใหม่ใน Rallybook</p>`:''
+ if(!rows.length)return attribution
+ return attribution+`<dl class="ri-meta">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`+
  (m.groundEstimate?note('ใช้สนามเหย้าประจำฤดูกาล ยังไม่ยืนยันสนามของนัดนี้'):'')
 }
 function stats(m,values){

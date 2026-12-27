@@ -167,20 +167,23 @@ function coverage(c,k){
 }
 function overview(container,reports){
  const date=fmt(day,{day:'numeric',month:'long',year:'numeric',weekday:'long'})
+ const catalogue=reports.length===1&&reports[0][2]?.primary?reports[0][2]:null
  container.innerHTML=`<div class="today-head"><b>${esc(date)}</b><input id="overviewDate" type="date" aria-label="วันที่ในภาพรวม" value="${esc(day)}"></div>
  <section class="panorama">${reports.map(([k,rep,cat])=>{
  const url='/sports-center.html?sport='+k+'&day='+day
  const list=rep?.rows||[],n=list.filter(m=>m.ft).length,live=list.filter(m=>classify(m)===1).length
  return `<article class="card"><h2>${ball(k)} ${sports[k]}</h2>
  <a class="total-link" href="${url}">ดูผลรายวันและสกอร์รายช่วง · ${rep?list.length:'–'} นัด ›</a>
- <div class="quick-topics"><a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
+ <div class="quick-topics">${reports.length>1&&cat?.primary?'<a href="'+url+'#overview">ข้อมูลรายฤดูกาล</a>':''}<a href="${url}#league?view=next">โปรแกรมล่วงหน้า</a>
  <a href="${url}#archive">ผลย้อนหลัง</a><a href="${url}#saved">ราคาที่บันทึก</a>
  <a href="${url}#catalog?sport=${k}&amp;connected=yes">ฐานข้อมูล</a><a href="${url}#research">วิเคราะห์ย้อนหลัง</a></div>
  <small>${rep?(rep.checked?'ตรวจล่าสุด '+fmt(rep.checked,{month:'short',day:'numeric'})+' '+time(rep.checked):'ชุดข้อมูล '+fmt(rep.asOf,{month:'short',day:'numeric'})):'โหลดผลไม่ได้'}</small></article>`
  }).join('')}</section>
  ${reports.map(([k,rep,cat])=>cat?.coverage?coverage(cat.coverage,k):'').join('')}
+ ${catalogue&&window.rbSourceTables?.coverage?'<section class="card rb-coverage" aria-label="ข้อมูลลีกและฤดูกาล"></section>':''}
  <h2 class="topic">การแข่งขันรายวัน</h2>
  ${reports.map(([k,r])=>r?.rows?.length?`<section class="card daypick"><h3><a href="/sports-center.html?sport=${k}&day=${day}">${sports[k]} · ดูทั้งหมด ${r.rows.length} นัด</a></h3>${r.rows.slice(0,4).map(m=>`<div class="mini-game"><small>${time(m.utc)}</small><a href="/sports-center.html?sport=${k}&amp;day=${day}${teamPath(m,m.home)}">${esc(m.home)}</a><a href="/sports-center.html?${new URLSearchParams({sport:k,day,game:m.id})}"><b>${digits(m.ft||m.live)}</b></a><a href="/sports-center.html?sport=${k}&amp;day=${day}${teamPath(m,m.away)}">${esc(m.away)}</a></div>`).join('')}</section>`:`<div class=\"empty\">ยังไม่มีคู่แข่งขันสำหรับวันที่เลือก</div>`).join('')}`
+ if(catalogue)window.rbSourceTables?.coverage?.(container.querySelector('.rb-coverage'),catalogue,day)
 }
 function quality(node,games,map,l,info){
  const n=games.length,items=games.map(m=>{

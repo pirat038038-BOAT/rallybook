@@ -9,7 +9,7 @@
  const kinds={'1x2':'1X2',dc:'Double Chance',ha:'ผู้ชนะ',ah:'แฮนดิแคป',ou:'สูง / ต่ำ'}
  const titles=(k,s)=>k==='ha'&&s==='FB'?'H/A · เสมอคืนทุน':kinds[k]
  const heads=(k,g)=>{
-   const sides=g.neutral?['A','B']:['เหย้า','เยือน']
+   const sides=g.neutral||g.unverifiedSides?['A','B']:['เหย้า','เยือน']
    if(k==='1x2')return ['1','X','2']
    if(k==='dc')return ['1X','12','X2']
    return k==='ou'?['สูง','ต่ำ']:sides
@@ -42,7 +42,7 @@
  const sportOf=g=>g.sport||(/^(?:W?NBA|BX)/.test(g.code)?'BB':/^(VB|VX)/.test(g.code)?'VB':activeSport())
  const publicGame=m=>({
    sport:sportOf(m),id:m.id,code:m.code,season:m.season,date:m.date,utc:m.utc,
-   home:m.home,away:m.away,neutral:!!m.neutral,ft:m.ft,live:m.live
+   home:m.home,away:m.away,neutral:!!m.neutral,unverifiedSides:!!m.unverifiedSides,ft:m.ft,live:m.live
  })
  const single=(g,details)=>{
    const d=details||g,records=[]

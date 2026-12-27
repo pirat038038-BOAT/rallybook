@@ -18,7 +18,7 @@ TITLES = {'MLB':'MLB','MAJOR LEAGUE BASEBALL':'MLB','NHL':'NHL','NATIONAL HOCKEY
           'NATIONAL FOOTBALL LEAGUE':'NFL','NFL':'NFL'}
 ORIGIN = {'USA / Canada':'North America','USA':'North America','Canada':'North America',
           'Dominican Republic':'North America','Puerto Rico':'North America','Cuba':'North America',
-          'Mexico':'North America','Australia':'Oceania','Brazil':'South America','Argentina':'South America',
+          'Venezuela':'South America','Mexico':'North America','Australia':'Oceania','Brazil':'South America','Argentina':'South America',
           'Japan':'Asia','Thailand':'Asia','China':'Asia','Taiwan':'Asia','South Korea':'Asia',
           'World':'World','International':'World','Russia':'Europe / Asia'}
 ORIGIN.update(dict.fromkeys('Germany Poland Italy Czechia Ukraine Austria Spain Sweden Belgium Norway France Finland Switzerland Europe'.split(),'Europe'))
@@ -87,6 +87,8 @@ def league(s,r):
         if re.search(r'\bmixed\b',name,re.I):gender='Mixed'
         code=s+digest('|'.join((nation,gender,norm(name))),9)
     cup=bool(re.search(r'world cup|championship|premier12|tournament|grand slam|finals|olympic|open\b',name,re.I))
+    if s=='BS' and name in ('World Baseball Classic','World Baseball Classic Qualifiers','Caribbean Series'):cup=True
+    if s=='TT' and 'Pokal' in name:cup=True
     kind='Tournament' if cup or s=='BV' else 'League'
     if s=='TT' and not re.search(r'league|liga|series|setka cup|tt cup',name,re.I):kind='Tournament'
     return dict(id=code,name=name,country=nation,continent=ORIGIN.get(nation,'Unknown'),gender=gender,
@@ -128,7 +130,7 @@ def normalize(s,r,now):
     elif r.get('homeAwayVerified') is True or (r.get('matchMetadata') or {}).get('homeAwayVerified') is True:g['neutral']=False
     else:g['unverifiedSides']=True
     if r.get('knockout'):g['knockout']=True
-    if text(r.get('referee')):g['ref']=text(r['referee'])
+    if text(r.get('referee') or r.get('ref')):g['ref']=text(r.get('referee') or r.get('ref'))
     for k in ('stage','group','clock','round'):
         if text(r.get(k)):g[k]=text(r[k])
     if g.get('round') and s=='AF':
@@ -165,44 +167,102 @@ def ranks(games):
                 row[2]+=diff
                 row[3]+=g['ft'][i]
 
+# Separate archives retain stable IDs, including when a country or provider expands.
+ADDITIONAL={'BV':['international'],'BS':['minors','global'],'IH':['global','intl'],'AF':['global','history'],'TT':['international']}
+
 def collect(public,s,now):
-    feed=public/'center-feeds'/(s+'.json.gz')
-    doc=read(feed) if feed.exists() else {}
-    if doc and doc.get('sport')!=s:raise ValueError('Incorrect archive '+s)
-    more=public/'center-feeds'/(s+'-extra.json.gz')
-    extra=read(more) if more.is_file() else {}
-    if extra and extra.get('sport')!=s:raise ValueError('Incorrect supplemental archive '+s)
-    def sources():
-        for p in sorted((public/'sports-extra'/SPORTS[s]).glob('????-??-??.json.gz')):
-            for r in read(p).get('matches',[]):yield r
-        yield from extra.get('matches',[])
-        yield from doc.get('matches',[])
+    root=public/'center-feeds'
+    docs={}
+    for kind in ['main','extra',*ADDITIONAL[s]]:
+        feed=root/(s+('' if kind=='main' else '-'+kind)+'.json.gz')
+        if not feed.exists():continue
+        part=read(feed)
+        if part.get('sport')!=s:raise ValueError('Incorrect archive '+str(feed))
+        docs[kind]=part
+    doc=dict(teamsBySeason={},tables={},redirects={})
+    for part in docs.values():
+        for item in part.get('tables',[]):
+            if item.get('competition') and item.get('season'):
+                doc['tables'][league(s,item)['code'],str(item['season'])]=item
+    if s=='BV':
+        doc['calendar']=docs.get('main',{}).get('calendar',{})
+    doc['checkedAt']=max((part.get('checkedAt') or '' for part in docs.values()),default='')
     accepted={}
     skipped=0
     def priority(g):
         return (bool(g['ft']),bool(g['live']),g.get('checkedAt') or '')
-    for raw in sources():
+    def sources():
+        for p in sorted((public/'sports-extra'/SPORTS[s]).glob('????-??-??.json.gz')):
+            for r in read(p).get('matches',[]):yield 'extra',r
+        for kind,part in docs.items():
+            for r in part.get('matches',[]):yield kind,r
+    for kind,raw in sources():
         record=normalize(s,raw,now)
         if not record:skipped+=1;continue
         meta,g=record
         old=accepted.get(g['nativeId'])
-        if not old or priority(g)>=priority(old[1]):accepted[g['nativeId']]=(meta,g,raw)
-    # Match on the actual provider event first. When integrating the retained
-    # scoreboard with a major league feed, prefer the official schedule for
-    # the whole covered day (including doubleheaders).
-    covered={(g['code'],g['date']) for _,g,_ in accepted.values()
-             if g['provider']!='Scores24' and s in MAJOR and g['code']==s+MAJOR[s][0]}
+        if not old or priority(g)>=priority(old[1]):
+            accepted[g['nativeId']]=(meta,g,raw)
+        teams=docs.get(kind,{}).get('teams',{})
+        for side in ('a','b'):
+            t=teams.get(raw[side])
+            if t and str(t.get('id'))==str(raw.get(side+'Id')):
+                doc['teamsBySeason'][g['code'],g['season'],raw[side]]=t
+    # Preserve the ESPN ID and never combine odds from a conflicting score.
+    removed=set()
+    def alias(previous,current):
+        removed.add(previous['nativeId'])
+        for key in ('id','nativeId'):
+            if previous[key]!=current['id']:doc['redirects'][previous[key]]=current['id']
+    if s=='AF':
+        nfl={(g['date'],g['home'],g['away']):v for v in accepted.values() for g in [v[1]] if g['code']=='AFNFL' and g['provider']=='ESPN'}
+        for _,old,raw in accepted.values():
+            if old['provider']!='nflverse':continue
+            match=accepted.get('espn-football-'+str(raw.get('espnId'))) or nfl.get((old['date'],old['home'],old['away']))
+            if not match:continue
+            _,g,r=match
+            alias(old,g)
+            if any(old[x]!=g[x] for x in ('date','home','away','season')):continue
+            if g['ft']!=old['ft']:continue
+            if raw.get('odds'):r.setdefault('odds',[{},{}])[0].update(raw['odds'][0])
+            if old.get('ref') and not g.get('ref'):g['ref']=old['ref']
+            if raw.get('startingQBs'):r['startingQBs']=raw['startingQBs']
+    # Use participant identities and date, avoiding broad date-based deletions.
+    pool=defaultdict(list)
+    def key(meta,g):
+        if s=='AF' and meta['name'].startswith('NCAA'):return 'college',g['date']
+        return g['code'],g['date']
+    for meta,g,_ in accepted.values():
+        if g['provider'] in ('ESPN','MLB Stats API'):pool[key(meta,g)].append(g)
+    for meta,g,_ in accepted.values():
+        if g['provider']!='Scores24':continue
+        choices=pool[key(meta,g)]
+        if not choices:continue
+        def confidence(t):
+            diff=abs((stamp(t['utc'])-stamp(g['utc'])).total_seconds())
+            same=diff<=3600
+            teams={norm(g['home']),norm(g['away'])}&{norm(t['home']),norm(t['away'])}
+            result=g['ft'] and t['ft'] and sorted(g['ft'])==sorted(t['ft'])
+            if len(teams)==2 and (same or result):return 6+int(same)
+            if teams and (same or result):return 4+int(same)
+            if result and same:return 3
+            return 0
+        ranked=sorted(((confidence(t),t)for t in choices),key=lambda x:x[0],reverse=True)
+        if ranked[0][0] and (len(ranked)==1 or ranked[1][0]<ranked[0][0]):
+            alias(g,ranked[0][1])
     events={}
     for meta,g,r in sorted(accepted.values(),key=lambda x:priority(x[1])):
-        if (g['code'],g['date']) in covered and g['provider']=='Scores24':continue
+        if g['nativeId'] in removed:continue
         identity=(g['code'],g['utc'],norm(g['home']),norm(g['away']))
+        if identity in events:alias(events[identity][1],g)
         events[identity]=(meta,g,r)
     return doc,sorted(events.values(),key=lambda x:(x[1]['utc'],x[1]['id'])),skipped
+
 
 def details(g,r):
     s=g["sport"]
     d={k:g[k] for k in ('id','home','away','date','code','season','ft','provider','sport')}
-    for k in ('lineups','odds','priceTrail','stats','bookmakers','formation','priceTimes'):
+    for k in ('startingQBs','lineups','odds','priceTrail','stats','bookmakers','formation','priceTimes'):
         if r.get(k):d[k]=r[k]
     if text(r.get('source')).startswith('https://'):d['source']=text(r['source'])
     if g['sport']=='TT' and not d.get('lineups') and g.get('ft') and r.get('discipline')=='singles':
@@ -222,8 +282,15 @@ def bundle(public,s,now,write):
     sources=Counter()
     cat=dict(asOf=asof,sport=s,primary=True,leagues={},registry=[],countryLabels={},countryAliases={},
              leagueAliases={},matchAliases={},reversedAliases=[],detailDays=[],days={},checked=checked,lastSuccess=recorded)
+    if s=='BV':
+        cat['calendar']=[dict(slug=k,first=v['start'],last=v['end'],name=text(v.get('name')) or ('João Pessoa · Brazil' if k.endswith('/joao-pessoa-2027') else k.split('/')[-1].replace('-',' ').title())) for k,v in feed.get('calendar',{}).items()
+                         if re.fullmatch(r'[a-z0-9-]+/[a-z0-9-]+',k)
+                         and re.fullmatch(r'20\d\d-\d\d-\d\d',v.get('start') or '')
+                         and re.fullmatch(r'20\d\d-\d\d-\d\d',v.get('end') or '') and v['end']>=now.astimezone(TZ).date().isoformat()]
+    tablePath=public/'center-feeds/tables.json.gz'
+    snapshots=read(tablePath)['tables'] if tablePath.is_file() else {}
     groups=defaultdict(list)
-    teams=feed.get('teams') or {}
+    teams=feed['teamsBySeason']
     days=defaultdict(list)
     refs={}
     archive=[]
@@ -241,7 +308,7 @@ def bundle(public,s,now,write):
         refs[g['nativeId']]=[g['date'],g['id']]
         sources[g['provider']]+=1
         groups[k,y].append(g)
-        logos=[{'logo':teams.get(g[k],{}).get('logo')} for k in ('home','away')]
+        logos=[{'logo':teams.get((g['code'],g['season'],g[k]),{}).get('logo')} for k in ('home','away')]
         if any(t['logo'] for t in logos):g['teamInfo']=logos
         days[g['date']].append(g)
         data[g['id']]=details(g,r)
@@ -254,7 +321,7 @@ def bundle(public,s,now,write):
         members=sorted({m[side] for m in rows for side in ('home','away')})
         clubs={}
         for name in members:
-            info=teams.get(name,{})
+            info=teams.get((k,y,name),{})
             if info:
                 club={key:info[key] for key in ('id','country','fullName','founded','city','stadium','venueAddress','clubAddress','capacity','logo','rosterSeason') if info.get(key)}
                 if (str(info.get('rosterSeason'))[:4]==y or s in ('BV','TT')) and info.get('roster'):club['roster']=info['roster']
@@ -263,21 +330,30 @@ def bundle(public,s,now,write):
         facts={m['id']:data[m['id']] for m in rows}
         def count(*fields):return sum(any(d.get(k) for k in fields) for d in facts.values())
         pack=k+'Y'+y
-        label=y+'/'+str(int(y)+1)[-2:] if s=='IH' else y
+        label=y+'/'+str(int(y)+1)[-2:] if s=='IH' and not re.search(r'Olympic|World Cup',cat['leagues'][k]['name']) or s=='BS' and k!='BSMLB' and rows[-1]['date'][:4]>y else y
         season=dict(first=rows[0]['date'],last=rows[-1]['date'],total=len(rows),played=sum(bool(m['ft']) for m in rows),
                     pack=pack,teams=members,label=label,partial=True,timed=count('priceTrail','priceTimes'),rosters=count('lineups'),
                     profiles=len(clubs),ranked=sum(all(m['rank']) for m in rows),stats=count('stats'),priced=count('odds','priceTrail'),timelines=0)
+        season.update(upcoming=sum(m['sourceStatus']=='scheduled' and stamp(m['utc'])>now for m in rows),
+                      participants=len(members),sources=sorted({g['provider'] for g in rows}),
+                      registered=sum(len(c.get('roster') or []) for c in clubs.values()))
         stats['timedMatches']+=season['timed']
         stats['linkedMatches']+=season['priced']
+        if y in snapshots.get(k,{}):season['sourceTable']='ESPN'
         cat['leagues'][k]['seasons'][y]=season
         fixture=dict(code=k,season=y,sport=s,label=label,asOf=asof,checked=checked,rows=rows,clubs=clubs,partial=True)
+        table=feed['tables'].get((k,y))
+        if table and table.get('groups') and all(t['team'] in members for group in table['groups'] for t in group['rows']):
+            fixture['table']=table
+            season['sourceTable']=table['provider']
         write(dest/'pack'/(pack+'.json.gz'),{k+'/'+y:dict(league=fixture,details=dict(games=facts,books={}))})
+    cat['matchAliases']={a:b for a,b in feed['redirects'].items() if b in ids and a not in ids}
     bins=defaultdict(dict)
     for date,rows in days.items():
         leagues={k:{f:v for f,v in cat['leagues'][k].items() if f!='seasons'} for k in {g['code'] for g in rows}}
         when=max((m['checkedAt'] or '' for m in rows),default=None) or checked
         cat['days'][date]=dict(total=len(rows),played=sum(bool(m['ft']) for m in rows),live=sum(bool(m['live']) for m in rows),competitions=len(leagues),checked=when)
-        bins[date[:7]][date]={s:dict(asOf=asof,checked=when,rows=rows,leagues=leagues,sourceIds={m['nativeId']:m['id'] for m in rows})}
+        bins[date[:4] if s in ('BV','AF') else date[:7]][date]={s:dict(asOf=asof,checked=when,rows=rows,leagues=leagues,sourceIds={m['nativeId']:m['id'] for m in rows})}
     for month,records in bins.items():
         write(dest/'dates'/(s+month+'.json.gz'),records)
     default=s+MAJOR[s][0] if s in MAJOR else ''

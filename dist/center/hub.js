@@ -227,7 +227,8 @@ function mountHistory(box,games,l,choices,state,sync){
 function configure(l,ys,teams,hasTable,groups){
  const focus=route!=='league',vs=route==='h2h'
  const playerOpts=teams.map(t=>[t,t])
- const tabs=focus?[['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]:[...(hasTable?[['table',groups.length?'ตารางกลุ่ม':'ตารางคะแนน']]:[]),['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]
+ const sourced=window.rbSourceTables?.provider(code,l.seasons[year])
+ const tabs=focus?[['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]:[...(hasTable?[['table',groups.length?'ตารางกลุ่ม':sourced?'ตารางคำนวณ':'ตารางคะแนน']]:[]),...(sourced?[['source','ตาราง '+sourced]]:[]),['past','ผลย้อนหลัง'],['next','โปรแกรมแข่ง']]
  return `<section class="card config"><div class="selectors">
  ${competitionPick()}
  ${pick('season','ฤดูกาล',ys.map(y=>[y,l.seasons[y].label]),year)}
@@ -240,7 +241,7 @@ function configure(l,ys,teams,hasTable,groups){
  ${round==='table'||focus?venuePick():''}
  ${round==='table'?countPick('last','ฟอร์มล่าสุด',limit):''}
  ${focus&&round==='past'?countPick('last','ดูย้อนหลัง',limit)+(!vs||ys.length>1?pick('range',vs?'ขอบเขต H2H':'ฤดูกาล / ปีปฏิทิน',[],''):''):''}
- ${!vs?search(round==='table'?'ค้นหาทีม':'ค้นหาทีมหรือรอบแข่ง'):''}
+ ${!vs?search(round==='source'?'ค้นหาทีมหรือดิวิชัน':round==='table'?'ค้นหาทีม':'ค้นหาทีมหรือรอบแข่ง'):''}
  </div></section><section id="result" aria-live="polite"></section>`
 }
 
@@ -381,6 +382,7 @@ async function view(){
   const last=games.filter(m=>m.ft&&(m.home===a||m.away===a)).at(-1)
   b=teams.includes(u)&&u!==a?u:last?(last.home===a?last.away:last.home):teams.find(v=>v!==a)
   round=options.get('view')==='next'?'next':!focus&&hasTable&&options.get('view')!=='past'?'table':games.some(m=>m.ft&&(!focus||[m.home,m.away].includes(a)&&(!vs||[m.home,m.away].includes(b))))||options.get('view')==='past'?'past':'next'
+  if(!focus&&options.get('view')==='source'&&window.rbSourceTables?.provider(code,l.seasons[year]))round='source'
   group=groups.includes(options.get('group'))?options.get('group'):groups[0]||''
   const stored=formState.get(code)||{}
   limit=counts.includes(options.get('n'))?options.get('n'):route==='team'?'0':stored.n||(focus?'10':'5')
@@ -393,7 +395,8 @@ async function view(){
   nav()
   root.innerHTML=configure(l,ys,teams,hasTable,groups)
   if(route==='league')rbSnapshots.mount(root.querySelector('.config'),{sport,code,year,league:l,teams})
-  if(l.primary)$('#result').insertAdjacentHTML('beforebegin','<p class="scope cover-note">ผลงานจากนัดที่บันทึกได้ · คิดเปอร์เซ็นต์จากนัดชนะและครึ่งหนึ่งของนัดเสมอ อันดับก่อนแข่งใช้ผลถึงวันก่อนหน้าในลีกนี้ ไม่ใช่อันดับทางการ · คู่ที่ไม่ยืนยันเหย้าเยือนแสดงในตัวกรองรวม</p>')
+  if(round==='source')saved=[]
+  else if(l.primary)$('#result').insertAdjacentHTML('beforebegin','<p class="scope cover-note">ผลงานจากนัดที่บันทึกได้ · คิดเปอร์เซ็นต์จากนัดชนะและครึ่งหนึ่งของนัดเสมอ อันดับก่อนแข่งใช้ผลถึงวันก่อนหน้าในลีกนี้ ไม่ใช่อันดับทางการ · คู่ที่ไม่ยืนยันเหย้าเยือนแสดงในตัวกรองรวม</p>')
   else if(l.partial||l.seasons[year].dailyAdded)$('#result').insertAdjacentHTML('beforebegin','<p class="scope cover-note">ข้อมูลจากรายการรายวัน · ครอบคลุมเฉพาะนัดที่บันทึกได้ อันดับคำนวณจากผลในลีกที่ยืนยันแล้ว ไม่นำนัดเพิ่มเติมที่รอตรวจสอบมาคิดคะแนน</p>')
   if(focus&&l.primary){
    const find=new URLSearchParams({team:a})
@@ -430,7 +433,7 @@ async function view(){
   $('#comp').onchange=e=>location.hash=url(route,e.target.value)
   $('#season').onchange=e=>{
    const next=e.target.value
-   const params=route==='team'&&round==='past'?'?view=past&years=season:'+encode(next)+'&n='+limit+'&venue='+where:''
+   const params=round==='source'?'?view=source':route==='team'&&round==='past'?'?view=past&years=season:'+encode(next)+'&n='+limit+'&venue='+where:''
    location.hash=url(route,code,next,...(focus?[a,...(vs?[b]:[])]:[]))+params
   }
   if(focus)$('#first').onchange=e=>{a=e.target.value;location.hash=toHash()}
@@ -439,6 +442,10 @@ async function view(){
    $('#swap').onclick=()=>{[a,b]=[b,a];location.hash=toHash()}
   }
   root.querySelectorAll('[data-round]').forEach(el=>el.onclick=()=>{round=el.dataset.round;location.hash=toHash()})
+  if(round==='source')return window.rbSourceTables.mount($('#result'),{
+   code,year,label:l.seasons[year].label,years:ys,teams,clubs:data.clubs,league:l,table:data.table,
+   lookup,teamLink,downloads,save:rows=>{saved=rows},search:$('#find')
+  })
   // Share the full league archive between the A/B panel and team view.
   // Selecting a calendar year can span two different seasons.
   let archive=games,incomplete=false,loading=false,pendingTeam=''

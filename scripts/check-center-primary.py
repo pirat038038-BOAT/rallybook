@@ -61,6 +61,16 @@ def check_sport(public, sport):
                     route, 'team index mismatch')
             require([summary['first'], summary['last']] == [rows[0]['date'], rows[-1]['date']],
                     route, 'season date range mismatch')
+            require(summary['participants']==len(summary['teams'])
+                    and summary['registered']==sum(len(c.get('roster') or []) for c in season['clubs'].values())
+                    and summary['priced']==sum(bool(d.get('odds') or d.get('priceTrail')) for d in details.values())
+                    and summary['rosters']==sum(bool(d.get('lineups')) for d in details.values()),
+                    route, 'overview coverage mismatch')
+            if summary.get('sourceTable'):
+                table = read(public/'center-feeds/tables.json.gz')['tables'][code][year] if summary['sourceTable']=='ESPN' else season['table']
+                names = {r['team'] for group in table['groups'] for r in group['rows']}
+                require(table['provider']==summary['sourceTable'] and table['season']==year
+                        and names and names.issubset(summary['teams']), route, 'bad source standings')
             for g in rows:
                 key, native, date = g['id'], g['nativeId'], g['date']
                 require(key.startswith(route + '/') and g['sport'] == sport and g['code'] == code
@@ -81,6 +91,8 @@ def check_sport(public, sport):
                 sources[g['provider']] += 1
                 if g['ft']:
                     results[key] = [date, g['home'], g['away'], *g['ft']]
+    require(all(target in games and previous not in games for previous,target in catalog['matchAliases'].items()),
+            sport, 'dangling game alias')
     count.update(matches=len(games), finished=len(results))
     for k, value in count.items():
         require(catalog['coverage'][k] == value, sport, 'coverage mismatch', k, value)
@@ -97,7 +109,7 @@ def check_sport(public, sport):
     seen = set()
     for path in sorted((base/'dates').glob(sport+'*.json.gz')):
         for date, by_sport in read(path).items():
-            require(path.name == sport + date[:7] + '.json.gz' and date in catalog['days']
+            require(path.name == sport + (date[:4] if sport in ('BV','AF') else date[:7]) + '.json.gz' and date in catalog['days']
                     and date not in seen and set(by_sport) == {sport}, sport, 'bad daily route', date)
             seen.add(date)
             board, summary = by_sport[sport], catalog['days'][date]

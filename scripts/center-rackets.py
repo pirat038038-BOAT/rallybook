@@ -317,7 +317,7 @@ def collect(sport, full, days):
                 continue
             if sport == 'BV':
                 route, c, items = beach_board(url, body)
-                calendar[route] = dict(start=c['startsAt'], end=c['endsAt'], checkedDay=str(today))
+                calendar[route] = dict(name=clean(c.get('name')), start=c['startsAt'], end=c['endsAt'], checkedDay=str(today))
                 sources = ((beach_match, (m, c, url, at)) for m in items)
             else:
                 day = url.split('/')[-1]

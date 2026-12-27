@@ -9,6 +9,7 @@ import gzip
 import io
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -72,10 +73,18 @@ def validate(sport, before, after):
                 raise ValueError('Lost or conflicting final result')
         if (doc.get('lastRun') or {}).get('successful') == 0:
             # Honor Retry-After without publishing other changes from a failed run.
-            if not doc.get('retryAfter'):
+            cooldown = {}
+            if doc.get('retryAfter'):
+                stamp(doc['retryAfter'])
+                cooldown['retryAfter'] = doc['retryAfter']
+            if doc.get('providerBackoff'):
+                hosts = {k: v for k,v in doc['providerBackoff'].items()
+                         if isinstance(v,(float,int)) and v>time.time()}
+                if hosts:
+                    cooldown['providerBackoff'] = hosts
+            if not cooldown:
                 return None
-            stamp(doc['retryAfter'])
-            doc = dict(prior, retryAfter=doc['retryAfter'])
+            doc = dict(prior, **cooldown)
             return gzip.compress(json.dumps(doc, ensure_ascii=False, separators=(',', ':')).encode(), mtime=0)
     return after
 
@@ -149,11 +158,21 @@ def collect(group, read_committed):
 
 def refresh(read_committed):
     assets = {}
-    with ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
+    world=runpy.run_path(str(ROOT/'scripts/refresh-world.py'))
+    with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
+        jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
+        espn=None
         for job, host in jobs.items():
             try:
-                assets.update(job.result())
+                rows=job.result()
+                assets.update(rows)
+                if host=='site.api.espn.com' and rows:
+                    espn=pool.submit(world['lane'],'espn',read_committed,validate,dict(rows))
             except Exception as error:
                 print(f'::warning::Retaining {host} feeds ({type(error).__name__})')
+        if espn:
+            try:assets.update(espn.result())
+            except Exception as error:
+                print('::warning::Retained international ESPN archives',type(error).__name__)
     return assets

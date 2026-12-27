@@ -20,6 +20,9 @@ const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'
 const initial=new URLSearchParams(location.search)
 let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
 if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))day=now()
+const sourceCredits=$('#sourceCredits')
+if(sourceCredits&&sport==='AF')sourceCredits.innerHTML='<a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · แปลงเป็นเวลาไทยและราคาทศนิยม · ราคาย้อนหลังที่ไม่มีเวลาบันทึกจะแสดงโดยไม่ระบุเวลา'
+if(sourceCredits&&sport==='BV')sourceCredits.innerHTML='ผลเก่าบางรายการจาก <a href="https://en.wikipedia.org/wiki/Beach_volleyball_at_the_Commonwealth_Games">Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบรายชื่อและแปลงเวลาไทย'
 window.rbPeriod=(s,i)=>{
  if(s==='BS')return 'อินนิง '+(i+1)
  if(s==='IH')return i<3?'ช่วง '+(i+1):'ช่วงพิเศษ '+(i-2)
@@ -28,11 +31,17 @@ window.rbPeriod=(s,i)=>{
  return 'เซต '+(i+1)
 }
 let todayBook
+function upcomingCalendar(book){
+ if(book?.sport!=='BV'||!Array.isArray(book.calendar))return ''
+ const items=book.calendar.filter(t=>/^[a-z0-9-]+\/[a-z0-9-]+$/.test(t.slug)&&t.last>=now()).sort((a,b)=>a.first.localeCompare(b.first)).slice(0,4)
+ const date=d=>fmt(d,{day:'numeric',month:'short',year:'numeric'})
+ return items.length?`<section class="rb-events"><strong>ปฏิทินจาก Volleyball World</strong>${items.map(t=>`<a rel="noreferrer" href="https://www.volleyballworld.com/beachvolleyball/competitions/${t.slug}/schedule">${esc(t.name)} · ${date(t.first)} – ${date(t.last)} ↗</a>`).join('')}<small>วันที่จัดรายการตามผู้จัด · ระบบจะแสดงคู่แข่งขันเมื่อมีชื่อทั้งสองฝั่งและเวลาแข่ง</small></section>`:''
+}
 function nearby(){
  const dates=Object.keys(todayBook.days).sort()
  const options=[dates.filter(d=>d<day).pop(),dates.find(d=>d>day)].filter(Boolean)
  const code=todayBook.defaultCode,league=todayBook.leagues[code]
- return `<div class="empty rb-nearby"><b>ยังไม่มีรายการในคลังสำหรับวันที่เลือก</b><p>ข้อมูลที่จัดเก็บอาจยังไม่ครอบคลุมทุกการแข่งขัน</p>
+ return `<div class="empty rb-nearby"><b>ยังไม่มีรายการในคลังสำหรับวันที่เลือก</b><p>ข้อมูลที่จัดเก็บอาจยังไม่ครอบคลุมทุกการแข่งขัน</p>${upcomingCalendar(todayBook)}
  <div>${options.map(d=>btn('day',d,(d<day?'‹ ':'')+fmt(d,{day:'numeric',month:'short',year:'numeric'})+' · '+todayBook.days[d].total+' นัด'+(d>day?' ›':''))).join('')}</div>
  <div>${league?`<a href="#league/${code}">${esc(league.name)}</a>`:''}<a href="#catalog?sport=${sport}">ประเทศและลีก</a><a href="#archive">ผลย้อนหลัง</a></div></div>`
 }

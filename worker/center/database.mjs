@@ -27,7 +27,7 @@ export async function catalog(env,s){
  return value
 }
 async function daily(env,s,d,batch=new Map()){
- const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,7)
+ const key=(extensions.includes(s)?'dates/'+s:'months/')+d.slice(0,['BV','AF'].includes(s)?4:7)
  if(!batch.has(key))batch.set(key,read(env,key,true))
  const raw=await batch.get(key)
  return raw?.[d]?.[s]||{asOf:(await catalog(env,s)).asOf,rows:[],leagues:{},checked:null}
