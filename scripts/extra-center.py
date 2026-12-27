@@ -3,7 +3,7 @@ from pathlib import Path
 from collections import defaultdict
 from datetime import datetime,date,timezone,timedelta
 from concurrent.futures import ThreadPoolExecutor
-import gzip,io,json,sys,shutil,tempfile,subprocess
+import gzip,io,json,sys,shutil,tempfile,subprocess,runpy,math
 from urllib.parse import urlsplit
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -17,6 +17,19 @@ def instant(text):
     t=datetime.fromisoformat(text.replace('Z','+00:00'))
     if not t.tzinfo:raise ValueError('time without timezone')
     return t
+
+def sourced(obj,now):
+    u=urlsplit(obj['source'])
+    if u.scheme!='https' or not u.hostname or u.username or not obj['provider'] or instant(obj['checkedAt'])>now:
+        raise ValueError('invalid source/time')
+
+def check_quote(q,now):
+    sourced(q,now)
+    if not q['book'].strip() or q['phase'] not in ('open','pre','live','close','archive'):raise ValueError('quote provenance')
+    if q['market'] not in ('1x2','ha','ah','ou') or len(q['prices'])!=(3 if q['market']=='1x2' else 2):raise ValueError('price sides')
+    if any(type(x) not in (int,float) or not 1<x<=10000 for x in q['prices']):raise ValueError('decimal price')
+    if q['market'] in ('ah','ou') and (type(q.get('line')) not in (int,float) or not math.isfinite(q['line'])):raise ValueError('line')
+    if q.get('at') and instant(q['at'])>instant(q['checkedAt']):raise ValueError('quote time')
 
 def read(raw,s):
     if len(raw)>LIMIT:raise ValueError('oversized archive')
@@ -36,6 +49,10 @@ def read(raw,s):
         u=urlsplit(m['source'])
         if u.scheme!='https' or not u.hostname or u.username:fail('unsafe source')
         if instant(m['checkedAt'])>now:fail('future timestamp')
+        for q in m.get('quotes',[]):check_quote(q,now)
+        if 'lineupsSource' in m:sourced(dict(source=m['lineupsSource'],provider=m['provider'],checkedAt=m['lineupsCheckedAt']),now)
+        for field in ('lineups','substitutes'):
+            if field in m and (len(m[field])!=2 or any(not isinstance(t,list) or not all(isinstance(v,str) and v.strip() for v in t) for t in m[field])):fail('lineup')
         day=date.fromisoformat(m['date'])
         if m.get('start') and instant(m['start']).astimezone(TZ).date()!=day:fail('date mismatch')
         if m['status'] not in ('scheduled','completed','live','postponed','cancelled','unconfirmed'):fail('status')
@@ -43,6 +60,13 @@ def read(raw,s):
         if w not in ('a','b','draw','nc',None) or w and m['status']!='completed':fail('winner')
         if m.get('score') is not None and (not isinstance(m['score'],list) or len(m['score'])!=2):fail('score')
         if m['status']=='completed' and (day>now.astimezone(TZ).date() or m.get('start') and instant(m['start'])>now):fail('future result')
+    for t in doc.get('tables',[]):
+        sourced(t,now)
+        if not t['groups']:raise ValueError('empty standings')
+        for group in t['groups']:
+            entries=group['rows']
+            if not entries or any(not r['team'] or not r['seed'] for r in entries):raise ValueError('empty table row')
+    for r in doc.get('rosters',[])+doc.get('events',[]):sourced(r,now)
     return doc
 
 def validate(s,before,after):
@@ -54,7 +78,8 @@ def validate(s,before,after):
         for m in old['matches']:
             n=now.get(m['id'])
             if not n or any(m.get(k)!=n.get(k) for k in ('a','b','provider')):raise ValueError('missing or reassigned fixture')
-            if m['status']=='completed' and (n['status']!='completed' or any(m.get(k) is not None and m[k]!=n.get(k) for k in ('score','winner'))):raise ValueError('conflicting final')
+            if m.get('quotes') and n.get('quotes',[])[:len(m['quotes'])]!=m['quotes']:raise ValueError('price history lost')
+            if m['status']=='completed' and (n['status']!='completed' or m['date']!=n['date'] or any(m.get(k) is not None and m[k]!=n.get(k) for k in ('score','winner'))):raise ValueError('conflicting final')
     return data
 
 def stage(public):
@@ -105,9 +130,31 @@ def collect(group,read_committed):
 
 def refresh(read_committed):
     changes={}
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    markets=runpy.run_path(str(ROOT/'scripts/extra-markets.py'))
+    try:
+        prior=read(read_committed('dist/'+path('futsal')),'futsal').get('marketRetryAfter',{})
+    except FileNotFoundError:prior={}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        market_job=pool.submit(markets['harvest'],prior)
         jobs={g:pool.submit(collect,g,read_committed) for g in GROUPS}
         for group,job in jobs.items():
             try:changes.update(job.result())
             except Exception as exc:print('::warning::Retaining group',group,type(exc).__name__)
+        try:bundle=market_job.result()
+        except Exception as exc:
+            print('::warning::Market snapshot unavailable',type(exc).__name__)
+            return changes
+    for sport in markets['SPORTS']:
+        if not bundle['boards'][sport] and sport!='futsal':continue
+        try:
+            key='dist/'+path(sport)
+            raw=changes.get(key) or read_committed(key)
+            data=read(raw,sport)
+            if sport=='futsal' and not bundle['retryAfter']:data.pop('marketRetryAfter',None)
+            markets['apply'](data,bundle)
+            if data==json.loads(gzip.decompress(raw)):continue
+            after=gzip.compress(json.dumps(data,ensure_ascii=False,separators=(',',':')).encode(),compresslevel=6,mtime=0)
+            validate(sport,raw,after)
+            changes[key]=after
+        except Exception as exc:print('::warning::Retaining market snapshot',sport,type(exc).__name__,str(exc)[:100])
     return changes

@@ -15,13 +15,37 @@ def main():
         assert doc['sport']==sport and len(rows)==len(doc['matches'])>0
         for m in rows.values():
             assert m['a']!=m['b'] and m['source'].startswith('https://')
-            assert m['winner'] in ('a','b','draw',None)
+            assert m.get('winner') in ('a','b','draw',None)
             if m.get('start'):
                 assert cue['day'](cue['instant'](m['start']))==m['date']
+            if m['provider']=='TWIC':
+                assert m['start'] is None and m['aId'].startswith('fide-') and m['bId'].startswith('fide-')
+                assert 'pgn' not in m and 'moves' not in m
+            if m['provider']=='UEFA' and m.get('lineups'):
+                assert list(map(len,m['lineups']))==[5,5] and len(m['substitutes'])==2
+                assert m['lineupsSource'].endswith(m['id'].split('-')[-1]+'/lineups')
             if m['status']=='completed':
                 assert m['score'] and m['winner']
             else:
-                assert not m['winner']
+                assert not m.get('winner')
+        if sport=='chess':
+            for t in doc.get('tables',[]):
+                if t['provider']!='FIDE':
+                    continue
+                event=[r for r in rows.values() if r['competition']==t['competition']]
+                keys={cue['match_key'](r) for r in event}
+                assert len(keys)==len(event)
+                participants={m[side+'Id']:m[side] for m in event for side in ('a','b')}
+                for group in t['groups']:
+                    for place,m in enumerate(group['rows'],1):
+                        assert participants[m['id']]==m['team']
+                        assert m['played']==m['w']+m['l']+m['draws']
+                        assert m['points']==m['w']+m['draws']/2 and m['seed']==place
+                game=next(m for m in event if m['provider']=='FIDE')
+                by_id={game['id']:game}
+                cue['merge'](by_id,{**game,'id':'relay','provider':'Lichess','a':'alternate spelling'},
+                             {cue['match_key'](game):{game['id']}})
+                assert list(by_id)==[game['id']]
         for old in cue['prior_rows'](sport):
             final=rows[old['id']]
             assert (old['a'],old['b'])==(final['a'],final['b'])
@@ -31,6 +55,10 @@ def main():
         for change in ({'a':'Other'}, {'provider':'Other'}, {'status':'scheduled','score':None,'winner':None}):
             cue['merge'](rows,{**final,**change},{})
             assert rows[final['id']]==final
+        for quotes in ([],[{'test':True}]):
+            copy={final['id']:{**final,'quotes':quotes}}
+            cue['merge'](copy,dict(final),{})
+            assert copy[final['id']]['quotes']==quotes
         print('PASS',sport,'validated',len(rows),'identities and results')
     reader=cue['Reader']('chess',{}, {},time.monotonic()+10)
     def limited(*args,**kwargs):

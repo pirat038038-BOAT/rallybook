@@ -138,6 +138,9 @@ function watchExportRows(rows){return [['ประเภท','กีฬา','ร
 
 const matchStates={scheduled:'รอแข่ง',live:'กำลังแข่ง ณ snapshot',completed:'จบแล้ว',postponed:'เลื่อน',cancelled:'ยกเลิก',retired:'ถอนตัวระหว่างแข่ง',walkover:'ถอนตัวก่อนแข่ง',unconfirmed:'รอตรวจสอบ'};
 function snapshotPriceState(sport,m){
+ if(['futsal','snooker','chess','mma','boxing','muaythai','handball','rugby','cricket'].includes(sport)&&m.provider&&m.checkedAt){
+  return m.quotes?.some(q=>['1x2','ha'].includes(q.market)&&q.prices?.length===(q.market==='1x2'?3:2)&&q.prices.every(n=>Number.isFinite(n)&&n>1)&&q.book&&q.provider&&q.source&&Number.isFinite(Date.parse(q.checkedAt)))?'both':'none';
+ }
  if(!SPORTS.some(([id,,kind])=>id===sport&&kind!=='extra'))return 'unsupported';
  const tennis=sport==='tennis',prices=tennis?m[8]:m.prices;
  const valid=v=>typeof v==='number'&&Number.isFinite(v)&&v>1;
