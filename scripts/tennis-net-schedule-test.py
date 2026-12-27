@@ -71,6 +71,89 @@ now = dt.datetime(2026, 12, 26, 0, 17, tzinfo=net['TH'])
 rows = list(net['listing'](page, today - dt.timedelta(days=1), now))
 assert len(rows) == 1 and (rows[0]['date'], rows[0]['time']) == ('2026-12-26', '01:15')
 
+# Use the real scheduler and parser with local dated responses. Keep the
+# registry test doubles below out of the acquisition and retention checks.
+def daily_priority_cases():
+    runner=runpy.run_path(str(Path(__file__).with_name('tennis-net-refresh.py')))
+    th=net['TH']
+    t=dt.datetime(2026,12,26,12,17,tzinfo=th)
+    target=dt.date(2026,12,27)
+    def execute(at,prior=None,deny=None,wrong=None,with_board=False,rank_denied=False):
+        state={'profiles':at.isoformat(),**(prior or {})}
+        sent=[]
+        def read(path):
+            if path==net['STATE']:
+                return json.dumps(state).encode()
+            raise FileNotFoundError(path)
+        def get(url):
+            if url.startswith('/ranking/'):
+                sent.append('ranking')
+                if rank_denied:
+                    raise PermissionError()
+                raise OSError()
+            if url.startswith('/live-tournament/'):
+                raise OSError()
+            params=parse_qs(urlsplit(url).query)
+            day=dt.date(*(int(params[k][0]) for k in ('year','month','day')))
+            sent.append(day)
+            if day==deny:
+                raise PermissionError()
+            if day==wrong:
+                raise ValueError('Unexpected day')
+            if with_board and day==dt.date(2026,12,25):
+                return page
+            return f'<div id="center"><span class="tab">{day:%d. %m. %Y}</span></div>'.encode()
+        saved=net['refresh'](read,at,get,lambda _:None)
+        return sent,json.loads(saved[net['STATE']]) if saved else state,saved
+
+    calls,clocks,boards=execute(t,with_board=True,rank_denied=True)
+    assert calls[:3]==[t.date(),t.date()-dt.timedelta(days=1),target]
+    assert len(calls)==7 and calls[-1]=='ranking'
+    assert net['missing_pages'](t,clocks)==[]
+    actual=net['load'](boards.__getitem__,net['BASE']+'2026-12-26.json.gz')
+    assert actual['accepted']==1 and actual['matches'][0]['time']=='01:15'
+    assert net['BASE']+'2026-12-27.json.gz' not in boards
+    assert 'doubles' not in clocks
+
+    # The first denial stops the whole source. Checkpoint only real attempts.
+    interrupted,partial,_=execute(t,deny=t.date()-dt.timedelta(days=1))
+    assert len(interrupted)==2
+    assert not {'tomorrow','outlook','reconcile','reconcile_tail','singles','doubles'}.intersection(partial)
+    assert net['missing_pages'](t,partial)==['2026-12-25','2026-12-27']
+    assert execute(t+dt.timedelta(minutes=59),partial)[0]==[]
+    retry=t+dt.timedelta(hours=1)
+    resumed,complete,_=execute(retry,partial)
+    assert resumed.count(target)==1 and not net['missing_pages'](retry,complete)
+    assert not runner['standby_due'](partial,retry-dt.timedelta(seconds=1))
+    assert runner['standby_due'](partial,retry) and runner['standby_due']({},t)
+    assert net['missing_pages'](retry,partial)==[]
+
+    # A rejected tomorrow page never invalidates today's successful board.
+    _,partial,boards=execute(t,wrong=target,with_board=True)
+    assert net['missing_pages'](t,partial)==[target.isoformat()]
+    assert net['BASE']+'2026-12-26.json.gz' in boards and 'validated:2026-12-27' not in partial
+    assert target not in execute(t+dt.timedelta(minutes=31),partial)[0]
+    _,partial,_=execute(t,deny=t.date()-dt.timedelta(days=2))
+    assert 'tomorrow' in partial and 'reconcile' in partial and 'reconcile_tail' not in partial
+    assert not net['missing_pages'](t,partial) and 'outlook' not in partial
+
+    # Yesterday's role clock cannot suppress a different date after midnight.
+    # A real recent outlook for that date must still suppress duplicates.
+    midnight=dt.datetime(2027,1,1,0,18,tzinfo=th)
+    yesterday=dt.date(2026,12,31)
+    last=(midnight-dt.timedelta(minutes=41)).isoformat()
+    prior={'daily':last,'tomorrow':last,'outlook':last}
+    sent,_,_=execute(midnight,prior)
+    assert sent[:3]==[yesterday,midnight.date(),dt.date(2027,1,2)]
+    for key in ('outlook:2027-01-02','validated:2027-01-02'):
+        sent,clocks,_=execute(midnight,{**prior,key:last})
+        assert dt.date(2027,1,2) not in sent
+        assert not net['missing_pages'](midnight,clocks)
+    print('PASS Bangkok priority, partial failures, hourly access pause, standby guard and year rollover')
+
+
+daily_priority_cases()
+
 for i in range(20):
     slug = 'next-' + str(i)
     directory['byId'][slug] = 'women'

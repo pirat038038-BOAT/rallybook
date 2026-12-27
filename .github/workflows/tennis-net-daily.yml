@@ -2,6 +2,12 @@ name: TennisExplorer.net daily refresh
 on:
   schedule:
     - cron: '9,39 * * * *'
+  # Use existing monitors only when their own scheduled run finishes.
+  # Never cascade from push, dispatch, PR, another workflow_run or a rerun.
+  workflow_run:
+    workflows: ['Tennis Daily public hourly freshness monitor', 'Tennis Daily coverage watchdog']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   push:
     branches: [main]
@@ -16,7 +22,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tennis-net-daily-main
+  group: tennis-net-daily-${{ github.event_name == 'workflow_run' && format('standby-{0}', github.run_id) || 'main' }}
   cancel-in-progress: false
 jobs:
   collect:
@@ -25,7 +31,15 @@ jobs:
     concurrency:
       group: tennis-net-source
       cancel-in-progress: false
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'pirat038038-BOAT/rallybook' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.run_attempt == 1 &&
+        (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')))
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -82,5 +96,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo '::error::The scheduled check did not receive the requested TennisExplorer.net date. Previous records were retained.'
+          echo '::error::A priority TennisExplorer.net schedule date could not be verified. Previous records were retained.'
           exit 1

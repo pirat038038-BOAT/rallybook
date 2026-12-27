@@ -13,6 +13,7 @@ BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 BADMINTON_RECEIPTS=runpy.run_path(str(ROOT/'scripts/badminton-daily-sources.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
+VB_CALENDAR=runpy.run_path(str(ROOT/'scripts/volleyball-calendar.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
 VOLLEYBALL_DAILY_RECOVERY=runpy.run_path(str(ROOT/'scripts/volleyball_daily_recovery_v411.py'))
 BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
@@ -1635,6 +1636,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  basketball_days=BASKETBALL_WINDOW['extend_jobs'](jobs,FEEDS['basketball'],days,today,basketball_ahead)
+ # Keep explicit date replays and other sports within their original windows.
+ volleyball_days=days
+ if center is None and ahead==2 and back==2:
+  volleyball_days=VB_CALENDAR['window'](jobs,FEEDS['volleyball'],days,today,volleyball_old,now)
  basketball_events={}
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
@@ -1686,6 +1691,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    if sport=='football' and day and today-dt.timedelta(days=2)<=day<today:
     report['footballFinals']=football_final_proofs(rows)
+   if sport=='volleyball':VB_CALENDAR['capture'](rows,report,checked)
    if sport=='badminton':BADMINTON_RECEIPTS['record_crossings'](rows,report)
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
@@ -1747,6 +1753,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    except Exception as exc:
     reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
  results['badminton']=BADMINTON_RECEIPTS['reconcile_crossings'](results['badminton'],reports['badminton'])
+ reports['volleyball']=VB_CALENDAR['local_reports'](reports['volleyball'],volleyball_days,checked)
  reports['basketball']=BASKETBALL_WINDOW['local_reports'](reports['basketball'],basketball_days)
  if basketball_ahead:
   BASKETBALL_WINDOW['refresh_standings'](results['basketball'],today,context_state,get,CONTEXT,deadline)
@@ -1813,7 +1820,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
-  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else basketball_days if sport=='basketball' else days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else basketball_days if sport=='basketball' else volleyball_days if sport=='volleyball' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -1892,6 +1899,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
     if previous.get('supersededFixtures'):doc['supersededFixtures']=previous['supersededFixtures']
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])
+    doc['errors']=VB_CALENDAR['public_reports'](doc['errors'])
     if previous.get('supersededBracketSlots'):doc['supersededBracketSlots']=previous['supersededBracketSlots']
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
@@ -1986,6 +1994,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
+   if today in volleyball_days:state['sports'][sport]['coverage']=read(OUT/'volleyball'/(str(today)+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
   if sport=='basketball':

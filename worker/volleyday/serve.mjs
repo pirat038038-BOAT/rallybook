@@ -1781,17 +1781,19 @@ async function allScores(get, first, last, older) {
   return [...unique.values()];
 }
 function reconcile(parts) {
-  const sources = new Map(parts.map((p) => [p.source.key, p.rows]));
-  const official = sources.get("fivb") || [];
-  const score3 = parts.find((p) => p.source.key === "world");
+  const sources = new Map(parts.map((p) => [p.source.key, p]));
+  const official = sources.get("fivb")?.rows || [];
+  const score3 = sources.get("world");
   if (!score3) return;
   const norm2 = (name) => name.toLowerCase().replace(/\s+\(w\)$/, "").replace(/[^a-z0-9]/g, "");
   const teams = (m) => [norm2(m.home), norm2(m.away)].sort().join("/");
   score3.rows = score3.rows.filter((m) => {
-    const id = m.raw.competitionId;
+    const id = Number(m.raw.competitionId);
     const key2 = direct[id];
-    if (key2) {
-      const covered = (sources.get(key2) || []).some((r) => {
+    const calendar = sources.get(key2);
+    if (calendar) {
+      const covered = calendar.rows.some((r) => {
+        if ((r.stale || calendar.source.error) && (!r.date || r.date !== m.date)) return false;
         if (id === 8093) return /tauron liga kobiet/i.test(r.league);
         if (key2 === "it_w") return r.league.includes(id === 5729 ? "A1" : "A2");
         return true;
@@ -4681,6 +4683,14 @@ async function decode(bytes) {
   const stream = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).json();
 }
+function calendarWake(day3, target) {
+  const midnight = Date.parse(lastDay(day3, 1) + "T00:00:00+07:00");
+  const time = Date.now();
+  return midnight <= time ? time + 500 : Math.min(midnight, Math.max(time + 150, target));
+}
+function waitingForCalendar(meta) {
+  return meta?.calendarRetryAt > Date.now() && meta.calendarAttemptDay === now();
+}
 var ScheduleStore = class {
   cache;
   running = false;
@@ -4750,6 +4760,7 @@ var ScheduleStore = class {
       this.write("installed", new Uint8Array([1]).buffer);
     });
     this.cache = Promise.resolve(data);
+    await this.queueRefresh(true, "install");
     return send({ state: "installed", count: data.matches.length, columns: data.columns.length, files: Object.keys(pack.assets).length });
   }
   async store(data) {
@@ -4774,7 +4785,7 @@ var ScheduleStore = class {
   }
   async base(previous, first, days) {
     const data = await collect2(previous, days, (code, from, last, older) => this.upstream(code, "fixtures", { code, first: from, last, older }), first);
-    if (data.sources.every((s) => s.error) && !data.matches.length) throw Error("All calendars failed");
+    if (data.sources.every((s) => s.error)) throw Error("All calendars failed");
     return data;
   }
   register(data, period, meta) {
@@ -4851,10 +4862,16 @@ var ScheduleStore = class {
     if (reason === "cron") await store.put("volley_cron", Date.now());
     const pending = await store.get("calendar_pending");
     const scheduled = await store.getAlarm();
-    if (this.collecting || pending && scheduled !== null) return "busy";
+    if (this.collecting) return "busy";
+    const meta = await store.get("statistics_v2");
+    if (waitingForCalendar(meta)) {
+      if (scheduled === null || scheduled > meta.calendarRetryAt) await store.setAlarm(meta.calendarRetryAt);
+      return "wait";
+    }
+    if (pending && scheduled !== null) return "busy";
     if (!force && data.today === now() && Date.now() - Date.parse(data.updated) < 45e3) return "wait";
     await store.put("calendar_pending", reason);
-    await store.setAlarm(Date.now() + 150);
+    await store.setAlarm(calendarWake(now(), Date.now() + 150));
     return "started";
   }
   async fill(meta) {
@@ -4879,12 +4896,15 @@ var ScheduleStore = class {
       cronAt: await store.get("volley_cron") || null,
       lastCalendar: meta?.calendarAt || null,
       reason: meta?.reason || null,
+      lastAttempt: meta?.calendarAttemptAt || null,
+      retryAt: meta?.calendarRetryAt || null,
+      consecutiveFailures: meta?.calendarFailures || 0,
       lastTables: meta?.tablesAt || null,
       tables: meta?.tables || null,
       windows: meta?.windows || {},
       lastBatch: meta?.lastBatch || null,
       scheduled: await store.getAlarm(),
-      active: this.collecting || !!meta?.queue?.length,
+      active: this.collecting || !waitingForCalendar(meta) && !!meta?.queue?.length,
       problems: meta?.problems || {},
       ...progress ? { progress: this.details.progress(start, end) } : {}
     };
@@ -4897,23 +4917,43 @@ var ScheduleStore = class {
       const meta = await store.get("statistics_v2") || { windows: {} };
       meta.problems ??= {};
       const today = now();
+      if (waitingForCalendar(meta)) {
+        await store.setAlarm(meta.calendarRetryAt);
+        return;
+      }
       const pending = await store.get("calendar_pending");
       const freshDay = meta.day !== today || meta.automatic !== 3;
       const expired = Date.now() - (meta.calendarAt || 0) > cadence + 9e4;
-      if (freshDay || pending || expired) {
+      if (freshDay || pending || expired || meta.calendarRetryAt) {
         this.collecting = true;
         const data = await this.snapshot();
         if (!data) return;
-        const result = await this.base(data, today, 30);
-        await this.store(result);
-        this.details.expire(today);
-        this.sql.exec("DELETE FROM verified_sets WHERE day<?", lastDay(today, -90));
-        this.remember(result.matches.map(toSaved), this.verified());
-        this.register(result, 0, meta);
+        meta.calendarAttemptAt = Date.now();
+        meta.calendarAttemptDay = today;
+        try {
+          const result = await this.base(data, today, 30);
+          this.details.expire(today);
+          this.sql.exec("DELETE FROM verified_sets WHERE day<?", lastDay(today, -90));
+          this.remember(result.matches.map(toSaved), this.verified());
+          this.register(result, 0, meta);
+          await this.store(result);
+        } catch {
+          meta.calendarFailures = (meta.calendarFailures || 0) + 1;
+          const delay = Math.min(cadence, 6e4 * 2 ** Math.min(4, meta.calendarFailures - 1));
+          meta.calendarRetryAt = calendarWake(today, Date.now() + delay);
+          meta.version = meta.problems.calendar = Date.now();
+          await store.delete("calendar_pending");
+          await store.put("statistics_v2", meta);
+          await store.setAlarm(meta.calendarRetryAt);
+          return;
+        }
         meta.day = today;
         meta.automatic = 3;
         meta.calendarAt = Date.now();
-        meta.reason = pending || "timer";
+        meta.reason = pending || (meta.calendarRetryAt ? "retry" : "timer");
+        meta.calendarRetryAt = 0;
+        meta.calendarFailures = 0;
+        delete meta.problems.calendar;
         meta.version = Date.now();
         if (freshDay) meta.queue = [];
         const todo = new Set(meta.queue || []);
@@ -4947,7 +4987,7 @@ var ScheduleStore = class {
       const immediate = meta.queue?.length || await store.get("calendar_pending");
       const primary = (meta.calendarAt || Date.now()) + cadence + 95e3;
       const target = immediate ? Date.now() + 600 : Math.min(primary, next == null ? primary : Math.max(next, meta.pauseUntil || 0));
-      await store.setAlarm(Math.max(target, Date.now() + 500));
+      await store.setAlarm(calendarWake(today, Math.max(target, Date.now() + 500)));
     } finally {
       this.collecting = false;
       this.running = false;
@@ -5010,10 +5050,11 @@ var ScheduleStore = class {
     const age = Date.now() - Date.parse(base2.updated);
     const due = meta?.automatic !== 3 || base2.today !== now() || age >= cadence + 9e4;
     const timer = await this.ctx.storage.getAlarm();
-    let busy = this.collecting || !!meta?.queue?.length || !!await this.ctx.storage.get("calendar_pending");
-    if (!this.running && (timer === null || !busy && due)) {
-      await this.queueRefresh(true, "recovery");
-      busy = true;
+    const waiting = waitingForCalendar(meta);
+    let busy = this.collecting || !waiting && !!meta?.queue?.length || !!await this.ctx.storage.get("calendar_pending");
+    if (!this.running && (timer === null || !waiting && !busy && due)) {
+      const state2 = await this.queueRefresh(true, "recovery");
+      busy = state2 === "started" || state2 === "busy";
     }
     if (path === "/api/automation") {
       const today = now();
@@ -5037,14 +5078,16 @@ var ScheduleStore = class {
     }
     const scope = q.get("scope") || "all", slice2 = subset(data, scope, q);
     if (!slice2) return send({ error: "invalid_scope" }, 400);
+    const stale = !!meta?.problems?.[period || "calendar"];
     const rows = await this.archive(base2);
     const saved = this.verified();
     const idx = indexRows(rows.records.map((m) => withSaved(m, saved)), rows.ranks);
     const patches = this.details.window(slice2.today, slice2.end);
-    const matches = slice2.matches.map((m) => enrich(enrichDetail(withSaved(m, saved), patches.get(m.key), rows.seasons), idx));
+    const matches = slice2.matches.map((m) => enrich(enrichDetail(withSaved(stale ? { ...m, stale: true } : m, saved), patches.get(m.key), rows.seasons), idx));
     const headings = /* @__PURE__ */ new Set([...slice2.columns, ...statColumns, ...jobColumns]);
     for (const m of matches) for (const k of Object.keys(m.raw)) headings.add("raw." + k);
     const view = { ...slice2, period, rankDates: rows.rankDates, columns: [...headings], matches };
+    if (stale) view.sources = slice2.sources.map((s) => ({ ...s, error: s.error || "ยังอัปเดตตารางไม่ได้ กำลังแสดงข้อมูลเดิม" }));
     if (path === "/api/quality") return send({ ...overview(view), total: matches.length, updated: data.updated, period, automation: await this.autoStatus(meta, slice2.today, slice2.end, true) });
     if (path === "/api/schedule") return send({ ...view, busy, revision, windows: windows2, server_date: now(), automation: await this.autoStatus(meta, slice2.today, slice2.end) });
     const isCsv = path === "/export.csv";
