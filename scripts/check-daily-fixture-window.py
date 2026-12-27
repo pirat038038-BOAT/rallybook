@@ -8,7 +8,7 @@ import runpy
 HERE = Path(__file__).resolve().parent
 H = runpy.run_path(str(HERE/'hourly-sport-recovery.py'))
 D = runpy.run_path(str(HERE/'refresh-sports-daily.py'))
-W = H['VOLLEYBALL_WINDOW']
+W = H['VB_CALENDAR']
 now = dt.datetime.fromisoformat('2026-12-31T23:57:00+07:00')
 stamp = now.isoformat()
 days = [now.date()+dt.timedelta(days=n) for n in range(8)]
@@ -40,7 +40,7 @@ for i,d in enumerate(days):
     rows = [match] if i!=6 else []
     board_date = str(d-dt.timedelta(days=1))
     source = dict(provider='Scores24',date=board_date,status='ok',source='https://scores24.live/en/volleyball/'+board_date,matches=len(rows))
-    W['observations'](rows,source,stamp)
+    W['capture'](rows,source,stamp)
     raw.append(source)
     if i==3:
         # A different team ID after collection must not overwrite the saved game.
@@ -56,7 +56,11 @@ for i,d in enumerate(days):
         files[path(d)] = encoded(dict(sport='volleyball',date=date,attemptedAt=stamp,
                                        connectionStatus='partial',matches=rows))
     meta['dates'][date] = dict(matches=len(rows),checkedAt=stamp)
-reports = W['local_reports'](raw,days)
+last = str(days[-1])
+end = dict(provider='Scores24',date=last,status='ok',source='https://scores24.live/en/volleyball/'+last,matches=0)
+W['capture']([],end,stamp)
+raw.append(end)
+reports = W['local_reports'](raw,days,stamp)
 meta.update(lastAttemptAt=stamp,sources=reports,betaPaginationHints={str(days[0]):{'pagesExpected':2}})
 files[H['INDEX']] = H['encoded'](new)
 old_files[H['INDEX']] = H['encoded'](prior)

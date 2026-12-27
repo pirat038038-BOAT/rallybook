@@ -40,7 +40,7 @@ FIXTURE_HOSTS = {
     'Scores24': {HOSTS['Scores24']},
     'Betapilive': {HOSTS['Betapilive']},
 }
-VOLLEYBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/volleyball-daily-window.py'))
+VB_CALENDAR = runpy.run_path(str(ROOT/'scripts/volleyball-calendar.py'))
 BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
 BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
 BASKETBALL_PREVIOUS = runpy.run_path(str(ROOT/'scripts/basketball-previous-season.py'))
@@ -722,9 +722,14 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         reports = football_reports(meta, day, stamp)
         if day > (now.astimezone(TZ).date() + dt.timedelta(days=7)).isoformat():
             reports = [r for r in reports if r['provider'] == 'ESPN']
-    dated_volleyball = sport == 'volleyball' and 'lastAttemptAt' in meta
-    if dated_volleyball and stamp != meta['lastAttemptAt']:
-        raise ValueError('stale_volleyball_attempt')
+    vb = sport == 'volleyball'
+    vb_offset = (dt.date.fromisoformat(day) - now.astimezone(TZ).date()).days if vb else 0
+    # Legacy single-day callers have no run marker. All automated windows do.
+    vb_checked = vb and ('lastAttemptAt' in meta or vb_offset not in (0, 1))
+    if vb_checked:
+        if stamp != meta.get('lastAttemptAt') or not -2 <= vb_offset <= VB_CALENDAR['HORIZON']:
+            raise ValueError('invalid_volleyball_window')
+        reports = [r for r in reports if r.get('calendarAt') == stamp]
     read_receipt = (lambda r: badminton_board_receipt(r, day, now)) if sport == 'badminton' else (lambda r: receipt(r, day))
     proven_reports = [r for r in reports if read_receipt(r) is not None]
     if sport not in ('basketball', 'badminton'):
@@ -755,8 +760,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     else:
         approved = set()
     verified_empty = not (future or past) and not new and not old and any(r.get('status') == 'ok' for r in proven_reports) and not providers
-    if dated_volleyball and verified_empty:
-        verified_empty = VOLLEYBALL_WINDOW['source_zero'](proven_reports, stamp)
+    if vb:
+        # An empty collegiate board is not evidence for the worldwide schedule.
+        verified_empty = verified_empty and vb_offset >= 0 and any(
+            r['provider'] in ('Scores24','Betapilive') and r.get('boardStatus') == 'ok'
+            and r.get('checkedAt') and PLAN['recent'](r['checkedAt'],now)
+            and not r.get('retainedObservation') and VB_CALENDAR['source_zero'](r, stamp) for r in proven_reports)
     if not providers and not verified_empty and not crossings:
         raise ValueError('no_verified_source_for_day')
     lookup, detail = (history or {}).get('lookup'), (history or {}).get('matches')
@@ -795,9 +804,10 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             continue
         eligible = providers | {row['provider']} if mid in crossings else providers
         if (not verified_row(row, sport, day, eligible, now)
+                or vb_checked and not VB_CALENDAR['proven'](row, proven_reports, stamp)
+                or vb_checked and row.get('status') in ('live', 'completed') and instant(row['start']) > instant(row['checkedAt'])
                 or future and not football_future_row(row, proven_reports, stamp)
-                or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)
-                or dated_volleyball and not VOLLEYBALL_WINDOW['proven'](row, proven_reports, stamp)):
+                or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)):
             withheld += 1
             continue
         if sport == 'badminton' and day < str(now.astimezone(TZ).date()):
@@ -831,6 +841,9 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                 continue
         target = targets.get(lookup.get(mid, mid))
         if target and target.get('date') != day:
+            withheld += 1
+            continue
+        if vb_offset < 0 and not VB_CALENDAR['prior_final'](row, prev, target, history):
             withheld += 1
             continue
         if past:
@@ -919,21 +932,36 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         raise ValueError('no_verified_fixture_advance')
     # A valid zero response describes only the checked provider board, not
     # the sport schedule. Keep the receipt without confirming an empty day.
-    limited_zero = (sport == 'badminton' or dated_volleyball) and verified_empty
-    state = ('source_returned_zero' if limited_zero else 'verified_empty') if verified_empty else 'recovered'
+    board_zero = sport in ('badminton', 'volleyball') and verified_empty
+    state = ('source_returned_zero' if board_zero else 'verified_empty') if verified_empty else 'recovered'
     report = {'state': state, 'recoveredFields': recovered,
               'observedAt': stamp, 'matches': len(merged), 'updated': updated, 'added': added,
               'retained': len(old) - updated, 'withheld': withheld}
-    if limited_zero:
+    if board_zero:
         report['zeroMatchProviders'] = sorted({r['provider'] for r in proven_reports})
     doc = {**prior, 'attemptedAt': stamp, 'matches': list(merged.values()),
-           'connectionStatus': 'partial' if limited_zero or withheld or updated != len(old)
+           'connectionStatus': 'partial' if board_zero or withheld or updated != len(old)
                                or crossings or 'Badminton API' in providers else candidate['connectionStatus'],
            'coverage': ('แหล่งที่ตรวจส่งกลับ 0 คู่ ยังยืนยันไม่ได้ว่าวันนี้ไม่มีการแข่งขัน'
-                        if limited_zero else
+                        if board_zero else
                         'Verified source observations with retained fixtures during an independent hourly recovery'),
            'hourlyRecovery': report}
     merged_entry = {**entry, 'matches': len(merged), 'connectionStatus': doc['connectionStatus']}
+    if vb:
+        merged_entry['tournaments'] = BASKETBALL_WINDOW['tournament_count'](doc['matches'])
+        reports = VB_CALENDAR['public_reports'](reports)
+        doc['sourceHealth'] = candidate.get('sourceHealth', [])
+        doc['errors'] = VB_CALENDAR['public_reports'](candidate.get('errors', []))
+        doc['matches'].sort(key=lambda r: r.get('time') or '99:99')
+        doc['providerCounts'] = {p: sum(r.get('provider') == p for r in doc['matches'])
+                                 for p in sorted({r.get('provider') for r in doc['matches'] if r.get('provider')})}
+        covered = {(r['provider'],r.get('feed')) for r in proven_reports
+                   if r.get('boardStatus') == 'ok' and r.get('status') == 'ok' and r.get('checkedAt') == stamp}
+        merged_entry['calendarComplete'] = {('Scores24',None),('ESPN','volleyball/mens-college-volleyball'),
+                                             ('ESPN','volleyball/womens-college-volleyball')} <= covered
+        if vb_offset < 0:
+            doc['connectionStatus'] = merged_entry['connectionStatus'] = 'partial'
+            doc['coverage'] = 'Verified prior-day volleyball finals with retained fixtures'
     if sport == 'football':
         reports, health = football_day_health(reports if stamp == meta.get('lastAttemptAt') else [], day, stamp, now)
         doc['providerCounts'] = {p: sum(r['provider'] == p for r in doc['matches'])
@@ -954,7 +982,6 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
         doc['matches'] = BASKETBALL_WINDOW['collapse_schedule']([dict(r) for r in merged.values()])
         report['mergedSchedules'] = len(merged) - len(doc['matches'])
         report['matches'] = merged_entry['matches'] = len(doc['matches'])
-    if sport in ('basketball', 'volleyball'):
         merged_entry['tournaments'] = BASKETBALL_WINDOW['tournament_count'](doc['matches'])
         doc['sourceHealth'] = candidate.get('sourceHealth', [])
         doc['errors'] = candidate.get('errors', [])
@@ -1107,11 +1134,18 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
         history = initial_history = optional(read_old, history_path, True)
         outcomes = status['sports'][sport] = {}
         days = [today.isoformat(), (today + dt.timedelta(days=1)).isoformat()]
-        if sport in ('basketball', 'volleyball'):
-            window = BASKETBALL_WINDOW if sport == 'basketball' else VOLLEYBALL_WINDOW
-            week = (str(today + dt.timedelta(days=i)) for i in range(2, window['HORIZON'] + 1))
-            days.extend(day for day in week if day in meta.get('dates', {}))
+        if sport == 'volleyball':
+            # Only dates attempted by this run may be published. Never copy a
+            # retained board forward simply because it appears in the index.
+            stamp = meta.get('lastAttemptAt')
+            if PLAN['recent'](stamp, now):
+                days = [date for n in range(-2, VB_CALENDAR['HORIZON'] + 1)
+                        if (date := str(today + dt.timedelta(days=n)))
+                        and (n >= 0 or date in old_meta['dates'])
+                        and meta.get('dates', {}).get(date, {}).get('checkedAt') == stamp]
         if sport == 'basketball':
+            week = (str(today + dt.timedelta(days=i)) for i in range(2, BASKETBALL_WINDOW['HORIZON'] + 1))
+            days.extend(day for day in week if day in meta.get('dates', {}))
             # Complete verified prior-day results before evaluating today's team form.
             past = [str(today - dt.timedelta(days=n)) for n in (2, 1)]
             days = [d for d in past if d in meta.get('dates', {}) and d in old_meta['dates']] + days
@@ -1150,13 +1184,18 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 else:
                     doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
 
-                if sport in ('basketball', 'volleyball') and day == str(today):
+                if sport == 'basketball' and day == str(today):
                     new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'])
                     if isinstance(meta.get('betaPaginationHints'), dict) and doc['attemptedAt'] == meta.get('lastAttemptAt'):
                         new_meta['betaPaginationHints'] = meta['betaPaginationHints']
-                    if sport == 'basketball' and price_context:
+                    if price_context:
                         outcome['historicalClosingPairs'] = BASKETBALL_CLOSE['apply'](
                             doc['matches'], dt.datetime.now(TZ), price_context)
+                if sport == 'volleyball' and day == str(today):
+                    new_meta.update(lastAttemptAt=doc['attemptedAt'], connectionStatus=doc['connectionStatus'],
+                                    coverage=doc['coverage'])
+                    if 'betaPaginationHints' in meta:
+                        new_meta['betaPaginationHints'] = meta['betaPaginationHints']
                 if sport == 'football' and day == str(today):
                     new_meta.update(connectionStatus=doc['connectionStatus'], coverage=doc['coverage'])
                 if sport == 'basketball' and basketball_tables and not past_basketball:
@@ -1170,7 +1209,7 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 new_meta['dates'][day] = entry
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
-                if sport != 'badminton' and not past_basketball and not (sport == 'football' and day < str(today)):
+                if sport != 'badminton' and not past_basketball and not (sport in ('football','volleyball') and day < str(today)):
                     form_path = f'sports-detail/{sport}/form/{day}.json.gz'
                     try:
                         prior_form = optional(read_old, form_path, True)

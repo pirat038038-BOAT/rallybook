@@ -41,7 +41,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
-      - "scripts/volleyball-daily-window.py"
+      - "scripts/volleyball-calendar.py"
       - "scripts/basketball-daily-window.py"
       - "scripts/basketball-scoreboard-records.py"
       - "scripts/basketball-previous-season.py"
@@ -383,7 +383,7 @@ jobs:
           set -euo pipefail
           echo "legacy_tennis_retired=true" >> "$GITHUB_OUTPUT"
           echo "::notice::TennisExplorer is archive-only. LiveTennisAPI publishes current tennis fixtures and verified scores separately."
-          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --basketball-ahead 7 --volleyball-ahead 7 --seconds 80
+          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --basketball-ahead 7 --seconds 80
       - name: Validate saved source evidence for publication-only retry
         if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         env:

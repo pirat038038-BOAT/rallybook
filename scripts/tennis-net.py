@@ -589,6 +589,36 @@ def outlook_date(today,state):
     return min((today+dt.timedelta(days=n) for n in range(2,8)),key=last_attempt)
 
 
+def current_pages(now):
+    """Both CET dates can contribute to today in Bangkok. Live date first."""
+    today=now.astimezone(TH).date()
+    previous=today-dt.timedelta(days=1)
+    return [previous,today] if now.astimezone(CET).date()==previous else [today,previous]
+
+
+def tomorrow_due(now, state):
+    today=now.astimezone(TH).date()
+    tomorrow=today+dt.timedelta(days=1)
+    # A page checked in the rolling outlook remains usable across midnight.
+    # Yesterday's "tomorrow" attempt, however, targeted a different page.
+    stamps=[state.get('validated:'+tomorrow.isoformat()),state.get('outlook:'+tomorrow.isoformat())]
+    last=state.get('tomorrow')
+    if last and dt.datetime.fromisoformat(last).astimezone(TH).date()==today:
+        stamps.append(last)
+    return not any(s and now<dt.datetime.fromisoformat(s)+dt.timedelta(hours=1) for s in stamps)
+
+
+def missing_pages(now, state):
+    """Unconfirmed priority source dates for this attempt, not a match count."""
+    if state.get('daily')!=now.isoformat():
+        return []
+    required=current_pages(now)
+    if state.get('tomorrow')==now.isoformat() or tomorrow_due(now,state):
+        required.append(now.astimezone(TH).date()+dt.timedelta(days=1))
+    return [day.isoformat() for day in required
+            if state.get('validated:'+day.isoformat())!=now.isoformat()]
+
+
 def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False):
     state=load(read,STATE)
     today=now.astimezone(TH).date()
@@ -596,7 +626,8 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
     staged={}
     errors=(ValueError, TypeError, OSError, AttributeError, KeyError, IndexError, subprocess.SubprocessError, etree.Error)
     # Do not issue follow-up requests on a denied or rate-limited transport.
-    blocked=False
+    denied=state.get('access_limited')
+    blocked=bool(denied and now<dt.datetime.fromisoformat(denied)+dt.timedelta(hours=1))
     transport=request
     def request(path):
         nonlocal blocked
@@ -604,51 +635,43 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
         try:return transport(path)
         except PermissionError:
             blocked=True
+            state['access_limited']=now.isoformat()
             raise
+    def due(key, hours):
+        return not blocked and (not state.get(key) or
+               now>=dt.datetime.fromisoformat(state[key])+dt.timedelta(hours=hours))
     def attempt(key, hours):
-        if state.get(key) and now < dt.datetime.fromisoformat(state[key])+dt.timedelta(hours=hours):
+        if not due(key,hours):
             return False
         state[key]=now.isoformat()
         return True
-    # One new publication at a time, with a separate backoff for each draw.
-    for draw in ('singles','doubles'):
-        path=BASE+week+'-men-'+draw+'.json.gz'
-        if load(read,path) or not attempt(draw,24):
-            continue
-        try:
-            bios=load(read,'dist/ranking-bios.json.gz')
-            doc=publication(week,draw,now,bios,request,pause)
-            staged[path]=packed(doc)
-            print('TennisExplorer.net',draw,week,len(doc['players']),'verified players')
-            break
-        except errors as exc:
-            print('::warning::Ranking kept',draw,type(exc).__name__)
     today_path=BASE+today.isoformat()+'.json.gz'
     due_in=.5 if load(read,today_path).get('matches') else .15
-    if attempt('daily',due_in):
+    collecting=attempt('daily',due_in)
+    if collecting:
         groups=defaultdict(dict)
-        # Retry two extra results pages once in six hours. Yesterday's early
-        # Thai fixtures were on the previous European date.
-        local_dates=[today,today-dt.timedelta(days=1)]
-        if attempt('reconcile',6):
-            local_dates.extend(today-dt.timedelta(days=n) for n in (2,3))
-        # Reserve two of the existing listing/detail requests for upcoming
-        # fixtures. A CET page can span two different Bangkok match days.
-        upcoming=[]
-        if attempt('tomorrow',1):
-            upcoming.append(today+dt.timedelta(days=1))
-        outlook=outlook_date(today,state) if attempt('outlook',3) else None
-        if outlook:
-            upcoming.append(outlook)
-        local_dates.extend(upcoming)
-        # The previous European date still has tonight's live and scheduled
-        # matches during the first five or six hours of a Bangkok day.
+        # Build a plan without claiming any of the optional requests. A denial
+        # must not start a six-hour cooldown for a page that was never sent.
         source_today=now.astimezone(CET).date()
-        for local in local_dates:
+        plan=[(day,None) for day in current_pages(now)]
+        if tomorrow_due(now,state):
+            plan.append((today+dt.timedelta(days=1),'tomorrow'))
+        for offset,key in ((2,'reconcile'),(3,'reconcile_tail')):
+            day=today-dt.timedelta(days=offset)
+            if due(key,6):
+                plan.append((day,key))
+        if due('outlook',3):
+            plan.append((outlook_date(today,state),'outlook'))
+        remaining=12
+        for local,key in plan:
             try:
                 endpoint='results' if local<source_today else 'matches'
-                if local in upcoming:pause(.6)
-                if local==outlook:
+                if key in ('tomorrow','outlook'):
+                    remaining-=1
+                    pause(.6)
+                if key:
+                    state[key]=now.isoformat()
+                if key=='outlook':
                     state['outlook:'+local.isoformat()]=now.isoformat()
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
                 batch=list(listing(page,local,now))
@@ -661,7 +684,8 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                 print('::warning::Listing kept',local,type(exc).__name__)
                 if isinstance(exc,PermissionError):
                     break
-        remaining=12-len(upcoming)
+        for day in missing_pages(now,state):
+            print('::warning::Unverified priority tennis page',day,'CET. Keeping prior evidence.')
         for day, fresh in sorted(groups.items(),reverse=True):
             path=BASE+day+'.json.gz'
             old=load(read,path)
@@ -702,6 +726,19 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                 staged[path]=packed(dict(date=day,provider='TennisExplorer.net',checkedAt=now.isoformat(),
                                          matches=list(records.values()),venues=venues,
                                          accepted=accepted,retained=len(records)-accepted))
+    # One new publication at a time, with a separate backoff for each draw.
+    for draw in ('singles','doubles'):
+        path=BASE+week+'-men-'+draw+'.json.gz'
+        if load(read,path) or not attempt(draw,24):
+            continue
+        try:
+            bios=load(read,'dist/ranking-bios.json.gz')
+            doc=publication(week,draw,now,bios,request,pause)
+            staged[path]=packed(doc)
+            print('TennisExplorer.net',draw,week,len(doc['players']),'verified players')
+            break
+        except errors as exc:
+            print('::warning::Ranking kept',draw,type(exc).__name__)
     collect_profiles = attempt('profiles',1)
     if collect_profiles or audit_profiles:
         try:
@@ -709,6 +746,13 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                              audit=audit_profiles,collect=collect_profiles)
         except errors as exc:
             print('::warning::Profiles kept',type(exc).__name__)
+    if collecting:
+        for offset in (0,1):
+            day=(today+dt.timedelta(days=offset)).isoformat()
+            path=BASE+day+'.json.gz'
+            doc=json.loads(gzip.decompress(staged[path])) if path in staged else load(read,path)
+            print('Tennis Daily Bangkok',day,'accepted',doc.get('accepted',0) if path in staged else 0,
+                  'stored',len(doc.get('matches',[])),'last board',doc.get('checkedAt','unknown'))
     if staged or state!=load(read,STATE):
         staged[STATE]=json.dumps({k:v for k,v in state.items() if (now-dt.datetime.fromisoformat(v)).days<21},
                                  sort_keys=True).encode()

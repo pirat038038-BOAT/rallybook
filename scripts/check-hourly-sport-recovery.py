@@ -587,7 +587,7 @@ def test_tennis_writer_serialization():
         header, jobs = text.split('\njobs:\n', 1)
         # Independent run queues keep a new trigger from replacing the other
         # workflow's pending writer. A run must never wait on its own lock.
-        outer = re.search(r'^concurrency:\n  group: (\S+)\n  cancel-in-progress: false$', header, re.M)
+        outer = re.search(r'^concurrency:\n  group: (\S+|tennis-net-daily-\$\{\{[^\n]+\}\})\n  cancel-in-progress: false$', header, re.M)
         assert outer and outer[1] != 'tennis-net-source' and outer[1] not in outer_groups, workflow
         outer_groups.add(outer[1])
         block = re.split(r'^  [\w-]+:\s*$', jobs.split('  ' + job + ':\n', 1)[1], maxsplit=1, flags=re.M)[0]
@@ -598,3 +598,75 @@ def test_tennis_writer_serialization():
 
 
 test_tennis_writer_serialization()
+
+
+def test_daily_volleyball():
+    cal = MODULE['VB_CALENDAR']
+    today = now.date()
+    days = [today + dt.timedelta(days=n) for n in range(-2, 3)]
+    feeds = [('volleyball/mens-college-volleyball','M'), ('volleyball/womens-college-volleyball','F')]
+    jobs = []
+    week = cal['window'](jobs, feeds, days, today, {}, now)
+    assert week == [today + dt.timedelta(days=n) for n in range(-2, 8)]
+    assert len(jobs)==15 and all(job[0] in ('espn','scores24') and job[1]=='volleyball' for job in jobs)
+    previous = {'dates': {str(d):{'checkedAt':observed,'calendarComplete':True} for d in week}}
+    jobs = []
+    assert cal['window'](jobs, feeds, days, today, previous, now)==days and not jobs
+    next_day = today + dt.timedelta(days=1)
+    cal['window'](jobs, feeds, [d+dt.timedelta(days=1) for d in days], next_day, previous, now+dt.timedelta(days=1))
+    assert len(jobs)==15
+
+    # A 17:00 UTC fixture belongs to the next day in Bangkok.
+    local = str(week[-1])
+    src = str(week[-2])
+    row = dict(game('scores24-volleyball-77',local,observed),provider='Scores24',
+               source='https://scores24.live/en/volleyball/m-77', start=src+'T17:00:00Z',discipline='teams')
+    def board(d,fixtures):
+        r = dict(provider='Scores24', date=d, source='https://scores24.live/en/volleyball/'+d,
+                 status='ok', matches=len(fixtures))
+        cal['capture'](fixtures,r,observed)
+        return r
+    reports = cal['local_reports']([board(src,[row]),board(local,[])],week,observed)
+    assert [r['accepted'] for r in reports]==[0,1]
+    assert cal['proven'](row,reports,observed)
+    assert not cal['proven'](dict(row,aId='different'),reports,observed)
+    assert not cal['proven'](dict(row,checkedAt=previous['dates'][local]['checkedAt']+'x'),reports,observed)
+    history = dict(sport='volleyball', matches=[],lookup={})
+    prior = dict(sport='volleyball',date=local,matches=[])
+    new = dict(prior,matches=[row],attemptedAt=observed,connectionStatus='partial')
+    meta = dict(lastAttemptAt=observed,dates={local:dict(checkedAt=observed,matches=1)},sources=reports)
+    doc,entry,details,public,outcome=MODULE['merge_day']('volleyball',local,now,prior,new,meta,history)
+    assert outcome['added']==1 and doc['matches']==[row] and details['lookup'][row['id']]==row['id']
+    assert not any('vbEvents' in r for r in public)
+    assert not entry['calendarComplete']
+    assert doc['providerCounts']=={'Scores24':1}
+
+    def reject(candidate, idx):
+        try:
+            MODULE['merge_day']('volleyball',local,now,prior,candidate,idx,history)
+        except ValueError:
+            return
+        raise AssertionError('Rejected source evidence was published')
+    reject(dict(new,matches=[dict(row,start=src+'T16:59:59Z')]),meta)
+    reject(new,dict(meta,lastAttemptAt='2026-12-12T01:00:00Z'))
+    reject(new,dict(meta,sources=[dict(r,boardSources={src:'https://scores24.live/en/football/'+src}) for r in reports]))
+    empty = dict(new,matches=[])
+    empty_meta = dict(meta,dates={local:dict(checkedAt=observed,matches=0)},
+                      sources=[dict(provider='ESPN',source='https://site.api.espn.com/scoreboard',status='ok',
+                                    boardStatus='ok',date=local,accepted=0,checkedAt=observed,calendarAt=observed)])
+    reject(empty,empty_meta)
+    empty_meta['sources'] = cal['local_reports']([board(local,[])],week,observed)
+    zero=MODULE['merge_day']('volleyball',local,now,prior,empty,empty_meta,history)
+    assert zero[4]['state']=='source_returned_zero' and zero[0]['connectionStatus']=='partial'
+    expired = dict(row,provider='Betapilive')
+    beta = dict(provider='Betapilive',status='partial',date=local,
+                pageProofs=[dict(checkedAt=observed,retainedObservation=True)])
+    cal['capture']([expired],beta,observed)
+    assert not beta['vbEvents']
+    final = dict(row,status='completed',score=['3','1'],winner=1)
+    assert cal['prior_final'](final,row,row,details)
+    assert not cal['prior_final'](final,row,dict(row,bId='another'),details)
+    print('PASS: daily volleyball window, midnight, source receipts, empty boards and prior finals')
+
+
+test_daily_volleyball()

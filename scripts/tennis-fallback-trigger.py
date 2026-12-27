@@ -9,6 +9,7 @@ TRIGGERS = {
     'Rallybook hourly five-sport data refresh',
     'Tennis Daily public hourly freshness monitor',
     'Tennis Daily coverage watchdog',
+    'TennisExplorer.net daily refresh',
 }
 
 

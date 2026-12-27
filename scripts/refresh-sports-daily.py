@@ -13,7 +13,7 @@ BWF_IMPORT=runpy.run_path(str(ROOT/'scripts/badminton-order-of-play.py'))
 BADMINTON_RECEIPTS=runpy.run_path(str(ROOT/'scripts/badminton-daily-sources.py'))
 SPORTSAPI=runpy.run_path(str(ROOT/'scripts/badminton-sportsapi.py'))
 BADMINTONAPI=runpy.run_path(str(ROOT/'scripts/badminton-yesterday-results.py'))
-VOLLEYBALL_WINDOW=runpy.run_path(str(ROOT/'scripts/volleyball-daily-window.py'))
+VB_CALENDAR=runpy.run_path(str(ROOT/'scripts/volleyball-calendar.py'))
 VOLLEYBALL_RETAIN=runpy.run_path(str(ROOT/'scripts/volleyball-result-retention.py'))
 VOLLEYBALL_DAILY_RECOVERY=runpy.run_path(str(ROOT/'scripts/volleyball_daily_recovery_v411.py'))
 BADMINTON_CATEGORY_TRANSITION=runpy.run_path(str(ROOT/'scripts/badminton-category-transition.py'))
@@ -1525,7 +1525,7 @@ def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,targe
  except (TypeError,ValueError,KeyError,AttributeError,OSError,OverflowError):return False
  sport,games,report=fetch(queue[0])
  if sport!=target or report.get('provider')!='Betapilive' or report.get('date')!=str(today):return False
- if sport=='volleyball':VOLLEYBALL_WINDOW['observations'](games,report,checked)
+ if sport=='volleyball':VB_CALENDAR['capture'](games,report,checked)
  reports[i]=dict(report,resumedAfter=until.isoformat())
  if report.get('status') in ('ok','partial'):rows.extend(games)
  return True
@@ -1583,7 +1583,7 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
  for i in range(len(remaining)):
   yield football_futures[i].result() if i in football_futures else next(later)
 
-def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball_ahead=0):
+def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  now=dt.datetime.now(TZ);today=dt.date.fromisoformat(center) if center else now.date();checked=now.isoformat();deadline=time.monotonic()+seconds;days=[today+dt.timedelta(days=i) for i in range(-back,ahead+1)];context_state=CONTEXT['read_state']();state=read(OUT/'index.json') if (OUT/'index.json').exists() else {'sports':{}};jobs=[];results={k:[] for k in FEEDS};reports={k:[] for k in FEEDS}
  # Interleave providers and dates, giving today's/tomorrow's coverage first priority.
  source_days=priority_board_days(days,today)
@@ -1622,7 +1622,10 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
  jobs=basketball_beta_history_priority(jobs,today,OUT/'basketball',now,basketball_beta_prior)
  for date,hint in basketball_beta_prior.items():beta_prior[('basketball',date)]=hint
  basketball_days=BASKETBALL_WINDOW['extend_jobs'](jobs,FEEDS['basketball'],days,today,basketball_ahead)
- volleyball_days=VOLLEYBALL_WINDOW['extend_jobs'](jobs,FEEDS['volleyball'],days,today,volleyball_ahead)
+ # Keep explicit date replays and other sports within their original windows.
+ volleyball_days=days
+ if center is None and ahead==2 and back==2:
+  volleyball_days=VB_CALENDAR['window'](jobs,FEEDS['volleyball'],days,today,volleyball_old,now)
  basketball_events={}
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
@@ -1670,6 +1673,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
      report['coverageScope']='NCAA Division I requested; not all divisions or guaranteed complete'
    if sport=='football' and day and today-dt.timedelta(days=2)<=day<today:
     report['footballFinals']=football_final_proofs(rows)
+   if sport=='volleyball':VB_CALENDAR['capture'](rows,report,checked)
    if sport=='badminton':BADMINTON_RECEIPTS['record_crossings'](rows,report)
    return sport,rows,report
   except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
@@ -1709,7 +1713,6 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
    for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool,rotation=int(now.timestamp()//3600)),1):
-    if sport=='volleyball':VOLLEYBALL_WINDOW['observations'](rows,report,checked)
     if sport=='basketball' and report.get('provider')=='ESPN':
      BASKETBALL_WINDOW['observations'](rows,report)
      for row in rows:
@@ -1742,11 +1745,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
    print('Basketball verified ESPN current moneylines',prices,flush=True)
   resume_basketball_board(jobs,today,fetch,reports['basketball'],results['basketball'],
                           EXPANDED['source_state'],dt.datetime.now(TZ),deadline-time.monotonic())
- if volleyball_ahead:
+ if center is None and ahead==2 and back==2:
   resume_daily_board(jobs,today,fetch,reports['volleyball'],results['volleyball'],
-                          EXPANDED['source_state'],dt.datetime.now(TZ),deadline-time.monotonic(),
-                          target='volleyball',checked=checked)
- reports['volleyball']=VOLLEYBALL_WINDOW['local_reports'](reports['volleyball'],volleyball_days)
+                     EXPANDED['source_state'],dt.datetime.now(TZ),deadline-time.monotonic(),
+                     target='volleyball',checked=checked)
+ reports['volleyball']=VB_CALENDAR['local_reports'](reports['volleyball'],volleyball_days,checked)
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
  # Preserve the delivery failure even when the authorized local export
@@ -1803,7 +1806,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
  for sport in FEEDS:
   old=state['sports'].get(sport,{});available=dict(old.get('dates',{}));errors=[x for x in reports[sport] if x['status'] in ['failed','partial']]
   if sport=='badminton':title_level=runpy.run_path(str(ROOT/'scripts/badminton-title-level.py'))
-  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else basketball_days if sport=='basketball' else volleyball_days:
+  for day in sorted(badminton_days) if sport=='badminton' else sorted(set(days)|football_extra) if sport=='football' else basketball_days if sport=='basketball' else volleyball_days if sport=='volleyball' else days:
    path=OUT/sport/(day.isoformat()+'.json.gz');previous=read(path) if path.exists() else {'matches':[]};matches={m['id']:m for m in previous['matches']}
    for row in results[sport]:
     if row['date']!=day.isoformat():continue
@@ -1882,6 +1885,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
     if previous.get('supersededFixtures'):doc['supersededFixtures']=previous['supersededFixtures']
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])
+    doc['errors']=VB_CALENDAR['public_reports'](doc['errors'])
     if previous.get('supersededBracketSlots'):doc['supersededBracketSlots']=previous['supersededBracketSlots']
    if sport=='badminton':
     doc['categoryRecovery']=badminton_category_recovery(clean,dt.datetime.now(dt.timezone.utc))
@@ -1976,6 +1980,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
    state['sports'][sport]['upcomingEspnObservations']=football_upcoming_observations(old.get('upcomingEspnObservations'),reports[sport],today,checked)
    if football_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':football_sample_day.isoformat(),'horizonDays':120,'policy':'one_existing_espn_scoreboard_slot','missingBoardDemand':football_missing_boards.get(football_sample_day,0),'unresolvedSourceDemand':football_demand.get(football_sample_day,0)}
   if sport=='volleyball':
+   if today in volleyball_days:state['sports'][sport]['coverage']=read(OUT/'volleyball'/(str(today)+'.json.gz')).get('coverage',doc['coverage'])
    state['sports'][sport]['betaPaginationHints']=volleyball_page_hints(volleyball_beta_prior,reports[sport],today,dt.datetime.now(TZ))
    state['sports'][sport]['connectionStatus']=available.get(today.isoformat(),{}).get('connectionStatus','unavailable')
   if sport=='basketball':
@@ -2002,7 +2007,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0,volleyball
   if sport=='badminton' and badminton_sample_day is not None:state['sports'][sport]['rotatingUpcomingBoard']={'date':badminton_sample_day.isoformat(),'horizonDays':14,'nearHorizonDays':7,'minimumDistantAttemptIntervalHours':6,'status':next((r.get('status') for r in reports[sport] if r.get('provider')=='Scores24' and r.get('date')==badminton_sample_day.isoformat()),'deferred'),'policy':'one_existing_public_board_slot'}
  state.update(updatedAt=checked,timezone='Asia/Bangkok');save(OUT/'index.json',state);print(json.dumps({s:{'matches':len({m['id'] for m in rows}),'errors':len([r for r in reports[s] if r['status']=='failed'])} for s,rows in results.items()}),flush=True)
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);p.add_argument('--basketball-ahead',type=int,choices=range(BASKETBALL_WINDOW['HORIZON']+1),default=0);p.add_argument('--volleyball-ahead',type=int,choices=range(VOLLEYBALL_WINDOW['HORIZON']+1),default=0);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--date');p.add_argument('--back',type=int,default=3);p.add_argument('--ahead',type=int,default=7);p.add_argument('--seconds',type=int,default=150);p.add_argument('--basketball-ahead',type=int,choices=range(BASKETBALL_WINDOW['HORIZON']+1),default=0);a=p.parse_args()
  with runpy.run_path(str(ROOT/'scripts/refresh-lock.py'))['exclusive']('sports-writer')as acquired:
-  if acquired:refresh(a.date,a.back,a.ahead,a.seconds,a.basketball_ahead,a.volleyball_ahead)
+  if acquired:refresh(a.date,a.back,a.ahead,a.seconds,a.basketball_ahead)
   else:print('Skipped: another sports writer is active; retained saved snapshots',flush=True)
