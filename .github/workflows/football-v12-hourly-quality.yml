@@ -12,6 +12,7 @@ on:
       - '.github/workflows/hourly-tennis-data.yml'
       - 'scripts/football-daily-90-demand.py'
       - 'scripts/*football-week*.py'
+      - 'scripts/*football-autofetch*.py'
       - 'scripts/check-football-week-view.cjs'
       - 'dist/sports-daily.js'
       - 'scripts/project-priority-daily-odds.py'
@@ -60,6 +61,9 @@ jobs:
       - run: python3 scripts/football-v11-refresh-reliability.py --self-test
       - run: python3 scripts/check-hourly-sport-recovery.py
       - run: python3 -m pip install --disable-pip-version-check lxml
+      - run: python3 scripts/check-football-autofetch-workflow.py
+      - run: python3 scripts/check-football-autofetch-source.py
+      - run: python3 scripts/check-football-autofetch.py
       - run: python3 scripts/check-football-week-standings.py
       - run: python3 scripts/check-football-week-league-source.py
       - run: python3 scripts/check-football-week-previous.py

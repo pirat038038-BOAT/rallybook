@@ -879,6 +879,29 @@ def badminton_public_cooldown_update(previous,reports,now):
    active={'reason':'http_403','deniedAt':now.isoformat(),'retryAt':(now+dt.timedelta(hours=6)).isoformat()}
  return active
 
+FOOTBALL_BOARD_LOCKS={'site.api.espn.com':threading.Lock(),'scores24.live':threading.Lock()}
+
+def football_board_fetch(host,deadline,request,*args):
+ # The Bangkok fallback and the shared refresh use one Retry-After ledger.
+ # Check inside each host's queue so a new 429 also stops pending dates.
+ with FOOTBALL_BOARD_LOCKS[host]:
+  if time.monotonic()>=deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
+  with EXPANDED['SOURCE_LOCK']:
+   until=EXPANDED['source_state']().get(host,{}).get('retryAfter',0)
+  if type(until) not in (int,float) or not math.isfinite(until):raise ValueError('Invalid football Retry-After')
+  if until>time.time():raise TimeoutError('Source frequency limit; retry after '+dt.datetime.fromtimestamp(until,TZ).isoformat())
+  try:
+   return request(*args)
+  except urllib.error.HTTPError as error:
+   if error.code!=429:raise
+   raw=error.headers.get('Retry-After') if error.headers else None
+   with EXPANDED['SOURCE_LOCK']:
+    limits=EXPANDED['source_state']()
+    record=limits.setdefault(host,{})
+    record['retryAfter']=EXPANDED['public_retry_deadline'](raw,time.time(),record.get('retryAfter',0))
+    EXPANDED['save_source_state'](limits)
+   raise TimeoutError('Source returned HTTP 429; respecting Retry-After') from None
+
 BADMINTON_SCORES_LOCK=threading.Lock()
 
 def badminton_scores24_fetch(day,checked,deadline):
@@ -1631,9 +1654,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
     else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
    elif provider=='scores24' and sport=='badminton':
     rows,report=badminton_scores24_fetch(day.isoformat(),checked,deadline)
+   elif provider=='scores24' and sport=='football':
+    rows,report=football_board_fetch('scores24.live',deadline,SCORES['fetch'],sport,day.isoformat(),checked)
    elif provider=='scores24':rows,report=SCORES['fetch'](sport,day.isoformat(),checked)
    else:
-    url=espn_scoreboard_url(feed,day);doc=get(url);events=doc.get('events')
+    url=espn_scoreboard_url(feed,day)
+    doc=football_board_fetch('site.api.espn.com',deadline,get,url) if sport=='football' else get(url)
+    events=doc.get('events')
     if not isinstance(events,list):raise ValueError('Invalid ESPN events')
     if feed in ('basketball/mens-college-basketball','basketball/womens-college-basketball'):
      rows,rejected=ncaa_scoreboard_rows(doc,feed,label,checked)

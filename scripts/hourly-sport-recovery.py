@@ -1352,6 +1352,9 @@ def push_assets(base, assets):
         paths = list(assets)
         git('merge-base', '--is-ancestor', base, tip)
         dependencies = ['dist/daily/index.json']
+        if 'data/football-auto-state.json' in assets:
+            dependencies.extend(['dist/' + INDEX, 'dist/sports-daily/football', BACKOFF, PREVIOUS_FILE,
+                                 f'dist/{FOOTBALL_ARCHIVE}/history.json.gz', f'dist/{FOOTBALL_ARCHIVE}/form'])
         if 'data/badminton-auto-state.json' in assets:
             dependencies.extend(['dist/sports-daily/index.json', 'dist/sports-daily/badminton',
                                  'dist/sports-detail/badminton/history.json.gz', BACKOFF,
