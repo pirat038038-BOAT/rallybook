@@ -112,7 +112,10 @@
     }
     $('all-games').hidden=false;
     const base=centers.has(sport)?centers.get(sport)+'&day='+date:'';
-    $('all-games').href=base||(sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date);
+    // Keep direct links to individual games dated. A live today's board
+    // follows the next Bangkok day until a date is explicitly selected.
+    const dailyLink=base&&day.dataset.followToday==='true'?centers.get(sport):base;
+    $('all-games').href=dailyLink||(sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date);
     $('sport-center').href=base?base+'#overview':'sport-center.html?sport='+sport+'&date='+date;
     status('กำลังโหลดรายการแข่งขัน');
     try {
@@ -224,19 +227,13 @@
     day.value=gamesDay.value;
     day.dispatchEvent(new Event('change',{bubbles:true}));
   });
-  day.addEventListener('change',()=>{gamesDay.value=day.value;refresh();});
+  function syncDay(){gamesDay.value=day.value;refresh();}
+  day.addEventListener('change',syncDay);
+  day.addEventListener('rb-daily-refresh',syncDay);
   $('games-reload').addEventListener('click',()=>{
-    if(centers.has(selected)){
-      window.rbArchive?.invalidate();
-      window.hourly?.invalidate();
-    }
+    if(centers.has(selected))window.RallybookHomeGames.invalidate();
     refresh();
   });
-  function resetDay(){
-    if(!document.hidden && day.value!==gamesDay.value){gamesDay.value=day.value;refresh();}
-  }
-  document.addEventListener('visibilitychange',resetDay);
-  setInterval(()=>{if(!document.hidden){gamesDay.value=day.value;refresh();}},600000);
   select(selected,false);
   // Bookmarks for the old research block now open the dedicated page.
   function followResearchBookmark(){

@@ -183,6 +183,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - run: node scripts/check-sports-dashboard.cjs
+      - run: node scripts/check-home-rollover.cjs
       - run: node scripts/check-sports-quality.cjs
       - run: node scripts/check-rank-history-charts.cjs
       - run: node scripts/check-ranking-health.cjs

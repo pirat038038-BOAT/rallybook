@@ -12,8 +12,10 @@ const primaryIcons={FB:'football',BB:'basketball',VB:'volleyball',BV:'beachvolle
 const ball=s=>`<svg class="rb-icon" viewBox="0 0 32 32" aria-hidden="true"><use href="/center/sport-icons.svg#${primaryIcons[s]}"/></svg>`
 const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'เยอรมนี',Spain:'สเปน',France:'ฝรั่งเศส',USA:'สหรัฐฯ','United States':'สหรัฐฯ',Thailand:'ไทย','Multi-country':'นานาชาติ',Australia:'ออสเตรเลีย',Japan:'ญี่ปุ่น',Brazil:'บราซิล'}
 const initial=new URLSearchParams(location.search)
-let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
-if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))day=now()
+let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB'
+const requestedDay=initial.get('day')
+const pinnedDay=/^(?:19|20)\d\d-\d\d-\d\d$/.test(requestedDay)&&Number.isFinite(Date.parse(requestedDay))&&shift(requestedDay,0)===requestedDay
+let followToday=!pinnedDay&&!initial.get('game'),day=pinnedDay?requestedDay:now()
 const sourceCredits=$('#sourceCredits')
 if(sourceCredits&&sport==='AF')sourceCredits.innerHTML='<a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · แปลงเป็นเวลาไทยและราคาทศนิยม · ราคาย้อนหลังที่ไม่มีเวลาบันทึกจะแสดงโดยไม่ระบุเวลา'
 if(sourceCredits&&sport==='BV')sourceCredits.innerHTML='ผลเก่าบางรายการจาก <a href="https://en.wikipedia.org/wiki/Beach_volleyball_at_the_Commonwealth_Games">Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบรายชื่อและแปลงเวลาไทย'
@@ -45,7 +47,8 @@ $('#q').value=initial.get('q')||''
 let filter=Math.max(0,dailyStatus.indexOf(initial.get('status'))),rows=[],leagues={},serial=0,pending=initial.get('game'),modal=$('dialog'),timer
 const classify=m=>m.ft?3:m.live?1:m.sourceStatus==='postponed'?5:m.sourceStatus==='cancelled'?6:m.sourceStatus==='unconfirmed'?7:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 function link(id,d=day){
- const params=new URLSearchParams({sport,day:d})
+ const params=new URLSearchParams({sport})
+ if(id||!followToday)params.set('day',d)
  if(id)params.set('game',id)
  else{
   if($('#q').value.trim())params.set('q',$('#q').value.trim())
@@ -126,6 +129,12 @@ function showGame(m,l){
  window.rbMatch.open(m,l)
 }
 async function load(refresh=false){
+ if(followToday&&day!==now()&&!modal.open){
+  day=now()
+  refresh=false
+  rbArchive.invalidate()
+  window.hourly?.invalidate()
+ }
  const v=++serial
  if(!refresh){controls();$('#board').innerHTML='<div class="empty">กำลังโหลดคะแนน…</div>';$('#summary').innerHTML='';$('#count').textContent=''}
  $('#sync').textContent='กำลังตรวจข้อมูล…'
@@ -186,9 +195,14 @@ document.addEventListener('click',e=>{
  else if(b.id==='today')day=now()
  else if(['prev','next'].includes(b.id))day=shift(day,b.id==='prev'?-7:7)
  else return
+ followToday=b.id==='today'
  filter=0;$('#q').value='';load()
 })
-$('#date').onchange=e=>{if(e.target.value){day=e.target.value;filter=0;load()}}
+$('#date').onchange=e=>{if(e.target.value){followToday=false;day=e.target.value;filter=0;load()}}
 $('#q').oninput=applyDailyFilters
-setInterval(()=>{if(!location.hash&&!document.hidden&&day===now())load(true)},60000)
+function refreshDay(){
+ if(!location.hash&&!document.hidden&&(day===now()||followToday&&!modal.open))load(true)
+}
+setInterval(refreshDay,60000)
+document.addEventListener('visibilitychange',refreshDay)
 if(location.hash)controls();else load()

@@ -41,6 +41,7 @@ on:
       - "scripts/check-monitor-charts.cjs"
       - "scripts/build-odds-history.py"
       - "scripts/run-github-refresh.py"
+      - "scripts/volleyball-daily-window.py"
       - "scripts/basketball-daily-window.py"
       - "scripts/basketball-scoreboard-records.py"
       - "scripts/basketball-previous-season.py"
@@ -127,6 +128,8 @@ on:
   schedule:
     # Tennis has its own schedule. Avoid using the retired cache as a retry trigger.
     - cron: "17 * * * *"
+    # After Bangkok midnight, subject to the same cadence and provider limits.
+    - cron: "4 17 * * *"
   workflow_run:
     workflows: ["Football standings public watchdog"]
     types: [completed]
@@ -380,7 +383,7 @@ jobs:
           set -euo pipefail
           echo "legacy_tennis_retired=true" >> "$GITHUB_OUTPUT"
           echo "::notice::TennisExplorer is archive-only. LiveTennisAPI publishes current tennis fixtures and verified scores separately."
-          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --basketball-ahead 7 --seconds 80
+          python scripts/refresh-sports-daily.py --back 2 --ahead 2 --basketball-ahead 7 --volleyball-ahead 7 --seconds 80
       - name: Validate saved source evidence for publication-only retry
         if: ${{ needs.schedule_gate.outputs.scope == 'publish_only' }}
         env:
@@ -491,6 +494,8 @@ jobs:
         run: |
           git config user.name "rallybook-hourly-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/check-volleyball-daily-window.py
+          python scripts/check-daily-fixture-window.py
           python scripts/check-hourly-sport-recovery.py
           python scripts/check-basketball-daily-window.py
           python scripts/check-basketball-scoreboard-records.py

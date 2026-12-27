@@ -88,7 +88,11 @@ function historicalRankCombined(items){
 if(typeof module!=='undefined'&&module.exports){module.exports={withCatalogDays,withLiveTennis,rows,totals,validDay,trend,compareSports,historicalRankSummary,historicalRankCombined};return}
 const panel=document.getElementById('home-dashboard');if(!panel)return;
 const q=s=>panel.querySelector(s),date=q('input'),refresh=q('button'),status=q('[role=status]'),body=q('tbody'),metrics=q('.home-metrics'),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const query=new URLSearchParams(location.search);date.value=validDay(query.get('date'))?query.get('date'):validDay(query.get('day'))?query.get('day'):today();let feeds={},loaded=false,epoch=0;
+const query=new URLSearchParams(location.search);
+const initialDay=[query.get('date'),query.get('day')].find(validDay);
+date.value=initialDay||today();
+let feeds={},loaded=false,epoch=0,followToday=!initialDay,rolling=false,releaseId='',timer;
+date.dataset.followToday=String(followToday);
 const fmt=v=>v===null?'—':v.toLocaleString('th-TH'),labels={planned:'ยังไม่เชื่อมฐานข้อมูล',error:'โหลดดัชนีไม่สำเร็จ',unavailable:'แหล่งข้อมูลไม่พร้อม',missing:'ยังไม่มีรายการในคลังวันนี้',invalid:'จำนวนไม่ยืนยัน',partial:'ข้อมูลบางส่วน',zero:'ดัชนีรายงาน 0',available:'มีข้อมูล'};
 function el(tag,value){const n=document.createElement(tag);n.textContent=value;return n}
 const sportLink=(id,d,tab='overview')=>{
@@ -129,7 +133,7 @@ async function draw(){
  const league=document.querySelector('#main-sports [data-league="'+r.id+'"]');
  if(league||secondary[r.id]||r.id==="badminton"||r.id==="tennis"){
   const quick=el('a',r.name+' →');
-  quick.href=sportLink(r.id,date.value,'');
+  quick.href=followToday&&centers[r.id]?'sports-center.html?sport='+centers[r.id]:sportLink(r.id,date.value,'');
   quick.className='league-row-link';
   quick.insertAdjacentHTML('afterbegin',`<svg class="rb-icon" aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#${r.id}"/></svg>`);
   quick.setAttribute('aria-label','เปิด'+r.name+' ดูผลและโปรแกรม');
@@ -270,16 +274,64 @@ function mountHistoricalRankQuality(){
   message.textContent='โหลด '+(total?.loaded??0)+'/3 กีฬา · '+(total?.day?'วันที่บันทึกตรงกัน '+total.day:'วันที่บันทึกอาจต่างกันหรือไม่ทราบ')+(items.some(x=>x.error)?' · มีรายงานที่โหลดไม่ได้':'');
  }finally{button.disabled=false}};
 }
-async function load(){const n=++epoch;refresh.disabled=true;status.textContent='กำลังโหลดดัชนี 4 ชุด…';const result=await Promise.allSettled(Object.entries({...paths,release:"release-status.json"}).map(async([key,path])=>{const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(key==='release')return [key,data];const obj=key==='tennis'?data?.dates:data?.sports;if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid index');return [key,data]}));if(n!==epoch)return;feeds=Object.fromEntries(result.filter(r=>r.status==='fulfilled').map(r=>r.value));const release=feeds.release;delete feeds.release;const loadedCount=Object.keys(feeds).length;
- if(feeds.supplement)feeds.extra={...feeds.extra,sports:{...feeds.extra?.sports,...feeds.supplement.sports}};
- feeds.tennis=withLiveTennis(feeds.tennis,release);loaded=true;refresh.disabled=false;status.textContent='โหลดดัชนี '+loadedCount+'/4 ชุด · ตรวจเมื่อ '+new Date().toLocaleString('th-TH',{timeZone:'Asia/Bangkok'});draw()}
-date.addEventListener('change',()=>{if(!validDay(date.value))return;const u=new URL(location.href);u.searchParams.set('date',date.value);u.searchParams.delete('day');history.replaceState(null,'',u);draw()});refresh.onclick=load;
-function refreshVisible(){
- if(document.hidden||refresh.disabled)return;
- if(!new URLSearchParams(location.search).has('date')&&!query.has('day'))date.value=today();
- load();
+// Use a single clock for the dashboard and the selected sport. A new release
+// can add fixtures to an already cached month, even on the same Bangkok day.
+function schedule(){
+ clearTimeout(timer);
+ if(document.hidden)return;
+ const midnight=Date.parse(today()+'T00:00:00+07:00')+86400000;
+ const delay=followToday?Math.min(600000,Math.max(100,midnight-Date.now()+50)):600000;
+ timer=setTimeout(refreshVisible,delay);
 }
-setInterval(refreshVisible,10*60*1000);
+async function load(manual=false){
+ const n=++epoch;
+ refresh.disabled=true;
+ status.textContent='กำลังโหลดดัชนี 4 ชุด…';
+ const result=await Promise.allSettled(Object.entries({...paths,release:'release-status.json'}).map(async([key,path])=>{
+  const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const data=await r.json();
+  if(key==='release')return [key,data];
+  const obj=key==='tennis'?data?.dates:data?.sports;
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('invalid index');
+  return [key,data];
+ }));
+ if(n!==epoch)return;
+ feeds=Object.fromEntries(result.filter(r=>r.status==='fulfilled').map(r=>r.value));
+ const release=feeds.release;delete feeds.release;
+ const loadedCount=Object.keys(feeds).length;
+ if(feeds.supplement)feeds.extra={...feeds.extra,sports:{...feeds.extra?.sports,...feeds.supplement.sports}};
+ feeds.tennis=withLiveTennis(feeds.tennis,release);
+ const day=today(),rollover=followToday&&date.value!==day;
+ const previous=loaded,next=release?.commit||'';
+ if(manual||rollover||previous&&(!next||next!==releaseId))window.RallybookHomeGames?.invalidate?.();
+ releaseId=next;loaded=true;refresh.disabled=false;
+ status.textContent='โหลดดัชนี '+loadedCount+'/4 ชุด · ตรวจเมื่อ '+new Date().toLocaleString('th-TH',{timeZone:'Asia/Bangkok'});
+ if(rollover){
+  // Trigger the existing date change handlers, including detail resets, without
+  // pinning the new date in the URL. User changes still pin the selected day.
+  date.value=day;rolling=true;
+  try{date.dispatchEvent(new Event('change',{bubbles:true}))}finally{rolling=false}
+ }else{
+  draw();
+  if(previous)date.dispatchEvent(new Event('rb-daily-refresh'));
+ }
+ schedule();
+}
+date.addEventListener('change',()=>{
+ if(!validDay(date.value))return;
+ if(!rolling){
+  followToday=false;date.dataset.followToday='false';
+  const u=new URL(location.href);u.searchParams.set('date',date.value);u.searchParams.delete('day');
+  history.replaceState(null,'',u);
+ }
+ draw();
+});
+refresh.onclick=()=>load(true);
+function refreshVisible(){
+ clearTimeout(timer);
+ if(!document.hidden&&!refresh.disabled)load();
+}
 document.addEventListener('visibilitychange',refreshVisible);
 mountQuality();mountHistoricalRankQuality();load();
 })();
