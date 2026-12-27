@@ -60,23 +60,25 @@ jobs:
               print('Public response',response[-3:],len(response))
               assert response[-3:]==b'200'
               return response[:-3]
-          import re,time
-          doc=html.fromstring(public('/matches/?type=all&year=2026&month=12&day=27'))
-          for s in doc.xpath('//*[@id="search-but-plr"]'):
-              print('Search element',s.get('href'),s.get('onclick'))
-              print('Search element',s.getparent().text_content().strip()[:180])
-              for n in s.xpath('../..//input | ../..//form'):
-                  print('Search element',n.tag,n.get('name'),n.get('id'),n.get('method'),n.get('action'))
-          for s in doc.xpath('//form'):print('Search element',s.get('action'),s.get('method'))
-          script=next(x.get('src') for x in doc.xpath('//script[@src]') if x.get('src').startswith('/res/main.js.php'))
-          time.sleep(1)
-          source=public(script).decode('utf8','replace')
-          seen=set()
-          for m in re.finditer(r'search(?:-but-plr|-text-plr|-results|Init|\\?/|\.php|\.html|[A-Za-z]*Player|\?|-player)|/search',source,re.I):
-              context=source[max(m.start()-75,0):m.end()+120].replace('\n',' ')
-              if context not in seen:print('Search script',context)
-              seen.add(context)
-              if len(seen)>=26:break
+          import json,re,time
+          from urllib.parse import urlencode
+          def lookup(label):
+              raw=public('/res/ajax/search.php?'+urlencode(dict(s=label,t='p',all=1)))
+              results=json.loads(raw.decode('utf8').lstrip('\ufeff'))
+              links=results.get('links',[])
+              print('Query response',label,list(results)[:6],len(links))
+              for x in links[:4]:
+                  print('Found player',x.get('name'),x.get('url'),x.get('sex'),x.get('type'))
+              time.sleep(1)
+              return links
+          for label in ['Rishita Sunita Yadav','Rhea Arora','Saily Prashantkumar Thakkar','Akansha Ghosh','Amodini Naik']:
+              links=lookup(label)
+              if not links and label in ('Rishita Sunita Yadav','Rhea Arora'):
+                  lookup(label.split()[-1]+' '+label.rsplit(' ',1)[0])
+              elif label=='Rhea Arora' and len(links)==1 and re.fullmatch('[a-z0-9-]+',links[0]['url']):
+                  doc=html.fromstring(public('/player/'+links[0]['url']+'/'))
+                  print('Verified link',doc.xpath('string(//table[contains(@class,"plDetail")]//h3)')[:80])
+                  time.sleep(1)
           PY
       - run: python scripts/check-tennis-links.py
       - run: node scripts/check-tennis-profile-origin.cjs
