@@ -1,10 +1,14 @@
-"""Public chess broadcasts, UEFA futsal schedules and Snooker.org match pages.
+"""Public chess broadcasts and archives, UEFA and Polish futsal, Snooker.org.
 
 The three collectors contact separate providers. Archive rows are never dropped
 on a timeout, partial response, unavailable source, or changed participant IDs.
 """
 import argparse
 from collections import Counter
+import hashlib
+from io import BytesIO
+from zipfile import ZipFile, BadZipFile
+from zoneinfo import ZoneInfo
 from datetime import datetime, timedelta, timezone, date
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -24,7 +28,9 @@ OUT = ROOT/'dist/center-feeds'
 BKK = timezone(timedelta(hours=7))
 UTC = timezone.utc
 HOST = {'futsal':'match.uefa.com', 'snooker':'www.snooker.org', 'chess':'lichess.org'}
-MAX_BYTES = 12_000_000
+HOST.update(fideTimes='worldrapidandblitz.fide.com',fideResults='results.fide.com')
+HOST.update(twic='theweekinchess.com',poland='www.futsalekstraklasa.pl')
+MAX_BYTES = 10_000_000
 
 
 def now():
@@ -161,10 +167,12 @@ def key(value):
             'alicarter':'allistercarter','ishpreetsinghchadha':'ishpreetchadha',
             'liuyang':'yangliu','jamieclarke':'jamierhysclarke',
             'michalszubarczyk':'michalszubarcyzk',
-            'uefafutsalchampionsleague':'uefachampionsleague'}.get(text, text)
+            'ukchampionshipqual':'ukchampionship','uefafutsalchampionsleague':'uefachampionsleague'}.get(text, text)
 
 
 def match_key(m):
+    if m['competition'].startswith(FIDE_RAPID) and m.get('aId') and m.get('bId'):
+        return m['competition'],m.get('round'),m['aId'],m['bId']
     return (key(m['competition']), *sorted((key(m['a']), key(m['b']))))
 
 
@@ -174,6 +182,11 @@ def merge(rows, fresh, index, initial=False):
     if old and (old['provider']!=fresh['provider'] or
                 (old['a'],old['b']) != (fresh['a'],fresh['b'])):
         return
+    if not old and fresh['provider']=='Lichess' and fresh['competition'].startswith(FIDE_RAPID):
+        # A second relay may use a different board URL and player spelling.
+        # Keep the organizer's row instead of inserting another pairing.
+        if not fresh.get('aId') or not fresh.get('bId') or index.get(match_key(fresh)):
+            return
     if not old and fresh['provider'] != 'Lichess':
         candidates = [rows[i] for i in index.get(match_key(fresh), ())
                       if (rows[i]['provider']=='Scores24' or rows[i].get('sourceId')==uid) and
@@ -207,6 +220,9 @@ def merge(rows, fresh, index, initial=False):
             fresh.update(start=old['start'],date=old['date'])
         if old.get('periods') and not fresh.get('periods'):
             fresh['periods']=old['periods']
+        for k in ('quotes','lineups','substitutes','lineupsSource','lineupsCheckedAt','lineupsTried'):
+            if k in old:
+                fresh[k]=old[k]
     rows[uid] = fresh
     index.setdefault(match_key(fresh),set()).add(uid)
 
@@ -215,7 +231,7 @@ def translated(obj, field='name'):
     return tidy((obj or {}).get('translations',{}).get(field,{}).get('EN'))
 
 
-COMPETITIONS = {'5':('FEURO','futsaleuro'), '27':('UFCL','uefafutsalchampionsleague'),
+COMPETITIONS = {'38':('FFWC','futsalworldcup'), '5':('FEURO','futsaleuro'), '27':('UFCL','uefafutsalchampionsleague'),
                 '2017':('WFEURO','womensfutsaleuro'), '2018':('FU19','futsalunder19')}
 
 
@@ -248,23 +264,30 @@ def uefa_row(m, cid, season, checked):
     stadium = m.get('stadium') or {}
     return dict(id='uefa-futsal-'+str(m['id']),provider='UEFA',
                 source='https://www.uefa.com/'+league+'/match/'+str(m['id'])+'/',
-                checkedAt=iso(checked),competition=translated(comp),country='Europe',
+                checkedAt=iso(checked),competition=('FIFA World Cup Qualification, UEFA' if cid=='38' and
+                  m.get('competitionPhase')=='QUALIFYING' else translated(comp)),
+                country='World' if cid=='38' and m.get('competitionPhase')!='QUALIFYING' else 'Europe',
                 season=str(season),gender='Women' if cid=='2017' else 'Men',
                 date=dt,start=iso(start) if start else None,
                 a=a['internationalName'],b=b['internationalName'],aId=str(a['id']),bId=str(b['id']),
                 score=score,winner=w,status=status,round=translated(m.get('round')),
-                venue=translated(stadium),homeAwayVerified=True)
+                venue=translated(stadium),homeAwayVerified=True,
+                stage=m.get('competitionPhase'),lineupAvailable=m.get('lineupStatus') in ('AVAILABLE','TACTICAL_AVAILABLE'))
 
 
 def futsal(reader, backfill):
     year=now().year
     cycle=2026+4*((year-2026+3)//4)
     youth=year+int(year%2==0)
-    years=[('27',year+1),('2018',youth),('2017',youth),('5',cycle)]
+    years=[('38',cycle+2),('27',year+1),('2018',youth),('2017',youth),('5',cycle)]
     if now().month<=6 and not backfill:
         years.insert(0,('27',year))
     if backfill:
-        years += [('27',year),('2018',youth-2),('27',year-1)]
+        years += [('27',y) for y in range(year,year-8,-1)]
+        years += [('5',y) for y in [2022,2018,2016,2014,2012]]
+        years += [('38',y) for y in [2024,2021,2016]]
+        years += [('2018',y) for y in [2025,2023,2022,2019]]
+        years += [('2017',y) for y in [2023,2022,2019]]
     for cid,sy in years:
         for offset in range(0,400 if backfill else 100,100):
             raw=reader.get(f'https://match.uefa.com/v5/matches?competitionId={cid}&seasonYear={sy}&limit=100&offset={offset}')
@@ -285,6 +308,109 @@ def futsal(reader, backfill):
                 break
 
 
+
+def squad(raw, row):
+    """Only attach the official field and bench when both sides and IDs match."""
+    match = json.loads(raw)
+    if (str(match.get('matchId')) != row['id'].split('-')[-1] or
+            match.get('lineupStatus') not in ('AVAILABLE','TACTICAL_AVAILABLE')):
+        return
+    field,bench=[],[]
+    ids=set()
+    for side,identity in [('homeTeam','aId'),('awayTeam','bId')]:
+        team=match[side]
+        if str(team['team']['id'])!=row[identity] or len(team['field'])!=5:
+            return
+        for key,dest in [('field',field),('bench',bench)]:
+            names=[]
+            for entry in team.get(key,[]):
+                person=entry['player']
+                uid=str(person['id'])
+                name=tidy(person.get('internationalName'))
+                if not uid.isdigit() or uid in ids or not valid_name(name):
+                    return
+                ids.add(uid)
+                names.append(name)
+            dest.append(names)
+    return field,bench
+
+
+def enrich_uefa(reader, rows, backfill):
+    candidates={}
+    for r in rows.values():
+        if (r['provider']=='UEFA' and r['status']=='completed' and
+                r.get('lineupAvailable') and not r.get('lineups') and
+                (not r.get('lineupsTried') or now()-instant(r['lineupsTried'])>timedelta(days=14))):
+            candidates.setdefault(r['competition'],[]).append(r)
+    for group in candidates.values():
+        group.sort(key=lambda r:(r['date'][:4],r.get('round')=='Final',r['date']),reverse=True)
+    # A small round-robin budget prevents a single large competition dominating.
+    plan=[v[i] for i in range(32) for v in candidates.values() if i<len(v)]
+    updated=0
+    for r in plan[:78 if backfill else 4]:
+        if not reader.allowed():
+            break
+        url='https://match.uefa.com/v5/matches/'+r['id'].split('-')[-1]+'/lineups'
+        raw=reader.get(url)
+        if not raw:
+            continue
+        r['lineupsTried']=iso(now())
+        try:
+            roster=squad(raw,r)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if roster:
+            r.update(lineups=roster[0],substitutes=roster[1],lineupsSource=url,
+                     lineupsCheckedAt=r.pop('lineupsTried'))
+            updated+=1
+    print('UEFA starting fives confirmed',updated,flush=True)
+    return updated
+
+
+POLISH_URL='https://www.futsalekstraklasa.pl/terminarz'
+POLISH_NAMES={
+    'azs-us-katowice':'Katowice','bsf-abj-bochnia':'Bsf Bochnia','enea-red-dragons-pniewy':'Red Dragons Pniewy',
+    'fc-reiter-torun':'Fc  Torun','futsal-swiecie':'Futsal Swiecie','gi-malepszy-leszno':'Malepszy Leszno',
+    'jaxan-slask-wroclaw':'Wks Slask Wroclaw','kkf-motus-kazimierza-wielka':'Kazimierza Wielka',
+    'rekord-bielsko-biala':'Rekord Bielsko-Biala','texom-eurobus-przemysl':'Przemyśl',
+}
+
+
+def poland(raw, checked):
+    """Official league calendar, interpreted in Warsaw with DST, preserving undated times."""
+    parts=re.split(r'<div id="round(\d+)"',raw.decode('utf8'))
+    for rd,body in zip(parts[1::2],parts[2::2]):
+        days=re.split(r'<data>(\d\d\.\d\d\.\d{4})</data>',body)
+        for d,block in zip(days[1::2],days[2::2]):
+            local=datetime.strptime(d,'%d.%m.%Y')
+            # Existing Scores24 round snapshots include renamed teams and
+            # postponed fixtures. Keep their identities through the overlap.
+            if date(2026,11,26)<=local.date()<=date(2026,12,17):
+                continue
+            year=str(local.year-int(local.month<=6))
+            for card in re.split(r'<div class="teams match-height-\d+">',block)[1:]:
+                teams=re.findall(r'<a href="/zespol/([^"]+)"[^>]*?title="([^"]+)"',card)[:2]
+                if len(teams)!=2:
+                    continue
+                (i,a),(j,b)=teams
+                a,b=POLISH_NAMES.get(i,clean(a)),POLISH_NAMES.get(j,clean(b))
+                if i==j or a==b or not valid_name(a) or not valid_name(b):
+                    continue
+                score=pair(re.findall(r'<span class="score">(\d+)</span>',card)[:2])
+                clock=re.search(r'<div class="gameTime">([0-2]\d:[0-5]\d)</div>',card)
+                start=datetime.strptime(d+' '+clock[1],'%d.%m.%Y %H:%M').replace(tzinfo=ZoneInfo('Europe/Warsaw')) if clock else None
+                future=start>checked if start else local.date()>checked.astimezone(ZoneInfo('Europe/Warsaw')).date()
+                if future:
+                    score=None
+                uid='fep-'+year+'-'+rd+'-'+hashlib.sha256((i+'|'+j).encode()).hexdigest()[:16]
+                yield dict(id=uid,provider='Futsal Ekstraklasa',source=POLISH_URL+'#round'+rd,
+                           checkedAt=iso(checked),competition='Ekstraklasa',country='Poland',
+                           date=day(start) if start else local.date().isoformat(),start=iso(start) if start else None,
+                           a=a,b=b,aId='fep-'+i,bId='fep-'+j,season=year,round=rd,homeAwayVerified=True,
+                           status='completed' if score else 'scheduled' if future else 'unconfirmed',
+                           score=score,winner=result(score))
+
+
 def clean(text):
     return tidy(unescape(re.sub('<[^>]+>', '', text)))
 
@@ -295,7 +421,7 @@ def snooker_rows(raw, completed, checked):
     except UnicodeDecodeError:
         body=raw.decode('cp1252','replace')
     events = {eid:clean(title) for eid,title in re.findall(
-        r'<a class="title" href="/res/index.asp\?event=(\d+)">([^<]+?) \(', body)}
+        r'<a (?:class="title" )?href="/res/index.asp\?event=(\d+)">([^<]+?) \(', body)}
     # Results list timestamps are registration times. Only the upcoming page
     # supplies kickoffs. Keep the event day when a kickoff is unknown.
     for part in re.split(r'<tr\b[^>]*\boneonone\b[^>]*>', body)[1:]:
@@ -341,6 +467,7 @@ def snooker_rows(raw, completed, checked):
                  score=score,winner=result(score),round=clean(event[3]))
         if completed:
             row['detail']='วันที่ลงผลตามเวลาไทย'
+        row['season']=str(start.year-int(start.month<6))
         if periods:
             row['periods']=periods
         if 'women' in name.lower():
@@ -348,11 +475,50 @@ def snooker_rows(raw, completed, checked):
         yield row
 
 
+def snooker_events(raw):
+    """Resolve event IDs from the public season selector; no numeric ID scans."""
+    body=raw.decode('cp1252','replace')
+    if 'select name="event"' not in body:
+        return []
+    menu=body.split('select name="event"',1)[1].split('</select>',1)[0]
+    scored=[]
+    for uid,text in re.findall(r'<option value="(\d+)"[^>]*>([^<]+?) \(',menu):
+        title=clean(text).lower()
+        if re.search(r'\b(?:group|grp|qual|qualifying)\b| - [a-z]{1,2}$',title):
+            continue
+        priority=0 if title in ('world championship','masters','uk championship','world seniors championship',
+                                  "women's world championship",'players championship','british open',
+                                  'german masters','welsh open','tour championship','world grand prix',
+                                  'international championship','world open','english open','scottish open',
+                                  'china open','wuhan open','shanghai masters','shoot out','champion of champions',
+                                  'northern ireland open','hong kong masters','saudi arabia snooker masters') else 1
+        scored.append((priority,uid))
+    return [uid for _,uid in sorted(scored,key=lambda x:x[0])]
+
+
 def snooker(reader,backfill):
-    for page in (24,22):
-        raw=reader.get('https://www.snooker.org/res/index.asp?template='+str(page))
+    base='https://www.snooker.org/res/index.asp?template='
+    raw=reader.get(base+'24')
+    if raw:
+        yield from snooker_rows(raw,False,now())
+    latest=reader.get(base+'22')
+    if not latest:
+        return
+    yield from snooker_rows(latest,True,now())
+    if not backfill:
+        return
+    season=now().year-int(now().month<6)
+    events=snooker_events(latest)[:29]
+    for y,cap in [(season-1,28),(season-2,21),(season-3,8)]:
+        raw=reader.get(base+'22&season='+str(y))
         if raw:
-            yield from snooker_rows(raw,page==22,now())
+            events.extend(snooker_events(raw)[:cap])
+    for uid in dict.fromkeys(events):
+        if not reader.allowed():
+            break
+        raw=reader.get(base+'22&event='+uid)
+        if raw:
+            yield from snooker_rows(raw,True,now())
 
 
 def player_name(pgn):
@@ -408,6 +574,151 @@ def chess_rows(raw,tour,rd,checked):
         yield row
 
 
+# The tournament organizer publishes round times in Istanbul local time. No
+# schedules are synthesized from previous boards or broadcast check times.
+FIDE_RAPID='FIDE World Rapid & Blitz Championships 2026 | Rapid | '
+FIDE_TIMES='https://worldrapidandblitz.fide.com/schedule'
+FIDE_RESULTS='https://results.fide.com/wrbc2026/resultswrbc2026.php?section='
+
+
+def rapid_times(raw):
+    result={}
+    for day_text,table in re.findall(r'<caption>Rapid · (\d+ December 2026)</caption>(.*?)</table>',raw.decode('utf8'),re.S):
+        for clock,op,women in re.findall(r'<th scope="row">([0-9:]+ [ap]m)</th><td[^>]*>([^<]*)</td><td[^>]*>([^<]*)</td>',table):
+            when=datetime.strptime(day_text+' '+clock,'%d %B %Y %I:%M %p').replace(tzinfo=ZoneInfo('Europe/Istanbul'))
+            for event,rd in [('Women',women),('Open',op)]:
+                if re.fullmatch('Round [0-9]+',rd):
+                    result[event,rd]=when
+    return result
+
+
+def fide_cells(table):
+    body=table.split('<tbody>',1)[1]
+    return [list(map(clean,re.findall(r'<td[^>]*>(.*?)</td>',tr,re.S))) for tr in re.split('<tr>',body,flags=re.I)[1:]]
+
+
+def rapid_data(raw,section,event,clock,existing,checked):
+    """Join published event serials to known participants, requiring an unambiguous FIDE ID."""
+    tables=dict(re.findall(r'id="tabs-(\d+)">(<table class="DRRtable">.*?</table>)',raw.decode('utf8'),re.S))
+    url=FIDE_RESULTS+section
+    title=FIDE_RAPID+event
+    members={}
+    known={}
+    for m in existing:
+        if m['competition']!=title or not (m.get('aId') and m.get('bId')):
+            continue
+        known[m['round'],m['aId'],m['bId']]=m
+        for side in ('a','b'):
+            members.setdefault(key(m[side]),set()).add((m[side],m[side+'Id']))
+    players={}
+    standings=[]
+    ranked=next(t for t in tables.values() if '<th>Rk.</th>' in t)
+    for line in fide_cells(ranked):
+        seed,num,name,rating,points=line[0],line[1],line[4],line[5],line[6]
+        choices=members.get(key(name),set()) | members.get(key(' '.join(reversed(name.split(',')))),set())
+        if len(choices)!=1 or not num.isdigit() or num in players:
+            raise ValueError('Ambiguous player')
+        fullname,fid=next(iter(choices))
+        player=dict(id=fid,team=fullname,seed=int(seed),points=float(points.replace(',','.')),
+                    played=0,w=0,l=0,draws=0,rating=int(rating))
+        players[num]=player
+        standings.append(player)
+    if not standings or len({p['id'] for p in standings})!=len(standings) or any(
+            r['seed']!=i for i,r in enumerate(standings,1)):
+        raise ValueError('Invalid standings')
+    rows=[]
+    complete=True
+    codes={'1-0':[1,0],'0-1':[0,1],'½-½':[.5,.5],'1/2-1/2':[.5,.5],'--+':[0,1],'+--':[1,0]}
+    for tab,table in tables.items():
+        if '<th>Bo.</th>' not in table:
+            continue
+        rd='Round '+tab
+        start=clock[event,rd]
+        seen=set()
+        for cells in fide_cells(table):
+            if len(cells)!=14 or not cells[1].isdigit() or not cells[-1].isdigit():
+                continue
+            a,b=players[cells[1]],players[cells[-1]]
+            if a==b or seen.intersection((a['id'],b['id'])):
+                raise ValueError('Duplicate board')
+            seen.update((a['id'],b['id']))
+            code=cells[7].replace(' ','')
+            score=codes.get(code)
+            if score and start>checked:
+                raise ValueError('Future result')
+            if score:
+                for i,p in enumerate((a,b)):
+                    p['played']+=1
+                    p['draws' if score[0]==score[1] else 'w' if score[i] else 'l']+=1
+            prior=known.get((rd,a['id'],b['id']))
+            if prior and prior['status']=='completed' and prior['score']!=score:
+                complete=False
+                continue
+            if prior and prior['provider']!='FIDE':
+                # Earlier published broadcast fixtures retain their original identities.
+                if score and prior['status']!='completed':
+                    rows.append({**prior,'checkedAt':iso(checked),'status':'completed',
+                                 'score':score,'winner':result(score),'resultSource':url})
+                continue
+            row=dict(id='fide-wr26-'+section+'-'+tab+'-'+a['id']+'-'+b['id'],
+                     provider='FIDE',source=url+'#tabs-'+tab,checkedAt=iso(checked),
+                     competition=title,country='Turkey',season='2026',venue='Istanbul, Türkiye',
+                     round=rd,date=day(start),start=iso(start),scheduleSource=FIDE_TIMES,
+                     a=a['team'],b=b['team'],aId=a['id'],bId=b['id'],
+                     status='completed' if score else 'scheduled' if start>checked else 'unconfirmed',
+                     score=score,winner=result(score),stats={'Elo':[a['rating'],b['rating']]},
+                     detail='ฝ่าย A เดินหมากขาว · ฝ่าย B เดินหมากดำ · เวลาเริ่มรอบตามกำหนด')
+            if event=='Women':
+                row['gender']='Women'
+            if '+' in code:
+                row['detail']+=' · ชนะผ่าน'
+            rows.append(row)
+    # Preserve the organizer's ordering and point values, never infer standings
+    # from a partial round. Check the independent board totals before publishing.
+    table=None
+    if complete and all(r['played'] and r['points']==r['w']+.5*r['draws'] for r in standings):
+        table=dict(competition=title,country='Turkey',season='2026',provider='FIDE',
+                   source=url,checkedAt=iso(checked),groups=[dict(division='Rapid · '+event,rows=standings)])
+    return rows,table
+
+
+def fide_archive(archive,rows,index,policy,deadline):
+    if not date(2026,12,25)<=now().date()<=date(2027,1,4):
+        return 0
+    times=Reader('fideTimes',archive.get('fideTimes',{}),policy,deadline)
+    results=Reader('fideResults',archive.get('fideResults',{}),policy,deadline)
+    if not times.allowed() or not results.allowed():
+        return 0
+    raw=times.get(FIDE_TIMES)
+    if times.retry>time.time():
+        archive['fideTimes']={'retryAfter':times.retry}
+    if not raw:
+        return 0
+    clock=rapid_times(raw)
+    count=0
+    for section,event in [('108','Open'),('109','Women')]:
+        data=results.get(FIDE_RESULTS+section)
+        if not data:
+            continue
+        try:
+            games,table=rapid_data(data,section,event,clock,rows.values(),now())
+            for row in games:
+                merge(rows,row,index)
+                count+=1
+            if table:
+                previous=archive.get('tables',[])
+                old=next((t for t in previous if t['competition']==table['competition']),None)
+                def progress(t):
+                    return sum(r['played'] for g in t['groups'] for r in g['rows'])
+                if not old or progress(table)>=progress(old):
+                    archive['tables']=[t for t in previous if t!=old]+[table]
+        except (StopIteration,ValueError,TypeError,IndexError,KeyError,AttributeError) as error:
+            print('FIDE',event,type(error).__name__)
+    if results.retry>time.time():
+        archive['fideResults']={'retryAfter':results.retry}
+    return count
+
+
 def chess(reader,backfill,archive):
     raw=reader.get('https://lichess.org/api/broadcast?nb=24')
     if not raw:
@@ -436,6 +747,145 @@ def chess(reader,backfill,archive):
             saved.add(rd['id'])
         yield from board
     archive['settledRounds']=sorted(saved)
+
+
+# PGN site codes are FIDE federations. They identify the playing site, not
+# either player's nationality. Online or unspecified sites stay under World.
+SITES=dict(item.split(':',1) for item in (
+    'ARG:Argentina|ARM:Armenia|AUS:Australia|AUT:Austria|AZE:Azerbaijan|BAN:Bangladesh|BEL:Belgium|'
+    'BIH:Bosnia and Herzegovina|BLR:Belarus|BOL:Bolivia|BRA:Brazil|BUL:Bulgaria|CAN:Canada|'
+    'CHI:Chile|CHN:China|COL:Colombia|CRC:Costa Rica|CRO:Croatia|CUB:Cuba|CYP:Cyprus|CZE:Czech Republic|'
+    'DEN:Denmark|ECU:Ecuador|EGY:Egypt|ENG:England|ESP:Spain|EST:Estonia|FIN:Finland|FRA:France|'
+    'GEO:Georgia|GER:Germany|GRE:Greece|HKG:Hong Kong|HON:Honduras|HUN:Hungary|INA:Indonesia|'
+    'IND:India|IRI:Iran|IRL:Ireland|ISL:Iceland|ISR:Israel|ITA:Italy|JPN:Japan|KAZ:Kazakhstan|'
+    'KGZ:Kyrgyzstan|KOR:South Korea|LAT:Latvia|LTU:Lithuania|LUX:Luxembourg|MAS:Malaysia|MEX:Mexico|'
+    'MGL:Mongolia|MKD:North Macedonia|NED:Netherlands|NOR:Norway|NZL:New Zealand|PAR:Paraguay|'
+    'PER:Peru|PHI:Philippines|POL:Poland|POR:Portugal|QAT:Qatar|ROU:Romania|RSA:South Africa|'
+    'RUS:Russia|SCO:Scotland|SIN:Singapore|SLO:Slovenia|SRB:Serbia|SUI:Switzerland|SVK:Slovakia|'
+    'SWE:Sweden|THA:Thailand|TUR:Turkey|UAE:United Arab Emirates|UKR:Ukraine|URU:Uruguay|USA:USA|'
+    'UZB:Uzbekistan|VIE:Vietnam|WLS:Wales').split('|'))
+
+
+def metadata(raw,issue):
+    # Stream tags only. No archive extraction, notation, openings or commentary.
+    headers={b'Event',b'Site',b'Date',b'Round',b'White',b'Black',b'Result',
+             b'WhiteFideId',b'BlackFideId',b'WhiteElo',b'BlackElo',b'TimeControl',b'SourceTitle'}
+    with ZipFile(BytesIO(raw)) as package:
+        item=package.getinfo('twic'+issue+'.pgn')
+        if item.file_size>65_000_000:
+            raise ValueError('oversized PGN')
+        with package.open(item) as stream:
+            tags={}
+            for line in stream:
+                if line.startswith(b'['):
+                    k,_,value=line[1:].partition(b' ')
+                    if k in headers:
+                        v=value.strip()
+                        if v.startswith(b'"') and v.endswith(b'"]') and len(v)<256:
+                            try:
+                                text=v[1:-2].decode('utf-8')
+                            except UnicodeDecodeError:
+                                text=v[1:-2].decode('cp1252','replace')
+                            tags[k.decode()]=tidy(text)
+                elif tags:
+                    # Older issues omit the attribution tag. Exact ZIP member
+                    # names are checked above against the publisher's index.
+                    if not tags.get('SourceTitle') or tags['SourceTitle']=='The Week in Chess '+issue:
+                        yield tags
+                    tags={}
+
+
+def twic_row(tags,issue,checked,names):
+    score={'1-0':[1,0],'0-1':[0,1],'1/2-1/2':[0.5,0.5]}.get(tags.get('Result'))
+    event=tags.get('Event','')
+    place=tags.get('Site','')
+    rd=tags.get('Round','')
+    try:
+        played=date.fromisoformat(tags['Date'].replace('.','-'))
+    except (KeyError,ValueError):
+        return
+    if not score or played>checked.date() or not valid_name(event) or not rd or '?' in rd:
+        return
+    ids=[tags.get(side+'FideId','') for side in ('White','Black')]
+    if ids[0]==ids[1] or not all(re.fullmatch('[1-9][0-9]{2,11}',x) for x in ids):
+        return
+    white,black=['fide-'+i for i in ids]
+    a=names.get(white) or player_name(tags.get('White',''))
+    b=names.get(black) or player_name(tags.get('Black',''))
+    if a==b or not valid_name(a) or not valid_name(b):
+        return
+    identity='|'.join((str(played),white,black,rd,key(event)))
+    row=dict(id='twic-'+hashlib.sha256(identity.encode()).hexdigest()[:22],
+             source='https://theweekinchess.com/html/twic'+issue+'.html',
+             provider='TWIC',checkedAt=iso(checked),competition=event,
+             country=SITES.get(place.split(' ')[-1],'World'),venue=place,
+             season=str(played.year),round=rd,date=played.isoformat(),start=None,
+             a=a,b=b,aId=white,bId=black,score=score,status='completed',winner=result(score),
+             detail='วันแข่งตามสถานที่จัด · A ขาว · B ดำ')
+    ratings=[tags.get(side+'Elo','') for side in ('White','Black')]
+    if all(x.isdigit() and 100<=int(x)<=4000 for x in ratings):
+        row['stats']={'Elo':list(map(int,ratings))}
+    control=tags.get('TimeControl','')
+    if re.fullmatch(r'[0-9:+/]+',control):
+        row['method']=control
+    return row
+
+
+def twic(reader,archive,backfill):
+    if not reader.allowed():
+        return
+    info=archive.setdefault('twic',{})
+    if not backfill and info.get('checkedAt') and now()-instant(info['checkedAt'])<timedelta(hours=12):
+        return
+    raw=reader.get('https://theweekinchess.com/twic')
+    if not raw:
+        return
+    ids=sorted(set(re.findall(r'https://theweekinchess.com/zips/twic(\d{4})g\.zip',raw.decode('utf8','ignore'))),reverse=True)
+    if not ids:
+        return
+    info['checkedAt']=iso(now())
+    done=set(info.get('issues',[]))
+    names={}
+    occupied=set()
+    for m in archive['matches']:
+        if m.get('aId') and m.get('bId'):
+            for key_id in ('a','b'):
+                names.setdefault(m[key_id+'Id'],m[key_id])
+            if m['provider']!='TWIC':
+                occupied.add((m['date'],m['aId'],m['bId']))
+    for n in ([0,1,13,26,39,52,65,76] if backfill else [0]):
+        if n>=len(ids) or ids[n] in done:
+            continue
+        issue=ids[n]
+        raw=reader.get('https://theweekinchess.com/zips/twic'+issue+'g.zip')
+        if not raw:
+            continue
+        grouped={}
+        checked=now()
+        try:
+            for tags in metadata(raw,issue):
+                row=twic_row(tags,issue,checked,names)
+                if row and (row['date'],row['aId'],row['bId']) not in occupied:
+                    grouped.setdefault((row['competition'],row['venue']),{})[row['id']]=row
+        except (BadZipFile,KeyError,ValueError,OSError) as error:
+            print('TWIC',issue,type(error).__name__)
+            continue
+        if not grouped:
+            continue
+        # Budget complete event blocks in source order, giving preference to
+        # over-the-board venues. Do not silently cut an event to fit the limit.
+        left=4550
+        for group in sorted(grouped.values(),key=lambda g:next(iter(g.values()))['country']=='World'):
+            if len(group)>left:
+                continue
+            left-=len(group)
+            for row in group.values():
+                names.setdefault(row['aId'],row['a'])
+                names.setdefault(row['bId'],row['b'])
+                yield row
+        done.add(issue)
+        info['issues']=sorted(done)
+        print('TWIC',issue,'selected',4550-left,flush=True)
 
 
 def run(sport,backfill,policy,deadline):
@@ -468,7 +918,7 @@ def run(sport,backfill,policy,deadline):
     for entry in rows.values():
         index.setdefault(match_key(entry),set()).add(entry['id'])
     reader=Reader(sport,archive,policy,deadline)
-    if not reader.allowed() and path.is_file():
+    if sport=='snooker' and not reader.allowed() and path.is_file():
         if stale:
             write(path,archive)
         print(sport,'backoff or time budget')
@@ -482,21 +932,50 @@ def run(sport,backfill,policy,deadline):
             observed+=1
     except (OSError, UnicodeError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
         print(sport,'partial:',type(exc).__name__,flush=True)
+    if sport=='chess':
+        try:
+            observed+=fide_archive(archive,rows,index,policy,deadline)
+        except (ValueError,KeyError,TypeError) as exc:
+            print('FIDE partial:',type(exc).__name__)
+        other=Reader('twic',archive.get('twic',{}),policy,deadline)
+        for row in twic(other,archive,backfill):
+            entry=rows.get(row['id'])
+            if not entry:
+                rows[row['id']]=row
+                observed+=1
+        if other.retry>time.time():
+            archive.setdefault('twic',{})['retryAfter']=other.retry
+    if sport=='futsal':
+        other=Reader('poland',archive.get('poland',{}),policy,deadline)
+        raw=other.get(POLISH_URL)
+        if raw:
+            try:
+                for row in poland(raw,now()):
+                    merge(rows,row,index,initial)
+                    observed+=1
+            except (ValueError,UnicodeError,KeyError) as exc:
+                print('Poland partial:',type(exc).__name__)
+        if other.retry>time.time():
+            archive.setdefault('poland',{})['retryAfter']=other.retry
+    if sport=='futsal' and reader.allowed():
+        observed+=enrich_uefa(reader,rows,backfill)
     archive['matches']=sorted(rows.values(),key=lambda m:(m['date'],m.get('start') or '',m['id']))
     if reader.retry>time.time():
         archive['retryAfter']=reader.retry
     elif reader.successes:
         archive.pop('retryAfter',None)
-    if reader.successes and observed:
+    if observed:
         archive['checkedAt']=iso(now())
     if not archive.get('checkedAt') and rows:
         archive['checkedAt']=max(m['checkedAt'] for m in rows.values())
     if not rows:
         print(sport,'No records available',flush=True)
         return
-    if observed or reader.retry or stale or not path.exists():
+    waiting=any(archive.get(k,{}).get('retryAfter',0)>time.time() for k in ('fideTimes','fideResults'))
+    supplemental=sport in ('chess','futsal') and (other.retry or other.successes)
+    if observed or reader.retry or stale or waiting or supplemental or not path.exists():
         write(path,archive)
-    print(sport,'received',observed,'requests',reader.attempts,'stored',len(rows),
+    print(sport,'received',observed,'primary requests',reader.attempts,'stored',len(rows),
           dict(Counter(m['status'] for m in rows.values())),flush=True)
 
 
@@ -508,7 +987,7 @@ def main():
     args=parser.parse_args()
     policy_file=ROOT/'data/sports-source-backoff.json'
     policy=json.loads(policy_file.read_text()) if policy_file.is_file() else {}
-    deadline=time.monotonic()+(220 if args.backfill else 81)
+    deadline=time.monotonic()+(540 if args.backfill else 81)
     for sport in ('snooker','futsal','chess'):
         run(sport,args.backfill,policy,deadline)
 

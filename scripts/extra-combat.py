@@ -1,4 +1,4 @@
-"""Refresh the public UFC, ONE and professional boxing archives.
+"""Refresh public MMA, Muay Thai, professional boxing and odds archives.
 
 Read only public scoreboards, event cards and rendered results. A posted
 event start is never described as the ring-walk time of an individual bout.
@@ -17,8 +17,10 @@ import os
 from pathlib import Path
 import re
 import time
+import unicodedata
+from html.parser import HTMLParser
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +30,10 @@ THAI = timezone(timedelta(hours=7))
 ESPN = 'https://site.api.espn.com/apis/site/v2/sports/mma/'
 ONE = 'https://www.onefc.com/events/'
 BOX = 'https://www.boxingscene.com'
+CORE='https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/'
+WIKI='https://en.wikipedia.org/wiki/'
+PBO='https://www.proboxingodds.com/'
+BFO='https://www.bestfightodds.com/'
 SKIP = (AttributeError, TypeError, ValueError, KeyError, IndexError, OverflowError)
 
 
@@ -82,37 +88,47 @@ class Collector:
         self.previous = archive(self.path)
         check(self.previous.get('sport',sport)==sport)
         self.rows = {r['id']:r for r in self.previous.get('matches',[])}
+        for row in self.rows.values():
+            if row['country']=='US':row['country']='USA'
         self.seen, self.errors = set(), []
-        self.deadline = time.monotonic() + (360 if full else 65)
+        self.deadline = time.monotonic() + (850 if full else 72)
         self.host = urlsplit({'mma':ESPN,'muaythai':ONE,'boxing':BOX}[sport]).hostname
         self.retry = 0
+        self.pauses = dict(self.previous.get('providerBackoff',{}))
         policy = ROOT / 'data/sports-source-backoff.json'
         if policy.exists():
-            self.retry = json.loads(policy.read_bytes()).get(self.host,{}).get('retryAfter',0)
+            for host,state in json.loads(policy.read_bytes()).items():
+                if host in {self.host,*(urlsplit(v).hostname for v in (CORE,WIKI,PBO,BFO))}:
+                    self.pauses[host]=max(self.pauses.get(host,0),state.get('retryAfter',0))
+            self.retry=self.pauses.get(self.host,0)
         if self.previous.get('retryAfter'):
             self.retry = max(self.retry,instant(self.previous['retryAfter']).timestamp())
 
     def read(self, url):
-        if time.monotonic() > self.deadline or self.retry>time.time():
+        host=urlsplit(url).hostname
+        check(host in {self.host,*(urlsplit(v).hostname for v in (CORE,WIKI,PBO,BFO))})
+        if time.monotonic() > self.deadline or self.pauses.get(host,0)>time.time() or (host==self.host and self.retry>time.time()):
             return
-        check(url.startswith('https://'+self.host+'/'))
+        check(url.startswith('https://'+host+'/'))
         try:
             req = Request(url,headers={'User-Agent':'Rallybook/1.0'})
             with urlopen(req,timeout=9) as response:
-                check(response.geturl().startswith('https://'+self.host+'/'))
+                check(response.geturl().startswith('https://'+host+'/'))
                 raw = response.read(12_000_001)
                 check(len(raw)<=12_000_000)
                 return raw.decode('utf-8'),now()
         except (OSError,ValueError) as ex:
             self.errors.append([url,type(ex).__name__,getattr(ex,'code',None)])
             if isinstance(ex,HTTPError) and ex.code in (401,403,429):
-                self.retry = time.time()+3600
+                until = time.time()+3600
                 retry = ex.headers.get('Retry-After','') if ex.headers else ''
                 try:
                     until = time.time()+int(retry) if re.fullmatch(r'\d{1,9}',retry) else parsedate_to_datetime(retry).timestamp()
-                    self.retry = max(self.retry,until)
+                    until = max(time.time()+3600,until)
                 except SKIP:
                     pass
+                self.pauses[host]=until
+                if host==self.host:self.retry=until
         finally:
             time.sleep(.42)
 
@@ -140,6 +156,12 @@ class Collector:
             extra['timeBasis']='host_date'
             extra['detail']='วันที่ท้องถิ่นของรายการ · ยังไม่ระบุเวลา'
         old = self.rows.get(key)
+        if not old and provider=='BoxingScene':
+            # Recent cards usually arrive before career tables. If a late
+            # listing follows an imported bout, retain the original ID.
+            names={normalized(a),normalized(b)}
+            check(not any(r['date']==str(local) and names=={normalized(r['a']),normalized(r['b'])}
+                          for r in self.rows.values()))
         if old:
             check(old['provider']==provider)
             if (aid,bid)==(old['bId'],old['aId']):
@@ -158,17 +180,23 @@ class Collector:
                 check(old['date']==str(local))
             if old['status']=='live' and status=='scheduled':
                 return
+        if country=='US':country='USA'
         row = dict(id=key,provider=provider,source=source,checkedAt=iso(stamp),country=country or 'World',
                    competition=competition,date=str(local),start=kickoff,status=status,
                    a=a,b=b,aId=aid,bId=bid,score=None,winner=winner,season=str(local.year))
         row.update({k:v for k,v in extra.items() if v})
+        if old:
+            if 'quotes' in old:row['quotes']=old['quotes']
+            if old.get('start')==row.get('start'):
+                for k in ('method','methodSource','methodCheckedAt','aCountry','bCountry','aRecord','bRecord','eventId'):
+                    if k in old and k not in row:row[k]=old[k]
         self.rows[key] = row
         self.seen.add(key)
 
     def save(self):
         if not self.seen:
             print(self.sport,'no verified updates; retaining prior archive',self.errors[:2],flush=True)
-            if not self.rows or not self.errors or self.retry<=time.time():
+            if not self.rows or not self.errors or not any(t>time.time() for t in self.pauses.values()):
                 return bool(self.rows)
             doc = dict(self.previous)
         else:
@@ -177,6 +205,7 @@ class Collector:
                 accepted=len(self.seen),unavailable=len(self.errors)))
         if self.retry>time.time():
             doc['retryAfter']=iso(datetime.fromtimestamp(self.retry,UTC))
+        doc['providerBackoff']={k:v for k,v in self.pauses.items() if v>time.time()}
         payload=gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode(),mtime=0)
         check(len(payload)<=18_000_000)
         self.path.parent.mkdir(parents=True,exist_ok=True)
@@ -190,15 +219,17 @@ class Collector:
 
 def mma(feed):
     season=now().year
-    active=['ufc','pfl']
-    names={'ufc':'UFC','pfl':'PFL','bellator':'Bellator'}
+    active=['ufc','pfl','lfa']
+    names={'ufc':'UFC','pfl':'PFL','bellator':'Bellator','wec':'WEC','pride':'PRIDE','strikeforce':'Strikeforce',
+           'affliction':'Affliction','ifl':'IFL','rfa':'RFA','dream':'DREAM','lfa':'LFA','ksw':'KSW','ofc':'ONE Championship'}
     work=[(lg,season) for lg in active]
     if now().month>=10:
         work.extend((lg,season+1) for lg in active)
     if feed.full:
-        work.extend(('ufc',y) for y in range(season-1,max(2014,season-12),-1))
-        work.extend(('pfl',y) for y in range(season-1,max(2020,season-6),-1))
-        work.extend(('bellator',y) for y in range(2024,2018,-1))
+        for lt,first,last in [('ufc',1993,season-1),('pfl',2018,season-1),('lfa',2017,season-1),('bellator',2009,2024),
+                              ('strikeforce',2006,2013),('wec',2001,2010),('pride',1997,2007),
+                              ('affliction',2008,2009),('ifl',2006,2008),('rfa',2012,2016),('dream',2008,2012)]:
+            work.extend((lt,y) for y in range(last,first-1,-1))
     for league,year in work:
         url=ESPN+league+'/scoreboard?dates='+str(year)
         response=feed.read(url)
@@ -240,12 +271,37 @@ def mma(feed):
                     rounds = fight['status'].get('period')
                     when=instant(fight['date'])
                     check(abs(year-when.year)<=1)
-                    feed.add('espn-'+league+'-'+identity(fight['id']),'ESPN',url,stamp,when,people,status,winner,
+                    key='espn-'+league+'-'+identity(fight['id'])
+                    feed.add(key,'ESPN',url,stamp,when,people,status,winner,
                              competition,text((arena.get('address') or {}).get('country')),venue=text(arena.get('fullName')),
                              round=str(rounds) if status=='completed' and rounds else None,stage=name,division=weight,
-                             gender='Women' if weight.startswith('W ') else None)
+                             gender='Women' if weight.startswith('W ') else None,eventId=identity(event['id']))
+                    row=feed.rows[key]
+                    for side in ('a','b'):
+                        athlete=next(p for p in players if str(p['id'])==row[side+'Id'])
+                        country=text((athlete['athlete'].get('flag') or {}).get('alt'))
+                        record=next((text(k.get('summary')) for k in athlete.get('records',[]) if k.get('name')=='overall'),None)
+                        if country and country.lower() not in ('default','unknown','n/a'):row[side+'Country']=country
+                        if record and re.fullmatch(r'\d+(-\d+){1,3}',record):row[side+'Record']=record
                 except SKIP:
                     continue
+
+
+    # Older ESPN cards can contain the same result under two different
+    # competition IDs. Keep both when the outcome differs, e.g. the 1997
+    # Sakuraba/Silveira no-contest and the actual rematch on the same card.
+    existing={x['id'] for x in feed.previous.get('matches',[])}
+    seen=set()
+    for key in sorted(feed.rows,key=lambda k:(k not in existing,k)):
+        r=feed.rows[key]
+        if r['provider']!='ESPN':continue
+        result=r.get('winner')
+        signature=(r['date'],r.get('stage'),tuple(sorted((r['a'],r['b']))),r['status'],
+                   r[result] if result in ('a','b') else result,r.get('round'))
+        if key not in existing and signature in seen:
+            feed.seen.discard(key)
+            del feed.rows[key]
+        seen.add(signature)
 
 
 def one_links(body):
@@ -259,7 +315,10 @@ def one_event(feed, url, body, stamp):
         return
     venue,title=text(head[2]),text(head[3])
     country=next((c for city,c in (('Bangkok','Thailand'),('Tokyo','Japan'),('Saitama','Japan'),
-            ('Singapore','Singapore'),('Denver','USA'),('Lumpinee','Thailand')) if city in venue),'World')
+            ('Singapore','Singapore'),('Denver','USA'),('Lumpinee','Thailand'),('Manila','Philippines'),
+            ('Kuala Lumpur','Malaysia'),('Jakarta','Indonesia'),('Beijing','China'),('Shanghai','China'),
+            ('Guangzhou','China'),('Lusail','Qatar'),('Yokohama','Japan'),('Macau','Macao'),
+            ('Ho Chi Minh City','Vietnam')) if city in venue),'World')
     start = datetime.fromtimestamp(int(head[1]),UTC)
     series = 'ONE Championship'
     chunks = re.split(r'(?=<div class="(?:event-matchup\b|block-header is-minor))',body)
@@ -307,6 +366,11 @@ def one_event(feed, url, body, stamp):
             feed.add(bout,'ONE Championship',url,stamp,start,fighters,status,winner,competition,country,
                      stage=title,venue=venue,division=division,method=re.sub(r'\s*\(R\d+\)','',method or ''),
                      round=r[1] if r else None,gender='Women' if 'women' in division.lower() else None)
+            flags=re.search(r'<td>([^<]+)</td>\s*<th>Country</th>\s*<td>([^<]+)</td>',chunk)
+            if flags:
+                row=feed.rows[bout]
+                for i,(slug,_) in enumerate(fighters,1):
+                    if text(flags[i]):row[('a' if slug==row['aId'] else 'b')+'Country']=text(flags[i])
         except SKIP:
             continue
 
@@ -318,7 +382,7 @@ def muaythai(feed):
     links=one_links(home[0])
     recent=links[-12:]
     if feed.full:
-        for index in range(2,10):
+        for index in range(2,39):
             more=feed.read(ONE+f'page/{index}/')
             if more:recent+=one_links(more[0])
         work=links[:13]+recent
@@ -443,9 +507,288 @@ def boxing(feed):
             continue
 
 
+
+def normalized(value):
+    return ''.join(k for k in unicodedata.normalize('NFKD',value).lower() if k.isalnum())
+
+
+def quote(feed,row,book,market,prices,phase,provider,url,stamp,line=None):
+    if not book or book in ('Kalshi','Polymarket') or len(prices)!=2:
+        return
+    if not all(type(p) in (float,int) and 1<p<5000 for p in prices):
+        return
+    if phase=='pre' and (row['status']!='scheduled' or
+            (instant(row['start'])<=stamp if row['start'] else date.fromisoformat(row['date'])<=stamp.date())):
+        return
+    quotes=row.setdefault('quotes',[])
+    record=dict(book=book,market=market,prices=prices,provider=provider,source=url,
+                checkedAt=iso(stamp),at=None,phase=phase)
+    if line is not None:record['line']=line
+    last=next((q for q in reversed(quotes) if all(q[k]==record[k] for k in ('book','provider','market','phase'))),None)
+    if not last or last['prices']!=prices or last.get('line')!=line:
+        quotes.append(record)
+        feed.seen.add(row['id'])
+
+
+def ufc_line(feed,row,url,body,stamp):
+    if row['status'] not in ('completed','scheduled'):
+        return
+    for q in json.loads(body).get('items',[]):
+        try:
+            # Athlete order in the event is independent of away/home odds fields.
+            checked={}
+            for side in ('homeAthleteOdds','awayAthleteOdds'):
+                code=re.search(r'/mma/athletes/(\d+)(?:\?|$)',q[side]['athlete']['$ref'])[1]
+                checked[code]=q[side]
+            x,y=checked[row['aId']],checked[row['bId']]
+            check(urlsplit(q['$ref']).path.startswith(urlsplit(url).path+'/'))
+            book=text(q['provider']['name'])
+            phases=[('open','open'),('close','close') if row['status']=='completed' else ('current','pre')]
+            for key,phase in phases:
+                a,b=x.get(key) or {},y.get(key) or {}
+                def record(market,prices,line=None):
+                    quote(feed,row,book,market,prices,phase,'ESPN',url,stamp,line)
+                if a.get('moneyLine') and b.get('moneyLine'):
+                    record('ha',[a['moneyLine']['decimal'],b['moneyLine']['decimal']])
+                totals=q.get(key) or {}
+                if totals.get('over') and totals.get('under') and totals.get('total'):
+                    limit=float(totals['total']['alternateDisplayValue'])
+                    if 0<limit<=5:
+                        record('ou',[totals['over']['decimal'],totals['under']['decimal']],limit)
+                if all(s.get('pointSpread') and s.get('spread') for s in (a,b)):
+                    lines=[float(v['pointSpread']['alternateDisplayValue']) for v in (a,b)]
+                    if lines[0]==-lines[1] and abs(lines[0])<100:
+                        record('ah',[a['spread']['decimal'],b['spread']['decimal']],lines[0])
+        except SKIP:
+            continue
+
+
+def ufc_prices(feed):
+    pending=[r for r in feed.rows.values() if r.get('eventId') and r['id'].startswith('espn-ufc-')]
+    future=sorted((r for r in pending if r['status']=='scheduled'),key=lambda r:r['start'])
+    past=sorted((r for r in pending if r['status']=='completed' and not r.get('method')),
+                key=lambda r:r['start'],reverse=True)
+    if not feed.full:
+        offset=(now().toordinal()*24+now().hour)*7%max(len(future),1)
+        future=(future+future)[offset:offset+7]
+    archive=past[:72 if feed.full else 3]
+    if feed.full:
+        # Verify same-day rematches explicitly, even in older seasons.
+        fights=Counter((r['date'],frozenset((r['aId'],r['bId']))) for r in pending)
+        archive+=[r for r in past[72:] if fights[r['date'],frozenset((r['aId'],r['bId']))]>1]
+    for row in future+archive:
+        root=CORE+identity(row['eventId'])+'/competitions/'+identity(row['id'].split('-')[-1])
+        response=feed.read(root+'/odds')
+        if response:
+            try:ufc_line(feed,row,root+'/odds',*response)
+            except SKIP:pass
+        if row['status']=='completed':
+            response=feed.read(root+'/status')
+            if response:
+                try:
+                    obj=json.loads(response[0])
+                    check(obj['type']['completed'] is True and urlsplit(obj['$ref']).path==urlsplit(root+'/status').path)
+                    method=text(obj['result']['displayName'])
+                    check(method)
+                    row.update(method=method,methodSource=root+'/status',methodCheckedAt=iso(response[1]))
+                    feed.seen.add(row['id'])
+                except SKIP:
+                    continue
+
+
+def public_lines(feed,url,body,stamp):
+    # Match only unique, exact fighter pairs on the stated event day.
+    # The first and second rows use an explicit sportsbook and matchup ID.
+    index={}
+    archived=url.startswith(PBO+'events/')
+    for row in feed.rows.values():
+        if row['status']!=('completed' if archived else 'scheduled'):
+            continue
+        key=frozenset((normalized(row['a']),normalized(row['b'])))
+        index.setdefault(key,[]).append(row)
+    for chunk in body.split('<div class="table-header">')[1:]:
+        try:
+            if url.startswith(PBO):
+                event_day=date.fromisoformat(re.search(r'href="/events/(\d{4}-\d\d-\d\d)-\d+"',chunk[:500])[1])
+                if archived:check(url.startswith(PBO+'events/'+str(event_day)+'-'))
+            else:
+                value=text(re.search(r'class="table-header-date">([^<]+)',chunk[:650])[1])
+                value=re.sub(r'(?<=\d)(st|nd|rd|th)\b','',value)
+                event_day=datetime.strptime(value+' '+str(stamp.year),'%B %d %Y').date()
+                if event_day<stamp.date()-timedelta(days=1):event_day=event_day.replace(year=stamp.year+1)
+            table=re.search(r'<table class="odds-table">(.*?)</table>',chunk,re.S)[1]
+            books={i:text(v) for i,v in re.findall(r'<th scope="col" data-b="(\d+)">(.*?)</th>',table,re.S)
+                   if re.fullmatch(r'[\w .-]{2,36}',text(v))}
+            pairs={}
+            for tr in re.findall(r'<tr\b[^>]*>(.*?)</tr>',table,re.S):
+                title=re.search(r'<span class="t-b-fcc">([^<]+)</span>',tr)
+                if not title:continue
+                name=normalized(text(title[1]))
+                for book,side,i,amount in re.findall(
+                        r'data-li="\[(\d+),([12]),(\d+)\]"><span id="oID\d+"[^>]*>([+-]\d+)</span>',tr):
+                    if book not in books or abs(int(amount))<100:continue
+                    n=int(amount)
+                    price=round(1+(n/100 if n>0 else -100/n),5)
+                    pairs.setdefault((book,i),{})[side]=name,price
+            for (code,_),sides in pairs.items():
+                if set(sides)!=set('12'):continue
+                byname=dict(sides.values())
+                if len(byname)!=2:continue
+                matches=index.get(frozenset(byname),[])
+                candidates=[]
+                for r in matches:
+                    if r['start']:
+                        start=instant(r['start'])
+                        eligible=abs((start.date()-event_day).days)<=1
+                    else:
+                        eligible=date.fromisoformat(r['date'])==event_day
+                    if eligible:candidates.append(r)
+                if len(candidates)!=1:continue
+                r=candidates[0]
+                quote(feed,r,books[code],'ha',[byname[normalized(r[k])] for k in ('a','b')],
+                      'archive' if archived else 'pre','Pro Boxing Odds' if url.startswith(PBO) else 'BestFightOdds',
+                      url,stamp)
+        except SKIP:
+            continue
+
+
+def market_boards(feed):
+    if feed.sport=='mma':
+        jobs=[BFO]
+    else:
+        jobs=[PBO]
+        arch=feed.read(PBO+'archive')
+        if arch:
+            links=list(dict.fromkeys(PBO+slug for slug in re.findall(
+                r'href="/(events/\d{4}-\d{2}-\d{2}-\d+)"',arch[0])))
+            jobs.extend(links[:20 if feed.full else 1])
+    for url in jobs:
+        response=feed.read(url)
+        if response:
+            public_lines(feed,url,*response)
+
+
+# Historical results table under "Professional boxing record". Read factual
+# result fields only and keep the contributor/licence reference on each row.
+BOXERS="""Oleksandr_Usyk Tyson_Fury Anthony_Joshua Deontay_Wilder Wladimir_Klitschko Vitali_Klitschko
+Joseph_Parker Daniel_Dubois Fabio_Wardley Dillian_Whyte Andy_Ruiz_Jr. Lawrence_Okolie
+David_Haye Zhilei_Zhang Filip_Hrgovi%C4%87 Joe_Joyce_(boxer) Artur_Beterbiev
+Dmitry_Bivol Gilberto_Ram%C3%ADrez Canelo_%C3%81lvarez Gennady_Golovkin David_Benavidez
+Caleb_Plant Jermall_Charlo Jermell_Charlo Errol_Spence_Jr. Terence_Crawford
+Keith_Thurman Shakur_Stevenson Ryan_Garcia Gervonta_Davis Vasiliy_Lomachenko
+Devin_Haney Te%C3%B3fimo_L%C3%B3pez Isaac_Cruz Jorge_Linares Roman_Gonzalez_(boxer)
+Juan_Francisco_Estrada Naoya_Inoue Junto_Nakatani Kazuto_Ioka Kenshiro_Teraji
+Takuma_Inoue Nonito_Donaire Boxing_career_of_Manny_Pacquiao Srisaket_Sor_Rungvisai
+Khaosai_Galaxy Pongsaklek_Wonjongkam Knockout_CP_Freshmart Wanheng_Menayothin
+Samart_Payakaroon Chatchai_Sasakul Veeraphol_Sahaprom Muhammad_Ali Mike_Tyson
+George_Foreman Evander_Holyfield Lennox_Lewis Joe_Frazier Floyd_Mayweather_Jr.
+Oscar_De_La_Hoya Sugar_Ray_Leonard Roberto_Dur%C3%A1n Marvin_Hagler Thomas_Hearns
+Roy_Jones_Jr. Bernard_Hopkins Julio_C%C3%A9sar_Ch%C3%A1vez Juan_Manuel_M%C3%A1rquez
+Marco_Antonio_Barrera Erik_Morales Ricky_Hatton Amir_Khan_(boxer) Chris_Eubank_Jr.
+Joe_Calzaghe Carl_Froch Claressa_Shields Katie_Taylor Amanda_Serrano Chantelle_Cameron
+Savannah_Marshall Mikaela_Mayer Alycia_Baumgardner Natasha_Jonas Lauren_Price
+Skye_Nicolson Seniesa_Estrada Cecilia_Br%C3%A6khus Jessica_McCaskill Laila_Ali
+Christy_Martin_(boxer) Nicola_Adams Delfine_Persoon Ramla_Ali Mary_Kom Caroline_Dubois_(boxer)
+Ebanie_Bridges Nina_Hughes_(boxer) Jake_Paul Tommy_Fury""".split()
+
+class ProRecord(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows=[]
+        self.row=[]
+        self.cell=None
+        self.sup=False
+
+    def handle_starttag(self,tag,attrs):
+        if tag=='tr':self.row=[]
+        if tag in ('td','th'):self.cell=[]
+        if tag=='sup':self.sup=True
+
+    def handle_endtag(self,tag):
+        if tag=='sup':self.sup=False
+        if tag in ('td','th') and self.cell is not None:
+            self.row.append(text(''.join(self.cell)))
+            self.cell=None
+        if tag=='tr' and self.row:self.rows.append(self.row)
+
+    def handle_data(self,value):
+        if self.cell is not None and not self.sup:self.cell.append(value)
+
+
+def local_date(value):
+    value=re.sub(r'\bSept\b','Sep',value).replace('.','')
+    for fmt in ('%d %b %Y','%d %B %Y','%b %d, %Y','%B %d, %Y'):
+        try:
+            return datetime.strptime(value,fmt).date()
+        except ValueError:
+            continue
+    raise ValueError('Unrecognised date')
+
+
+COUNTRIES=set('''USA England Mexico Scotland Wales Ireland Thailand Japan Germany Spain Canada Italy France
+Australia Finland Philippines China Ukraine Argentina Russia Kazakhstan Denmark Hungary Cuba Poland
+Indonesia Colombia Panama Brazil Belgium Sweden Netherlands Nicaragua Ghana Venezuela Monaco Switzerland
+Austria Romania Turkey Uzbekistan Singapore Malaysia Croatia Guam Jamaica Ecuador Cambodia Nigeria Bahamas
+Egypt Latvia Bulgaria Norway Gibraltar Zaire Curaçao Macao Samoa'''.split()) | {
+    'South Korea','South Africa','Dominican Republic','Puerto Rico','Saudi Arabia','United Kingdom',
+    'United Arab Emirates','Costa Rica','New Zealand','Northern Ireland','West Germany'}
+
+
+def wiki_boxing(feed):
+    offset=(now().toordinal()*24+now().hour)*2%len(BOXERS)
+    names=BOXERS if feed.full else (BOXERS+BOXERS)[offset:offset+2]
+    events={(x['date'],normalized(x[k])) for x in feed.rows.values() for k in ('a','b')}
+    for slug in names:
+        url=WIKI+slug
+        response=feed.read(url)
+        if not response:continue
+        body,stamp=response
+        section=body.split('id="Professional_boxing_record"',1)
+        if len(section)!=2:continue
+        name=unquote(slug).replace('_',' ').removesuffix(' (boxer)').removeprefix('Boxing career of ')
+        for table in re.findall(r'<table\b.*?</table>',section[1].split('</section>',1)[0],re.S):
+            if 'Opponent' not in table or 'Location' not in table:continue
+            parser=ProRecord()
+            parser.feed(table)
+            header=None
+            for cells in parser.rows:
+                try:
+                    if {'Opponent','Date','Result','Location','Type'}<=set(cells):
+                        header=cells
+                        continue
+                    if not header:continue
+                    fields=dict(zip(header,cells))
+                    day=local_date(fields['Date'])
+                    opponent=fields['Opponent']
+                    win={'Win':'a','Loss':'b','Draw':'draw','NC':'nc'}[fields['Result']]
+                    venue=fields['Location']
+                    country=venue.rsplit(',',1)[-1].strip()
+                    if country in ('U.S.','U.S','US','U.S.A.','United States'):country='USA'
+                    if country not in COUNTRIES:country='World'
+                    labels=[normalized(n) for n in (name,opponent)]
+                    if any((str(day+timedelta(days=delta)),n) in events for n in labels for delta in (-1,0,1)):continue
+                    key='wiki-box-'+digest(str(day),*sorted(labels))
+                    pair=[('wp-'+digest(normalized(n)),n) for n in (name,opponent)]
+                    rounds=next((v for k,v in fields.items() if k.startswith('Round')),None)
+                    record=fields.get('Record','').replace('–','-')
+                    feed.add(key,'Wikipedia',url,stamp,day,pair,'completed',win,'Professional Boxing',country,
+                             venue=venue,method=fields['Type'],round=rounds,
+                             aRecord=record if re.fullmatch(r'\d+(-\d+){1,3}',record) else None,
+                             credit='Wikipedia contributors · CC BY-SA 4.0')
+                    events.update((str(day),n) for n in labels)
+                except SKIP:
+                    continue
+            if header:break
+
+
 def run(sport,full):
     feed=Collector(sport,full)
     {'mma':mma,'boxing':boxing,'muaythai':muaythai}[sport](feed)
+    if sport=='boxing':wiki_boxing(feed)
+    if sport in ('mma','boxing'):
+        market_boards(feed)
+    if sport=='mma':
+        ufc_prices(feed)
     return feed.save()
 
 
@@ -455,7 +798,7 @@ def main():
     group.add_argument('--refresh',action='store_true')
     group.add_argument('--backfill',action='store_true')
     args=parser.parse_args()
-    # Each archive has one distinct provider with sequential page requests.
+    # Providers are disjoint between sports. Read each provider sequentially.
     with ThreadPoolExecutor(max_workers=3) as executor:
         tasks={executor.submit(run,s,args.backfill):s for s in ('mma','boxing','muaythai')}
         valid=0

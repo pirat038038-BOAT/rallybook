@@ -7,7 +7,7 @@ assert.equal(b.coverage,null);assert.equal(b.prices.unsupported,1);
 const t=q.combine([a,b]);assert.equal(t.rows,3);assert.equal(t.coverage,50);assert.equal(t.eligible,2);
 const tennis=q.summarize({events:{e:{title:'T',country:'TH',gender:'women'}},matches:[['id','10:00','e','a','b','scheduled',null,null,[1.7,2.2]]]},'tennis');
 assert.equal(tennis.coverage,100);assert.equal(tennis.gender.women,1);assert.equal(tennis.states.scheduled,1);
-assert.equal(q.snapshotPath('chess','2026-12-11'),null);assert.equal(q.snapshotPath('tennis','2026-02-30'),null);assert.equal(q.summarize({matches:[]},'football').coverage,null);assert.throws(()=>q.summarize({matches:[null]},'football'));
+assert.equal(q.snapshotPath('chess','2026-12-11'),'center-feeds/EX-chess.json.gz');assert.equal(q.snapshotPath('tennis','2026-02-30'),null);assert.equal(q.summarize({matches:[]},'football').coverage,null);assert.throws(()=>q.summarize({matches:[null]},'football'));
 console.log('PASS: snapshot coverage, status, gender, country, supported sports and empty data');
 
 const groups=[{id:'football',value:q.summarize({matches:[{country:'TH',competition:'Open'},{country:'TH',competition:'Open'},{country:'JP',competition:'Open'}]},'football')},{id:'basketball',value:q.summarize({matches:[{country:'TH',competition:'Open'},{competition:'Unknown'}]},'basketball')},{id:'tennis',error:'HTTP 404'}];
@@ -70,3 +70,13 @@ assert.ok(q.coverageTargets([],[]).every(r=>r.state==='load_failed'&&r.oddsGap==
 const tGoal=q.coverageTargets([{id:'tennis',value:tennis}],[{id:'tennis',matches:1}]).find(r=>r.id==='tennis');
 assert.equal(tGoal.oddsTarget,'met');assert.equal(tGoal.resultGap,null);
 console.log('PASS: ten-sport targets, exact 90% boundary, rounded gaps, count mismatch, missing/duplicate IDs and empty/failed data');
+
+const samplePrice={book:'book',market:'1x2',prices:[1.6,4.2,3.6],provider:'board',source:'https://example.org',checkedAt:'2026-12-11T00:30:00Z'};
+assert.equal(q.supported.length,19);
+const sampleDay=q.dailyExtra({sport:'futsal',matches:[{date:'2026-12-11',winner:'a',status:'completed',quotes:[samplePrice]},{date:'2026-12-10'}]},'futsal','2026-12-11');
+assert.deepEqual(sampleDay.matches[0].prices,[1.6,3.6]);
+assert.equal(q.summarize(sampleDay,'futsal').results.a,1);
+assert.equal(q.summarize(sampleDay,'futsal').prices.both,1);
+assert.equal(sampleDay.matches.length,1);
+assert.throws(()=>q.dailyExtra({sport:'futsal',matches:[]},'cricket','2026-12-11'));
+console.log('PASS supplementary results, day and A/B price projection');

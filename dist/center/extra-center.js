@@ -17,7 +17,7 @@ const params=new URLSearchParams(location.search)
 const [sport,code,title]=sports.find(([s,c])=>[s,norm(c)].includes(norm(params.get('sport'))))||sports[0]
 const combat=['MMA','BOX','MT'].includes(code),teamSport=['FS','RG','HB','CR'].includes(code)
 const noun=teamSport?'ทีม':combat?'นักสู้':'ผู้เล่น'
-const labels={day:'รายวัน',overview:'ภาพรวม',catalog:'ลีกและรายการ',next:'ล่วงหน้า',archive:'ย้อนหลัง',league:'สถิติ',team:noun,h2h:'H2H',saved:'ติดตาม',quality:'ข้อมูล'}
+const labels={day:'รายวัน',overview:'ภาพรวม',catalog:'ลีกและรายการ',next:'ล่วงหน้า',archive:'ย้อนหลัง',standings:'ตารางคะแนน',league:'ฟอร์ม',team:teamSport?'ทีม':'ประวัติ',players:'นักกีฬา',h2h:'H2H',odds:'ราคา',saved:'ติดตาม',quality:'ข้อมูล'}
 const status={completed:'จบแล้ว',scheduled:'รอแข่ง',live:'กำลังแข่ง ณ เวลาตรวจ',unconfirmed:'รอยืนยัน',cancelled:'ยกเลิก',postponed:'เลื่อนแข่ง'}
 const genders={men:'ชาย',women:'หญิง',mixed:'ผสม',male:'ชาย',female:'หญิง'}
 const role=m=>genders[norm(m.gender)]||''
@@ -28,7 +28,7 @@ const league=m=>JSON.stringify([country(m),m.competition])
 const stamp=m=>m.start?Date.parse(m.start):Date.parse(m.date+'T12:00:00+07:00')
 const ended=m=>m.status==='completed'
 const upcoming=m=>m.status==='scheduled'&&(m.start?stamp(m)>Date.now():m.date>=today())
-const state=m=>m.status==='scheduled'&&!upcoming(m)?'unconfirmed':m.status
+const state=m=>m.status==='scheduled'&&!upcoming(m)||m.status==='live'&&Date.now()-Date.parse(m.checkedAt)>4*3600000?'unconfirmed':m.status
 const eligible=m=>ended(m)&&['a','b','draw'].includes(m.winner)
 const people=rows=>[...new Set(rows.flatMap(m=>[m.a,m.b]))].sort()
 const group=(rows,fn)=>{const map=new Map();for(const m of rows){const k=fn(m);if(!map.has(k))map.set(k,[]);map.get(k).push(m)}return map}
@@ -39,8 +39,8 @@ try{saved=new Set(JSON.parse(localStorage.getItem(storage)||'[]'))}catch{}
 let rows=[],games=new Map(),leagues=new Map(),view='day',day=today(),opt={},exportRows=[],page=1,loaded=false
 function path(tab,changes={}){
  const p=new URLSearchParams()
- for(const k of ['c','l','y','g','q','a','b','n','venue','status','game']){
-  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'?opt[k]:''
+ for(const k of ['c','l','y','g','q','a','b','n','venue','status','game','book','bucket','market','club','who','table']){
+  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'||(tab===view&&({players:['club','who'],odds:['book','market','bucket'],standings:['table']})[tab]?.includes(k))?opt[k]:''
   if(v)p.set(k,v)
  }
  return '#'+tab+(p.size?'?'+p:'')
@@ -61,7 +61,7 @@ function chooseDate(s){
  history.pushState(null,'',dayUrl(s))
  render()
 }
-function filterText(m){return norm([m.a,m.b,m.competition,country(m),m.stage,m.round,m.division,m.venue,m.provider,m.lineups?.flat().join(' ')].join(' '))}
+function filterText(m){return norm([m.a,m.b,m.competition,country(m),m.stage,m.round,m.division,m.venue,m.provider,m.lineups?.flat().join(' '),m.substitutes?.flat().join(' ')].join(' '))}
 function filtered(ignoreSearch=false){
  const words=norm(opt.q).split(/\s+/).filter(Boolean)
  return rows.filter(m=>(!opt.c||opt.c===country(m))&&(!opt.l||opt.l===league(m))&&(!opt.y||opt.y===year(m))&&(!opt.g||opt.g===role(m))&&(ignoreSearch||!words.length||words.every(t=>m.text.includes(t))))
@@ -75,12 +75,12 @@ function tree(){
   byCountry.get(c).push([key,m.competition,ms.length])
  }
  const clear={q:'',g:'',y:'',l:'',a:'',b:'',status:''}
- const other=['day','next','archive','league','catalog','quality'].includes(view)?view:'overview'
+ const other=['day','next','archive','league','catalog','quality','odds','standings','players'].includes(view)?view:'overview'
  $('tree').innerHTML=`<a href="${path(other,{...clear,c:''})}"${active(!opt.c)}>ทุกรายการ <small>${amount(leagues.size)}</small></a>`+
  [...byCountry].sort(([a],[b])=>a.localeCompare(b)).map(([c,items])=>
  `<details ${q||opt.c===c||byCountry.size===1?'open':''}><summary>${esc(c)} <small>${items.length}</small></summary>
  ${link(other,{...clear,c},'ทั้งหมดใน '+c)}
- ${items.sort((a,b)=>a[1].localeCompare(b[1])).map(([key,label,n])=>`<a href="${esc(path('overview',{...clear,c,l:key}))}"${active(opt.l===key)}>${esc(label)} <small>${amount(n)}</small></a>`).join('')}</details>`).join('')+
+ ${items.sort((a,b)=>a[1].localeCompare(b[1])).map(([key,label,n])=>`<a href="${esc(path(['standings','players','odds'].includes(view)?view:'overview',{...clear,c,l:key,who:'',club:'',table:''}))}"${active(opt.l===key)}>${esc(label)} <small>${amount(n)}</small></a>`).join('')}</details>`).join('')+
  (!byCountry.size?'<small>ไม่พบรายการ</small>':'')
 }
 function options(values,current){return values.map(v=>{const [k,l]=Array.isArray(v)?v:[v,v];return `<option value="${esc(k)}"${String(k)===current?' selected':''}>${esc(l)}</option>`}).join('')}
@@ -133,9 +133,9 @@ const pair=(m,button=true)=>`<div class="pair">${teamLink(m.a,m.winner==='a')}
  <${button?'button':'div'} class="score" data-open="${esc(m.id)}">${esc(score(m))}<small>${esc(combat?m.method||m.division:code==='SN'?'เฟรม':code==='CH'?'ขาว – ดำ':code==='CR'?'รัน':m.round)}</small></${button?'button':'div'}>
  ${teamLink(m.b,m.winner==='b')}</div>`
 const pin=m=>`<button data-pin="${esc(m.id)}" class="${saved.has(m.id)?'saved':''}" aria-pressed="${saved.has(m.id)}" aria-label="ติดตามการแข่งขัน">${saved.has(m.id)?'★':'☆'}</button>`
-function game(m,perspective){
+function game(m,perspective,prices=true){
  return `<article class="game"><time>${df.format(new Date(m.date))}<small>${clock(m)} · ${status[state(m)]}</small></time>
- ${pair(m)}<div class="actions">${perspective?badge(outcome(m,perspective)):''}${duel(m)}${pin(m)}</div></article>`
+ ${pair(m)}<div class="actions">${perspective?badge(outcome(m,perspective)):''}${duel(m)}${pin(m)}</div></article>${prices&&hasQuotes(m)?priceLine(m,[...m.quotes].sort(byRecent)[0]):''}`
 }
 function blocks(ms,a){
  let previous='',str=''
@@ -162,17 +162,25 @@ const lengthOptions=[['5','5 นัด'],['10','10 นัด'],['15','15 นั�
 function choose(ms,peopleMode=false){
  const n=lengthOptions.some(([v])=>v===opt.n)?opt.n:'10'
  const venue=teamSport&&ms.some(m=>m.homeAwayVerified)?selector('venue','สนาม',[['','รวม'],['home','เหย้า'],['away','เยือน']],opt.venue):''
- const names=people(ms),a=names.includes(opt.a)?opt.a:''
+ const names=peopleMode?people(ms):[],a=names.includes(opt.a)?opt.a:''
  let picks='',b=''
  if(peopleMode){
-  picks=selector('a',noun+' A',[['','เลือก'+noun],...names],a,true)
+  const pick=(k,label,items,val)=>items.length<800?selector(k,label,[['','เลือก'+noun],...items],val,true):
+   `<label class="grow">${label} · ค้นหาใน ${amount(items.length)} ชื่อ<input data-lookup="${k}" list="suggest-${k}" type="search" placeholder="พิมพ์ชื่อเพื่อค้นหา" value="${esc(val)}"><datalist id="suggest-${k}"></datalist></label>`
+  picks=pick('a',noun+' A',names,a)
   if(view==='h2h'){
    const rivals=people(ms.filter(m=>!a||[m.a,m.b].includes(a))).filter(k=>k!==a)
    b=rivals.includes(opt.b)?opt.b:''
-   picks+=selector('b',noun+' B',[['','เลือกคู่แข่ง'],...rivals],b,true)
+   picks+=pick('b',noun+' B',rivals,b)
   }
  }
  $('tools').innerHTML=`<div class="choose">${picks}${selector('n','ฟอร์มย้อนหลัง',lengthOptions,n)}${venue}</div>`
+ for(const input of $('tools').querySelectorAll('[data-lookup]')){
+  const key=input.dataset.lookup,choices=key==='a'||!a?names:people(ms.filter(m=>[m.a,m.b].includes(a))).filter(n=>n!==a)
+  const suggest=()=>input.list.innerHTML=options(choices.filter(n=>norm(n).includes(norm(input.value))).slice(0,60),'')
+  input.oninput=suggest;input.onfocus=suggest
+  input.onchange=()=>{if(!input.value||choices.includes(input.value)){page=1;move(view,{[key]:input.value,...(key==='a'?{b:''}:{})})}else toast('เลือกชื่อจากรายการ')}
+ }
  const matches=ms.filter(m=>(!a||m.a===a||m.b===a)&&(!b||m.a===b||m.b===b))
  const fits=(m,t)=>!venue||!opt.venue||m.homeAwayVerified&&m[opt.venue==='home'?'a':'b']===t
  const limit=Number(n)||Infinity
@@ -222,49 +230,221 @@ function historyView(ms){
  }
  const past=matches.filter(m=>ended(m)&&fits(m,a)).slice(0,limit)
  const known=past.filter(eligible),wins=count(known,m=>outcome(m,a)==='W'),draws=count(known,m=>m.winner==='draw')
- const playing=matches.filter(m=>m.status==='live'&&fits(m,a))
+ const playing=matches.filter(m=>state(m)==='live'&&fits(m,a))
  const gamesAhead=matches.filter(m=>upcoming(m)&&fits(m,a)).reverse()
  const [shown,controls]=pageOf(past)
  exportRows=exportsFor(past)
  return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2><p class="note">มุมมองของ ${esc(a)} · นับสถิติจากผลยืนยัน ${known.length} / ${past.length} นัด</p>
- <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}</div></section>`+
+ <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a},'ดูราคา')}</div></section>`+
  statBoxes([['ชนะ',wins],['เสมอ',draws],['แพ้',known.length-wins-draws],['อัตราชนะ',known.length?(100*wins/known.length).toFixed(1)+'%':'—']])+
  (playing.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(playing):'')+
  (gamesAhead.length?'<h3>นัดถัดไป</h3>'+blocks(gamesAhead.slice(0,1)):'')+
  '<h3>ประวัติการแข่งขัน</h3>'+(blocks(shown,a)||'<p class="hint">ยังไม่มีผลย้อนหลังที่ตรงกับเงื่อนไข</p>')+controls
 }
 function directory(ms){
+ const tableCounts=group(scopeTables(ms),league)
  const lines=[...group(ms,league)].map(([key,g])=>{
   const m=g[0]
-  return [m.competition,country(m),g.length,count(g,ended),count(g,upcoming),people(g).length,m]
+  return [m.competition,country(m),g.length,count(g,ended),count(g,upcoming),people(g).length,tableCounts.get(key)?.length||0,count(g,hasQuotes),m]
  }).sort((a,b)=>b[2]-a[2])
- const h=['รายการ','ประเทศ / เขต','ทั้งหมด','จบแล้ว','ล่วงหน้า',noun]
+ const h=['รายการ','ประเทศ / เขต','ทั้งหมด','จบแล้ว','ล่วงหน้า',noun,'ตาราง','นัดมีราคา']
  exportRows=[h,...lines.map(r=>r.slice(0,-1))]
- return tablePage(lines,h,r=>[leagueLink(r[6]),esc(r[1]),r[2],...['archive','next','league'].map((v,i)=>link(v,{l:league(r[6]),c:r[1]},r[3+i]))],'รายการ')
+ return tablePage(lines,h,r=>[leagueLink(r[8]),esc(r[1]),r[2],...['archive','next','league','standings','odds'].map((v,i)=>link(v,{l:league(r[8]),c:r[1]},r[3+i]))],'รายการ')
 }
 function quality(ms){
- const h=['แหล่งข้อมูล','รายการ','นัด','จบแล้ว','ระบุผล','สถิติ','รายชื่อ','ตรวจล่าสุด (ไทย)']
- const data=[...group(ms,m=>m.provider)].map(([name,g])=>[name,group(g,league).size,g.length,count(g,ended),count(g,m=>!!m.winner),count(g,m=>m.stats||m.periods?.length),count(g,m=>m.lineups?.length),when(Math.max(...g.map(m=>Date.parse(m.checkedAt))))])
+ const h=['แหล่งข้อมูล','รายการ','นัด','จบแล้ว','ระบุผล','สถิติ','รายชื่อรายนัด','นัดมีราคา','ตรวจล่าสุด (ไทย)']
+ const data=[...group(ms,m=>m.provider)].map(([name,g])=>[name,group(g,league).size,g.length,count(g,ended),count(g,m=>!!m.winner),count(g,m=>m.stats||m.periods?.length),count(g,m=>m.lineups?.length),count(g,hasQuotes),when(Math.max(...g.map(m=>Date.parse(m.checkedAt))))])
  exportRows=[h,...data]
  $('count').textContent='แหล่งข้อมูล '+data.length+' แหล่ง'
- return sheet(h,data.map(r=>r.map(esc)))+'<div class="panel">ระบบตรวจแหล่งข้อมูลเป็นรอบรายชั่วโมง บางรายการหมุนเวียนตามรอบของผู้จัด เมื่อแหล่งข้อมูลจำกัดการเข้าถึงจะเก็บผลเดิมไว้ เวลาในตารางคือเวลาตรวจข้อมูลล่าสุดของแต่ละแหล่ง ข้อมูลรายนัดอาจมาจากรอบก่อนหน้า</div>'
+ const qs=ms.flatMap(m=>m.quotes||[])
+ return statBoxes([['ตารางจากต้นทาง',scopeTables(ms).length],['นัดมีราคา',count(ms,hasQuotes)],['บันทึกราคา',amount(qs.length)],['มีเวลาออกจริง',count(qs,q=>q.at)]])+
+ (qs.length?sheet(['แหล่งราคา','บันทึก','ตรวจครั้งล่าสุด (ไทย)'],[...group(qs,q=>q.provider)].map(([k,v])=>[esc(k),amount(v.length),recorded(Math.max(...v.map(q=>Date.parse(q.checkedAt))))])):'')+
+ sheet(h,data.map(r=>r.map(esc)))+'<div class="panel">ระบบตรวจแหล่งข้อมูลเป็นรอบรายชั่วโมง บางรายการหมุนเวียนตามรอบของผู้จัด เมื่อแหล่งข้อมูลจำกัดการเข้าถึงจะเก็บผลเดิมไว้ เวลาในตารางคือเวลาตรวจข้อมูลล่าสุดของแต่ละแหล่ง ข้อมูลรายนัดอาจมาจากรอบก่อนหน้า</div>'
 }
 
+
+
+let tables=[],rosters=[]
+const sourceLink=r=>`<a href="${esc(r.source)}" rel="noreferrer">${esc(r.provider)} ↗</a>`
+const tableKey=t=>JSON.stringify([t.country,t.competition,String(t.season)])
+function scopeTables(ms){
+ const keys=new Set(ms.map(league))
+ return tables.filter(t=>keys.has(league(t))&&(!opt.y||String(t.season)===opt.y||t.provider==='Scores24'&&String(t.season).split('/').includes(opt.y.slice(-2))))
+}
+function standings(ms){
+ const choices=scopeTables(ms)
+ const t=choices.find(t=>tableKey(t)===opt.table)||choices[0]
+ if(!t){
+  const text=combat?'รายการชกหลายรายการตัดสินเป็นรายคู่ ไม่มีตารางคะแนนลีก':code==='SN'?'หลายรายการแข่งแบบแพ้คัดออก ดูผลแยกตามรอบได้ในประวัติ':'ยังไม่มีตารางอันดับจากต้นทางสำหรับตัวกรองนี้'
+  return `<section class="panel"><h2>${text}</h2><div class="line">${link('archive',{},'ผลการแข่งขัน') }${link('league',{},'สถิติและฟอร์ม')}</div></section>`+statNote+participantTable(ms,()=>true,Infinity)
+ }
+ $('tools').innerHTML=`<div class="choose">${selector('table','ตารางจากต้นทาง · '+choices.length+' ชุด',choices.map(t=>[tableKey(t),[t.country,t.competition,t.season].join(' · ')]),tableKey(t),true)}</div>`
+ const keys=[['played','แข่ง'],['w','ชนะ'],['draws','เสมอ'],['l','แพ้'],['noResult','ไม่มีผล'],['scored','ได้'],['allowed','เสีย'],['bonus','โบนัส'],['netRunRate','NRR'],['rating','เรตติ้ง'],['points','คะแนน']]
+ const all=t.groups.flatMap(g=>g.rows)
+ const columns=keys.filter(([key])=>all.some(r=>r[key]!=null))
+ const h=[noun,'อันดับ',...columns.map(c=>c[1])]
+ const entry=r=>[r.team,r.seed,...columns.map(([k])=>r[k]??'—')]
+ const member=r=>link('team',{l:league(t),c:t.country,a:r.team,b:'',q:'',venue:''},r.team)
+ $('count').textContent=amount(all.length)+' '+noun+' · '+t.groups.length+' กลุ่ม'
+ exportRows=[['ประเทศ','รายการ','ฤดูกาล','กลุ่ม',...h,'เวลาตรวจ UTC','แหล่งข้อมูล'],...t.groups.flatMap(g=>g.rows.map(r=>[t.country,t.competition,t.season,g.division,...entry(r),t.checkedAt,t.source]))]
+ return `<section class="panel"><h2>${leagueLink(t)} · ${esc(t.season)}</h2><p class="note">${sourceLink(t)} · ตรวจเมื่อ ${when(t.checkedAt)} เวลาไทย · ตารางตามที่ต้นทางเผยแพร่</p></section>`+
+ t.groups.map(g=>`<h3>${esc(g.division)}</h3>`+sheet(h,g.rows.map(r=>[member(r),...entry(r).slice(1).map(esc)]))).join('')
+}
+
+
+const markets={'1x2':'1X2',ha:'A/B',ou:'สูง / ต่ำ',ah:'แฮนดิแคป'}
+const phases={open:'เปิด',pre:'ก่อนแข่ง',live:'ระหว่างแข่ง',close:'ปิด',archive:'ย้อนหลัง'}
+const hasQuotes=m=>Boolean(m.quotes?.length)
+const qtime=formatter({day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const recorded=t=>qtime.format(new Date(t))+' น.'
+const quoteLabels=q=>q.market==='1x2'?['1','X','2']:q.market==='ou'?['สูง','ต่ำ']:['A','B']
+const marketLabel=q=>markets[q.market]+(q.line!=null?' '+q.line:'')
+const quoteStamp=q=>q.at?'ราคาต้นทาง '+recorded(q.at):'ตรวจพบ '+recorded(q.checkedAt)
+const byRecent=(a,b)=>Date.parse(b.at||b.checkedAt)-Date.parse(a.at||a.checkedAt)||Number(a.phase==='open')-Number(b.phase==='open')
+function chips(m,q){
+ const keys=q.market==='1x2'?['a','draw','b']:['a','b']
+ const graded=eligible(m)&&['ha','1x2'].includes(q.market)&&q.phase!=='live'
+ return `<div class="quotes">${q.prices.map((p,i)=>{
+  const result=!graded?'':m.winner==='draw'&&q.market==='ha'?'D':m.winner===keys[i]?'W':'L'
+  return `<span class="${result}"><small>${quoteLabels(q)[i]}</small> ${Number(p).toFixed(3).replace(/0$/,'')}</span>`
+ }).join('')}</div>`
+}
+function priceLine(m,q,details=false){
+ if(!q)return ''
+ return `<div class="quote"><div><b>${esc(marketLabel(q))} · ${esc(q.book)}</b> <small>${phases[q.phase]}</small>
+ <small class="stamp">${quoteStamp(q)}${details&&q.at?' · ตรวจพบ '+recorded(q.checkedAt):''}</small></div>
+ ${chips(m,q)}${details?sourceLink(q):`<button data-open="${esc(m.id)}">ดูราคา${m.quotes.length>1?' ('+m.quotes.length+')':''}</button>`}</div>`
+}
+const quoteNote='<p class="note">เวลาไทย · “ตรวจพบ” คือเวลาที่ระบบเก็บข้อมูลเมื่อแหล่งราคาไม่แจ้งเวลาออกจริง · สีอิงผลในคลังเฉพาะ 1X2 และ A/B สีฟ้าชนะ สีชมพูแพ้ สีเหลืองเสมอในตลาดสองทาง</p>'
+
+
+function priceView(ms){
+ const all=ms.filter(hasQuotes),qs=all.flatMap(m=>m.quotes)
+ const books=[...new Set(qs.map(q=>q.book))].sort(),types=[...new Set(qs.map(q=>q.market))]
+ const book=books.includes(opt.book)?opt.book:'',type=types.includes(opt.market)?opt.market:''
+ const bucket=['pre','past','pinned'].includes(opt.bucket)?opt.bucket:''
+ $('tools').innerHTML=`<div class="choose">${selector('market','ตลาด',[['','ทุกตลาด'],...types.map(k=>[k,markets[k]])],type)}
+ ${selector('book','ผู้ให้ราคา / แหล่งรวม',[['','ทั้งหมด'],...books],book,true)}
+ ${selector('bucket','นัดที่มีราคา',[['','ทุกช่วง'],['pre','ล่วงหน้า'],['past','จบแล้ว'],['pinned','ติดตาม ☆']],bucket)}</div>`
+ const matches=[]
+ for(const m of all){
+  if(bucket==='pre'&&!upcoming(m)||bucket==='past'&&!ended(m)||bucket==='pinned'&&!saved.has(m.id))continue
+  const history=m.quotes.filter(q=>(!book||q.book===book)&&(!type||q.market===type)).sort(byRecent)
+  if(history.length)matches.push([m,history])
+ }
+ matches.sort((a,b)=>byRecent(a[1][0],b[1][0]))
+ const [shown,controls]=pageOf(matches)
+ exportRows=[['วันที่แข่ง','เวลาไทย','รายการ','A','B','สกอร์','ผู้ให้ราคา','ตลาด','เส้น','ประเภท','ฝั่ง','ราคา','เวลาออกจากต้นทาง UTC','เวลาตรวจ UTC','แหล่ง','ID'],
+ ...matches.flatMap(([m,history])=>history.flatMap(q=>q.prices.map((p,i)=>[m.date,clock(m),m.competition,m.a,m.b,score(m),q.book,markets[q.market],q.line,phases[q.phase],quoteLabels(q)[i],p,q.at||'',q.checkedAt,q.source,m.id])))]
+ if(!shown.length)return `<div class="hint">${qs.length?'ไม่พบราคาตามตัวกรองนี้':'ยังไม่มีราคาที่ตรวจสอบได้สำหรับรายการนี้'}<div class="line">${link('next',{},'โปรแกรม') }${link('quality',{},'ตรวจสอบข้อมูล')}</div></div>`
+ return quoteNote+shown.map(([m,h])=>`<section class="group"><h3>${leagueLink(m)}<small>${h.length} บันทึก</small></h3>${game(m,'',false)}
+ ${priceLine(m,h[0],true)}${h.length>1?`<details class="older"><summary>เทียบราคาและดูประวัติ · อีก ${h.length-1} บันทึก</summary>${h.slice(1).map(q=>priceLine(m,q,true)).join('')}</details>`:''}</section>`).join('')+controls
+}
+
+const playerLink=(name,club)=>link('players',{who:name,club,q:''},name)
+const playerKeys=[['runs','รัน'],['balls','ลูกที่ตี'],['fours','โฟร์'],['sixes','ซิกซ์'],['wickets','วิกเก็ต'],['ballsBowled','ลูกที่โยน'],['runsConceded','เสียรัน'],['catches','รับลูก']]
+const arrays=m=>[m.lineups||[],m.substitutes||[]]
+function squadDetail(m){
+ if(!teamSport)return ''
+ const parts=[m.a,m.b].map((team,i)=>{
+  const [players,subs]=arrays(m).map(t=>t[i]||[])
+  if(!players.length&&!subs.length)return ''
+  const list=names=>names.map(n=>playerLink(n,team)).join(' · ')
+  const stats=m.playerStats?.[i]||[]
+  const table=stats.length?sheet(['ผู้เล่น',...playerKeys.map(k=>k[1])],stats.map(r=>[playerLink(r.name,team),...playerKeys.map(([k])=>esc(r[k]??'—'))])):''
+  return `<h3>${esc(team)}</h3><p><b>${subs.length?'ตัวจริง':'รายชื่อ'} · </b>${list(players)}</p>${subs.length?`<p><b>สำรอง · </b>${list(subs)}</p>`:''}${table}`
+ }).join('')
+ const matchSquads=!parts?rosters.filter(t=>league(t)===league(m)&&String(t.season)===year(m)&&[m.a,m.b].includes(t.team)):[]
+ if(matchSquads.length)return `<section class="panel squad"><h2>รายชื่อประจำทัวร์นาเมนต์</h2><p class="note">ยังไม่มีรายชื่อยืนยันรายนัด</p>${matchSquads.map(t=>`<h3>${esc(t.team)}</h3>${t.players.map(n=>playerLink(n,t.team)).join(' · ')} <p>${sourceLink(t)}</p>`).join('')}</section>`
+ return parts?`<section class="panel squad"><h2>รายชื่อผู้เล่นในนัดนี้</h2>${parts}
+ ${m.lineupsSource?`<small><a href="${esc(m.lineupsSource)}" rel="noreferrer">ที่มารายชื่อ ↗</a> · ${when(m.lineupsCheckedAt)}</small>`:''}</section>`:''
+}
+function players(ms){
+ if(!teamSport){
+  const info=new Map()
+  for(const m of ms)for(const side of ['a','b']){
+   const n=m[side],r=info.get(n)||[n,0,0,0,0,'',null,'',m.date]
+   r[1]++;const result=outcome(m,n)
+   if(result)r[{W:2,D:3,L:4}[result]]++
+   r[5] ||= m[side+'Country']||''
+   r[6] ??= m.stats?.Elo?.[side==='a'?0:1]
+   r[7] ||= m[side+'Record']||''
+   info.set(n,r)
+  }
+  const lines=[...info.values()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+  const h=[noun,'นัดในคลัง','ชนะ','เสมอ','แพ้','ประเทศ',code==='CH'?'Elo ที่พบ':'สถิติต้นทาง','วันแข่งล่าสุดในคลัง']
+  const data=lines.map(r=>[...r.slice(0,6),code==='CH'?r[6]:r[7],r[8]])
+  for(const i of [6,5])if(!data.some(r=>r[i])){h.splice(i,1);for(const r of data)r.splice(i,1)}
+  exportRows=[h,...data]
+  return '<p class="note">เลือกชื่อเพื่อดูประวัติ ฟอร์ม และคู่แข่ง · สรุปตามนัดที่มีข้อมูลในคลัง</p>'+tablePage(data,h,r=>[teamLink(r[0]),...r.slice(1).map(v=>esc(v||v===0?v:'—'))],noun)
+ }
+ const leagueSet=new Set((opt.q?filtered(true):ms).map(league))
+ const squads=rosters.filter(t=>leagueSet.has(league(t))&&(!opt.y||opt.y===String(t.season)))
+ const clubs=[...new Set([...people(ms.filter(m=>m.lineups?.length)),...squads.map(t=>t.team)])].sort()
+ const club=opt.club||''
+ if(club&&!clubs.includes(club))clubs.unshift(club)
+ $('tools').innerHTML=`<div class="choose">${selector('club','เลือกทีม',[['','ทุกทีมที่มีรายชื่อ'],...clubs],club,true)}</div>`
+ const directory=new Map(),games=[]
+ function player(n,t){
+  const k=JSON.stringify([t,n])
+  if(!directory.has(k))directory.set(k,{name:n,team:t,listed:0,bench:0,star:0,totals:{},last:'',squads:[]})
+  return directory.get(k)
+ }
+ for(const t of squads)if(!club||t.team===club)for(const n of t.players)player(n,t.team).squads.push(t)
+ for(const m of ms){
+  if(!m.lineups?.length)continue
+  for(const [i,t] of [m.a,m.b].entries()){
+   if(club&&t!==club)continue
+   const stats=m.playerStats?.[i]
+   for(const [j,group] of arrays(m).entries())for(const n of group[i]||[]){
+    if(opt.who&&opt.who!==n)continue
+    const row=player(n,t),s=stats?.find(x=>x.name===n)
+    row.listed++;row.bench+=j;row.last ||= m.date
+    if(m.playerOfMatch?.includes(n))row.star++
+    if(s)for(const [k] of playerKeys)row.totals[k]=(row.totals[k]||0)+(s[k]??0)
+    if(opt.who)games.push([m,t,j?'สำรอง':m.substitutes?.[i]?.length?'ตัวจริง':'มีรายชื่อ',s])
+   }
+  }
+ }
+ const terms=norm(opt.q).split(/\s+/).filter(Boolean)
+ const list=[...directory.values()].filter(r=>(!opt.who||r.name===opt.who)&&terms.every(w=>norm(r.team+' '+r.name+' '+r.squads.map(s=>s.competition+' '+s.country).join(' ')).includes(w))).sort((a,b)=>b.listed-a.listed||b.squads.length-a.squads.length||a.name.localeCompare(b.name))
+ const keys=code==='CR'?playerKeys:[]
+ if(opt.who){
+  const head=['วันที่','ทีม','คู่แข่งขัน','บทบาท','สกอร์',...keys.map(k=>k[1])]
+  const cols=([m,t,role,s])=>[m.date,t,t===m.a?m.b:m.a,role,score(m),...keys.map(([k])=>s?.[k]??'—')]
+  const r=list[0]
+  $('count').textContent=(r?.squads.length||0)+' รายการที่มีชื่อในทีม'
+  exportRows=games.length?[['ผู้เล่น',...head,'แหล่งข้อมูล'],...games.map(row=>[opt.who,...cols(row),row[0].lineupsSource||row[0].source])]:
+   [['ชื่อ','ทีม','รายการ','ฤดูกาล','แหล่งข้อมูล'],...(r?.squads||[]).map(t=>[opt.who,t.team,t.competition,t.season,t.source])]
+  return `<section class="panel"><h2>${esc(opt.who)}</h2>${club?teamLink(club):''} · ${link('players',{who:''},'กลับไปรายชื่อ')}
+  ${(r?.squads||[]).map(t=>`<p>${leagueLink(t)} · ${esc(t.season)} · ${sourceLink(t)} · ${when(t.checkedAt)}</p>`).join('')}</section>`+
+  (games.length?statBoxes([['มีรายชื่อ',games.length],...(keys.length?[['รัน',r?.totals.runs??'—'],['วิกเก็ต',r?.totals.wickets??'—'],['ผู้เล่นยอดเยี่ยม',r?.star]]:[['สำรอง',r?.bench]])])+
+  tablePage(games,head,row=>cols(row).map((v,i)=>i===0?link('players',{game:row[0].id},v):i===1||i===2?teamLink(v):esc(v)),'นัด'):'<p class="hint">ยังไม่มีรายชื่อรายนัดสำหรับคนนี้ในช่วงที่เลือก</p>')
+ }
+ const h=['ผู้เล่น','ทีม',...(squads.length?['ชุดทีม','ฤดูกาลล่าสุด']:['มีรายชื่อ (นัด)','สำรอง','วันที่ล่าสุด']),...keys.map(k=>k[1])]
+ const lines=list.map(r=>[r.name,r.team,...(squads.length?[r.squads.length,r.squads.map(t=>t.season).sort().at(-1)]:[r.listed,r.bench,r.last||'—']),...keys.map(([k])=>r.totals[k]??'—')])
+ exportRows=[h,...lines]
+ if(!lines.length){
+  $('count').textContent='ยังไม่มีรายชื่อผู้เล่นตามตัวกรอง'
+  return `<div class="hint">ยังไม่พบรายชื่อนักกีฬาสำหรับรายการที่เลือก<div class="line">${link('team',{},'ดูรายชื่อทีม') }${link('quality',{},'ตรวจสอบข้อมูล')}</div></div>`
+ }
+ return '<p class="note">'+(squads.length?'รายชื่อประจำทัวร์นาเมนต์ · เลือกชื่อเพื่อดูฤดูกาลและที่มา':'เลือกชื่อเพื่อดูประวัติรายนัด · รวมตัวสำรองที่อาจไม่ได้ลงสนาม')+'</p>'+tablePage(lines,h,r=>[playerLink(r[0],r[1]),teamLink(r[1]),...r.slice(2).map(esc)],'รายชื่อ')
+}
 
 function showDetail(m){
  const dialog=$('detail'),gameTitle=m.a+' × '+m.b
- const meta=[['วันที่',df.format(new Date(m.date))+' · '+clock(m)+(m.start?' น. เวลาไทย':'')],['สถานะ',status[state(m)]],['ผลจากต้นทาง',ended(m)?resultName(m):''],['ประเทศ / เขต',country(m)],['ฤดูกาล',year(m)],['ประเภท',role(m)],['รายการ',m.stage],['รอบ / ยก',m.round],['รุ่น / ดิวิชัน',m.division],['สนาม',m.venue],['วิธี / รูปแบบ',m.method],['รายละเอียด',m.detail],['ตรวจข้อมูล',when(m.checkedAt)]]
+ const meta=[['วันที่',df.format(new Date(m.date))+' · '+clock(m)+(m.start?' น. เวลาไทย':'')],['สถานะ',status[state(m)]],['ผลจากต้นทาง',ended(m)?resultName(m):''],['ประเทศ / เขต',country(m)],['ฤดูกาล',year(m)],['ประเภท',role(m)],['รายการ',m.stage],['รอบ / ยก',m.round],['รุ่น / ดิวิชัน',m.division],['สนาม',m.venue],['ผู้ชม',m.attendance],['ผู้ตัดสิน',m.officials?.join?.(' · ')],['ผู้เล่นยอดเยี่ยม',m.playerOfMatch?.join?.(' · ')],['ฝ่าย A',[m.aCountry,m.aRecord].filter(Boolean).join(' · ')],['ฝ่าย B',[m.bCountry,m.bRecord].filter(Boolean).join(' · ')],['วิธี / รูปแบบ',m.method],['รายละเอียด',m.detail],['ตรวจข้อมูล',when(m.checkedAt)]]
  const extra=Object.entries(m.stats||{}).filter(([,v])=>Array.isArray(v)&&v.length===2).map(([k,v])=>[k,...v])
  const periods=(Array.isArray(m.periods)?m.periods:[]).filter(p=>Array.isArray(p)&&p.length===2).map((p,i)=>[(code==='SN'?'เฟรม ':'ช่วง ')+(i+1),...p])
  const matrix=[...extra,...periods]
- const players=Array.isArray(m.lineups)?m.lineups:[]
- const roster=players.map((list,i)=>Array.isArray(list)&&list.length?`<h3>${esc(m[i?'b':'a'])}</h3><p>${list.map(esc).join(' · ')}</p>`:'').join('')
  dialog.setAttribute('aria-label',gameTitle)
  dialog.innerHTML=`<div class="dlg-top"><b>${leagueLink(m)}</b><button id="dismiss" aria-label="ปิดรายละเอียด">ปิด ×</button></div>
  <div class="dlg-body">${pair(m,false)}<div class="line">${pin(m)}${duel(m)}${link('team',{a:m.a,b:'',q:''},'ประวัติ A') }${link('team',{a:m.b,b:'',q:''},'ประวัติ B')}<button id="copy">แชร์นัดนี้</button></div>
  <dl>${meta.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
  ${matrix.length?sheet(['สถิติ','A','B'],matrix.map(r=>r.map(esc))):''}
- ${roster?'<section class="panel"><h2>รายชื่อผู้เล่นในนัดนี้</h2>'+roster+'</section>':''}
+ ${hasQuotes(m)?`<h3>ประวัติราคา · ${m.quotes.length} บันทึก</h3>${quoteNote}${[...m.quotes].sort(byRecent).map(q=>priceLine(m,q,true)).join('')}`:''}
+ ${squadDetail(m)}
+ ${m.credit?`<p class="note">${esc(m.credit)}</p>`:''}
  <a href="${esc(m.source)}" rel="noreferrer">แหล่งข้อมูล · ${esc(m.provider)} →</a></div>`
  if(!dialog.open)dialog.showModal()
  dialog.scrollTop=0
@@ -288,16 +468,19 @@ function render(){
  if(view==='team'||view==='h2h')html=historyView(ms)
  else if(view==='catalog')html=directory(ms)
  else if(view==='quality')html=quality(ms)
+ else if(view==='odds')html=priceView(ms)
+ else if(view==='standings')html=standings(ms)
+ else if(view==='players')html=players(ms)
  else if(view==='league'){
   const {limit,fits}=choose(ms)
   html=statNote+participantTable(ms,fits,limit)
  }else if(view==='overview'){
   const completed=ms.filter(ended),next=ms.filter(upcoming).reverse()
-  const obs=ms.filter(m=>m.status==='live')
+  const obs=ms.filter(m=>state(m)==='live')
   $('count').textContent=amount(ms.length)+' นัดในคลัง · '+amount(people(ms).length)+' '+noun
   exportRows=exportsFor(ms)
   html=`<section class="panel"><h2>${esc(opt.l?leagues.get(opt.l)[0].competition:title+' · ทุกรายการ')}</h2>
-  <div class="line">${link('catalog',{},'เลือกรายการ') }${link('league',{},'ตารางสถิติ') }${link('team',{},'ประวัติ'+noun)}${link('h2h',{},'เปรียบเทียบ H2H')}</div></section>`+
+  <div class="line">${link('catalog',{},'เลือกรายการ') }${link('standings',{},'ตารางคะแนน · '+scopeTables(ms).length) }${link('players',{},'รายชื่อนักกีฬา') }${link('odds',{},'ราคา · '+count(ms,hasQuotes)+' นัด') }${link('league',{},'สถิติฟอร์ม') }${link('team',{},'ประวัติ'+noun)}${link('h2h',{},'เปรียบเทียบ H2H')}</div></section>`+
   (obs.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(obs.slice(0,5)):'')+
   '<div class="line"><h2>โปรแกรมถัดไป</h2>'+link('next',{},'ดูทั้งหมด ›')+'</div>'+(blocks(next.slice(0,5))||'<p class="note">ยังไม่มีคู่แข่งขันล่วงหน้าที่ประกาศในคลัง</p>')+
   '<div class="line"><h2>ผลล่าสุด</h2>'+link('archive',{},'ดูทั้งหมด ›')+'</div>'+(blocks(completed.slice(0,6))||nearest(ms))
@@ -361,13 +544,23 @@ async function load(){
   const bytes=new Uint8Array(await r.arrayBuffer())
   const doc=bytes[0]===31&&bytes[1]===139?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes))
   if(doc.sport!==sport||!doc.matches?.length)throw Error('Wrong archive')
-  rows=doc.matches.sort((a,b)=>stamp(b)-stamp(a))
-  for(const m of rows)m.text=filterText(m)
+  tables=(doc.tables||[]).sort((a,b)=>String(b.season).localeCompare(String(a.season))||a.competition.localeCompare(b.competition))
+  rosters=doc.rosters||[]
+  for(const m of doc.matches){
+   if(m.lineupStarters&&m.lineups&&!m.substitutes){
+    m.substitutes=m.lineups.map((v,i)=>v.slice(m.lineupStarters[i]))
+    m.lineups=m.lineups.map((v,i)=>v.slice(0,m.lineupStarters[i]))
+   }
+   m.text=filterText(m)
+   m.timeKey=stamp(m)
+  }
+  rows=doc.matches.sort((a,b)=>b.timeKey-a.timeKey)
   games=new Map(rows.map(m=>[m.id,m]))
   leagues=group(rows,league)
   $('sync').textContent='ตรวจข้อมูลล่าสุด '+when(doc.checkedAt)+' เวลาไทย · เลือกสกอร์เพื่อดูรายละเอียด · บางรายการมีข้อมูลเพียงบางช่วง'
   const extra=code==='CR'?'<br>ข้อมูลบางส่วนดัดแปลงจาก <a href="https://cricsheet.org/">Cricsheet</a> · <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a>':''
-  $('credit').innerHTML=[...new Set(rows.map(m=>esc(m.provider)))].join(' · ')+extra
+  $('credit').innerHTML=[...new Set(rows.map(m=>esc(m.provider)))].join(' · ')+extra+
+   (rosters.length||rows.some(m=>m.credit)?'<br>ข้อมูลบางส่วนจาก Wikipedia contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · ปรับรูปแบบและเชื่อมโยงรายชื่อ':'')
   loaded=true;readLink();render()
  }catch(err){
   console.error(err)
@@ -380,7 +573,7 @@ const compact=matchMedia('(max-width:880px)')
 $('drawer').open=!compact.matches
 compact.addEventListener('change',()=>{$('drawer').open=!compact.matches})
 $('lookup').oninput=tree
-$('query').oninput=e=>{page=1;move(view,{q:e.target.value},true)}
+$('query').oninput=e=>{page=1;move(view,{q:e.target.value,who:''},true)}
 $('reset').onclick=()=>{page=1;$('lookup').value='';history.pushState({},'','#'+view);render()}
 $('share').onclick=share
 $('reload').onclick=load
@@ -389,8 +582,8 @@ document.addEventListener('change',e=>{
  const t=e.target
  page=1
  if(t.id==='pick')chooseDate(t.value)
- if(t.id==='season'||t.id==='gender')move(view,{[t.id==='season'?'y':'g']:t.value,a:'',b:''})
- if(t.dataset.filter)move(view,{[t.dataset.filter]:t.value,...(t.dataset.filter==='a'?{b:''}:{})})
+ if(t.id==='season'||t.id==='gender')move(view,{[t.id==='season'?'y':'g']:t.value,a:'',b:'',who:'',club:'',table:''})
+ if(t.dataset.filter)move(view,{[t.dataset.filter]:t.value,...(t.dataset.filter==='a'?{b:''}:t.dataset.filter==='club'?{who:''}:{})})
 })
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,a')
