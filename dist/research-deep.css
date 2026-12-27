@@ -163,3 +163,59 @@ td:first-child{min-width:120px}
  .calendar-note{gap:10px}
 }
 @media(max-width:395px){.splitLegend span{display:block}.splitChoice{padding:7px}#views button{font-size:12px}}
+
+#views button[data-view=club]{font-weight:750;color:var(--teal);border-radius:8px 8px 0 0;background:#e4f3ed}
+#views button[data-view=club][aria-current=true]{border-color:#103739;background:#103739;color:#effff6}
+#clubFind{max-width:360px}
+#club .heading{gap:10px}
+#club .clubBanner{background:#123b3c;border-color:#123b3c;color:white}
+#clubInfo,#clubSample{font-size:13px;color:#cce2dd}
+#clubName{font-size:23px;overflow-wrap:anywhere}
+#clubKPIs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:15px}
+#clubKPIs>div{display:grid;align-content:space-between;gap:2px;background:#ffffff0f;border:1px solid #ffffff26;border-radius:10px;padding:12px}
+#clubKPIs span,#clubKPIs small{font-size:13px;color:#cce2dd}
+#clubKPIs strong{font-size:24px;font-weight:680;letter-spacing:-.5px}
+#clubKPIs div:first-child strong{color:#a2f0ca}
+#clubKPIs div:nth-child(3) strong{color:#ffc4a6}
+#clubForm,#clubCoverage{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:12px}
+#clubForm span{font-size:12px}
+#clubForm span[class]{font-weight:650;padding:4px 7px;border-radius:5px;cursor:default}
+.club-w{background:#aaecc9;color:#0d4732}
+.club-d{background:#d8e2e1;color:#345453}
+.club-l{background:#ffccb4;color:#782d0d}
+#clubOdds,.clubOdds{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+#clubCoverage button{font-size:13px;min-height:33px;padding:5px 9px}
+#clubCoverage [aria-pressed=true]{background:var(--teal);color:white}
+#clubWarning{background:#fef1db;color:#8d411b;padding:12px;border-radius:10px;margin-top:12px}
+#club td:first-child{position:sticky;left:0;background:white;box-shadow:1px 0 var(--line);min-width:95px;max-width:220px;overflow-wrap:anywhere}
+#club th:first-child{left:0;z-index:2}
+#club td:first-child .link{overflow-wrap:anywhere}
+#club tr:has([aria-pressed=true]) td{background:#e9f7f1;color:#143b3c}
+#clubVenues td:nth-child(3),#clubPriceTable td:nth-child(5),#clubHistory td:nth-child(3){color:#087356;font-weight:650}
+#clubVenues td:nth-child(5),#clubPriceTable td:nth-child(7),#clubHistory td:nth-child(5){color:#99401d}
+#club dt,#club h3,#club summary{overflow-wrap:anywhere}
+#clubPrices details p{margin:8px 0}
+#club .scroll{scroll-padding-left:122px}
+#club .muted{line-height:1.65}
+#club #clubChoices td:first-child{min-width:154px}
+#clubName,#clubDetailsNote,#clubInfo,#club .link{overflow-wrap:anywhere}
+@media(max-width:1020px){
+ #clubKPIs{grid-template-columns:repeat(3,1fr)}
+ #views{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #views button[data-view=compare]{grid-column:auto}
+ #views button{padding:5px 4px}
+}
+@media(max-width:720px){
+ #study.is-club .filters:not(.expanded) .focus .more{display:flex}
+ #clubKPIs>div{padding:8px}
+ #clubKPIs{gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #clubKPIs strong{font-size:19px}
+ #clubKPIs span,#clubKPIs small{font-size:12px}
+ #club td:first-child{max-width:118px}
+ #club #clubChoices td:first-child{min-width:125px}
+ #club h2{font-size:17px}
+ #clubFind{max-width:none}
+ #views button{font-size:12px;line-height:1.35}
+ #club .compareOptions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:370px){#clubKPIs{grid-template-columns:repeat(2,minmax(0,1fr))}}

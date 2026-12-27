@@ -21,10 +21,66 @@ function range(q,list,until){
  if(![from,to].every(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&day(Date.parse(d))===d)||from>to||to>until)throw Error('ตรวจวันเริ่มและวันสิ้นสุดอีกครั้ง เลือกได้ถึง '+until);
  return {from,to,query,label:label+from+' ถึง '+to,rows:list.filter(r=>r.date>=from&&r.date<=to&&(!season||r.season===season))};
 }
+// Scope IDs identify a participant only inside the same provider. Never
+// translate source order (A/B) into a venue, or forward unrelated form data.
+function clubTarget(sport,candidate,archive){
+ const out={sport,view:'club'};
+ if(!candidate||candidate.sport!==sport)return out;
+ const {provider,key,name,from,to,query,last,gender,discipline}=candidate;
+ if(!name)return out;
+ const fallback={...out,find:name};
+ if(!key||!provider||archive?.sport!==sport||!from||!to||from>to)return fallback;
+ const found=archive.rows.some(r=>r.provider===provider&&r.date>=from&&r.date<=to&&
+  (!query?.season||query.season===r.season)&&r.gender===gender&&r.discipline===discipline&&
+  ((r.ak===key&&r.a===name)||(r.bk===key&&r.b===name)));
+ if(!found)return fallback;
+ const dates=query?.season?{season:query.season}:query?.yearStart&&query.yearEnd?
+  {yearStart:query.yearStart,yearEnd:query.yearEnd}:{from,to};
+ return {...out,provider,team:key,...dates,last:['5','10','15','20','25','50','100'].includes(last)?last:''};
+}
 function init(api){
  const $=id=>document.getElementById(id),ui=id=>$('mr-'+id);
  const until=day(Date.parse(api.today)-dayMs),saved=new Map(),details=$('module-range');
  let key='',base=null,active='',archive=null,draft=null,revision=0;
+ let pending=null,clubEpoch=0;
+ function deepArchive(sport){
+  if(archive?.sport===sport)return Promise.resolve(archive);
+  if(pending?.sport===sport)return pending.promise;
+  const job={sport};
+  job.promise=api.get('research-data/deep-'+sport+'.json.gz').then(doc=>{
+   if(pending!==job)return null;
+   const data=root.ResearchDeep.adapter(doc,sport,'1970-01-01',until);
+   if(!data.rows.length)throw Error('ยังไม่มีผลย้อนหลังในคลังเชิงลึก');
+   for(const r of data.rows)r.modulePeriods=r.periods;
+   archive=data;return archive;
+  }).finally(()=>{if(pending===job)pending=null});
+  pending=job;return job.promise;
+ }
+ function syncClub(clear=false){
+  const sport=$('sport').value,epoch=++clubEpoch;
+  $('research-club-link').href='research-deep.html?'+new URLSearchParams(clubTarget(sport));
+  const selected=clear?null:api.selection(),box=$('research-club-selection');
+  box.hidden=!selected;
+  function show(data){
+   if(epoch!==clubEpoch)return;
+   for(const side of ['a','b']){
+    const item=selected?.[side],link=$('research-club-'+side);
+    link.hidden=!item;
+    if(!item){link.removeAttribute('href');link.textContent='';continue}
+    const target=clubTarget(sport,item,data);
+    link.href='research-deep.html?'+new URLSearchParams(target);
+    link.textContent=(target.team?'วิเคราะห์ ':'ค้นชื่อ ')+side.toUpperCase()+' · '+item.name;
+    link.title=target.team?'เปิดช่วงที่เลือกจาก '+target.provider+' · '+(target.last?target.last+' นัดล่าสุด':'ทุกนัด'):'ยังยืนยันรหัสในคลังเชิงลึกไม่ได้ เลือกทีมจากผลค้นหาก่อนดูสถิติ';
+   }
+  }
+  show(selected?.deep||archive);
+  if(selected&&!selected.deep&&archive?.sport!==sport){
+   // Keep the name-only suggestion usable even if the optional lookup fails.
+   deepArchive(sport).then(show).catch(()=>{});
+  }
+ }
+ root.ResearchScopes.syncClub=syncClub;
+ document.addEventListener('DOMContentLoaded',()=>syncClub(),{once:true});
  const fields=['mode','from','to','yearStart','yearEnd','season','group','pair'];
  const read=()=>Object.fromEntries(fields.map(id=>[id,ui(id).value]));
  const id=()=>[$('sport').value,key].join(':');
@@ -103,13 +159,10 @@ function init(api){
   archive=draft=null;refresh();ui('limits').textContent='';
   ui('note').textContent='กำลังตรวจช่วงข้อมูลในคลังเชิงลึก…';
   try{
-   const doc=await api.get('research-data/deep-'+sport+'.json.gz');
-   if(token!==revision)return;
-   const data=root.ResearchDeep.adapter(doc,sport,'1970-01-01',until);
-   if(!data.rows.length)throw Error('ยังไม่มีผลย้อนหลังในคลังเชิงลึก');
-   for(const r of data.rows)r.modulePeriods=r.periods;
-   archive=data;populate();
-  }catch(e){ui('note').textContent=e.message+' · ปิดแล้วเปิดตัวเลือกเพื่อลองอีกครั้ง'}
+   const data=await deepArchive(sport);
+   if(!data||token!==revision)return;
+   populate();
+  }catch(e){if(token===revision)ui('note').textContent=e.message+' · ปิดแล้วเปิดตัวเลือกเพื่อลองอีกครั้ง'}
  }
  function paint(){
   ui('reset').hidden=!active;
@@ -139,7 +192,7 @@ function init(api){
    for(const field of ['from','to','venue','n'])$(field).value=base.f[field];
    api.unlock();
   }
-  archive=base=draft=null;active='';saved.clear();paint();
+  pending=archive=base=draft=null;syncClub(true);active='';saved.clear();paint();
  },true);
  details.addEventListener('toggle',()=>{if(details.open)prepare()});
  for(const field of fields)ui(field).addEventListener('change',()=>{
@@ -154,7 +207,7 @@ function init(api){
  ui('reset').onclick=()=>{saved.delete(id());change(null);details.open=false};
  root.ResearchScopes.route=route;
 }
-const api={init,range,historical};
+const api={init,range,historical,clubTarget};
 if(typeof module!=='undefined')module.exports=api;
 else root.ResearchScopes=api;
 })(globalThis);
