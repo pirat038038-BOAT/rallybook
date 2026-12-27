@@ -15,14 +15,16 @@ const initial=new URLSearchParams(location.search)
 let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
 const validSelectedDay=/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&shift(day,0)===day
 if(!validSelectedDay)day=now()
-let followFootballToday=sport==='FB'&&!initial.get('game')&&(!initial.get('day')||!validSelectedDay)
+// Remember the unpinned day so a date changed by another view stays selected.
+const automaticDaySport=sport==='FB'||sport==='VB'
+let followDay=automaticDaySport&&!initial.has('game')&&(!initial.has('day')||!validSelectedDay)?day:null
 function selectBoardDay(value,follow=false){
  day=value
- followFootballToday=sport==='FB'&&follow
+ followDay=automaticDaySport&&follow?day:null
 }
 function footballTableURL(){
  const params=new URLSearchParams({sport:'football',layout:'table'})
- if(!followFootballToday)params.set('date',day)
+ if(followDay!==day)params.set('date',day)
  return '/sports.html?'+params
 }
 const sourceCredits=$('#sourceCredits')
@@ -57,7 +59,7 @@ let filter=Math.max(0,dailyStatus.indexOf(initial.get('status'))),rows=[],league
 const classify=m=>m.ft?3:m.live?1:m.sourceStatus==='postponed'?5:m.sourceStatus==='cancelled'?6:m.sourceStatus==='unconfirmed'?7:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 function link(id,d=day){
  const params=new URLSearchParams({sport,day:d})
- if(!id&&followFootballToday&&d===day)params.delete('day')
+ if(!id&&sport==='FB'&&followDay===day&&d===day)params.delete('day')
  if(id)params.set('game',id)
  else{
   if($('#q').value.trim())params.set('q',$('#q').value.trim())
@@ -137,12 +139,12 @@ function details(id){
 function showGame(m,l){
  window.rbMatch.open(m,l)
 }
-let footballBoardDate=''
+let loadedBoardDay=''
 async function load(refresh=false){
- if(followFootballToday&&!modal.open&&day!==now())day=now()
- if(sport==='FB'&&footballBoardDate!==day){
+ if(followDay===day&&!modal?.open&&!pending&&day!==now())day=followDay=now()
+ if(automaticDaySport&&loadedBoardDay!==day){
   // Keep yesterday's fixtures out of filters and downloads during rollover.
-  footballBoardDate=day
+  loadedBoardDay=day
   rows=[];filteredGames=[];leagues={};todayBook=null
   $('#reviewDaily').hidden=true
   refresh=false
@@ -203,7 +205,7 @@ document.addEventListener('click',e=>{
  if(d.filter!=null){filter=+d.filter;return applyDailyFilters()}
  if(b.id==='refresh'||b.id==='retry')return load(b.id==='refresh')
  if(b.id==='clear'){filter=0;$('#q').value='';return applyDailyFilters()}
- if(d.day)selectBoardDay(d.day)
+ if(d.day)selectBoardDay(d.day,sport==='VB'&&d.day===now())
  else if(b.id==='today')selectBoardDay(now(),true)
  else if(['prev','next'].includes(b.id))selectBoardDay(shift(day,b.id==='prev'?-7:7))
  else return
@@ -211,22 +213,26 @@ document.addEventListener('click',e=>{
 })
 $('#date').onchange=e=>{if(e.target.value){selectBoardDay(e.target.value);filter=0;load()}}
 $('#q').oninput=applyDailyFilters
-function checkFootballDate(){
- if(!followFootballToday||document.hidden||modal.open||$('#daily').hidden||location.hash||day===now())return false
+function checkBoardDate(){
+ if(!followDay||document.hidden||modal?.open||pending||
+    (location.hash&&location.hash!=='#day')||$('#daily')?.hidden)return false
+ if(day!==followDay){followDay=null;return false}
+ if(day===now())return false
  load()
  return true
 }
-if(sport==='FB'){
+if(automaticDaySport){
  function scheduleMidnight(){
   const next=Date.parse(now()+'T00:00:00+07:00')+86400000
-  setTimeout(()=>{checkFootballDate();scheduleMidnight()},Math.max(100,next-Date.now()+50))
+  setTimeout(()=>{checkBoardDate();scheduleMidnight()},Math.max(100,next-Date.now()+50))
  }
  scheduleMidnight()
- document.addEventListener('visibilitychange',checkFootballDate)
- modal.addEventListener('close',checkFootballDate)
- window.addEventListener('pageshow',checkFootballDate)
+ document.addEventListener('visibilitychange',checkBoardDate)
+ modal?.addEventListener('close',checkBoardDate)
+ window.addEventListener('hashchange',()=>setTimeout(checkBoardDate,0))
+ window.addEventListener('pageshow',checkBoardDate)
 }
 setInterval(()=>{
- if(!checkFootballDate()&&!location.hash&&!document.hidden&&day===now()&&(sport!=='FB'||!modal.open))load(true)
+ if(!checkBoardDate()&&!location.hash&&!document.hidden&&day===now()&&(sport!=='FB'||!modal.open))load(true)
 },60000)
 if(location.hash)controls();else load()
