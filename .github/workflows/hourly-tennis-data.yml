@@ -468,6 +468,9 @@ jobs:
         id: recovery_main
         if: ${{ !cancelled() && (steps.provider_refresh.outputs.legacy_tennis_retired == 'true' || (failure() && steps.tennis_today_proof.outcome == 'failure')) }}
         env:
+          ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY }}
+          ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           git config user.name "rallybook-hourly-bot"
