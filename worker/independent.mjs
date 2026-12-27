@@ -27,7 +27,12 @@ export function freshnessStatus(release, now=Date.now()){
  return {sportFreshness,sportFreshnessDate:currentDay,stale:coreSports.some(sport=>sportFreshness[sport].stale)};
 }
 export default {
- async scheduled(event,env,ctx){ctx.waitUntil(event.cron==='*/2 * * * *'||event.cron==='42 * * * *'?refreshSports(env,event.scheduledTime):queueVolleyDay(env))},
+ async scheduled(event,env,ctx){
+  // The private ScheduleStore alarm handles Bangkok midnight and retries.
+  // Keep the ten-minute cron as its heartbeat even when the site has no visitors.
+  const publicCenter=event.cron==='*/2 * * * *'||event.cron==='42 * * * *'
+  ctx.waitUntil(publicCenter?refreshSports(env,event.scheduledTime):queueVolleyDay(env))
+ },
  async fetch(request,env,ctx){try{
  const u=new URL(request.url);
  if(u.pathname==='/api/volleyday'&&['GET','HEAD'].includes(request.method)){u.pathname+='/';return Response.redirect(u.href,308)}
