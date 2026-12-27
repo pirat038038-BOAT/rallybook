@@ -12,7 +12,7 @@ function board(search){
   location:{search,origin:'https://rallybook.test',hash:'#day'},
   history:{replaceState(){}},document:dom,window:{addEventListener:dom.addEventListener},
   Date:class extends Date {static now(){return t}},URLSearchParams,
-  setInterval:fn=>{timer=fn},setTimeout:fn=>fn(),
+  setInterval:fn=>{timer=fn},setTimeout:(fn,ms)=>{if(!ms)fn()},
   rbArchive:{daily:(s,d)=>{calls.push(d);return new Promise(()=>{})},catalog:async()=>null}
  })
  vm.runInContext(source,context)
@@ -27,11 +27,14 @@ view.tick()
 assert.deepEqual(view.calls,['2027-01-01'])
 assert.equal(view.el('#date').value,'2027-01-01')
 assert.equal(view.el('#q').value,'Thailand')
-for(const q of ['?sport=VB&day=2026-12-31','?sport=VB&game=VBM/2026/68','?sport=FB']){
+for(const q of ['?sport=VB&day=2026-12-31','?sport=VB&game=VBM/2026/68','?sport=FB&day=2026-12-31','?sport=BB']){
  const pinned=board(q)
  pinned.advance();pinned.tick()
  assert.deepEqual(pinned.calls,[])
 }
+const football=board('?sport=FB')
+football.advance();football.tick()
+assert.deepEqual(football.calls,['2027-01-01'])
 const suspended=board('?sport=VB')
 suspended.dom.hidden=true
 suspended.advance();suspended.tick()

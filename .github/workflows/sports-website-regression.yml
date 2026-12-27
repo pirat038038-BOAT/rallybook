@@ -58,6 +58,11 @@ on:
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
       - 'dist/sports-daily.js'
+      - 'dist/sports-center.html'
+      - 'dist/center/scores.js'
+      - 'dist/center/workspace.js'
+      - 'worker/center/routes.mjs'
+      - 'scripts/check-center-routes.mjs'
       - 'dist/tournament-timeline.js'
       - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
@@ -123,6 +128,11 @@ on:
       - 'dist/career-high-resolver.js'
       - 'dist/daily.js'
       - 'dist/sports-daily.js'
+      - 'dist/sports-center.html'
+      - 'dist/center/scores.js'
+      - 'dist/center/workspace.js'
+      - 'worker/center/routes.mjs'
+      - 'scripts/check-center-routes.mjs'
       - 'dist/tournament-timeline.js'
       - 'tests/tournament-timeline.cjs'
       - 'dist/ranking-history-master.js'
@@ -152,6 +162,9 @@ jobs:
       - run: node --check dist/sports-navigation.js
       - run: node --check dist/sport-center-dashboard.js
       - run: node scripts/check-sports-navigation.cjs
+      - run: node scripts/check-sports-football-day.cjs
+      - run: node scripts/check-volleyball-day-clock.cjs
+      - run: node scripts/check-center-routes.mjs
       - run: node scripts/check-football-standings-quality.cjs --retained
       - run: node scripts/check-football-standings.cjs
       - run: node scripts/football-missing-standings-recovery.cjs --self-test

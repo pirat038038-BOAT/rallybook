@@ -123,6 +123,8 @@ export async function legacyRedirect(u,env){
  if(!fixed.has(page)&&!shared.has(page))return
  const p=u.searchParams,sport=fixed.get(page)||sports.get(norm(p.get('sport')??(page==='sports'?'football':'')))
  if(!sport)return
+ // Keep the original, exportable football grid at its own bookmark.
+ if(page==='sports'&&p.get('sport')==='football'&&p.get('layout')==='table')return
  const target=new URL('/sports-center.html',u)
  target.searchParams.set('sport',sport)
  const day=[p.get('date'),p.get('day')].find(validDay)
