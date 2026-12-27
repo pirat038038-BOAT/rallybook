@@ -71,14 +71,16 @@ jobs:
                   print('Found player',x.get('name'),x.get('url'),x.get('sex'),x.get('type'))
               time.sleep(1)
               return links
-          for label in ['Rishita Sunita Yadav','Rhea Arora','Saily Prashantkumar Thakkar','Akansha Ghosh','Amodini Naik']:
-              links=lookup(label)
-              if not links and label in ('Rishita Sunita Yadav','Rhea Arora'):
-                  lookup(label.split()[-1]+' '+label.rsplit(' ',1)[0])
-              elif label=='Rhea Arora' and len(links)==1 and re.fullmatch('[a-z0-9-]+',links[0]['url']):
-                  doc=html.fromstring(public('/player/'+links[0]['url']+'/'))
-                  print('Verified link',doc.xpath('string(//table[contains(@class,"plDetail")]//h3)')[:80])
+          for name in ['Rishita Yadav','Saily Thakkar','Rishita','Saily']:
+              choices=lookup(name)
+              if ' ' in name and len(choices)==1 and re.fullmatch('[a-z0-9-]+',choices[0]['url']):
+                  doc=html.fromstring(public('/player/'+choices[0]['url']+'/'))
+                  print('Verified link',doc.xpath('string(//table[contains(@class,"plDetail")]//h3)')[:100])
                   time.sleep(1)
+          for slug in ['ghosh-08bdf','naik-0fc97']:
+              doc=html.fromstring(public('/player/'+slug+'/'))
+              print('Verified link',slug,doc.xpath('string(//table[contains(@class,"plDetail")]//h3)')[:100])
+              time.sleep(1)
           PY
       - run: python scripts/check-tennis-links.py
       - run: node scripts/check-tennis-profile-origin.cjs
