@@ -122,6 +122,11 @@ console.log('PASS: verified basketball box score binding, finite metrics, source
  const chart=M.teamRankChart(M.teamRankModel([match],'A'),'odds');
  for(const field of ['own','opp','price','oppPrice'])assert(chart.includes('data-series="'+field+'"'));
  assert(chart.includes('data-rank-indicator="true"'));
+ const tied=M.teamRankModel([{...match,winner:'draw',score:['1','1']}],'A');
+ const tiedChart=M.teamRankChart(tied,'odds');
+ assert.equal((tiedChart.match(/<circle [^>]*fill="#000000"/g)||[]).length,4);
+ assert.equal((tiedChart.match(/<text data-rank-indicator="true" [^>]*fill="#000000"/g)||[]).length,4);
+ assert(!chart.includes('#000000'),'win colours stay unchanged');
  assert.equal(M.teamRankModel([{...match,priceInfo:{...match.priceInfo,inPlay:true}}],'A')[0].price,null);
  console.log('PASS: historical rank scope, timestamp, conflict, indicators and prematch odds guards');
  }

@@ -157,6 +157,9 @@ function teamRankModel(rows,key){
   previous=point;return point;
  });
 }
+function rankPointColor(result){
+ return result==='D'?'#000000':result==='W'?'#1769b1':result==='L'?'#c53030':'#b7791f';
+}
 function teamRankChart(points,kind){
  const ranks=points.flatMap(p=>[p.own?.rank,p.opp?.rank]).filter(Number.isFinite), prices=points.flatMap(p=>[p.price,p.oppPrice]).filter(Number.isFinite);
  if(!ranks.length&&(kind==='change'||!prices.length))return '<p class="match-empty">ยังไม่มีอันดับ/ราคาก่อนแข่งที่ยืนยันเวลาได้</p>';
@@ -175,16 +178,16 @@ function teamRankChart(points,kind){
    part.forEach((p,i)=>{const item=p[field],v=isRank?item?.rank:item;if(!Number.isFinite(v)||(isRank?(!Number.isSafeInteger(v)||v<1):v<=1)){prev=null;return}
     const xx=x(i),yy=scale(v),scope=isRank?item.scope:null;
     if(prev&&(!isRank||prev.scope===scope))svg+='<path d="M'+prev.x+' '+prev.y+' L'+xx+' '+yy+'" stroke="'+color+'" stroke-width="2" fill="none"'+(dashed?' stroke-dasharray="6 4"':'')+'/>';
-    const fill=p.result==='W'?'#1769b1':p.result==='L'?'#c53030':'#b7791f';
-    svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+fill+'" stroke="'+color+'"><title>'+esc(p.date+' · '+p.opponent+' · '+(isRank?item.label+' · #'+v:v.toFixed(2))+' · '+p.result)+'</title></circle>';
-    labels[i].push({x:xx,y:yy-10,pointY:yy,value:isRank?v:v.toFixed(2),color,field});
+    const fill=rankPointColor(p.result);
+    svg+='<circle cx="'+xx+'" cy="'+yy+'" r="4" fill="'+fill+'" stroke="'+(p.result==='D'?fill:color)+'"><title>'+esc(p.date+' · '+p.opponent+' · '+(isRank?item.label+' · #'+v:v.toFixed(2))+' · '+p.result)+'</title></circle>';
+    labels[i].push({x:xx,y:yy-10,pointY:yy,value:isRank?v:v.toFixed(2),color:p.result==='D'?fill:color,field});
     prev={x:xx,y:yy,scope};
    });
   };
   if(kind==='change')series('own','#16704b',yRank,false,true);
   else{series('price','#16704b',yOdds,true,false);series('oppPrice','#d97706',yOdds,true,false);series('own','#165ca8',yRank,false,true);series('opp','#7c3aed',yRank,false,true)}
   for(const group of labels){group.sort((a,b)=>b.y-a.y);let ceiling=Infinity;for(const label of group){const yy=Math.min(label.y,ceiling);ceiling=yy-15;if(label.y-yy>3)svg+='<line x1="'+label.x+'" x2="'+label.x+'" y1="'+(yy+3)+'" y2="'+(label.pointY-5)+'" stroke="'+label.color+'" stroke-width="1" opacity=".65"/>';svg+='<text data-rank-indicator="true" data-series="'+label.field+'" x="'+label.x+'" y="'+yy+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+label.color+'" stroke="white" stroke-width="3" paint-order="stroke">'+esc(label.value)+'</text>'}}
-  part.forEach((p,i)=>{svg+=txt(x(i),311,p.date)+txt(x(i),326,String(p.opponent||'').slice(0,12))+txt(x(i),342,p.result||'—')});
+  part.forEach((p,i)=>{svg+=txt(x(i),311,p.date)+txt(x(i),326,String(p.opponent||'').slice(0,12))+txt(x(i),342,p.result||'—',p.result==='D'?rankPointColor(p.result):undefined)});
   out+='<div style="overflow-x:auto;margin:8px 0">'+svg+'</svg></div>';
  }
  return out;
@@ -290,8 +293,8 @@ function teamRankGapOddsHtml(points,sport){
  for(let i=0;i<=4;i++){const v=1+(max-1)*i/4,yy=y(v);svg+='<path d="M'+l+' '+yy+' H'+r+'" stroke="#e5e7eb"/>'+txt(l-27,yy+4,v.toFixed(2))}
  for(const v of [...new Set([-lim,-Math.round(lim/2),0,Math.round(lim/2),lim])])svg+=txt(x(v),b+18,v);
  svg+=txt((l+r)/2,b+37,'ผลต่างอันดับ');
- for(const p of valid){const color=p.result==='W'?'#1769b1':p.result==='L'?'#c53030':'#b7791f';svg+='<circle cx="'+x(p.rankGap)+'" cy="'+y(p.price)+'" r="5" fill="'+color+'" opacity=".8"><title>'+esc(p.date+' · '+p.opponent+' · '+p.own.label+' · '+p.rankGap+' · '+p.price.toFixed(2)+' · '+p.result)+'</title></circle>'}
- return head+'<div style="overflow-x:auto">'+svg+'</svg></div><p>น้ำเงิน ชนะ · แดง แพ้'+(sport==='basketball'?'':' · เหลือง เสมอ')+'</p>';
+ for(const p of valid){const color=rankPointColor(p.result);svg+='<circle cx="'+x(p.rankGap)+'" cy="'+y(p.price)+'" r="5" fill="'+color+'" opacity="'+(p.result==='D'?'1':'.8')+'"><title>'+esc(p.date+' · '+p.opponent+' · '+p.own.label+' · '+p.rankGap+' · '+p.price.toFixed(2)+' · '+p.result)+'</title></circle>'}
+ return head+'<div style="overflow-x:auto">'+svg+'</svg></div><p>น้ำเงิน ชนะ · แดง แพ้'+(sport==='basketball'?'':sport==='football'?' · ดำ เสมอ':' · เหลือง เสมอ')+'</p>';
 }
 function teamRankCsv(points){
  const safe=v=>{let s=v==null?'':String(v);if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
@@ -624,7 +627,7 @@ function drawTeamRankHistory(anchor,rows,key,sport){
  const summary=teamRankResultSummary(p),win=summary.winPct==null?'—':summary.winPct.toFixed(2)+'%';
  const summaryHtml='<p class="match-note">สถิติตามตัวกรอง: '+resultText(sport,summary)+' · Win Rate '+win+' ('+summary.W+'/'+summary.decided+' นัดที่ทราบผล)</p>';
  const controls='<p><label>จำนวนแมตช์ต่อหน้ากราฟ <select data-rank-page-size>'+[25,50,100].map(v=>'<option value="'+v+'"'+(v===size?' selected':'')+'>'+v+'</option>').join('')+'</select></label> <button type="button" data-rank-page-prev'+(page===1?' disabled':'')+'>ใหม่กว่า</button> <button type="button" data-rank-page-next'+(page===view.pages?' disabled':'')+'>เก่ากว่า</button> หน้า '+page+' / '+view.pages+' · แสดงกราฟ '+(view.total?view.start+1:0)+'–'+view.end+' จาก '+view.total+' นัด (เรียงตามเวลา)</p>';
- target.innerHTML=(result.invalid?'<p role="alert" class="match-note">ช่วงข้อมูลไม่ถูกต้อง: กรุณาตรวจสอบค่าต่ำสุดและสูงสุด</p>':'')+'<p>แสดง '+p.length+' / '+n+' นัด · การเปลี่ยนแปลงอันดับยังคำนวณจากลำดับแมตช์เดิมก่อนกรองความครบถ้วน</p>'+summaryHtml+controls+'<h4>การเปลี่ยนแปลงอันดับรายนัด</h4><p>แท่ง + ดีขึ้น / − ลดลง / 0 คงเดิม · เทียบกับนัดก่อนหน้าตามลำดับเดิมก่อนกรองความครบถ้วนและอยู่ในขอบเขตเดียวกัน · เส้นเขียวอันดับทีม</p>'+teamRankChart(view.rows,'change')+'<h4>ราคาและอันดับคู่แข่งรายนัด</h4><p>เส้นประเขียว = ราคาทีมที่เลือก · ส้ม = ราคาคู่แข่ง · เส้นทึบน้ำเงิน = อันดับทีม · ม่วง = อันดับคู่แข่ง · จุดน้ำเงินชนะ / แดงแพ้'+(sport==='basketball'?'':' / เหลืองเสมอ')+' · อันดับต่างลีกเป็นเพียงข้อมูลอ้างอิง ไม่ใช่การจัดอันดับร่วม</p>'+teamRankChart(view.rows,'odds')+teamRankPerformanceHtml(p,'opp',sport)+teamRankPerformanceHtml(p,'own',sport)+teamRankPerformanceHtml(p,'gap',sport)+teamRankGapOddsHtml(p,sport)+teamRankBandSummaryHtml(p,'gap',sport)+teamRankBandSummaryHtml(p,'price',sport)+teamRankBandSummaryHtml(p,'oppPrice',sport)+teamRankGapPriceMatrixHtml(p,'price',sport)+teamRankGapPriceMatrixHtml(p,'oppPrice',sport)+'<button type="button" data-team-rank-csv>Export CSV · ทุกนัดตามตัวกรอง (ไม่จำกัดหน้ากราฟ)</button>';
+ target.innerHTML=(result.invalid?'<p role="alert" class="match-note">ช่วงข้อมูลไม่ถูกต้อง: กรุณาตรวจสอบค่าต่ำสุดและสูงสุด</p>':'')+'<p>แสดง '+p.length+' / '+n+' นัด · การเปลี่ยนแปลงอันดับยังคำนวณจากลำดับแมตช์เดิมก่อนกรองความครบถ้วน</p>'+summaryHtml+controls+'<h4>การเปลี่ยนแปลงอันดับรายนัด</h4><p>แท่ง + ดีขึ้น / − ลดลง / 0 คงเดิม · เทียบกับนัดก่อนหน้าตามลำดับเดิมก่อนกรองความครบถ้วนและอยู่ในขอบเขตเดียวกัน · เส้นเขียวอันดับทีม</p>'+teamRankChart(view.rows,'change')+'<h4>ราคาและอันดับคู่แข่งรายนัด</h4><p>เส้นประเขียว = ราคาทีมที่เลือก · ส้ม = ราคาคู่แข่ง · เส้นทึบน้ำเงิน = อันดับทีม · ม่วง = อันดับคู่แข่ง · จุดน้ำเงินชนะ / แดงแพ้'+(sport==='basketball'?'':sport==='football'?' / ดำเสมอ':' / เหลืองเสมอ')+' · อันดับต่างลีกเป็นเพียงข้อมูลอ้างอิง ไม่ใช่การจัดอันดับร่วม</p>'+teamRankChart(view.rows,'odds')+teamRankPerformanceHtml(p,'opp',sport)+teamRankPerformanceHtml(p,'own',sport)+teamRankPerformanceHtml(p,'gap',sport)+teamRankGapOddsHtml(p,sport)+teamRankBandSummaryHtml(p,'gap',sport)+teamRankBandSummaryHtml(p,'price',sport)+teamRankBandSummaryHtml(p,'oppPrice',sport)+teamRankGapPriceMatrixHtml(p,'price',sport)+teamRankGapPriceMatrixHtml(p,'oppPrice',sport)+'<button type="button" data-team-rank-csv>Export CSV · ทุกนัดตามตัวกรอง (ไม่จำกัดหน้ากราฟ)</button>';
  target.querySelector('[data-rank-page-size]').onchange=e=>{size=Number(e.target.value);page=1;render()};
  target.querySelector('[data-rank-page-prev]').onclick=()=>{page--;render()};
  target.querySelector('[data-rank-page-next]').onclick=()=>{page++;render()};

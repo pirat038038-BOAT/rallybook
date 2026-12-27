@@ -1,7 +1,6 @@
 // Each chart uses the same filtered match list, sorted from oldest to latest.
 ;(()=>{
  'use strict'
- const colors={W:'#1659c7',L:'#cf303d',D:'#966307'}
  const outcome={W:'ชนะ',L:'แพ้',D:'เสมอ'}
  const names={'1x2':'1X2 · ชนะในเวลา',ha:'H/A · ผู้ชนะ',ah:'แฮนดิแคป'}
  const phase={'0':'ครั้งแรกที่มี','1':'ปิด','pre':'ก่อนแข่ง','now':'ขณะตรวจ'}
@@ -76,7 +75,7 @@
    p.maxWidth=lane-4
   })
  }
- function graph(el,rows,type,width,loaded,unavailable){
+ function graph(el,rows,type,width,loaded,unavailable,colors){
   const combined=type==='combined',top=combined?53:40,bottom=combined?257:154
   const ranks=rows.map(r=>combined?r.other:r.own)
   const count=ranks.filter(Number.isFinite).length,priced=rows.filter(r=>r.price).length
@@ -124,7 +123,7 @@
     const side=p.key==='rank'?'':` data-side="${p.key==='self'?0:1}"`
     points+=`<g class="rt-point" data-series="${p.key}" data-order="${i}" data-result="${r.res}"${side}>
      <circle cx="${x}" cy="${y}" r="5.7" stroke="#fff" stroke-width="2" fill="${colors[r.res]}"/>
-     ${p.key==='rival'?`<circle cx="${x}" cy="${y}" r="2.2" fill="#fff"/>`:''}
+     ${p.key==='rival'&&r.res!=='D'?`<circle cx="${x}" cy="${y}" r="2.2" fill="#fff"/>`:''}
      <text ${fit} x="${x}" y="${y-12}" fill="${colors[r.res]}" text-anchor="middle">${p.label}</text></g>`
    }
    const desc=[dateTag(r.g),scoreLine(r),...readout(r,type,loaded)].join(' · ')
@@ -143,6 +142,9 @@
  }
  function mount(root,ms,team,league,s){
   if(!root||!ms.length)return
+  // Match the sports with a draw column in the standings. Preserve the
+  // existing palette for sports decided by wins and losses only.
+  const colors={W:'#1659c7',L:'#cf303d',D:['FB','IH','BS','AF'].includes(s)?'#000000':'#966307'}
   const full=ms.map(m=>rowOf(m,team)).reverse()
   const types=['team','combined']
   const span=60
@@ -210,7 +212,7 @@
   function paint(what,position){
    width=windows()[0].clientWidth
    if(!width)return
-   for(const k of what)graph(view(k),rows,k,width,loaded,unavailable)
+   for(const k of what)graph(view(k),rows,k,width,loaded,unavailable,colors)
    focus(selected)
    const max=Math.max(0,...windows().map(el=>el.scrollWidth-el.clientWidth))
    atScroll(Math.min(max,position))
