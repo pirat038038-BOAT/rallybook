@@ -5,14 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>วิเคราะห์รายบุคคลและทีม · Rallybook Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link rel="stylesheet" href="research-player.css?v=1">
+<link rel="stylesheet" href="research-player.css?v=2">
 <script defer src="/api/data/research-markets.js?v=1"></script>
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
 <script defer src="/api/data/research-team-odds.js?v=1"></script>
 <script defer src="/api/data/research-player-core.js?v=1"></script>
-<script defer src="/api/data/research-player-extra.js?v=1"></script>
+<script defer src="/api/data/research-player-extra.js?v=2"></script>
 <script defer src="/api/data/research-tennis-meta.js?v=1"></script>
-<script defer src="/api/data/research-player.js?v=1"></script>
+<script defer src="/api/data/research-situations-field.js?v=1"></script>
+<script defer src="/api/data/research-situations-racket.js?v=1"></script>
+<script defer src="/api/data/research-situations-duel.js?v=1"></script>
+<script defer src="/api/data/research-situations.js?v=1"></script>
+<script defer src="/api/data/research-player.js?v=2"></script>
 </head>
 <body>
 <header><div class="shell row">
@@ -39,6 +43,18 @@
 <label>ปี ค.ศ.<select id="dir_year"></select></label>
 </div>
 <p id="dirHint" class="hint"></p><div id="dirList"></div>
+</dialog>
+<dialog id="peers" aria-labelledby="peersTitle">
+<div class="row"><h2 id="peersTitle">เทียบในแหล่งเดียวกัน</h2><button id="closePeers" class="ghost">ปิด</button></div>
+<p id="peerQuestion"></p>
+<div class="scopeGrid">
+<label>ฐานขั้นต่ำต่อราย<select id="peerMin"></select></label>
+<label>เรียงตาม<select id="peerOrder"><option value="base">จำนวนในฐานมากก่อน</option><option value="rate">สัดส่วนสูงก่อน</option><option value="count">จำนวนครั้งที่เกิดมากก่อน</option></select></label>
+</div>
+<div class="row"><label>ค้นหาชื่อ<input type="search" id="peerName" placeholder="พิมพ์ชื่อบางส่วน"></label><button id="peerCsv" class="ghost" disabled>ส่งออกตาราง CSV</button></div>
+<p id="peerNote" role="status" class="hint"></p>
+<div id="peerList"></div>
+<p class="hint">ใช้เงื่อนไขและจำนวนย้อนหลังของแต่ละรายแยกกัน นัดเดียวอาจพบในทั้งสองฝั่งเมื่อดูคนละราย การกดชื่อจะเปิดผลพร้อมตัวกรองเดียวกัน</p>
 </dialog>
 <div class="layout">
 <aside>
@@ -82,6 +98,27 @@
 <div class="actions" id="active"></div>
 <div id="empty" class="card" hidden><p id="problem"></p><button id="clear">ดูข้อมูลทั้งหมดของชื่อนี้</button></div>
 <div id="results">
+<section class="card" id="situations" aria-labelledby="situationsTitle">
+<div class="row"><h2 id="situationsTitle">เจาะสถานการณ์เฉพาะกีฬา</h2><button class="ghost" id="situationCsv">ส่งออกสถานการณ์ CSV</button></div>
+<div id="wholeOnly" hidden><p class="hint">สถานการณ์เปรียบเทียบเหตุการณ์ระหว่างเกมกับผลเต็มแมตช์ เมื่อเปลี่ยนกลับจะเริ่มตัวกรองราคาใหม่</p><button id="whole">ใช้ผลเต็มแมตช์</button></div>
+<div id="situationPanel">
+<div class="scopeGrid">
+<label>เลือกคำถาม<select id="focus"></select></label>
+<label>จำกัดเฉพาะนัดที่เกิดเหตุการณ์นี้ด้วย<select id="given"></select></label>
+</div>
+<div id="answer" aria-live="polite"></div>
+<div id="evidence" class="actions"></div>
+<button class="link" id="comparePeers">เทียบผู้แข่งขันในแหล่งเดียวกัน</button>
+<details id="scenarioDetail">
+<summary>เปรียบเทียบแยกกลุ่มและดูทุกคำถาม</summary>
+<div class="row"><label>เปรียบเทียบตาม<select id="sliceBy"></select></label><p class="hint" id="sliceNote"></p></div>
+<div id="scenarioSplits"></div>
+<h3>คำถามอื่นในกลุ่มตัวอย่างเดียวกัน</h3>
+<div id="otherQuestions"></div>
+<p class="hint">สัดส่วนคำนวณจากนัดที่เข้าเกณฑ์ของแต่ละคำถาม ช่วงความเชื่อมั่น 95% แบบ Wilson อิงสมมติฐานว่านัดเป็นอิสระกัน ผลย้อนหลังอาจสัมพันธ์กัน จึงควรใช้ช่วงนี้ประกอบการดูขนาดตัวอย่างเท่านั้น</p>
+</details>
+</div>
+</section>
 <section class="card" id="splits">
 <div class="row"><h2>เปรียบเทียบผลงาน</h2><button class="ghost" id="summaryCsv">ส่งออกสรุป CSV</button></div>
 <div id="dimensions" class="actions"></div><p class="hint" id="splitNote"></p>
@@ -105,7 +142,7 @@
 <label><span id="outcomeLabel">ผลแข่งขัน</span><select id="outcome"></select></label>
 <label><span id="bandLabel">สูง–ต่ำ</span><select id="band"></select></label>
 <label><span id="gradeLabel">ผลตามราคา</span><select id="grade"></select></label></div>
-<p class="hint" id="gamesNote"></p><div id="gameTable"></div>
+<button id="returnFocus" class="link" hidden>↑ กลับไปที่คำถาม</button><p class="hint" id="gamesNote"></p><div id="gameTable"></div>
 </section>
 </div>
 </article></div>

@@ -44,6 +44,27 @@ function identity(sport,provider,id,name,gender){
  return JSON.stringify([sport,provider,...(key(id)?['id',key(id)]:['name',norm(name),gender])]);
 }
 const pair=p=>Array.isArray(p)&&p.length===2&&[p[0],p[1]].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000);
+// These pairs follow the archive's A/B order, independent of the selected player.
+function situationFields(m,sport){
+ if(sport==='mma'||sport==='muaythai')return {aCountry:text(m.aCountry),bCountry:text(m.bCountry)};
+ if(sport!=='chess'&&sport!=='cricket')return {};
+ const stats={};
+ if(sport==='chess'){
+  const elo=m.stats?.Elo;
+  if(pair(elo)&&elo.every(n=>n>=100&&n<=4000))stats.Elo=elo.slice();
+ }else{
+  const lost=m.stats?.['Wickets lost'];
+  if(pair(lost)&&lost.every(n=>n<=10))stats['Wickets lost']=lost.slice();
+  const fours=m.stats?.Fours,sixes=m.stats?.Sixes;
+  // These boundary runs are part of each team's total, never additional runs.
+  const valid4=pair(fours),valid6=pair(sixes);
+  if(m.score.every((n,i)=>4*(valid4?fours[i]:0)+6*(valid6?sixes[i]:0)<=n)){
+   if(valid4)stats.Fours=fours.slice();
+   if(valid6)stats.Sixes=sixes.slice();
+  }
+ }
+ return {stats};
+}
 function validScore(m,sport){
  const p=m.score;
  if(combat.has(sport)){
@@ -116,7 +137,8 @@ function normalize(m,sport,checked){
   group:JSON.stringify([country,league,gender,discipline]),home:home?'a':'unknown',
   sideA:chess?'white':home?'home':'',sideB:chess?'black':home?'away':'',
   level:text(m.stage),method:text(m.method),category:category(m,sport,source),detail:text(m.detail),
-  venue:text(m.venue),outcome,score:m.score??null,periods:verifiedPeriods(m,sport),quotes:[]
+  venue:text(m.venue),outcome,score:m.score??null,periods:verifiedPeriods(m,sport),quotes:[],
+  ...situationFields(m,sport)
  };
 }
 function adapt(doc,sport,now=Date.now()){

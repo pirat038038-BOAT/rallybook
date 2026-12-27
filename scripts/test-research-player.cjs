@@ -16,6 +16,31 @@ module.exports=async function testPlayer(page,origin){
  await ready();
  const sports=await page.locator('#sport option').evaluateAll(os=>os.map(o=>o.value));
  assert.equal(new Set(sports).size,19);
+ await $('focus').selectOption('tennis-comeback');
+ await $('given').selectOption('tennis-split');
+ await page.locator('#scenarioDetail summary').click();
+ await $('sliceBy').selectOption('recent10');
+ await page.locator('[data-show=base]').click();
+ assert.equal(await $('segment').inputValue(),'scenario-base');
+ assert.ok(await page.locator('#gameTable tbody tr').count());
+ await page.reload();await ready();
+ assert.equal(await $('focus').inputValue(),'tennis-comeback');
+ assert.equal(await $('given').inputValue(),'tennis-split');
+ assert.equal(await $('sliceBy').inputValue(),'recent10');
+ assert.ok(await $('scenarioSplits').isVisible());
+ assert.equal(await $('segment').inputValue(),'scenario-base');
+ const metrics=page.waitForEvent('download');
+ await $('situationCsv').click();assert.match((await metrics).suggestedFilename(),/tennis-scenarios\.csv$/);
+ await $('comparePeers').click();
+ await page.locator('#peerList table').waitFor();
+ await $('peerName').fill('sabalenka');
+ await page.locator('#peerList button[aria-current=true]').first().click();
+ assert.equal(await $('focus').inputValue(),'tennis-comeback');
+ assert.equal(await $('given').inputValue(),'tennis-split');
+ assert.equal(await $('sliceBy').inputValue(),'recent10');
+ await $('period').selectOption('p1');
+ assert.ok(await $('whole').isVisible());
+ await $('whole').click();assert.ok(await $('focus').isVisible());
  await $('browse').click();
  await $('dir_level').selectOption('WTA 500');
  await $('nameSearch').fill('leylah fernandez');
@@ -38,6 +63,11 @@ module.exports=async function testPlayer(page,origin){
  for(const sport of sports.slice(1)){
   await $('sport').selectOption(sport);await ready();
   assert.equal(new URL(page.url()).searchParams.get('sport'),sport);
+  assert.equal(await page.locator('#focus option').count(),8);
+  assert.ok(await $('focus').isVisible(),sport);
+  assert.ok(await page.locator('[data-show=base]').isVisible(),sport);
+  await page.locator('#scenarioDetail summary').click();
+  assert.ok(await $('scenarioSplits').isVisible(),sport);
   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
   if(sport==='chess'){
    await $('toggle').click();

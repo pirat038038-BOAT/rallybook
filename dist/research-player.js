@@ -231,6 +231,7 @@ function choose(item,init={}){
  $('priceFilter').open=!!init.priced;
  quoteCatalog=rows.flatMap(r=>r.quotes);
  setupPrices(init);
+ prepareSituations(init);
  update(init.segment,!read('cut'));
 }
 function setupPrices(init={}){
@@ -273,6 +274,10 @@ function sync(){
   if(read(key))s.set(key,read(key));
  }
  if(courts.size)s.set('surface',[...courts].join(','));
+ if(read('period')==='ft'){
+  for(const id of ['focus','given','sliceBy'])if(read(id))s.set(id,read(id));
+  if($('scenarioDetail').open)s.set('compare','1');
+ }
  s.set('by',by);history.replaceState(null,'','?'+s);
 }
 function invalid(q){
@@ -325,6 +330,147 @@ function active(q){
  for(const b of $('surface').children)b.setAttribute('aria-pressed',String(b.dataset.key?courts.has(b.dataset.key):!courts.size));
  for(const b of $('dimensions').children)b.setAttribute('aria-pressed',String(b.dataset.key===by));
 }
+function prepareSituations(init){
+ const defs=window.ResearchSituations?.rules(sport)||[];
+ hide('situations',!defs.length);
+ put('situationsTitle','เจาะสถานการณ์ · '+P.profiles[sport][0]);
+ for(const id of ['focus','given'])options(id,defs.map(r=>[r.id,r.title]),'ทุกนัด',init[id]);
+ const split=init.sliceBy||by;
+ options('sliceBy',[[split,split]],null,split);
+ $('scenarioDetail').open=init.compare==='1';
+}
+function backToQuestion(){
+ $('focus').focus({preventScroll:true});$('situations').scrollIntoView({block:'start'});
+}
+function comparePeers(q,rule,given){
+ const dialog=$('peers'),rows=[],source=bank,token=Symbol();
+ dialog.run=token;
+ const title=rule.title+(given?' · เฉพาะนัดที่ '+given.title:'');
+ put('peerQuestion',title+' · '+source.name);
+ options('peerMin',[1,5,10,15,20,25,50,100].map(n=>[n,n+' นัด']),null,'1');
+ $('peerName').value='';$('peerOrder').value='base';
+ $('peerCsv').disabled=true;$('peerList').replaceChildren();
+ const sort={base:(a,b)=>b.n-a.n,rate:(a,b)=>b.k/b.n-a.k/a.n,count:(a,b)=>b.k-a.k};
+ const keep=Object.fromEntries(new URLSearchParams(location.search));
+ for(const k of drilling)delete keep[k];
+ function draw(){
+  const term=P.canonical(read('peerName')),min=+read('peerMin');
+  const filtered=rows.filter(v=>v.n>=min&&P.textMatch(v.p,term));
+  const order=sort[read('peerOrder')];
+  filtered.sort((a,b)=>order(a,b)||b.n-a.n||a.p.name.localeCompare(b.p.name));
+  put('peerNote',fmt(filtered.length)+' จาก '+fmt(rows.length)+' รายที่มีฐานคำนวณ · '+rule.basis);
+  table('peerList',['ชื่อ','เกิด / ฐาน','สัดส่วน','นัดตามตัวกรอง'],filtered,({p,n,k,total})=>{
+   const link=button(p.name,()=>{
+    dialog.close();choose(p,keep);backToQuestion();
+   });
+   link.title=p.id;
+   const rate=el('div',null,pct(k,n));
+   el('i',el('span',rate,null,'track')).style.width=pct(k,n);
+   if(p.id===person.id)link.setAttribute('aria-current','true');
+   return [link,fmt(k)+' / '+fmt(n),rate,fmt(total)];
+  },10);
+  $('peerCsv').disabled=!filtered.length;
+  $('peerCsv').onclick=()=>csv('compare',['question','condition','basis','peerId','peerName','sample','eligible','yes','yesPct','peerLink'],
+   filtered.map(({p,n,k,total})=>[rule.title,given?.title,rule.basis,p.id,p.name,total,n,k,+(100*k/n).toFixed(2),
+    location.origin+location.pathname+'?'+new URLSearchParams({...keep,team:p.id})]));
+ }
+ $('peerName').oninput=$('peerOrder').onchange=$('peerMin').onchange=null;
+ let pos=0;
+ function step(){
+  if(!dialog.open||token!==dialog.run)return;
+  const start=performance.now();
+  do{
+   const row=window.ResearchSituations.peer(source.list[pos++],sport,q,rule,given);
+   if(row)rows.push(row);
+  }while(pos<source.list.length&&performance.now()-start<22);
+  if(pos<source.list.length){
+   put('peerNote','กำลังตรวจ '+fmt(pos)+' / '+fmt(source.list.length)+' ราย');
+   setTimeout(step,0);
+  }else{
+   $('peerName').oninput=$('peerOrder').onchange=$('peerMin').onchange=draw;
+   draw();
+  }
+ }
+ put('peerNote','กำลังตรวจรายชื่อ…');
+ dialog.showModal();setTimeout(step,0);
+}
+
+function situations(data,q,add,open){
+ const full=q.period==='ft';
+ hide('situationPanel',!full);hide('wholeOnly',full);hide('situationCsv',!full);
+ if(!full||$('situations').hidden)return;
+ const S=window.ResearchSituations;
+ const study=S.analyze(sport,data.selected,read('focus'),read('given'));
+ const {overview,focus,given,sample,defs}=study;
+ const {hit,base,miss,rule}=focus;
+ const k=hit.length,n=base.length;
+ put('comparePeers',P.people.includes(sport)?'เทียบนักกีฬาในแหล่งเดียวกัน →':'เทียบทีมในแหล่งเดียวกัน →');
+ $('comparePeers').onclick=()=>comparePeers(q,rule,given);
+ $('closePeers').onclick=()=>$('peers').close();
+ options('focus',defs.map(r=>[r.id,r.title]),null,rule.id);
+ options('given',defs.filter(r=>r!==rule).map(r=>[r.id,r.title]),'ไม่เพิ่มเงื่อนไข',given?.id);
+ const choices=Object.entries(dimensions).filter(([key])=>fields[key]);
+ for(const size of P.windows.filter(Boolean))choices.push(['recent'+size,'ชุดละ '+size+' นัด เริ่มจากล่าสุด']);
+ if(data.selected.some(e=>e.quote))choices.push(['prices','ช่วงราคา '+name('market')]);
+ options('sliceBy',choices,null,read('sliceBy')||by);
+ const key=read('sliceBy'),groups=S.breakdown(study,key);
+ const answer=$('answer'),evidence=$('evidence');
+ answer.replaceChildren();evidence.replaceChildren();
+ const metric=el('div',answer,null,'answerMetric');
+ el('strong',metric,pct(k,n));
+ el('span',metric,n?fmt(k)+' จาก '+fmt(n)+' นัด':'ไม่มีนัดที่เข้าเกณฑ์');
+ if(n)el('i',el('span',metric,null,'track')).style.width=pct(k,n);
+ const text=el('div',answer);
+ el('b',text,rule.title);
+ el('p',text,rule.detail);
+ el('p',text,'ฐานคำนวณ · '+rule.basis+' ('+fmt(n)+' จาก '+fmt(sample.length)+' นัดในกลุ่ม)','hint');
+ if(given){
+  el('p',text,'เงื่อนไขเพิ่ม · '+given.title+' ('+fraction(sample.length,data.selected.length)+') · '+given.detail,'hint');
+  text.append(button('ลบเงื่อนไขเพิ่ม',()=>{$('given').value='';update()}));
+ }
+ if(n<5)el('p',text,n?'มีน้อยกว่า 5 นัด ควรพิจารณาขนาดตัวอย่างด้วย':'ยังไม่มีนัดที่ตรงเกณฑ์และมีข้อมูลเพียงพอ ลองเปลี่ยนคำถามหรือขยายช่วงเวลา','caution');
+ if(n){
+  for(const [id,list,title] of [['hit',hit,'เกิดเหตุการณ์'],['miss',miss,'ไม่เกิด'],['base',base,'ฐานทั้งหมด']]){
+   const g={scenario:title+' · '+rule.title,list,rule};add(g,'scenario-'+id);
+   const b=button(title+' '+fmt(list.length)+' นัด',()=>open(g),id==='hit'?'':'ghost');
+   b.disabled=!list.length;b.dataset.show=id;evidence.append(b);
+  }
+  const stats=P.stats(hit);
+  if(k)el('small',evidence,'นัดที่เกิด · '+Object.entries(words).map(([id,label])=>label+' '+rate(stats[id],k)).join('  /  '));
+ }
+ const range=c=>c.range?c.range.map(v=>(100*v).toFixed(1)).join('–')+'%':'—';
+ const ratio=c=>{
+  const d=c.base.length,a=c.hit.length;
+  const node=el('div',null,d?fraction(a,d):'ไม่มีฐาน');
+  if(d)el('i',el('span',node,null,'track')).style.width=pct(a,d);
+  return node;
+ };
+ const note=key.startsWith('recent')?'ลำดับนัดจากใหม่ไปเก่า แบ่งชุดก่อนตรวจฐานคำนวณ':
+  key==='prices'?'รวมเฉพาะนัดที่มีราคาตามตลาดและฝั่งที่เลือก':'ใช้ตัวกรองเดียวกับด้านบน';
+ put('sliceNote',note+' · กดชื่อกลุ่มเพื่อดูนัดที่ใช้คำนวณ');
+ // Register before the paginated table draws, so even a group on page 2 restores from a URL.
+ for(const c of groups)if(c.base.length){
+  c.list=c.base;c.rule=rule;c.scenario=rule.title+' · '+name('sliceBy')+' · '+c.title;
+  add(c,'scenario-group-'+key+'-'+c.value);
+ }
+ table('scenarioSplits',[name('sliceBy'),'เกิด / ฐาน','ช่วง 95%','นัดในกลุ่ม'],groups,
+  c=>[c.base.length?button(c.title,()=>open(c)):c.title,ratio(c),range(c),fmt(c.total)],6);
+ table('otherQuestions',['เลือกคำถาม','เกิด / ฐาน','ช่วง 95%','ฐานคำนวณ'],overview,c=>[
+  c===focus?el('b',null,c.rule.title):button(c.rule.title,()=>{$('focus').value=c.rule.id;update();backToQuestion()}),
+  ratio(c),range(c),c.rule.basis]);
+
+ const row=(c,split='ทุกกลุ่ม')=>{
+  const n=c.base.length,k=c.hit.length;
+  const limits=c.range?c.range.map(v=>+(100*v).toFixed(2)):['',''];
+  const stats=P.stats(c.hit);
+  return [given?.title,c.rule.id,c.rule.title,c.rule.detail,c.rule.basis,split,c.title||'',c.total,n,k,c.miss.length,
+   n?+(100*k/n).toFixed(2):'',...limits,stats.w,stats.d,stats.l];
+ };
+ $('situationCsv').onclick=()=>csv('scenarios',
+  ['condition','questionId','question','definition','basis','groupBy','group','sample','eligible','yes','no','yesPct','wilsonLowPct','wilsonHighPct','yesWins','yesDraws','yesLosses'],
+  [...overview.map(c=>row(c)),...groups.map(c=>row(c,name('sliceBy')))]);
+}
+
 function report(data,s,q,segment){
  const groups=P.groups(data.selected,by);
  const role=dimensions[by],points=s.points>0;
@@ -376,18 +522,26 @@ function report(data,s,q,segment){
  const header=k=>Object.hasOwn(grades,k)?'grade'+k:k;
  $('summaryCsv').onclick=()=>csv('summary',['group','value',...keys.map(header),...fractions.map(k=>header(k)+'Pct')],summaries.map(([type,title,t])=>
   [type,title,...keys.map(k=>t[k]),...fractions.map(k=>{const den=Object.hasOwn(grades,k)?t.graded:Object.hasOwn(words,k)?t.n:t.points;return den?+(100*t[k]/den).toFixed(2):''})]));
- options('segment',[...detailGroups].map(([key,g])=>[key,(g.title?role+' · '+g.title:'ราคา · '+g.value)]),'ทุกนัดในตัวอย่าง',segment);
+ situations(data,q,add,open);
+ options('segment',[...detailGroups].map(([key,g])=>[key,g.scenario||(g.title?role+' · '+g.title:'ราคา · '+g.value)]),'ทุกนัดในตัวอย่าง',segment);
  showField('grade',!!q.odds);showField('band',points);
  if(!q.odds)$('grade').value='';
  if(!points)$('band').value='';
  details=()=>{
-  const selected=detailGroups.get(read('segment'))?.list||data.selected;
+  const group=detailGroups.get(read('segment')),rule=group?.rule;
+  hide('returnFocus',!rule);
+  const selected=group?.list||data.selected;
   const list=selected.filter(e=>(!read('outcome')||e.result===read('outcome'))&&(!read('band')||e.band===read('band'))&&(!read('grade')||e.quote?.grade===read('grade')));
-  const columns=['วันที่','คู่แข่ง','ผล','สกอร์',...(fields.surface?['พื้นคอร์ต']:[]),dimensions.level,'รายการ','รอบ',dimensions.role,dimensions.method,dimensions.category,'เพศ','ประเภท','ฤดูกาล','รายช่วง','ทำได้','เสีย','สูง–ต่ำ','ตลาด','ฝั่ง','ราคา','เส้น','ผลตามราคา','ผู้ให้ราคา','บันทึกเมื่อ','รายละเอียด','รหัสนัด'];
+  const facts=sport==='chess'?['Elo']:sport==='cricket'?['Fours','Sixes','Wickets lost']:[];
+  const countries=sport==='mma'||sport==='muaythai';
+  const columns=['วันที่','คู่แข่ง','ผล','สกอร์',...(rule?['เกิดเหตุการณ์','สถานการณ์']:[]),...facts,...(countries?['ประเทศผู้แข่งขัน','ประเทศที่จัด']:[]),...(fields.surface?['พื้นคอร์ต']:[]),dimensions.level,'รายการ','รอบ',dimensions.role,dimensions.method,dimensions.category,'เพศ','ประเภท','ฤดูกาล','รายช่วง','ทำได้','เสีย','สูง–ต่ำ','ตลาด','ฝั่ง','ราคา','เส้น','ผลตามราคา','ผู้ให้ราคา','บันทึกเมื่อ','รายละเอียด','รหัสนัด'];
   const game=e=>{
    const {r,x,quote}=e;
-   const parts=r.periods.map(v=>score(x.flip?[v[1],v[0]]:v)).join(' / ');
-   return [r.date,e.other,words[e.result],score(e.sc),...(fields.surface?[P.label(r.surface)]:[]),r.level,r.league,r.round,P.label(e.role),r.method,r.category,P.label(r.gender),P.label(r.discipline),r.season,parts,e.measure?.[0],e.measure?.[1],bands[e.band],quote?name('market'):'',quote?name('pick'):'',quote?.price,quote?.q.line,grades[quote?.grade],quote?.q.book,quote?.q.at,r.detail,r.id];
+   const ordered=v=>x.flip&&v?[v[1],v[0]]:v;
+   const extra=facts.map(f=>score(ordered(r.stats?.[f])));
+   if(countries)extra.push(score(ordered([r.aCountry||'—',r.bCountry||'—'])),r.country);
+   const parts=r.periods.map(v=>score(ordered(v))).join(' / ');
+   return [r.date,e.other,words[e.result],score(e.sc),...(rule?[rule.evaluate(e)?'เกิด':'ไม่เกิด',rule.title]:[]),...extra,...(fields.surface?[P.label(r.surface)]:[]),r.level,r.league,r.round,P.label(e.role),r.method,r.category,P.label(r.gender),P.label(r.discipline),r.season,parts,e.measure?.[0],e.measure?.[1],bands[e.band],quote?name('market'):'',quote?name('pick'):'',quote?.price,quote?.q.line,grades[quote?.grade],quote?.q.book,quote?.q.at,r.detail,r.id];
   };
   put('gamesNote',fraction(list.length,selected.length)+' นัด · สกอร์ฝั่งที่เลือกอยู่ด้านหน้า กดชื่อคู่แข่งเพื่อดูเฉพาะคู่ที่พบกัน');
   table('gameTable',columns,list,e=>{
@@ -550,6 +704,10 @@ $('toggle').onclick=()=>{
 $('browse').onclick=$('switch').onclick=()=>browse();
 $('close').onclick=()=>$('directory').close();
 $('reset').onclick=$('clear').onclick=()=>choose(person);
+$('returnFocus').onclick=backToQuestion;
+$('whole').onclick=()=>{$('period').value='ft';$('period').onchange()};
+for(const id of ['focus','given','sliceBy'])$(id).onchange=()=>update();
+$('scenarioDetail').ontoggle=()=>{if(person&&!$('app').hidden)sync()};
 $('toResults').onclick=()=>$('profile').scrollIntoView();
 for(const id of [...criteria,...prices,'cut','metric'])$(id).onchange=()=>{
  if(id==='period'){$('unit').value='';setupPrices()}
