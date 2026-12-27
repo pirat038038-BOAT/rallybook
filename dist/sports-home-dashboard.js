@@ -133,7 +133,7 @@ async function draw(){
  const league=document.querySelector('#main-sports [data-league="'+r.id+'"]');
  if(league||secondary[r.id]||r.id==="badminton"||r.id==="tennis"){
   const quick=el('a',r.name+' →');
-  quick.href=followToday&&centers[r.id]?'sports-center.html?sport='+centers[r.id]:sportLink(r.id,date.value,'');
+  quick.href=followToday&&['BB','VB'].includes(centers[r.id])?'sports-center.html?sport='+centers[r.id]:sportLink(r.id,date.value,'');
   quick.className='league-row-link';
   quick.insertAdjacentHTML('afterbegin',`<svg class="rb-icon" aria-hidden="true" viewBox="0 0 32 32"><use href="/center/sport-icons.svg#${r.id}"/></svg>`);
   quick.setAttribute('aria-label','เปิด'+r.name+' ดูผลและโปรแกรม');

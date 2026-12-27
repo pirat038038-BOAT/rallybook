@@ -12,10 +12,11 @@ const primaryIcons={FB:'football',BB:'basketball',VB:'volleyball',BV:'beachvolle
 const ball=s=>`<svg class="rb-icon" viewBox="0 0 32 32" aria-hidden="true"><use href="/center/sport-icons.svg#${primaryIcons[s]}"/></svg>`
 const country={England:'อังกฤษ',Italy:'อิตาลี',Germany:'เยอรมนี',Spain:'สเปน',France:'ฝรั่งเศส',USA:'สหรัฐฯ','United States':'สหรัฐฯ',Thailand:'ไทย','Multi-country':'นานาชาติ',Australia:'ออสเตรเลีย',Japan:'ญี่ปุ่น',Brazil:'บราซิล'}
 const initial=new URLSearchParams(location.search)
-let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB'
-const requestedDay=initial.get('day')
-const pinnedDay=/^(?:19|20)\d\d-\d\d-\d\d$/.test(requestedDay)&&Number.isFinite(Date.parse(requestedDay))&&shift(requestedDay,0)===requestedDay
-let followToday=!pinnedDay&&!initial.get('game'),day=pinnedDay?requestedDay:now()
+let sport=Object.hasOwn(sports,initial.get('sport'))?initial.get('sport'):'FB',day=initial.get('day')||now()
+if(!/^(?:19|20)\d\d-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))day=now()
+// A user-selected date or game stays pinned across Bangkok midnight.
+const followsCalendar=sport==='VB'||sport==='BB'
+let followDate=followsCalendar&&!initial.has('day')&&!initial.has('game')?day:null
 const sourceCredits=$('#sourceCredits')
 if(sourceCredits&&sport==='AF')sourceCredits.innerHTML='<a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">nflverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · แปลงเป็นเวลาไทยและราคาทศนิยม · ราคาย้อนหลังที่ไม่มีเวลาบันทึกจะแสดงโดยไม่ระบุเวลา'
 if(sourceCredits&&sport==='BV')sourceCredits.innerHTML='ผลเก่าบางรายการจาก <a href="https://en.wikipedia.org/wiki/Beach_volleyball_at_the_Commonwealth_Games">Wikipedia</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · จัดรูปแบบรายชื่อและแปลงเวลาไทย'
@@ -48,7 +49,7 @@ let filter=Math.max(0,dailyStatus.indexOf(initial.get('status'))),rows=[],league
 const classify=m=>m.ft?3:m.live?1:m.sourceStatus==='postponed'?5:m.sourceStatus==='cancelled'?6:m.sourceStatus==='unconfirmed'?7:m.utc?Date.parse(m.utc)<Date.now()?4:2:(m.date||day)<now()?4:2
 function link(id,d=day){
  const params=new URLSearchParams({sport})
- if(id||!followToday)params.set('day',d)
+ if(id||!followDate)params.set("day",d)
  if(id)params.set('game',id)
  else{
   if($('#q').value.trim())params.set('q',$('#q').value.trim())
@@ -129,12 +130,6 @@ function showGame(m,l){
  window.rbMatch.open(m,l)
 }
 async function load(refresh=false){
- if(followToday&&day!==now()&&!modal.open){
-  day=now()
-  refresh=false
-  rbArchive.invalidate()
-  window.hourly?.invalidate()
- }
  const v=++serial
  if(!refresh){controls();$('#board').innerHTML='<div class="empty">กำลังโหลดคะแนน…</div>';$('#summary').innerHTML='';$('#count').textContent=''}
  $('#sync').textContent='กำลังตรวจข้อมูล…'
@@ -195,14 +190,30 @@ document.addEventListener('click',e=>{
  else if(b.id==='today')day=now()
  else if(['prev','next'].includes(b.id))day=shift(day,b.id==='prev'?-7:7)
  else return
- followToday=b.id==='today'
+ if(followsCalendar)followDate=b.id==='today'||d.day===now()?day:null
  filter=0;$('#q').value='';load()
 })
-$('#date').onchange=e=>{if(e.target.value){followToday=false;day=e.target.value;filter=0;load()}}
+$('#date').onchange=e=>{if(e.target.value){followDate=null;day=e.target.value;filter=0;load()}}
 $('#q').oninput=applyDailyFilters
-function refreshDay(){
- if(!location.hash&&!document.hidden&&(day===now()||followToday&&!modal.open))load(true)
+function followBangkokDay(){
+ if(!followDate||document.hidden||modal?.open||pending||
+    (location.hash&&location.hash!=='#day')||$('#daily')?.hidden)return false
+ if(day!==followDate){followDate=null;return false}
+ const next=now()
+ if(next===day)return false
+ // Reset the board before requesting the new date. Preserve search and status.
+ day=followDate=next
+ rbArchive.invalidate?.()
+ window.hourly?.invalidate?.()
+ rows=[];filteredGames=[]
+ load()
+ return true
 }
-setInterval(refreshDay,60000)
-document.addEventListener('visibilitychange',refreshDay)
+if(followsCalendar){
+ document.addEventListener('visibilitychange',followBangkokDay)
+ window.addEventListener('pageshow',followBangkokDay)
+ window.addEventListener('hashchange',()=>setTimeout(followBangkokDay,0))
+ modal?.addEventListener('close',followBangkokDay)
+}
+setInterval(()=>{if(!followBangkokDay()&&!location.hash&&!document.hidden&&day===now())load(true)},60000)
 if(location.hash)controls();else load()

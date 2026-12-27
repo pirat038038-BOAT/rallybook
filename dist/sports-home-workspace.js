@@ -114,7 +114,7 @@
     const base=centers.has(sport)?centers.get(sport)+'&day='+date:'';
     // Keep direct links to individual games dated. A live today's board
     // follows the next Bangkok day until a date is explicitly selected.
-    const dailyLink=base&&day.dataset.followToday==='true'?centers.get(sport):base;
+    const dailyLink=base&&['volleyball','basketball'].includes(sport)&&day.dataset.followToday==='true'?centers.get(sport):base;
     $('all-games').href=dailyLink||(sport==='tennis'?'index.html?section=daily&day='+date:'sports.html?sport='+sport+'&date='+date);
     $('sport-center').href=base?base+'#overview':'sport-center.html?sport='+sport+'&date='+date;
     status('กำลังโหลดรายการแข่งขัน');
