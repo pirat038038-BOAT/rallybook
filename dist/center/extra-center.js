@@ -41,8 +41,8 @@ try{saved=new Set(JSON.parse(localStorage.getItem(storage)||'[]'))}catch{}
 let rows=[],games=new Map(),leagues=new Map(),view='day',day=today(),opt={},exportRows=[],page=1,loaded=false
 function path(tab,changes={}){
  const p=new URLSearchParams()
- for(const k of ['c','l','y','g','q','a','b','n','venue','status','game','book','bucket','market','stage','from','to','club','who','table']){
-  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'||(tab===view&&({players:['club','who'],odds:['book','market','bucket','stage','from','to'],standings:['table']})[tab]?.includes(k))?opt[k]:''
+ for(const k of ['c','l','y','g','q','a','b','n','venue','status','game','book','bucket','market','stage','from','to','club','who','table','ab']){
+  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'||k==='ab'&&tab===view||(tab===view&&({players:['club','who'],odds:['book','market','bucket','stage','from','to'],standings:['table']})[tab]?.includes(k))?opt[k]:''
   if(v)p.set(k,v)
  }
  return '#'+tab+(p.size?'?'+p:'')
@@ -131,13 +131,14 @@ const score=m=>Array.isArray(m.score)&&m.score.every(x=>x!=null&&x!=='')?m.score
  ended(m)?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ',nc:'NC'})[m.winner]||'จบแล้ว':'VS'
 const badge=v=>v?`<span class="badge ${v}">${v}</span>`:''
 const outcome=(m,a)=>!eligible(m)?'':m.winner==='draw'?'D':m[m.winner]===a?'W':'L'
-const pair=(m,button=true)=>`<div class="pair">${teamLink(m.a,m.winner==='a')}
+const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}</a>`
+const pair=(m,button=true)=>`<div class="pair">${sideLink(m,'a')}
  <${button?'button':'div'} class="score" data-open="${esc(m.id)}">${esc(score(m))}<small>${esc(combat?m.method||m.division:code==='SN'?'เฟรม':code==='CH'?'ขาว – ดำ':code==='CR'?'รัน':m.round)}</small></${button?'button':'div'}>
- ${teamLink(m.b,m.winner==='b')}</div>`
+ ${sideLink(m,'b')}</div>`
 const pin=m=>`<button data-pin="${esc(m.id)}" class="${saved.has(m.id)?'saved':''}" aria-pressed="${saved.has(m.id)}" aria-label="ติดตามการแข่งขัน">${saved.has(m.id)?'★':'☆'}</button>`
 function game(m,perspective,prices=true){
  return `<article class="game"><time>${df.format(new Date(m.date))}<small>${clock(m)} · ${status[state(m)]}</small></time>
- ${pair(m)}<div class="actions">${perspective?badge(outcome(m,perspective)):''}${duel(m)}${pin(m)}</div></article>${prices&&hasQuotes(m)?priceLine(m,[...m.quotes].sort(byRecent)[0]):''}`
+ ${pair(m)}<div class="actions">${perspective?badge(outcome(m,perspective)):''}${duel(m)}${pin(m)}</div></article>${prices?preview(m):''}`
 }
 function blocks(ms,a){
  let previous='',str=''
@@ -154,8 +155,8 @@ function blocks(ms,a){
 function sheet(headers,body){
  return `<section class="sheet scroll"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead><tbody>${body.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></section>`
 }
-const exportsFor=ms=>[['กีฬา','วันที่','เวลาไทย / ประเภทเวลา','ประเทศ','รายการ','ฤดูกาล','รอบ','ฝ่าย A','ฝ่าย B','สกอร์','สถานะ','ผู้ชนะ / ผล','วิธี','สถานที่','ผู้ให้ข้อมูล','เวลาตรวจ','แหล่งข้อมูล','ID'],
- ...ms.map(m=>[title,m.date,clock(m),country(m),m.competition,year(m),m.round,m.a,m.b,score(m),status[state(m)],ended(m)?resultName(m):'',m.method,m.venue,m.provider,m.checkedAt,m.source,m.id])]
+const exportsFor=ms=>[['กีฬา','วันที่','เวลาไทย / ประเภทเวลา','ประเทศ','รายการ','ฤดูกาล','รอบ','ฝ่าย A','ฝ่าย B','สกอร์','สถานะ','ผู้ชนะ / ผล','วิธี','สถานที่','ผู้ให้ข้อมูล','เวลาตรวจ','แหล่งข้อมูล','ID','ตลาดราคา A/B','ราคา A','ราคาเสมอ (X)','ราคา B','ผู้ให้ราคา','ช่วงราคา','เวลาเปิดจริง UTC','เวลาปิดจริง UTC','เวลาเปลี่ยนราคา UTC','ตรวจพบราคา UTC','ที่มาราคา'],
+ ...ms.map(m=>[title,m.date,clock(m),country(m),m.competition,year(m),m.round,m.a,m.b,score(m),status[state(m)],ended(m)?resultName(m):'',m.method,m.venue,m.provider,m.checkedAt,m.source,m.id,...abExport(m)])]
 function statBoxes(items){
  return '<div class="summary">'+items.map(([t,v])=>`<div>${t}<b>${esc(v)}</b></div>`).join('')+'</div>'
 }
@@ -237,7 +238,7 @@ function historyView(ms){
  const [shown,controls]=pageOf(past)
  exportRows=exportsFor(past)
  return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2><p class="note">มุมมองของ ${esc(a)} · นับสถิติจากผลยืนยัน ${known.length} / ${past.length} นัด</p>
- <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a},'ดูราคา')}</div></section>`+
+ <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a,market:'ab'},'ดูราคา A/B')}</div></section>`+
  statBoxes([['ชนะ',wins],['เสมอ',draws],['แพ้',known.length-wins-draws],['อัตราชนะ',known.length?(100*wins/known.length).toFixed(1)+'%':'—']])+
  (playing.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(playing):'')+
  (gamesAhead.length?'<h3>นัดถัดไป</h3>'+blocks(gamesAhead.slice(0,1)):'')+
@@ -294,22 +295,45 @@ function standings(ms){
 }
 
 
-const markets={'1x2':'1X2',dc:'Double Chance',ha:'A/B',ou:'สูง / ต่ำ',ah:'แฮนดิแคป'}
+const markets={ab:'ราคา A/B ทุกตลาดผู้ชนะ','1x2':'1X2',dc:'Double Chance',ha:'A/B สองทาง',ou:'สูง / ต่ำ',ah:'แฮนดิแคป'}
 const phases={open:'เปิด',pre:'ก่อนแข่ง',live:'ระหว่างแข่ง',close:'ปิด',archive:'ย้อนหลัง'}
 const hasQuotes=m=>Boolean(m.quotes?.length)
 const qtime=formatter({day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const recorded=t=>qtime.format(new Date(t))+' น.'
-const quoteLabels=q=>q.market==='1x2'?['1','X','2']:q.market==='dc'?['1X','12','X2']:q.market==='ou'?['สูง','ต่ำ']:['A','B']
+const quoteLabels=q=>q.market==='1x2'?['A (1)','X','B (2)']:q.market==='dc'?['1X','12','X2']:q.market==='ou'?['สูง','ต่ำ']:['A','B']
 const marketLabel=q=>markets[q.market]+(q.line!=null?' '+q.line:'')
 const quoteStamp=q=>q.at?'เวลาต้นทาง '+recorded(q.at):q.tickAt?'เปลี่ยนราคา '+recorded(q.tickAt):
  (['open','close'].includes(q.phase)?'ไม่ระบุเวลา'+phases[q.phase]+' · ':'')+'ตรวจพบ '+recorded(q.checkedAt)
 const byRecent=(a,b)=>Date.parse(b.at||b.tickAt||b.checkedAt)-Date.parse(a.at||a.tickAt||a.checkedAt)||Number(a.phase==='open')-Number(b.phase==='open')
+// Always take both prices from the same market. Keep the 1X2 draw independent.
+const isAB=q=>q.market==='ha'||q.market==='1x2'
+const phaseOrder={close:0,archive:1,pre:2,open:3,live:4}
+function primary(m,history=m.quotes??[]){
+ const priority=q=>!ended(m)&&q.phase==='live'?-1:phaseOrder[q.phase]??5
+ return history.filter(isAB).sort((a,b)=>priority(a)-priority(b)||byRecent(a,b))[0]
+}
+function abExport(m){
+ const q=primary(m)
+ return q?[markets[q.market],q.prices[0],q.market==='1x2'?q.prices[1]:'',q.prices.at(-1),q.book,phases[q.phase],
+  q.phase==='open'?q.at||'':'',q.phase==='close'?q.at||'':'',q.tickAt||'',q.checkedAt,q.source]:Array(11).fill('')
+}
+function preview(m){
+ const q=primary(m)
+ return q?priceLine(m,q):`<div class="ab-none"><span>A —</span><span>B —</span> ยังไม่มีราคาผู้ชนะจากต้นทาง${hasQuotes(m)?`<button data-open="${esc(m.id)}">ตลาดอื่น</button>`:''}</div>`
+}
+function abFilters(ms){
+ const n=count(ms,m=>m.quotes?.some(isAB))
+ return `<div class="ab-filters"><span>ราคา A/B <b>${amount(n)} / ${amount(ms.length)}</b> นัด</span>
+ ${link(view,{ab:opt.ab==='1'?'':'1'},opt.ab==='1'?'แสดงทุกนัด':'เฉพาะนัดมีราคา',opt.ab==='1'?'active':'')}
+ ${link('odds',{market:'ab'},'ราคาทุกวัน ›')}</div>`
+}
 function chips(m,q){
  const keys=q.market==='1x2'?['a','draw','b']:['a','b']
  const graded=eligible(m)&&['ha','1x2','dc'].includes(q.market)&&q.phase!=='live'
  return `<div class="quotes">${q.prices.map((p,i)=>{
   const result=!graded?'':q.market==='dc'?(['a draw','a b','draw b'][i].split(' ').includes(m.winner)?'W':'L'):m.winner==='draw'&&q.market==='ha'?'D':m.winner===keys[i]?'W':'L'
-  return `<span class="${result}"><small>${quoteLabels(q)[i]}</small> ${Number(p).toFixed(3).replace(/0$/,'')}</span>`
+  const name=isAB(q)?(keys[i]==='draw'?'เสมอ':m[keys[i]]):quoteLabels(q)[i]
+  return `<span class="${result}" title="${esc(name)}"><small>${quoteLabels(q)[i]}</small> ${Number(p).toFixed(3).replace(/0$/,'')}</span>`
  }).join('')}</div>`
 }
 function priceLine(m,q,details=false){
@@ -318,7 +342,7 @@ function priceLine(m,q,details=false){
  <small class="stamp">${quoteStamp(q)}${details&&(q.at||q.tickAt)?' · ตรวจพบ '+recorded(q.checkedAt):''}</small></div>
  ${chips(m,q)}${details?sourceLink(q):`<button data-open="${esc(m.id)}">ดูราคา${m.quotes.length>1?' ('+m.quotes.length+')':''}</button>`}</div>`
 }
-const quoteNote='<p class="note odds-note">เวลาไทย (UTC+7) · เวลาเปิดและปิดจะแสดงเมื่อต้นทางระบุเท่านั้น เวลาเก็บข้อมูลและเวลาเปลี่ยนราคาจะแสดงแยกกัน · สีฟ้าชนะ ชมพูแพ้ เหลืองเสมอในตลาดสองทาง</p>'
+const quoteNote='<p class="note odds-note">A คือฝั่งซ้าย · B คือฝั่งขวา · X คือเสมอในตลาด 1X2 · เวลาไทย (UTC+7) · เวลาเปิดและปิดจะแสดงเมื่อต้นทางระบุเท่านั้น เวลาเก็บข้อมูลและเวลาเปลี่ยนราคาจะแสดงแยกกัน · สีฟ้าชนะ ชมพูแพ้ เหลืองเสมอในตลาดสองทาง</p>'
 const marketKey=q=>JSON.stringify([q.provider,q.book,q.market,q.line??null,q.marketId??null])
 function boundaryPairs(history){
  const sets=group(history.filter(q=>['open','close'].includes(q.phase)),marketKey),pairs=[]
@@ -343,10 +367,12 @@ function comparison(m,pair){
  }).join('')}</div></section>`
 }
 function priceHistory(m,h,summary=false){
- const pairs=boundaryPairs(h)
+ const pairs=boundaryPairs(h).sort(([a],[b])=>Number(isAB(b))-Number(isAB(a)))
  const seen=new Set(pairs.flat())
  const rest=h.filter(q=>!seen.has(q))
- const top=pairs.length?comparison(m,pairs.shift()):priceLine(m,rest.shift(),true)
+ const ab=primary(m,rest)
+ if(ab)rest.unshift(...rest.splice(rest.indexOf(ab),1))
+ const top=pairs.length&&(isAB(pairs[0][0])||!ab)?comparison(m,pairs.shift()):priceLine(m,rest.shift(),true)
  const n=rest.length+2*pairs.length
  const content=pairs.map(p=>comparison(m,p)).join('')+rest.map(q=>priceLine(m,q,true)).join('')
  return top+(summary&&n?`<details class="older"><summary>เปรียบเทียบและดูประวัติ · อีก ${n} บันทึก</summary>${content}</details>`:content)
@@ -376,7 +402,7 @@ function priceView(ms){
  }
  const from=valid(opt.from)?opt.from:'',to=valid(opt.to)?opt.to:''
  const all=ms.filter(hasQuotes),qs=all.flatMap(m=>m.quotes)
- const books=[...new Set(qs.map(q=>q.book))].sort(),types=[...new Set(qs.map(q=>q.market))]
+ const books=[...new Set(qs.map(q=>q.book))].sort(),types=['ab',...new Set(qs.map(q=>q.market))]
  const book=books.includes(opt.book)?opt.book:'',type=types.includes(opt.market)?opt.market:''
  const bucket=['pre','past','pinned'].includes(opt.bucket)?opt.bucket:''
  const stages=[['','ทุกบันทึก'],['paired','มีราคาเปิดและปิด'],['timed','ยืนยันเวลาเปิดและปิด'],['open','ราคาเปิด'],['close','ราคาปิด'],['changes','เวลาเปลี่ยนจากต้นทาง'],['archive','ราคาย้อนหลังทั่วไป']]
@@ -390,7 +416,7 @@ function priceView(ms){
  const matches=[]
  for(const m of all){
   if(from&&m.date<from||to&&m.date>to||bucket==='pre'&&!upcoming(m)||bucket==='past'&&!ended(m)||bucket==='pinned'&&!saved.has(m.id))continue
-  let history=m.quotes.filter(q=>(!book||q.book===book)&&(!type||q.market===type)).sort(byRecent)
+  let history=m.quotes.filter(q=>(!book||q.book===book)&&(!type||q.market===type||type==='ab'&&isAB(q))).sort(byRecent)
   if(stage==='paired'||stage==='timed')history=boundaryPairs(history).filter(([a,b])=>stage==='paired'||a.at&&b.at).flat()
   else if(stage)history=history.filter(q=>stage==='changes'?q.tickAt:q.phase===stage)
   if(history.length)matches.push([m,history])
@@ -506,6 +532,7 @@ function showDetail(m){
  <div class="dlg-body">${pair(m,false)}<div class="line">${pin(m)}${duel(m)}${link('team',{a:m.a,b:'',q:''},'ประวัติ A') }${link('team',{a:m.b,b:'',q:''},'ประวัติ B')}<button id="copy">แชร์นัดนี้</button></div>
  <dl>${meta.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
  ${matrix.length?sheet(['สถิติ','A','B'],matrix.map(r=>r.map(esc))):''}
+ ${primary(m)?'':'<p class="note">ราคา A — · ราคา B — · ยังไม่มีราคาผู้ชนะจากต้นทาง</p>'}
  ${hasQuotes(m)?`<h3>ประวัติราคา · ${m.quotes.length} บันทึก</h3>${quoteNote}${priceHistory(m,[...m.quotes].sort(byRecent))}`:''}
  ${forecasts(m)}${squadDetail(m)}
  ${m.credit?`<p class="note">${esc(m.credit)}</p>`:''}
@@ -559,9 +586,13 @@ function render(){
    list=ms.filter(m=>saved.has(m.id))
    $('tools').innerHTML='<p class="note">กด ☆ ที่คู่แข่งขันเพื่อเก็บไว้ในเบราว์เซอร์เครื่องนี้</p>'
   }
+  if(['day','next','archive','saved'].includes(view)){
+   $('tools').insertAdjacentHTML('beforeend',abFilters(list))
+   if(opt.ab==='1')list=list.filter(m=>m.quotes?.some(isAB))
+  }
   exportRows=exportsFor(list)
   const [shown,controls]=pageOf(list)
-  html=(blocks(shown)||(view==='day'?nearest(ms):`<div class="hint">${view==='next'?'ยังไม่มีโปรแกรมที่ประกาศคู่แข่งขันในคลัง':view==='saved'?'ยังไม่มีคู่ที่ติดตามตามตัวกรอง':'ยังไม่มีผลที่ตรงกับตัวกรอง'}<div class="line">${link('overview',{},'ภาพรวม') }${link('catalog',{},'เลือกรายการ')}</div></div>`))+controls
+  html=(blocks(shown)||(opt.ab==='1'?`<div class="hint">ยังไม่มีราคา A/B ตรงตามช่วงที่เลือก<div class="line">${link(view,{ab:''},'ดูทุกนัด') }${link('odds',{market:'ab'},'ดูราคาทุกวัน')}</div></div>`:view==='day'?nearest(ms):`<div class="hint">${view==='next'?'ยังไม่มีโปรแกรมที่ประกาศคู่แข่งขันในคลัง':view==='saved'?'ยังไม่มีคู่ที่ติดตามตามตัวกรอง':'ยังไม่มีผลที่ตรงกับตัวกรอง'}<div class="line">${link('overview',{},'ภาพรวม') }${link('catalog',{},'เลือกรายการ')}</div></div>`))+controls
  }
  $('exports').hidden=exportRows.length<2
  $('results').innerHTML=html

@@ -137,7 +137,7 @@ async function draw(){
  }
  const state=el('td',labels[r.state]+(feeds.tennis?.dates?.[date.value]?.provider==='LiveTennisAPI'&&r.id==='tennis'?' · LiveTennisAPI':'')+(r.kind&&r.stale&&r.matches!==null?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':''));state.className=['available','zero'].includes(r.state)&&!r.stale?'hd-ok':'hd-warn';const stamp=Number.isFinite(Date.parse(r.stamp||''))?new Date(r.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'—';const cell=el('td',''),a=el('a',league?'ประเทศและลีก':'เปิดศูนย์กีฬา');a.href=sportLink(r.id,date.value,league?'catalog?sport='+centers[r.id]:'overview');cell.append(a);if(r.kind){const b=el('a',league?'ภาพรวม':'รายวัน');b.href=sportLink(r.id,date.value,league?'overview':'');cell.append(b)}
  if(secondary[r.id]){
-  for(const [tab,label] of [['standings','ตารางคะแนน'],['players','นักกีฬา'],['odds','ประวัติราคา']]){
+  for(const [tab,label] of [['standings','ตารางคะแนน'],['players','นักกีฬา'],['odds?market=ab','ราคา A/B'],['odds','ประวัติราคา']]){
    const target=el('a',label);target.href=sportLink(r.id,date.value,tab);cell.append(target)
   }
  }
