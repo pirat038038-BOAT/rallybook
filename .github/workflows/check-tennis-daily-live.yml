@@ -60,18 +60,23 @@ jobs:
               print('Public response',response[-3:],len(response))
               assert response[-3:]==b'200'
               return response[:-3]
+          import re,time
           doc=html.fromstring(public('/matches/?type=all&year=2026&month=12&day=27'))
-          for f in doc.xpath('//form'):
-              fields=[(x.get('name'),x.get('id'),x.get('type')) for x in f.xpath('.//input|.//select')]
-              if 'search' in str(fields).lower() or 'search' in str(f.get('action')).lower() or 'player' in str(fields).lower():
-                  print('Player form',f.get('method'),f.get('action'),fields[:12])
-          for x in doc.xpath('//script[@src]'):
-              if x.get('src','').startswith('/'):print('Client asset',x.get('src').split('?')[0][:90])
-          for x in doc.xpath('//*[contains(@id,"search")]')[:12]:
-              print('Search element',x.tag,x.get('id'),x.get('name'),x.get('action'))
-          for x in doc.xpath('//script[not(@src)]'):
-              for line in (x.text or '').splitlines():
-                  if 'search' in line.lower() and len(line)<220:print('Search script',line.strip())
+          for s in doc.xpath('//*[@id="search-but-plr"]'):
+              print('Search element',s.get('href'),s.get('onclick'))
+              print('Search element',s.getparent().text_content().strip()[:180])
+              for n in s.xpath('../..//input | ../..//form'):
+                  print('Search element',n.tag,n.get('name'),n.get('id'),n.get('method'),n.get('action'))
+          for s in doc.xpath('//form'):print('Search element',s.get('action'),s.get('method'))
+          script=next(x.get('src') for x in doc.xpath('//script[@src]') if x.get('src').startswith('/res/main.js.php'))
+          time.sleep(1)
+          source=public(script).decode('utf8','replace')
+          seen=set()
+          for m in re.finditer(r'search(?:-but-plr|-text-plr|-results|Init|\\?/|\.php|\.html|[A-Za-z]*Player|\?|-player)|/search',source,re.I):
+              context=source[max(m.start()-75,0):m.end()+120].replace('\n',' ')
+              if context not in seen:print('Search script',context)
+              seen.add(context)
+              if len(seen)>=26:break
           PY
       - run: python scripts/check-tennis-links.py
       - run: node scripts/check-tennis-profile-origin.cjs
