@@ -542,7 +542,7 @@ function report(data,s,q,segment){
  });
  hide('odds',!q.odds);movements(data,q);
  if(q.odds){
-  put('priceNote',(P.fights.includes(sport)&&['ah','ou'].includes(q.odds.market)?'แสดงราคาเท่านั้น ขาดข้อมูลสำหรับตัดสินเส้น · ':'')+name('market')+' · '+name('pick')+' · มีราคา '+fraction(s.prices,s.n)+' นัด · '+(Object.hasOwn(Q.archived,q.odds.phase)?name('phase')+' · ไม่มีเวลาบันทึก เลือกหนึ่งราคาต่อนัด เรียงผู้ให้ราคาและเส้น': 'เลือกหนึ่งราคาก่อนแข่งต่อนัด')+' · ผลตามราคาใช้จำนวนที่ตัดสินได้เป็นตัวหาร');
+  put('priceNote',(s.prices>s.graded?'มีราคาแต่ตัดสินผลตามราคาไม่ได้ '+fmt(s.prices-s.graded)+' นัด · ไม่นับในสถิติผลตามราคา · ':'')+name('market')+' · '+name('pick')+' · มีราคา '+fraction(s.prices,s.n)+' นัด · '+(Object.hasOwn(Q.archived,q.odds.phase)?name('phase')+' · ไม่มีเวลาบันทึก เลือกหนึ่งราคาต่อนัด เรียงผู้ให้ราคาและเส้น': 'เลือกหนึ่งราคาก่อนแข่งต่อนัด')+' · ผลตามราคาใช้จำนวนที่ตัดสินได้เป็นตัวหาร');
   table('priceTable',[name('priceBy'),'ราคาเฉลี่ย','นัด','ชนะ','เสมอ','แพ้','ตัดสินได้',...Object.values(grades)],odds,g=>{
    const t=g.stats;
    return [button(g.value,()=>open(g)),dec(t.price),...cells(t).slice(0,4),fraction(t.graded,t.n),...Object.keys(grades).map(k=>rate(t[k],t.graded))];
