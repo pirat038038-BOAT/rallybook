@@ -25,7 +25,7 @@ const groups=[
  ['กีฬาเพิ่มเติม',sports.filter(([id])=>!mainSport(id)).map(([id,name])=>[center(id),name])],
  ['การแข่งขัน',[['daily-overview.html','การแข่งขันทุกกีฬา'],['daily-overview.html?view=tournaments#tournament-center','Global Tournament Center · ลีก / ทัวร์นาเมนต์'],['in-play.html','In-Play Center']]],
  ['วิเคราะห์การแข่งขัน',[['hub.html?view=match','วิเคราะห์ก่อนแข่ง'],['hub.html?view=favorites','รายการโปรด / ปฏิทิน']]],
- [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-deep.html','เจาะลึก 10 กีฬา · ลีก ทีม และราคา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
+ [researchGroup,[['sports-research.html','ศูนย์วิจัยกีฬา'],['research-deep.html','เจาะลึก 10 กีฬา · ลีก ทีม และราคา'],['research-deep.html?view=club','วิเคราะห์รายทีมและช่วงราคา'],['research-source-center.html','ค้นผลย้อนหลังและแหล่งข้อมูล']]],
  ['ข้อมูลและระบบ',[['coverage.html','ความครบถ้วนข้อมูล'],['daily-overview.html#quality-panel','Data Quality'],['api-management.html','API Management'],['hub.html?view=status','สถานะอัปเดต'],['rallybook-systems.html','ศูนย์รวมระบบ']]]
 ];
 const el=(tag,txt)=>{const n=document.createElement(tag);if(txt)n.textContent=txt;return n};

@@ -2,7 +2,7 @@
 'use strict';
 const C=window.ResearchDeep,M=window.ResearchMarkets,$=id=>document.getElementById(id);
 const read=id=>$(id).value,put=(id,v)=>$(id).textContent=v;
-const views=['overview','compare','leagues','teams','periods','markets','games'];
+const views=['overview','club','compare','leagues','teams','periods','markets','games'];
 const markets={'1x2':'1X2',dc:'Double Chance',ah:'A/H',ou:'O/U',ml:'Moneyline'};
 const kinds={league:'ลีก',cup:'ถ้วย',tournament:'ทัวร์นาเมนต์',unknown:'ไม่ระบุ'};
 const units={SETS:'เซต',GAMES:'เกม',POINTS:'แต้ม'};
@@ -173,6 +173,7 @@ function tabState(){
  for(const k of [...filters,...marketFilters])if(read(k))out[k]=read(k);
  if(team)out.team=team;
  if(view==='compare')Object.assign(out,compareState());
+ if(view==='club')Object.assign(out,club.state());
  return out;
 }
 function startTabs(init){
@@ -446,7 +447,7 @@ function changeProvider(init={}){
   }
  }
  if(!Object.hasOwn(markets,init.market))$('market').value=sport==='football'?'1x2':'ml';
- setupCalendar(init);setupCompare(init);
+ setupCalendar(init);setupCompare(init);club.reset(init,sport);
  marketInit=init;
  applyFilters(init);
 }
@@ -477,8 +478,8 @@ function stat(host,label,val){
  const line=entry('div',$(host),null,'stat');
  entry('span',line,label);entry('b',line,val);
 }
-const cols=['คู่มีผล','ชนะ','เสมอ','แพ้','ชนะ %','ทำเฉลี่ย','เสียเฉลี่ย','ผลต่าง','รวมเฉลี่ย'];
-const cells=m=>[fmt(m.n),...(!m.n?Array(8).fill('—'):[fmt(m.w),fmt(m.d),fmt(m.l),pct(m.ratio),num(m.a),num(m.b),sign(m.diff),num(m.avg)])];
+const cols=['คู่มีผล','ชนะ','เสมอ','แพ้','ทำเฉลี่ย','เสียเฉลี่ย','ผลต่าง','รวมเฉลี่ย'];
+const cells=m=>[fmt(m.n),...(!m.n?Array(7).fill('—'):[...[m.w,m.d,m.l].map(n=>fmt(n)+' · '+pct(n/m.n)),num(m.a),num(m.b),sign(m.diff),num(m.avg)])];
 function switchSource(host,type,period='ft'){
  const found=providers.filter(([,rs])=>rs!==base&&rs.some(r=>type==='price'?r.quotes.some(q=>q.market===read('market')&&q.period===read('period')):type==='home'?['a','b'].includes(r.home):(period==='ft'?r.periods.length:C.score(r,sport,period))));
  if(!found.length)return;
@@ -555,9 +556,9 @@ function teams(p){
  }
  const rows=[...map].map(([id,list])=>[id,C.stats(last(list),sport,p),list]).sort((a,b)=>b[1].n-a[1].n||b[1].w-a[1].w);
  put('teamNote','เลือกชื่อเพื่อดูฟอร์ม '+(team?'หรือกด “พบกัน” เพื่อเทียบกับ '+people.get(team):'และเลือกคู่แข่งที่พบกัน')+' · แยกสนามและนัดล่าสุดต่อทีม');
- table('teamTable',['ทีม / นักกีฬา','H2H',...cols,'ฟอร์ม 5 นัดล่าสุดก่อน'],rows,([id,m,list])=>{
+ table('teamTable',['ทีม / นักกีฬา','วิเคราะห์','H2H',...cols,'ฟอร์ม 5 นัดล่าสุดก่อน'],rows,([id,m,list])=>{
   const form=last(list).map(x=>C.value(x,sport,p)).filter(Boolean).slice(0,5).map(([a,b])=>a>b?'W':a<b?'L':'D').join(' ');
-  return [btn(people.get(id),()=>{chooseTeam(id);chooseView('overview',true)}),team&&team!==id?btn('พบกัน',()=>{chooseTeam(team,id);chooseView('overview',true)}):'—',...cells(m),form||'—'];
+  return [btn(people.get(id),()=>{chooseTeam(id);chooseView('overview',true)}),btn('เจาะรายทีม',()=>{chooseTeam(id);chooseView('club',true)}),team&&team!==id?btn('พบกัน',()=>{chooseTeam(team,id);chooseView('overview',true)}):'—',...cells(m),form||'—'];
  });
 }
 function split(){
@@ -636,7 +637,7 @@ function prices(p){
  const labels=r.selections.map(v=>v.label);
  const data=r.selections.map(v=>[v.label,v.n,v.W,v.HW,v.P,v.HL,v.L,...(theory?[]:[v.priced,num(v.avgPrice),num(v.minPrice),num(v.maxPrice),percent(v.impliedPct),v.impliedN,percent(v.marginPct),v.moveN,sign(v.avgMove),num(v.profit),percent(v.roiPct)])]);
  const head=['ตัวเลือก','ตัดสินได้','ชนะ','ได้ครึ่ง','คืนทุน','เสียครึ่ง','แพ้',...(theory?[]:['จำนวนราคา','เฉลี่ย','ต่ำสุด','สูงสุด','โอกาสหักส่วนต่าง','ชุดครบ','ส่วนต่าง','คู่ราคาเปิด','เปลี่ยนเฉลี่ย','สุทธิ','ROI'])];
- table('marketTable',head,data,row=>row);
+ table('marketTable',head,data,row=>row.map((n,i)=>i>=2&&i<=6?(row[1]?fmt(n)+' · '+pct(n/row[1]):'—'):n));
  $('quoteCsv').disabled=false;
  if(theory){
   $('quoteCsv').onclick=()=>csv('scenario',['mode','market','unit','line',...head],data.map(d=>['scenario',market,unit||defaults,opt.line,...d]));
@@ -654,11 +655,21 @@ function prices(p){
  table('quoteTable',headers,detail,d=>d);
  $('quoteCsv').onclick=()=>csv('prices',['market','unit',...headers],detail.map(d=>[market,unit||defaults,...d]));
 }
+const club=window.ResearchClub.create({competition,format,$,read,put,options,setSelect,table,btn,entry,fmt,num,pct,scoreText,csv,markets,units,venues,render,sync,
+ select(id,source){
+  if(source&&source!==read('provider')){
+   $('provider').value=source;changeProvider({team:id});
+  }else chooseTeam(id);
+ },
+ change(key,value){$(key).value=value;$(key).onchange()}
+});
 function render(){
  const p=read('period'),m=C.stats(matches,sport,p);
  const unit=periods.find(v=>v[0]===p)?.[2];
  const comparing=view==='compare';
- $('periodField').hidden=$('metrics').hidden=comparing;
+ $('study').classList.toggle('is-club',view==='club');
+ $('periodField').hidden=comparing;
+ $('metrics').hidden=comparing||view==='club';
  put('matches',!C.validDay(read('from'))||!C.validDay(read('to'))||read('from')>read('to')?'ระบุช่วงวันที่ให้ถูกต้อง':!matches.length?'ไม่พบคู่ตามเงื่อนไข ลองขยายช่วงวันที่หรือเปลี่ยนสนาม':fmt(matches.length)+' คู่'+(comparing?' · เปรียบเทียบหลายช่วง':' · มีสกอร์ช่วงที่เลือก '+fmt(m.n)+' คู่'));
  const hint=$('periodHint');
  hint.hidden=!(matches.length&&p!=='ft'&&!m.n&&view!=='periods'&&!comparing);
@@ -674,6 +685,7 @@ function render(){
  metric('ทำได้เฉลี่ย',num(m.a),unit+' ต่อคู่');
  metric('เสียเฉลี่ย',num(m.b),unit+' ต่อคู่');
  metric('รวมเฉลี่ย',num(m.avg),m.n?'ต่ำสุด '+m.min+' · สูงสุด '+m.max:'ไม่มีสกอร์');
+ if(view==='club')club.show({team,people,pool,focused,providers,period:p,sport,unit});
  if(comparing)compare();
  if(view==='overview')overview(m,p);
  if(view==='teams')teams(p);
@@ -711,6 +723,7 @@ async function load(s,init={}){
   const lower=init.yearStart?init.yearStart+'-01-01':init.from||'';
   const upper=init.yearEnd?init.yearEnd+'-12-31':init.to||'9999-12-31';
   const rank=([,rows])=>{
+   if(init.team&&rows.some(r=>r.ak===init.team||r.bk===init.team))return Number.MAX_SAFE_INTEGER;
    const rs=rows.filter(r=>r.date>=lower&&r.date<=upper&&(!init.season||init.season===r.season));
    return (needSplit?rs.filter(r=>r.periods.length).length:rs.filter(r=>r.quotes.length).length)*1000000+rs.length;
   };

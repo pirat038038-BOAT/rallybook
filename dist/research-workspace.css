@@ -162,3 +162,8 @@ body #rb-global-nav{padding:5px 18px;background:white;border-color:var(--line);d
 #module-range :is(label,input,select){min-width:0;width:100%;max-width:100%}
 #module-range .mr-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #module-range .mr-buttons button{width:auto}
+
+#research-club-link{color:#095740;font-weight:700}
+#research-club-selection:not([hidden]){display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:8px}
+#research-club-selection a:not([hidden]){background:#e6f5ee;padding:5px 9px;color:#0c503b;border-radius:6px;overflow-wrap:anywhere;font-weight:600}
+#research-club-selection small{color:#4c645c}

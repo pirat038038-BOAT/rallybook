@@ -89,7 +89,33 @@ module.exports=async function testDeep(page,origin,sports){
       assert.equal(await page.inputValue('#preset'),'30');
     }
     await tab('overview');
-    result.push({sport,verified:true,compare:true});
+    await page.goto(origin+'/research-deep.html?sport='+sport+'&view=club');
+    await ready();
+    await page.locator('#clubChoices button[data-team]').first().click();
+    assert.ok(await page.locator('#clubName').innerText(),sport);
+    assert.equal(await page.locator('#clubHistory tbody tr').count(),6,sport);
+    assert.ok(await page.locator('#clubVenues tbody tr').count()>=3,sport);
+    await select('last','15');
+    const total=await page.locator('#clubGames tbody tr').count();
+    assert.ok(total>0&&total<=15,sport);
+    await select('venue','away');
+    await select('venue','');
+    assert.equal(await page.locator('#clubGames tbody tr').count(),total,sport);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),sport);
+    if(sport==='football'){
+      await select('clubWidth','0.25');
+      await page.locator('#clubPriceTable tbody tr').nth(1).locator('button').click();
+      const band=await page.inputValue('#clubBand');
+      assert.ok(band);
+      await page.reload();
+      await ready();
+      assert.equal(await page.inputValue('#clubBand'),band);
+      const download=page.waitForEvent('download');
+      await page.locator('#clubPriceCsv').click();
+      assert.match((await download).suggestedFilename(),/football-team-prices\.csv$/);
+    }
+    await tab('overview');
+    result.push({sport,verified:true,compare:true,club:true});
     if(sport==='tennis')await page.setViewportSize({width:375,height:850});
   }
   return result;

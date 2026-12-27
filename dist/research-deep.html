@@ -4,11 +4,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>วิเคราะห์ลีก ทีม และราคา · Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link rel="stylesheet" href="research-deep.css?v=2">
+<link rel="stylesheet" href="research-deep.css?v=3">
 <script defer src="/api/data/research-markets.js?v=1"></script>
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
 <script defer src="/api/data/research-breakdown.js?v=1"></script>
-<script defer src="/api/data/research-deep.js?v=2"></script>
+<script defer src="/api/data/research-team-odds.js?v=1"></script>
+<script defer src="/api/data/research-team-report.js?v=1"></script>
+<script defer src="/api/data/research-club.js?v=1"></script>
+<script defer src="/api/data/research-deep.js?v=3"></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -22,7 +25,7 @@
 <button id="retry" hidden>โหลดข้อมูลอีกครั้ง</button>
 <div id="study" hidden>
 <nav id="views" aria-label="มุมมองวิจัย">
-<button data-view="overview">ภาพรวม</button><button data-view="compare">เทียบผลและสูง–ต่ำ</button><button data-view="leagues">ลีกและถ้วย</button><button data-view="teams">ทีมและ H2H</button><button data-view="periods">แยกช่วง</button><button data-view="markets">อัตราต่อรอง</button><button data-view="games">รายแมตช์</button>
+<button data-view="overview">ภาพรวม</button><button data-view="club">เจาะรายทีม</button><button data-view="compare">เทียบผลและสูง–ต่ำ</button><button data-view="leagues">ลีกและถ้วย</button><button data-view="teams">ทีมและ H2H</button><button data-view="periods">แยกช่วง</button><button data-view="markets">อัตราต่อรอง</button><button data-view="games">รายแมตช์</button>
 </nav>
 
 <section class="card filters" aria-label="ตัวกรอง">
@@ -54,7 +57,7 @@
 <label class="wide">ทีม นักกีฬา หรือคู่ที่ต้องการเจาะลึก<input id="teamQuery" list="teamList" placeholder="ค้นหาชื่อ หรือเลือกจากตารางทีม" autocomplete="off"><datalist id="teamList"></datalist></label>
 <label class="wide">คู่แข่งที่พบกัน (H2H)<select id="opponent"></select></label>
 <label class="more">สนาม<select id="venue"><option value="">ทุกสนาม</option><option value="home">เหย้า</option><option value="away">เยือน</option><option value="neutral">สนามกลาง</option><option value="unknown">ไม่ระบุ</option></select></label>
-<label class="more">จำนวนนัดล่าสุด<select id="last"><option value="">ทั้งหมด</option><option>5</option><option>10</option><option>20</option><option>50</option><option>100</option></select></label>
+<label class="more">จำนวนนัดล่าสุด<select id="last"><option value="">ทั้งหมด</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option>50</option><option>100</option></select></label>
 </div>
 <div id="teamResults" hidden></div>
 <button class="ghost" id="moreFilters" aria-expanded="false" aria-controls="scope venue last">ประเทศ รอบ และสนาม</button>
@@ -63,6 +66,87 @@
 <div class="heading summary"><span id="matches" role="status"></span><label id="periodField">ช่วงวิเคราะห์<select id="period"></select></label></div>
 <div class="metrics" id="metrics"></div>
 <div id="periodHint" class="warning" hidden></div>
+<section id="club" hidden>
+<section id="clubDirectory" class="card">
+<div class="heading"><h2>เลือกทีมที่ต้องการวิเคราะห์</h2><input id="clubFind" type="search" aria-label="ค้นหาชื่อทีมในตาราง" placeholder="พิมพ์ชื่อทีม หรือนักกีฬา"></div>
+<p class="muted" id="clubDirectoryNote"></p>
+<div id="clubChoices"></div>
+</section>
+<div id="clubContent" hidden>
+<section class="card clubBanner">
+<div class="heading"><div><h2 id="clubName"></h2><p id="clubInfo"></p></div><button class="ghost" id="clubChange">เปลี่ยนทีม</button></div>
+<div id="clubSample" role="status"></div>
+<div id="clubForm" aria-label="ผลเรียงจากล่าสุด"></div>
+<div id="clubKPIs"></div>
+</section>
+<section class="card" id="clubControls">
+<div class="heading"><h2>คะแนนและเงื่อนไขราคา</h2><button class="link" id="clubReset">คืนค่าเงื่อนไขราคา</button></div>
+<div class="grid">
+<label id="clubUnitField">หน่วยคะแนน<select id="clubUnit"></select></label>
+<label class="wide">คะแนนที่เทียบกับเส้น<select id="clubMetric"><option value="for">ทีมนี้ทำได้</option><option value="against">ทีมนี้เสีย</option><option value="total">รวมทั้งสองฝ่าย</option></select></label>
+<label><span id="clubLineLabel">เส้นสูง–ต่ำ</span><input type="number" id="clubCut" min="0" max="100000" step="any"></label>
+<label class="wide">กลุ่มตัวอย่าง<select id="clubScope"><option value="">ทุกนัดที่มีสกอร์</option><option value="priced">เฉพาะนัดที่ตรงเงื่อนไขราคา</option></select></label>
+</div>
+<div class="grid clubOdds">
+<label>ตลาดราคา<select id="clubMarket"><option value="1x2">1X2</option><option value="dc">Double Chance</option><option value="ah">A/H</option><option value="ou">O/U</option><option value="ml">Moneyline</option></select></label>
+<label>ราคาฝั่งที่เลือก<select id="clubPick"></select></label>
+<label id="clubRoleField">สถานะทีม<select id="clubRole"><option value="">ทุกสถานะ</option><option value="fav">ทีมต่อ</option><option value="dog">ทีมรอง</option><option value="even">ราคาเท่ากัน</option></select></label>
+<label id="clubPriceUnitField">หน่วยตลาด<select id="clubPriceUnit"></select></label>
+<label>ผู้ให้ราคา<select id="clubBook"></select></label>
+<label>ช่วงบันทึกราคา<select id="clubPhase"><option value="latest">ล่าสุดก่อนแข่ง</option><option value="open">ราคาเปิด</option><option value="close">ราคาปิด</option><option value="snapshot">ระหว่างเก็บข้อมูล</option></select></label>
+<label>ราคาทศนิยมต่ำสุด<input type="number" id="clubMin" min="1" step="any" placeholder="ไม่จำกัด"></label>
+<label>ราคาทศนิยมสูงสุด<input type="number" id="clubMax" min="1" step="any" placeholder="ไม่จำกัด"></label>
+<label class="clubLineField">เส้นตลาดตั้งแต่<input type="number" id="clubLineMin" step="0.25" list="clubLines" placeholder="ทุกเส้น"></label>
+<label class="clubLineField">เส้นตลาดถึง<input type="number" id="clubLineMax" step="0.25" list="clubLines" placeholder="ทุกเส้น"></label>
+<datalist id="clubLines"></datalist>
+</div>
+<p id="clubCoverage" class="muted"></p>
+<p id="clubWarning" hidden role="alert"></p>
+</section>
+<div id="clubResults">
+<section class="card">
+<div class="heading"><h2>ผลงานตามสนาม</h2><button class="ghost" id="clubCsv">ส่งออกสรุป CSV</button></div>
+<p class="muted" id="clubVenueNote"></p>
+<div id="clubVenues"></div>
+<h3 id="clubScoreTitle"></h3>
+<div id="clubScoring"></div>
+<h3 id="clubHistoryTitle"></h3>
+<p class="muted">เปรียบเทียบช่วงย้อนหลังของสนามที่เลือก จำนวนคู่จริงอาจน้อยกว่าจำนวนที่ขอ กดจำนวนย้อนหลังเพื่อเปลี่ยนช่วง</p>
+<div id="clubHistory"></div>
+</section>
+<section class="card" id="clubPrices">
+<div class="heading"><h2>ผลการแข่งขันตามช่วงราคา</h2><button class="ghost" id="clubPriceCsv">ส่งออกราคา CSV</button></div>
+<div class="compareOptions">
+<label>จัดกลุ่มราคา<select id="clubGroup"><option value="price">ช่วงราคาทศนิยม</option><option value="line">เส้น A/H หรือ O/U</option><option value="role">ต่อ / รอง / เท่ากัน</option><option value="venue">สนาม</option><option value="league">รายการแข่งขัน</option><option value="season">ฤดูกาล</option></select></label>
+<label id="clubWidthField">ช่วงห่าง<select id="clubWidth"><option value="standard">ช่วงมาตรฐาน</option><option value="0.1">0.10</option><option value="0.25">0.25</option><option value="0.5">0.50</option><option value="1">1.00</option><option value="exact">ราคาตรงตัว</option></select></label>
+</div>
+<p id="clubPriceNote" class="muted" role="status"></p>
+<div id="clubPriceTable"></div>
+<div id="clubSettlements">
+<h3>ผลตามเงื่อนไขตลาดที่เลือก</h3>
+<p class="muted" id="clubGradeNote"></p>
+<div id="clubGradeTable"></div>
+</div>
+<details><summary>วิธีนับผลและราคา</summary>
+<p>เรียงล่าสุดก่อนตามวันและเวลาในคลัง เมื่อนัดในวันเดียวกันไม่มีเวลาแยกได้ จะใช้รหัสนัดเรียงลำดับ นับแต่ละคู่ครั้งเดียว ใช้เฉพาะราคาทศนิยมที่บันทึกก่อนแข่งและตรงตลาด ช่วง หน่วย ผู้ให้ราคา และเส้นที่เลือก</p>
+<p>เลือกชุดล่าสุดในช่วงราคาที่บันทึก หรือชุดแรกสำหรับราคาเปิด หากเวลาเท่ากันจะเรียงชื่อผู้ให้ราคาแล้วเรียงเส้นจากน้อยไปมาก จากนั้นกรองราคาทศนิยมและสถานะต่อรอง ช่วงที่กรอกเองรวมทั้งค่าต่ำสุดและสูงสุด</p>
+<p>1X2 และ Moneyline จัดทีมที่มีราคาชนะต่ำกว่าเป็นทีมต่อ ส่วน A/H ดูจากเส้นของทีมนี้ ถ้าติดลบคือทีมต่อ ผลตามตลาดใช้สกอร์ที่ยืนยันได้ตามหน่วยของเส้น แยกจากผลชนะ เสมอ และแพ้ของทีม เส้น .25 และ .75 แบ่งครึ่งตามเส้นข้างเคียง ผลเสมอใน Moneyline เว้นการตัดสินราคา</p>
+</details>
+</section>
+<section class="card" id="clubDetails">
+<div class="heading"><h2 tabindex="-1" id="clubDetailTitle">ตรวจผลรายนัด</h2><button class="ghost" id="clubGamesCsv">ส่งออกรายนัด CSV</button></div>
+<div class="compareOptions">
+<label>กลุ่มราคา<select id="clubBand"></select></label>
+<label>ผลการแข่งขัน<select id="clubOutcome"><option value="">ทุกผล</option><option value="w">ชนะ</option><option value="d">เสมอ</option><option value="l">แพ้</option></select></label>
+<label>ผลสูง–ต่ำ<select id="clubTotal"><option value="">ทุกคะแนน</option><option value="over">สูง</option><option value="equal">เท่าเส้น</option><option value="under">ต่ำ</option></select></label>
+<label>ผลตามราคา<select id="clubGrade"><option value="">ทั้งหมด</option><option value="W">ได้เต็ม</option><option value="HW">ได้ครึ่ง</option><option value="P">คืนทุน</option><option value="HL">เสียครึ่ง</option><option value="L">เสียเต็ม</option></select></label>
+</div>
+<p class="muted" id="clubDetailsNote"></p>
+<div id="clubGames"></div>
+</section>
+</div>
+</div>
+</section>
 <section class="card" id="compare" hidden>
 <div class="heading"><h2>ผลและคะแนนสูง–ต่ำ</h2><button id="compareCsv" class="ghost">ส่งออกตาราง CSV</button></div>
 <div class="compareOptions">
