@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sport Research · Rallybook</title><script src="/runtime-data.js?v=github-20261127"></script><style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f4;color:#173e32;font:16px/1.55 system-ui,sans-serif}header{background:#174a39;color:white;padding:14px 5%;display:flex;gap:18px;flex-wrap:wrap}header a{color:white}main{max-width:1180px;margin:auto;padding:20px}h1{font-size:clamp(26px,4vw,42px);margin:4px 0}h2{font-size:21px;margin:0 0 12px}.hero{padding:24px;background:#174a39;color:white;border-radius:14px}.panel{background:white;border:1px solid #d3e0d8;border-radius:12px;padding:18px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}label{display:flex;flex-direction:column;gap:5px;font-weight:600;min-width:0}input,select,button{font:inherit;padding:9px 12px;border:1px solid #b1c7ba;border-radius:8px;background:white;color:#173e32;min-height:44px;min-width:0;width:100%}button{background:#17644c;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}a{color:#17644c}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.metric{padding:12px;border-radius:8px;background:#e9f3ed}.metric b{display:block;font-size:25px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:9px;border-bottom:1px solid #dce5e0}th{background:#e9f3ed}.hint{font-size:14px;color:#536e60}.notice{padding:12px;border-left:4px solid #c48427;background:#fff5e4;color:#75470f}.win{color:#215db4;background:#e9f1ff}.loss{color:#b52c3f;background:#fff0f2}.bar{height:9px;border-radius:8px;background:#e4e9e5;overflow:hidden;min-width:90px}.bar span{display:block;height:100%;background:#2465b4}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row button{width:auto}svg{display:block;width:100%;max-width:850px;height:auto}details summary{cursor:pointer}small{color:inherit}
-</style><link rel="stylesheet" href="sports-navigation.css?v=2"><script defer src="/api/data/sports-navigation.js?v=22"></script><style>.research-sport-card{display:block;border:1px solid #b1c7ba;padding:14px;border-radius:10px;background:#f2f8f4;overflow-wrap:anywhere}.research-sport-card{min-height:64px;text-decoration:none}.research-sport-card small{display:block}.research-sport-card[aria-current="true"]{outline:2px solid #17644c;background:#d7ece0}.research-sport-card:focus-visible{outline:3px solid #215db4}#research-directory-v3 li{margin:6px 0}</style><style id="research-sidebar-v36">
+</style><link rel="stylesheet" href="sports-navigation.css?v=2"><script defer src="/api/data/sports-navigation.js?v=2802"></script><style>.research-sport-card{display:block;border:1px solid #b1c7ba;padding:14px;border-radius:10px;background:#f2f8f4;overflow-wrap:anywhere}.research-sport-card{min-height:64px;text-decoration:none}.research-sport-card small{display:block}.research-sport-card[aria-current="true"]{outline:2px solid #17644c;background:#d7ece0}.research-sport-card:focus-visible{outline:3px solid #215db4}#research-directory-v3 li{margin:6px 0}</style><style id="research-sidebar-v36">
 #research-directory-v3 h2{font-size:18px;margin:0 0 4px}
 #research-directory-v3 .hint{margin:4px 0 9px}
 #research-directory-v3 .grid{display:block}
@@ -26,10 +26,23 @@
 #research-favorite-list-v310 a{font-size:13px;padding:6px}
 #research-favorite-toggle-v310[aria-pressed="true"]{background:#e8bd57;color:#44320c;border-color:#c1983f}
 </style><style>#rxTable .rx-odds-a{color:#167047;font-weight:700}#rxTable .rx-odds-b{color:#b65e12;font-weight:700}#rxOddsLoad,#rxOddsCancel{width:auto}#rxOddsPhase,#rxOddsBook{min-width:180px}.rx-odds-auto{display:flex;flex-direction:row;align-items:center;gap:8px}.rx-odds-auto input{width:18px;min-height:18px;accent-color:#17644c}</style><style id="db59Style">.db59-sports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}.db59-card{border:1px solid #c9dcd1;border-radius:10px;background:#f6faf8;padding:12px;min-width:0;overflow-wrap:anywhere}.db59-card[data-current="true"]{border:2px solid #17644c;background:#edf7f1}.db59-card h4{margin:0 0 5px}.db59-card p{margin:5px 0;font-size:14px}.db59-card a{display:inline-block;font-size:14px;margin-top:5px}.db59-state{font-weight:700}.db59-state[data-state="FRESH"]{color:#17644c}.db59-state[data-state="DELAYED"]{color:#93610b}.db59-state[data-state="STALE"],.db59-state[data-state="READ_FAILED"]{color:#b52c3f}#dashboardV59{margin:16px 0}#dashboardV59 .row a{padding:7px 10px;border:1px solid #c9dcd1;border-radius:7px;background:white}#dashboardV59 .metric b{font-size:22px}main>section.panel .scroll{max-width:100%}@media(max-width:600px){main{padding:10px}.panel{padding:12px}#research-view-title{flex-basis:100%}#dashboardV59 .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><link rel="stylesheet" href="research-workspace.css?v=3"></head><body class="research-workspace">
+<style>
+#research-deep-link{padding:5px 12px;background:#acf1c8;color:#073d35;border-radius:8px;font-weight:700}
+.sport-tabs .research-sport-card{min-width:0;text-align:center}
+.sport-tabs .research-sport-card strong{overflow-wrap:anywhere}
+@media(max-width:700px){.sport-tabs .research-sport-card{gap:2px;padding:6px 2px}}
+@media(max-width:560px){
+ .research-header{display:grid;grid-template-columns:1fr auto;gap:4px 6px}
+ .research-header nav[aria-label="เมนูหลัก Sport Research"]{display:contents}
+ #together-link{justify-self:end}
+ #research-deep-link,#db-supplement{justify-content:center;padding-inline:6px}
+}
+</style>
 <header class="research-header">
   <strong>◉ Rallybook</strong>
   <nav aria-label="เมนูหลัก Sport Research">
     <a id="together-link" href="sports-home.html?sport=football">หน้าแรกกีฬา</a>
+    <a id="research-deep-link" href="research-deep.html?sport=football">วิเคราะห์เชิงลึกและราคา →</a>
     <a id="db-supplement" data-research-sources href="research-source-center.html?sport=football">ศูนย์ข้อมูลวิจัย</a>
   </nav>
   <nav class="research-shortcuts" aria-label="ส่วนอื่นของ Rallybook">
@@ -40,7 +53,7 @@
 <main>
 <section class="hero">
   <div class="research-heading"><h1>Sport Research</h1><small>เวลาไทย · UTC+7</small></div>
-  <nav class="sport-tabs" aria-label="เลือกกีฬา"><a class="research-sport-card" data-research-sport="football" href="?sport=football"><strong>ฟุตบอล</strong><small>Football</small></a><a class="research-sport-card" data-research-sport="tennis" href="?sport=tennis"><strong>เทนนิส</strong><small>Tennis</small></a><a class="research-sport-card" data-research-sport="basketball" href="?sport=basketball"><strong>บาสเกตบอล</strong><small>Basketball</small></a><a class="research-sport-card" data-research-sport="volleyball" href="?sport=volleyball"><strong>วอลเลย์บอล</strong><small>Volleyball</small></a><a class="research-sport-card" data-research-sport="badminton" href="?sport=badminton"><strong>แบดมินตัน</strong><small>Badminton</small></a>
+  <nav class="sport-tabs" aria-label="เลือกกีฬา"><a class="research-sport-card" data-research-sport="football" href="?sport=football"><strong>ฟุตบอล</strong><small>Football</small></a><a class="research-sport-card" data-research-sport="tennis" href="?sport=tennis"><strong>เทนนิส</strong><small>Tennis</small></a><a class="research-sport-card" data-research-sport="basketball" href="?sport=basketball"><strong>บาสเกตบอล</strong><small>Basketball</small></a><a class="research-sport-card" data-research-sport="volleyball" href="?sport=volleyball"><strong>วอลเลย์บอล</strong><small>Volleyball</small></a><a class="research-sport-card" data-research-sport="badminton" href="?sport=badminton"><strong>แบดมินตัน</strong><small>Badminton</small></a><a class="research-sport-card" data-research-sport="beachvolleyball" href="?sport=beachvolleyball"><strong>วอลเลย์บอลชายหาด</strong><small>Beach Volleyball</small></a><a class="research-sport-card" data-research-sport="baseball" href="?sport=baseball"><strong>เบสบอล</strong><small>Baseball</small></a><a class="research-sport-card" data-research-sport="hockey" href="?sport=hockey"><strong>ฮอกกี้น้ำแข็ง</strong><small>Ice Hockey</small></a><a class="research-sport-card" data-research-sport="americanfootball" href="?sport=americanfootball"><strong>อเมริกันฟุตบอล</strong><small>American Football</small></a><a class="research-sport-card" data-research-sport="tabletennis" href="?sport=tabletennis"><strong>เทเบิลเทนนิส</strong><small>Table Tennis</small></a>
 </nav>
   <p id="research-active-sport" role="status" class="sr-only"></p>
 </section>
@@ -112,12 +125,12 @@
   </div>
   <a class="research-catalog-link" data-research-sources href="research-source-center.html?sport=football">ค้นผลรายคู่ คลังเสริม และปฏิทิน →</a>
   <p id="db59Status" class="hint" role="status"></p>
-  <details id="dashboardV59"><summary>รายละเอียดคลังย้อนหลังและสถานะรายวันทั้ง 5 กีฬา</summary>
-    <p class="hint">ตรวจข้อมูลรายวันที่โมดูล 17 ยอดผลย้อนหลังนับตามแหล่งข้อมูลที่บันทึก ผลเดียวกันอาจปรากฏในหลายแหล่ง</p>
+  <details id="dashboardV59"><summary>รายละเอียดคลังย้อนหลังและสถานะรายวันทั้ง 10 กีฬา</summary>
+    <p class="hint">โมดูล 17 ตรวจรายชั่วโมงเฉพาะ 5 กีฬาหลัก ส่วนอีก 5 กีฬาเปิดดูตามวันที่บันทึกในโมดูล 19 ยอดผลย้อนหลังนับตามแหล่งข้อมูลที่บันทึก ผลเดียวกันอาจปรากฏในหลายแหล่ง</p>
     <div id="db59Sports" class="db59-sports"></div>
     <h3>ข้อมูลที่ต้องตรวจเพิ่มเติมในคลังปัจจุบัน</h3>
 <div id="db59Fields" class="scroll"></div>
-    <div class="row"><a href="#crossSportV48">ตรวจย้อนหลัง 5 กีฬา</a><a href="#research-module-17">ตรวจรายชั่วโมง</a>
+    <div class="row"><a href="#crossSportV48">ตรวจย้อนหลัง 10 กีฬา</a><a href="#research-module-17">ตรวจรายชั่วโมง</a>
       <a href="#research-module-45">ตรวจข้อมูลที่หาย</a><a data-research-sources href="research-source-center.html?sport=football">แหล่งข้อมูล</a></div>
     <p id="db59Perf" class="hint"></p>
   </details>
@@ -126,7 +139,7 @@
 <h2>Central Data Connection · สถานะการอ่านคลังกลาง</h2>
 <p class="hint">อ่านข้อมูลจากคลัง Rallybook เดิม ไม่เรียก API ผู้ให้บริการกีฬาโดยตรงจากส่วนนี้ · รวมคำขอไฟล์เดียวกันที่กำลังโหลดพร้อมกันเท่านั้น</p>
 <div class="scroll">
-<table><thead><tr><th>กีฬา</th><th>แหล่งข้อมูลหลัก</th></tr></thead><tbody><tr><td>Tennis</td><td>daily/index.json → daily/dates/{date}.json.gz</td></tr><tr><td>football</td><td>sports-detail/football/history.json.gz</td></tr><tr><td>basketball</td><td>sports-detail/basketball/history.json.gz</td></tr><tr><td>volleyball</td><td>sports-detail/volleyball/history.json.gz</td></tr><tr><td>badminton</td><td>sports-detail/badminton/history.json.gz</td></tr></tbody></table></div>
+<table><thead><tr><th>กีฬา</th><th>แหล่งข้อมูลหลัก</th></tr></thead><tbody><tr><td>Tennis</td><td>daily/index.json → daily/dates/{date}.json.gz</td></tr><tr><td>football</td><td>sports-detail/football/history.json.gz</td></tr><tr><td>basketball</td><td>sports-detail/basketball/history.json.gz</td></tr><tr><td>volleyball</td><td>sports-detail/volleyball/history.json.gz</td></tr><tr><td>badminton</td><td>sports-detail/badminton/history.json.gz</td></tr><tr><td>วอลเลย์บอลชายหาด</td><td>research-data/deep-beachvolleyball.json.gz</td></tr><tr><td>เบสบอล</td><td>research-data/deep-baseball.json.gz</td></tr><tr><td>ฮอกกี้น้ำแข็ง</td><td>research-data/deep-hockey.json.gz</td></tr><tr><td>อเมริกันฟุตบอล</td><td>research-data/deep-americanfootball.json.gz</td></tr><tr><td>เทเบิลเทนนิส</td><td>research-data/deep-tabletennis.json.gz</td></tr></tbody></table></div>
 <p id="research-read-status-v34" role="status">ยังไม่มีคำขอใน session นี้</p>
 <details open><summary><strong>V4.9 · Performance Monitor</strong></summary>
 <p id="research-performance-v49" role="status">ยังไม่มีการวัดใน session นี้</p>
@@ -138,7 +151,7 @@
 <h2>Sport Research</h2>
 <p class="hint">53 โมดูล · 7 กลุ่มหลัก</p>
 <details id="research-sport-menu-v38"><summary>สลับกีฬาและดูหน่วยสกอร์</summary>
-<div class="research-sport-links"><a data-research-switch="football" href="?sport=football#research-module-1">ฟุตบอล <small>Football</small></a><a data-research-switch="tennis" href="?sport=tennis#research-module-1">เทนนิส <small>Tennis</small></a><a data-research-switch="basketball" href="?sport=basketball#research-module-1">บาสเกตบอล <small>Basketball</small></a><a data-research-switch="volleyball" href="?sport=volleyball#research-module-1">วอลเลย์บอล <small>Volleyball</small></a><a data-research-switch="badminton" href="?sport=badminton#research-module-1">แบดมินตัน <small>Badminton</small></a></div>
+<div class="research-sport-links"><a data-research-switch="football" href="?sport=football#research-module-1">ฟุตบอล <small>Football</small></a><a data-research-switch="tennis" href="?sport=tennis#research-module-1">เทนนิส <small>Tennis</small></a><a data-research-switch="basketball" href="?sport=basketball#research-module-1">บาสเกตบอล <small>Basketball</small></a><a data-research-switch="volleyball" href="?sport=volleyball#research-module-1">วอลเลย์บอล <small>Volleyball</small></a><a data-research-switch="badminton" href="?sport=badminton#research-module-1">แบดมินตัน <small>Badminton</small></a><a data-research-switch="beachvolleyball" href="?sport=beachvolleyball#research-module-1">วอลเลย์บอลชายหาด <small>Beach Volleyball</small></a><a data-research-switch="baseball" href="?sport=baseball#research-module-1">เบสบอล <small>Baseball</small></a><a data-research-switch="hockey" href="?sport=hockey#research-module-1">ฮอกกี้น้ำแข็ง <small>Ice Hockey</small></a><a data-research-switch="americanfootball" href="?sport=americanfootball#research-module-1">อเมริกันฟุตบอล <small>American Football</small></a><a data-research-switch="tabletennis" href="?sport=tabletennis#research-module-1">เทเบิลเทนนิส <small>Table Tennis</small></a></div>
 <p class="hint">สลับกีฬาเพื่อโหลดคลังใหม่ในช่วงวันที่เดิม</p>
 <div class="research-sport-profile-v38"><strong id="research-sport-profile-title-v38"></strong>
 <p id="research-sport-profile-note-v38" class="hint"></p><a href="#research-module-5">สกอร์และลีก</a><a href="#research-module-26">คะแนนรายช่วง</a><a href="#research-module-6">Elo Ranking</a><a href="#research-module-9">คุณภาพข้อมูล</a></div>
@@ -178,7 +191,7 @@
 <h2 id="research-module-1" style="scroll-margin-top:24px">01 · ขอบเขตข้อมูล</h2>
 <p class="hint">อ่านคลังผลสาธารณะของ Rallybook ผ่านเว็บไซต์เดิม ไม่ต้องเปิดโปรแกรม Windows และไม่ส่งไฟล์หรือข้อมูลบัญชีส่วนตัวขึ้นเว็บ</p>
 <div class="grid">
-<label>กีฬา<select id="sport"><option value="football">ฟุตบอล</option><option value="tennis">เทนนิส</option><option value="basketball">บาสเกตบอล</option><option value="volleyball">วอลเลย์บอล</option><option value="badminton">แบดมินตัน</option></select></label>
+<label>กีฬา<select id="sport"><option value="football">ฟุตบอล</option><option value="tennis">เทนนิส</option><option value="basketball">บาสเกตบอล</option><option value="volleyball">วอลเลย์บอล</option><option value="badminton">แบดมินตัน</option><option value="beachvolleyball">วอลเลย์บอลชายหาด</option><option value="baseball">เบสบอล</option><option value="hockey">ฮอกกี้น้ำแข็ง</option><option value="americanfootball">อเมริกันฟุตบอล</option><option value="tabletennis">เทเบิลเทนนิส</option></select></label>
 <label>วันที่เริ่ม<input id="from" type="date"></label>
 <label>ถึงวันที่<input id="to" type="date"></label>
 <label>ช่วงย้อนหลัง<select id="tennisHistoryRange"><option value="7">7 วัน</option><option value="">กำหนดเอง</option><option value="30">30 วัน</option><option value="60">60 วัน</option><option value="90">90 วัน</option><option value="180">180 วัน</option><option value="365">365 วัน</option></select></label>
@@ -473,7 +486,7 @@
 <button id="windowcsv" disabled>Export Form Windows CSV</button></div>
 <div id="windowtable" class="scroll"></div>
 <details open id="researchPerformanceV46"><summary><strong>V4.6 · Player &amp; Team Performance Research</strong></summary>
-<p class="hint">รองรับ 5 กีฬา · เปรียบเทียบผู้เล่น/ทีม A และ B ในกลุ่มแหล่งข้อมูล เพศ และประเภทที่เลือก · หน้าต่างล่าสุดก่อนแบ่งกลุ่ม · ใช้ตัวกรองลีก พื้นสนาม และตำแหน่งฝ่ายต้นทาง แต่ไม่กรองอันดับคู่แข่ง · A/B ต้นทางไม่ยืนยันเหย้า/เยือน · ไม่ใช่การทำนายผล</p>
+<p class="hint">รองรับ 10 กีฬา · เปรียบเทียบผู้เล่น/ทีม A และ B ในกลุ่มแหล่งข้อมูล เพศ และประเภทที่เลือก · หน้าต่างล่าสุดก่อนแบ่งกลุ่ม · ใช้ตัวกรองลีก พื้นสนาม และตำแหน่งฝ่ายต้นทาง แต่ไม่กรองอันดับคู่แข่ง · A/B ต้นทางไม่ยืนยันเหย้า/เยือน · ไม่ใช่การทำนายผล</p>
 <div class="grid">
 <label>หน้าต่างล่าสุด<select id="rp46Window"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option><option value="all">ทั้งหมด</option></select></label>
 <label>แบ่งกลุ่ม<select id="rp46Group"><option value="month">เดือน</option><option value="league">ประเทศ / ลีก</option><option value="opponent">คู่แข่ง (รหัสต้นทาง)</option><option value="side">ฝ่ายต้นทาง A/B</option><option value="surface">พื้นสนาม (เทนนิส)</option></select></label>
@@ -508,12 +521,12 @@
 <h3>หลักฐานวันและแถวต้นทาง (ทั้งกีฬาที่โหลด ไม่ใช้ตัวกรองด้านบน)</h3>
 <div id="rc47Source" class="scroll"></div>
 </details>
-<details open id="crossSportV48"><summary><strong>V4.8 · Cross-Sport Research Center — 5 กีฬา</strong></summary>
-<p class="hint">ตรวจคลังทั้ง 5 กีฬาในช่วงเดียวกัน (วันปิดแล้ว 1–31 วันต่อรอบ) · ไม่เปลี่ยนข้อมูลวิเคราะห์หลัก · อ่านทีละกีฬาและเก็บเฉพาะผลสรุป · เปรียบเทียบความครบของฟิลด์ร่วม 8 ฟิลด์ ไม่รวมอันดับ/ราคาเฉพาะเทนนิสในการเทียบข้ามกีฬา · จำนวนแถวไม่ใช่จำนวนแมตช์จริงทั่วโลก</p>
+<details open id="crossSportV48"><summary><strong>V4.8 · Cross-Sport Research Center — 10 กีฬา</strong></summary>
+<p class="hint">ตรวจคลังทั้ง 10 กีฬาในช่วงเดียวกัน (วันปิดแล้ว 1–31 วันต่อรอบ) · ไม่เปลี่ยนข้อมูลวิเคราะห์หลัก · อ่านทีละกีฬาและเก็บเฉพาะผลสรุป · เปรียบเทียบความครบของฟิลด์ร่วม 8 ฟิลด์ ไม่รวมอันดับ/ราคาเฉพาะเทนนิสในการเทียบข้ามกีฬา · จำนวนแถวไม่ใช่จำนวนแมตช์จริงทั่วโลก</p>
 <div class="grid">
 <label>จากวันที่<input type="date" id="cs48From"></label>
 <label>ถึงวันที่<input type="date" id="cs48To"></label>
-<button type="button" id="cs48Run">ตรวจทั้ง 5 กีฬา</button>
+<button type="button" id="cs48Run">ตรวจทั้ง 10 กีฬา</button>
 <button type="button" id="cs48Cancel" disabled>ยกเลิก</button>
 <button type="button" id="cs48Csv" disabled>Export Cross-Sport CSV</button></div>
 <p id="cs48Status" role="status">ยังไม่ตรวจคลัง</p>
@@ -553,7 +566,7 @@
 <label>ส่งออก<button id="archivecsv" disabled>Export Archive CSV</button></label></div>
 <p id="archivemeta" role="status"></p>
 <div id="archivetable" class="scroll"></div>
-<details open id="researchLeagueCenterV45"><summary><strong>V4.5 · Tournament &amp; League Research — 5 กีฬา</strong></summary>
+<details open id="researchLeagueCenterV45"><summary><strong>V4.5 · Tournament &amp; League Research — 10 กีฬา</strong></summary>
 <p class="hint">ใช้ผลที่ผ่านการตรวจในคลังที่โหลดเท่านั้น · แยก provider / เพศ / ประเภทเสมอ ไม่รวมลีกชื่อเดียวกันข้ามประเทศ · เทนนิสแยกระดับ Tour และจำนวน Edition ID ที่พบ · ไม่ใช่จำนวนการแข่งขันทั้งหมดทั่วโลก · ประเทศตามข้อมูลต้นทาง</p>
 <div class="grid">
 <label>ขอบเขต<select id="rl45Scope"><option value="selected">กลุ่มที่เลือก</option><option value="all">ทุกกลุ่มที่โหลด (แยกกลุ่ม)</option></select></label>
@@ -651,6 +664,7 @@
 <label>วันที่แข่งขัน<input type="date" id="odResearchDate"></label>
 <label>โหลดข้อมูล<button id="odResearchLoad">ตรวจคลังราคา</button></label>
 <label>ส่งออก<button id="odResearchCsv" disabled>Export CSV</button></label></div>
+<p id="extraOddsNote" class="hint" hidden>กีฬานี้ไม่มีคลังราคาแยกรายวัน ระบบตรวจเฉพาะราคาที่มีหลักฐานในคลังผลเชิงลึก เวลาที่พบราคาอาจต่างจากเวลาที่เจ้ามือประกาศ</p>
 <p id="odResearchStatus" role="status"></p>
 <div id="odResearchTable" class="scroll"></div>
 </section>
@@ -676,7 +690,7 @@
 <p class="hint">เมื่อไฟล์เทนนิสหลักไม่มี (404) จะแสดงสถานะบางส่วนจาก LiveTennisAPI โดยไม่ใช้แทนผลย้อนหลัง · ตรวจไฟล์รายการแข่งขันประจำวันไทยทั้ง 5 กีฬา ผ่าน /api/data โดยไม่สั่งอัปเดตต้นทาง · ค่าเริ่มต้นปิด · เมื่อตั้งเปิดจะตรวจทุก 60 นาทีเฉพาะขณะเปิดหน้าและมองเห็นแท็บ · เวลาตรวจล่าสุดไม่ใช่เวลาที่ต้นทางอัปเดต · ไม่ระบุว่าข้อมูลครบหรือไม่มีการแข่งขันจากไฟล์ว่าง</p>
 <div class="grid">
 <label>ตรวจทุกชั่วโมง<select id="hm58Mode"><option value="off" selected>ปิด</option><option value="hourly">เปิดทุก 60 นาที</option></select></label>
-<button type="button" id="hm58Run">ตรวจทั้ง 5 กีฬาเดี๋ยวนี้</button>
+<button type="button" id="hm58Run">ตรวจ 5 กีฬาหลักเดี๋ยวนี้</button>
 <button type="button" id="hm58Stop" disabled>ยกเลิกรอบตรวจ</button>
 <button type="button" id="hm58Csv" disabled>Export Monitor CSV</button></div>
 <p id="hm58Status" role="status">ยังไม่ได้ตรวจ · ปิดการตรวจอัตโนมัติ</p>
@@ -701,8 +715,10 @@
 <p class="hint">ตรวจสถานะที่รายงานใน snapshot รายวันของกีฬาที่เลือก ไม่ใช่การถ่ายทอดสด ไม่ประมาณเวลาหรือคะแนนที่ขาด · <a href="in-play.html">เปิด In-Play Center และประวัติคะแนน</a></p>
 <div class="grid">
 <label>วันที่ไทย<input type="date" id="liveResearchDate"></label>
-<label>ตรวจข้อมูล<button id="liveResearchLoad">โหลด snapshot</button></label>
+<label>ตรวจข้อมูล<button id="liveResearchLoad">โหลด snapshot</button>
+<button id="liveResearchRecent" hidden>เปิดวันล่าสุดที่มีรายการ</button></label>
 <label>สถานะ<select id="liveResearchFilter"><option value="">ทั้งหมด</option><option value="live-fresh">รายงาน Live ≤60 นาที</option><option value="live-stale">Live เก่า / ไม่ทราบเวลา</option><option value="completed">จบแล้ว</option><option value="scheduled">รอแข่งขัน</option><option value="other">อื่น ๆ</option></select></label></div>
+<p id="extraDailyNote" class="hint" hidden>ใช้เฉพาะวันที่มีข้อมูลในคลังเสริม sports-extra ซึ่งอาจมีเพียงบางรายการ ข้อมูลที่แสดงเป็นสถานะ ณ เวลาที่บันทึก</p>
 <p id="liveResearchStatus" role="status"></p>
 <div id="liveResearchMetrics" class="metrics"></div>
 <div id="liveResearchTable" class="scroll"></div>
@@ -718,7 +734,7 @@
 </section>
 <section class="panel">
 <h2 id="research-module-21" style="scroll-margin-top:24px">21 · Research Data Import Preview</h2>
-<p class="hint">ตรวจไฟล์ JSON, JSON.GZ, CSV และ XLSX ทั้ง 5 กีฬาในเบราว์เซอร์ ขนาดไม่เกิน 10 MB หลังแตกไฟล์ · ไม่แก้ไขฐานข้อมูลกลาง ไม่ผสมผลนำเข้ากับผลที่ยืนยันจากต้นทาง · เปิดไฟล์ Daily ได้โดยตรง หรือใช้ชุด snapshots ของเทนนิสที่ระบุ sport เป็น tennis และมี date, matches, events, players · กีฬาอื่นใช้ sport และ matches โดยระบุ aKey และ bKey หรือรหัสจากผู้ให้ข้อมูลรายเดียวกันทั้ง aId และ bId · CSV เทนนิสระบุคะแนนรวมเซต (2 หรือ 3 เซตที่ชนะ), Singles/Doubles และ surface; ไม่รองรับอันดับย้อนหลังใน CSV · XLSX ใช้หัวตารางเดียวกับ CSV มีหนึ่งชีตเท่านั้น ไม่ใช้สูตร และตั้งวันที่/เวลา/รหัสเป็นข้อความ</p>
+<p class="hint">ตรวจไฟล์ JSON, JSON.GZ, CSV และ XLSX ทั้ง 10 กีฬาในเบราว์เซอร์ ขนาดไม่เกิน 10 MB หลังแตกไฟล์ · ไม่แก้ไขฐานข้อมูลกลาง ไม่ผสมผลนำเข้ากับผลที่ยืนยันจากต้นทาง · เปิดไฟล์ Daily ได้โดยตรง หรือใช้ชุด snapshots ของเทนนิสที่ระบุ sport เป็น tennis และมี date, matches, events, players · กีฬาอื่นใช้ sport และ matches โดยระบุ aKey และ bKey หรือรหัสจากผู้ให้ข้อมูลรายเดียวกันทั้ง aId และ bId · CSV เทนนิสระบุคะแนนรวมเซต (2 หรือ 3 เซตที่ชนะ), Singles/Doubles และ surface; ไม่รองรับอันดับย้อนหลังใน CSV · XLSX ใช้หัวตารางเดียวกับ CSV มีหนึ่งชีตเท่านั้น ไม่ใช้สูตร และตั้งวันที่/เวลา/รหัสเป็นข้อความ</p>
 <div class="grid">
 <label>ไฟล์ JSON / JSON.GZ / CSV / XLSX<input id="importFile" type="file" accept=".json,.json.gz,.csv,.xlsx,application/gzip,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
 <label>ตรวจไฟล์<button id="importPreview">Preview &amp; Validate</button></label>
@@ -980,7 +996,7 @@
 </section>
 <section class="panel">
 <h2 id="research-module-40" style="scroll-margin-top:24px">40 · Automatic Sports Data Import</h2>
-<p class="hint">อ่านคลังผลการแข่งขันที่เผยแพร่แล้วของ 5 กีฬา ตามกีฬาและวันที่ในหัวข้อ 01 · เลือกตรวจอัตโนมัติทุก 60 นาทีขณะเปิดหน้าเว็บ · เก็บผลที่ผ่านเกณฑ์ไว้ในหน่วยความจำแยกจากข้อมูลที่กำลังวิเคราะห์ · ไม่เรียก API ผู้ให้บริการโดยตรงและไม่เขียนฐานข้อมูล</p>
+<p class="hint">อ่านคลังผลการแข่งขันที่เผยแพร่แล้วของ 10 กีฬา ตามกีฬาและวันที่ในหัวข้อ 01 · เลือกตรวจอัตโนมัติทุก 60 นาทีขณะเปิดหน้าเว็บ · เก็บผลที่ผ่านเกณฑ์ไว้ในหน่วยความจำแยกจากข้อมูลที่กำลังวิเคราะห์ · ไม่เรียก API ผู้ให้บริการโดยตรงและไม่เขียนฐานข้อมูล</p>
 <div class="grid">
 <label>ตรวจอัตโนมัติ<select id="autoImportMode"><option value="off">ปิด</option><option value="hourly">ทุก 60 นาที</option></select></label>
 <label>นำเข้าข้อมูล<button id="autoImportRun">Import Now</button></label>
@@ -1174,7 +1190,7 @@
 <div id="pr510Metrics" class="metrics"></div>
 <div id="pr510Table" class="scroll"></div>
 <h3>V5.11 · Live Source Readiness</h3>
-<p class="hint">ตรวจไฟล์รายวันจริงของ 5 กีฬา, Tennis Index / Registry และสถานะเผยแพร่ จากเว็บไซต์ที่เปิดอยู่ · อ่านอย่างเดียว ไม่สั่งอัปเดต ไม่เปลี่ยนผลย้อนหลัง · PASS ไม่ใช่การรับรองความครอบคลุมหรือ Browser E2E</p>
+<p class="hint">ตรวจไฟล์รายวันจริงของ 5 กีฬาหลัก, Tennis Index / Registry และสถานะเผยแพร่ จากเว็บไซต์ที่เปิดอยู่ · อ่านอย่างเดียว ไม่สั่งอัปเดต ไม่เปลี่ยนผลย้อนหลัง · PASS ไม่ใช่การรับรองความครอบคลุมหรือ Browser E2E</p>
 <div class="row">
 <button type="button" id="lr511Run">ตรวจแหล่งข้อมูลจริง 8 รายการ</button>
 <button type="button" id="lr511Stop" disabled>ยกเลิก</button>
@@ -1183,6 +1199,7 @@
 <div class="metrics" id="lr511Metrics"></div>
 <div class="scroll" id="lr511Table"></div>
 <h3>V5.12 · Historical Database Integrity</h3>
+<p class="hint">รายงาน V5.12–V5.16 ใช้ชุดข้อมูล 5 กีฬาหลักที่มีคลังผลและราคาตามรูปแบบเดิม หากต้องการตรวจคลังผลทั้ง 10 กีฬา ให้ใช้ <a href="#crossSportV48">ตรวจย้อนหลัง</a></p>
 <p class="hint">ตรวจฐานผลย้อนหลังแยกจากคลังที่กำลังใช้งาน · เลือกช่วงสูงสุด 365 วัน (แนะนำ 7–30 วัน) · วันไม่มีผลไม่ได้แปลว่าข้อมูลขาด · กลุ่มลีกแสดงเฉพาะผลผ่านเกณฑ์ ไม่ใช่จำนวนแมตช์จริงทั้งหมด</p>
 <div class="grid">
 <label>กีฬา<select id="hi512Sport"><option value="all">ทั้ง 5 กีฬา</option><option value="football">ฟุตบอล</option><option value="tennis">เทนนิส</option><option value="basketball">บาสเกตบอล</option><option value="volleyball">วอลเลย์บอล</option><option value="badminton">แบดมินตัน</option></select></label>
@@ -1256,7 +1273,7 @@
 <div class="metrics" id="lc516Metrics"></div>
 <div class="scroll" id="lc516Table"></div>
 <h3>V5.17 · 53 Module Integration Matrix</h3>
-<p class="hint">ตรวจโครงสร้างและหลักฐานความพร้อมของทั้ง 53 โมดูล × 5 กีฬา (265 ช่อง) · แยกคลังผลที่กำลังใช้งานจากรายงาน V5.12 และ snapshot หัวข้อ 40 · ไม่กดปุ่มจริง ไม่บันทึกไฟล์ ไม่เปลี่ยนข้อมูล · สถานะพร้อมเริ่มทดสอบไม่ใช่ E2E PASS</p>
+<p class="hint">ตรวจโครงสร้างและหลักฐานความพร้อมของทั้ง 53 โมดูล × 10 กีฬา (530 ช่อง) · แยกคลังผลที่กำลังใช้งานจากรายงาน V5.12 และ snapshot หัวข้อ 40 · ไม่กดปุ่มจริง ไม่บันทึกไฟล์ ไม่เปลี่ยนข้อมูล · สถานะพร้อมเริ่มทดสอบไม่ใช่ E2E PASS</p>
 <div class="grid">
 <label>แสดง<select id="mi517Filter"><option value="all">ทุกโมดูล</option><option value="issue">โครงสร้างมีปัญหา</option><option value="wait">ยังไม่พร้อมในกีฬาที่เลือก</option></select></label></div>
 <div class="row">
@@ -1278,7 +1295,7 @@
 <h3>V5.19 · Automatic Update Monitoring</h3>
 <p class="hint">ใช้รอบตรวจจากหัวข้อ 17 โดยตรง ไม่สร้างตัวตั้งเวลาใหม่ · ค่าเริ่มต้นปิด · เปิดตรวจทุกชั่วโมงได้เองในหัวข้อ 17 ขณะหน้าเว็บแสดงอยู่ · อ่านข้อมูลเผยแพร่เท่านั้น ไม่สั่งให้เซิร์ฟเวอร์อัปเดต · ประวัติ 48 รอบในแท็บนี้</p>
 <div class="row">
-<button type="button" id="um519Run">ตรวจทั้ง 5 กีฬา + Release</button>
+<button type="button" id="um519Run">ตรวจ 5 กีฬาหลัก + Release</button>
 <button type="button" id="um519Refresh">คำนวณอายุข้อมูลล่าสุด</button>
 <button type="button" id="um519Csv" disabled>Export Monitor History CSV</button><a href="#research-module-17">ตั้งค่าตรวจทุกชั่วโมง / ยกเลิก</a></div>
 <p id="um519Status" class="hint" role="status">ยังไม่ได้ตรวจ</p>
@@ -1290,7 +1307,7 @@
 <h4>สถานะการเผยแพร่รวม</h4>
 <div class="scroll" id="um519Release"></div>
 <h3>V5.20 · Full Integration Test Center</h3>
-<p class="hint">ตรวจโครงสร้าง 53 โมดูล และเชื่อมต่อข้อมูลจำลองทั้ง 5 กีฬา Import → Integrity → Column → Rank → Archive → Coverage → Monitor · ไม่เรียก API จริง ไม่แก้ข้อมูล ไม่เปิด Auto Update · Live และ Browser E2E แยกสถานะ NOT_TESTED</p>
+<p class="hint">ตรวจโครงสร้าง 53 โมดูลและคลังจำลองทั้ง 10 กีฬา โดยทดสอบระบบรายวันและราคาใน 5 กีฬาหลัก Import → Integrity → Column → Rank → Archive → Coverage → Monitor · ไม่เรียก API จริง ไม่แก้ข้อมูล ไม่เปิด Auto Update · Live และ Browser E2E แยกสถานะ NOT_TESTED</p>
 <div class="grid">
 <label>ผลทดสอบ<select id="it520Filter"><option value="all">ทั้งหมด</option><option value="issue">ไม่ผ่าน / ยังไม่ตรวจ</option></select></label></div>
 <div class="row">
@@ -1319,10 +1336,12 @@
 <section class="panel" id="research-method-notes-v37">
 <details><summary>วิธีคำนวณและข้อจำกัด</summary>
 <p>ใช้ผล completed ที่ยืนยันผู้ชนะตามต้นทาง แยกแหล่งข้อมูล เพศ และประเภทการแข่งขัน ไม่รวมผลขัดแย้ง ถอนตัว หรือผลที่ไม่ทราบผู้ชนะ · เพศ/ประเภทที่ไม่ยืนยันแยกเป็นกลุ่ม unknown ไม่รวมกับกลุ่มที่ยืนยันแล้ว รายการซ้ำ ID หรือคู่เดียวกันเวลาเดียวกันจะถูกตัดออก Elo เริ่ม 1500, K=32, ใช้เฉพาะวันไทยที่สิ้นสุดแล้วและอัปเดตพร้อมกันรายวันเพื่อหลีกเลี่ยงการใช้ผลภายในวันเดียวกันก่อนทราบผล ไม่ใช่อันดับทางการและไม่ใช่ความน่าจะเป็นชนะที่ผ่านการสอบเทียบ การเปรียบเทียบ Elo ใช้ผลทั้งหมดในช่วงวันที่และขอบเขตที่โหลด ไม่ใช้ตัวกรองลีก พื้นสนาม อันดับคู่แข่ง หรือจำนวนนัดล่าสุด ต้องมีอย่างน้อย 5 ผลต่อฝ่ายจึงแสดง Elo</p>
-<p>เทนนิสอ่าน daily snapshot ตามวันที่ในดัชนี (สูงสุด 365 วันและ 200,000 แถวต้นทางต่อการโหลด) ส่วนกีฬาอื่นอ่าน sports-detail/history ที่มีอยู่ ผลย้อนหลังอาจถูกแก้ไขหลังการแข่งขัน จึงไม่ใช่ข้อมูล ณ เวลาจริงหรือฐานข้อมูลส่วนตัวเดิม ไม่รับประกันความครอบคลุมทุกลีก</p>
+<p>เทนนิสอ่าน daily snapshot ตามวันที่ในดัชนี (สูงสุด 365 วันและ 200,000 แถวต้นทางต่อการโหลด) ฟุตบอล บาสเกตบอล วอลเลย์บอล และแบดมินตันอ่าน sports-detail/history ส่วนอีก 5 กีฬาอ่านคลังผลที่ตรวจแล้วใน research-data/deep ตามกีฬาที่เลือก ผลย้อนหลังอาจถูกแก้ไขหลังการแข่งขัน จึงไม่ใช่ข้อมูล ณ เวลาจริงหรือฐานข้อมูลส่วนตัวเดิม ไม่รับประกันความครอบคลุมทุกลีก</p>
 </details>
 </section></main>
-<script src="/api/data/research-workspace.js?v=5"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/api/data/research-markets.js?v=1"></script>
+<script src="/api/data/research-deep-core.js?v=1"></script>
+<script src="/api/data/research-workspace.js?v=7"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
 (function(){'use strict';
 const $=id=>document.getElementById(id), today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()), day=x=>new Date(x).toISOString().slice(0,10), norm=x=>String(x??'').trim(), bad=/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded|default/i;
 let rows=[],scopeRows=[],visible=[],page=0,loaded='',ticket=0,chosenScope='',loadedRange='',refreshInfo='';
@@ -1376,7 +1395,7 @@ function teamRow(m,s,from,to){
     (norm(m.a)&&norm(m.a).toLowerCase()===norm(m.b).toLowerCase())||
     (m.a!=null&&typeof m.a!=='string')||(m.b!=null&&typeof m.b!=='string')||
     ![m.aKey,m.bKey,m.provider].every(k=>typeof k==='string'&&norm(k)&&norm(k)===k)||
-    !['string','number'].includes(typeof m.id)||m.status!=='completed'||!validResultClock(m)||conflict(m.sourceConflicts)||m.periodScoreConflict||bad.test(norm(m.statusDetail))||!validDate(m.date)||m.date<from||m.date>to||!norm(m.id)||!norm(m.aKey)||!norm(m.bKey)||m.aKey===m.bKey||!norm(m.provider)||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(v=>/^\d+$/.test(String(v))&&Number.isSafeInteger(Number(v)))||!/(Z|[+-]\d\d:\d\d)$/.test(norm(m.start))||!Number.isFinite(Date.parse(m.start))||day(Date.parse(m.start)+7*3600000)!==m.date)return null;const [a,b]=m.score.map(Number),w=a>b?1:a<b?2:'draw';if(m.winner!==w||w==='draw'&&s!=='football')return null;return {id:m.id,date:m.date,time:researchTeamClock.format(new Date(m.start)),start:m.start,aKey:m.aKey,bKey:m.bKey,a:norm(m.a)||m.aKey,b:norm(m.b)||m.bKey,provider:m.provider,gender:genderGroup(m.gender),discipline:s==='badminton'?(['singles','doubles','teams'].includes(m.discipline)?m.discipline:'unknown'):'teams',league:norm(m.competition),score:m.score.join(' : '),scorePair:[a,b],winner:w,country:norm(m.country),footballPeriods:s==='football'?footballVerifiedPeriods(m.periodScores,[a,b]):null,basketballPeriods:s==='basketball'?basketballVerifiedPeriods(m.periodScores,[a,b]):null,volleyballSets:s==='volleyball'?volleyballVerifiedSets(m.periodScores,[a,b]):null,badmintonGames:s==='badminton'&&['singles','doubles'].includes(m.discipline)?badmintonVerifiedGames(m.periodScores,[a,b]):null}
+    !['string','number'].includes(typeof m.id)||m.status!=='completed'||!validResultClock(m)||conflict(m.sourceConflicts)||m.periodScoreConflict||bad.test(norm(m.statusDetail))||!validDate(m.date)||m.date<from||m.date>to||!norm(m.id)||!norm(m.aKey)||!norm(m.bKey)||m.aKey===m.bKey||!norm(m.provider)||!Array.isArray(m.score)||m.score.length!==2||!m.score.every(v=>/^\d+$/.test(String(v))&&Number.isSafeInteger(Number(v)))||!/(Z|[+-]\d\d:\d\d)$/.test(norm(m.start))||!Number.isFinite(Date.parse(m.start))||day(Date.parse(m.start)+7*3600000)!==m.date)return null;const [a,b]=m.score.map(Number),w=a>b?1:a<b?2:'draw';if(m.winner!==w||w==='draw'&&!['football','americanfootball','hockey','baseball'].includes(s))return null;return {id:m.id,date:m.date,time:researchTeamClock.format(new Date(m.start)),start:m.start,aKey:m.aKey,bKey:m.bKey,a:norm(m.a)||m.aKey,b:norm(m.b)||m.bKey,provider:m.provider,gender:genderGroup(m.gender),discipline:['badminton','tabletennis','beachvolleyball'].includes(s)?(['singles','doubles','teams'].includes(m.discipline)?m.discipline:'unknown'):'teams',league:norm(m.competition),score:m.score.join(' : '),scorePair:[a,b],winner:w,country:norm(m.country),footballPeriods:s==='football'?footballVerifiedPeriods(m.periodScores,[a,b]):null,basketballPeriods:s==='basketball'?basketballVerifiedPeriods(m.periodScores,[a,b]):null,volleyballSets:s==='volleyball'?volleyballVerifiedSets(m.periodScores,[a,b]):null,badmintonGames:s==='badminton'&&['singles','doubles'].includes(m.discipline)?badmintonVerifiedGames(m.periodScores,[a,b]):null}
 }
 
 
@@ -2069,6 +2088,15 @@ function applyResearchArchive(v,info,state){
  $('status').textContent=info+' · ผลที่ใช้ '+rows.length+' · ไม่ผ่านเกณฑ์ '+v.rejected+' · ซ้ำ/กำกวม '+v.duplicates;
  $('status').dataset.archiveState=rows.length?state:'EMPTY';
  window.ResearchWorkspace?.audit(v,state,today);
+ if(!hm58Sports.includes(v.sport)){
+  const latest=v.lastQuoteDay;
+  $('extraOddsNote').textContent='ไม่มีคลังราคาแยกรายวัน · '+(latest
+   ?'คลังผลเชิงลึกมีราคาถึง '+latest+' · เวลาในตารางเป็นเวลาที่พบราคา'
+   :'คลังผลเชิงลึกยังไม่มีราคาพร้อมเวลาที่ตรวจสอบได้');
+  if(latest&&$('odResearchDate').value===today)$('odResearchDate').value=latest;
+  if(!latest)$('odResearchStatus').textContent='ยังไม่มีข้อมูลราคาให้วิเคราะห์';
+  if(v.shifted)$('periodDate').value=v.to;
+ }
  if(matchLink?.pending){
   const {match,provider}=matchLink;
   const found=rows.filter(r=>String(r.id)===match&&(!provider||r.provider===provider));
@@ -2090,7 +2118,19 @@ function dailyRecoveryNote(v){
  const d=v.dailyRecovery;
  return !d?'':' · ยืนยันผลเพิ่มจาก Daily '+d.accepted+' นัด'+(d.failed.length?' · อ่านไม่ได้ '+d.failed.join(', '):'');
 }
-async function load(){
+// Only an unmodified initial 30-day window may move to an older archive.
+// A hand-picked range or a link to a specific match must stay exact.
+let shiftedResearchWindow=null;
+$('sport').addEventListener('change',()=>{
+ if(shiftedResearchWindow&&$('from').value===shiftedResearchWindow.from&&$('to').value===shiftedResearchWindow.to){
+  $('to').value=today;$('from').value=day(Date.parse(today)-29*86400000);
+ }
+ if(shiftedResearchWindow&&$('periodDate').value===shiftedResearchWindow.to)$('periodDate').value=day(Date.parse(today)-86400000);
+ if(rc47LoadedAudit?.lastQuoteDay===$('odResearchDate').value)$('odResearchDate').value=today;
+ shiftedResearchWindow=null;
+},true);
+for(const id of ['from','to'])$(id).addEventListener('change',()=>{shiftedResearchWindow=null});
+async function load(mode){
  if(autoImportBusy){$('status').textContent='กำลังตรวจ snapshot ในหัวข้อ 40/45 · ยกเลิกรอบนั้นก่อนโหลดใหม่';return}
  const token=++ticket,s=$('sport').value,from=$('from').value,to=$('to').value;reset();
  if(!validDate(from)||!validDate(to)||from>to||to>today){$('status').textContent='กรุณาเลือกช่วงวันที่ถูกต้อง (ไม่เกินวันนี้)';return}
@@ -2103,7 +2143,7 @@ async function load(){
    next=await collectAutoImport(s,from,to,get,()=>token===ticket,
     (n,total)=>{if(token===ticket)$('status').textContent='โหลด Rallybook Tennis '+n+' / '+total+' วันในดัชนี'},
     meta=>{if(token===ticket)$('tennisHistoryEstimate').textContent='ดัชนี '+meta.indexDays+' / '+meta.expected+' วัน · แถวต้นทางตามดัชนี '+(meta.estimatedRows===null?'ไม่ระบุ':meta.estimatedRows.toLocaleString())+' · จำกัด '+meta.limit.toLocaleString()+' แถว'},
-    true,{manual:true});
+    true,{manual:true,recent:mode==='initial'&&!prior&&!matchLink&&!researchPrefPending&&to===today&&historyDayCount(from,to)===30});
    if(prior&&!next.rows.length)throw Error('NO_VALID_RESULTS');
   }catch(e){
    if(token!==ticket)return;
@@ -2112,10 +2152,16 @@ async function load(){
    next=null;loadFailure=e.message;
   }
   if(token!==ticket)return;
+  if(next?.shifted){
+   shiftedResearchWindow={from:next.from,to:next.to};
+   $('from').value=next.from;$('to').value=next.to;
+   syncTennisHistoryRange();
+  }
   if(next)next.checkedAt=new Date().toISOString();
   // Long team histories remain available outside the 365-day automation window.
   const chosen=next?.dayAudit&&next.rows.length?applyUnifiedSnapshot(next):next||prior;
   let info=s==='tennis'?'Rallybook Tennis · โหลด '+chosen.loadedDays+' / '+chosen.expected+' วัน · ไม่อยู่ในดัชนี '+(chosen.expected-chosen.indexDays)+' วัน':'คลังสร้างเมื่อ '+(chosen.generatedAt||'ไม่ระบุ')+' · พบ '+chosen.sourceRows+' แถวในช่วงวันที่'+dailyRecoveryNote(chosen);
+  if(chosen.shifted)info='ไม่มีผลใน 30 วันล่าสุด · ใช้คลังย้อนหลัง '+chosen.from+' ถึง '+chosen.to+' · '+info;
   info+=' · snapshot UTC '+chosen.checkedAt;
   if(!chosen.dayAudit)info+=' · เลือกไม่เกิน 365 วันเพื่อใช้ชุดข้อมูลนี้ในหัวข้อ 40–53';
   const review=recoveryCandidate&&recoveryBase===chosen;
@@ -2351,6 +2397,7 @@ function rc47RowFields(r,sport){
    ['match_id',true,text(String(r.id??''))],['date',true,validDate(r.date)],['time',true,/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.time||'')],['participants',true,text(r.a)&&text(r.b)&&r.aKey!=null&&r.bKey!=null&&r.aKey!==r.bKey],
    ['league',true,text(r.league)],['country',true,text(r.country)],['gender',true,['men','women','mixed'].includes(r.gender)],['numeric_score',true,Array.isArray(r.scorePair)&&r.scorePair.length===2&&r.scorePair.every(v=>Number.isSafeInteger(v)&&v>=0)],
    ['football_verified_halves',sport==='football',Array.isArray(r.footballPeriods)&&r.footballPeriods.length===2],['basketball_verified_periods',sport==='basketball',!!r.basketballPeriods?.periods?.length],['volleyball_verified_sets',sport==='volleyball',Array.isArray(r.volleyballSets)&&r.volleyballSets.length>=3],['badminton_verified_games',sport==='badminton'&&['singles','doubles'].includes(r.discipline),Array.isArray(r.badmintonGames)&&r.badmintonGames.length>=2],['surface',tennis,['HARD','CLAY','GRASS','CARPET'].includes(r.surface)],['edition_id',tennis,text(String(r.eventKey??''))],['set_scores',tennis,!!tennis&&!!tennisSetStudyMatch(r)],
+   ['verified_periods',['beachvolleyball','baseball','hockey','americanfootball','tabletennis'].includes(sport),!!r.periods?.length],
    ['singles_rank_A',single,a],['singles_rank_B',single,b],['singles_both_ranks',single,a&&b],
    ['doubles_members',double,members.length===4],['doubles_all_member_ranks',double,members.length===4&&members.every(m=>rank(m.rank,m.rank?.rank,r))],
    ['daily_price_A',tennis,price(o?.prices?.[0])],['daily_price_B',tennis,price(o?.prices?.[1])],['daily_price_pair',tennis,pair],['daily_pair_listing_evidence',tennis,pair&&['listing_observed','listing_retained'].includes(o.basis)&&rxOddsTime(o.checkedAt)]
@@ -2396,7 +2443,7 @@ function rc47Draw(){
 for(const id of ['rc47Scope','rc47Group','rc47Filter'])$(id).onchange=rc47Draw;
 $('rc47Csv').onclick=()=>{if(!loaded)return;const d=rc47Data(),headers=['sport','loaded_range','scope_mode','selected_scope','group_mode','group_key','matches_in_group','field','eligible_matches','present','missing','field_coverage_pct','target_pct','minimum_additional_present','target_met'];const list=[...d.total,...d.groups];if(list.length)tennisEditionCSV('rallybook-field-coverage-'+loaded+'.csv',headers,list.map(r=>[loaded,loadedRange,$('rc47Scope').value,$('rc47Scope').value==='selected'?chosenScope:'',$('rc47Group').value,JSON.stringify(r.key),r.matches,r.field,r.eligible,r.ok,r.missing,r.pct,rc47Target,r.need,r.pass]))};
 
-const cs48Sports=['football','tennis','basketball','volleyball','badminton'],cs48Labels={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'},cs48Common=['match_id','date','time','participants','league','country','gender','numeric_score'];
+const cs48Sports=['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis'],cs48Labels={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน',beachvolleyball:'วอลเลย์บอลชายหาด',baseball:'เบสบอล',hockey:'ฮอกกี้น้ำแข็ง',americanfootball:'อเมริกันฟุตบอล',tabletennis:'เทเบิลเทนนิส'},cs48Common=['match_id','date','time','participants','league','country','gender','numeric_score'];
 let cs48Epoch=0,cs48Busy=false,cs48Results=[],cs48Range=null;
 function cs48Summarize(v,cutoff){
  const q=rc47FieldCounts(v.rows,v.sport,'scope'),d=summarizeAutoCoverage(v,cutoff),fields=q.total.filter(r=>cs48Common.includes(r.field)),extra=q.total.filter(r=>!cs48Common.includes(r.field));
@@ -2409,7 +2456,7 @@ function cs48Draw(){
  $('cs48Run').disabled=cs48Busy;$('cs48Cancel').disabled=!cs48Busy;$('cs48Csv').disabled=cs48Busy||!cs48Results.length;
  if(!cs48Range)return;
  const done=cs48Results.filter(r=>r.state==='ok'||r.state==='empty'),fmt=v=>v==null?'—':v.toFixed(2)+'%';
- for(const [label,v] of [['อ่านคลังสำเร็จ',done.length+' / 5'],['มีผลผ่านเกณฑ์',done.filter(r=>r.state==='ok').length+' / 5'],['อ่านไม่สำเร็จ',cs48Results.filter(r=>r.state==='failed').length],['ผลรวมที่ผ่านเกณฑ์ (แถว)',done.reduce((n,r)=>n+r.accepted,0)]]){const card=el('div',undefined,host);card.className='metric';el('small',label,card);el('b',v,card)}
+ for(const [label,v] of [['อ่านคลังสำเร็จ',done.length+' / '+cs48Sports.length],['มีผลผ่านเกณฑ์',done.filter(r=>r.state==='ok').length+' / '+cs48Sports.length],['อ่านไม่สำเร็จ',cs48Results.filter(r=>r.state==='failed').length],['ผลรวมที่ผ่านเกณฑ์ (แถว)',done.reduce((n,r)=>n+r.accepted,0)]]){const card=el('div',undefined,host);card.className='metric';el('small',label,card);el('b',v,card)}
  const state={ok:'อ่านสำเร็จ',empty:'อ่านสำเร็จ · ไม่มีผลผ่าน',failed:'ตรวจไม่ได้',cancelled:'ยกเลิก'};
  table($('cs48Table'),['กีฬา','สถานะ','แถวต้นทาง','ผ่าน','ไม่ผ่าน','ซ้ำ/กำกวม','กลุ่มลีก','ฟิลด์ร่วมถึง 90%','Coverage ฟิลด์ร่วม','วันมีผล / วันปิด','วันอ่านดัชนีเทนนิส','ผลแรก','ผลล่าสุด','หมายเหตุ'],cs48Results.map(r=>[cs48Labels[r.sport],state[r.state],r.sourceRows,r.accepted,r.rejected,r.duplicates,r.leagueGroups,r.fields?.length?r.pass+' / '+r.fields.length:'—',fmt(r.commonPct),r.closedDays==null?'—':r.observedDays+' / '+r.closedDays,r.indexDays,r.first,r.last,r.error||(r.rankFailures?.length?'คลังอันดับอ่านไม่ได้: '+r.rankFailures.join(', '):dailyRecoveryNote(r).replace(/^ · /,''))]));
  table($('cs48Fields'),['กีฬา','ฟิลด์','ตัวหาร','มีข้อมูล','ขาด','Coverage','ต้องเติมให้ถึง 90%','สถานะ'],done.flatMap(r=>[...r.fields,...r.extra].map(f=>[cs48Labels[r.sport],f.field,f.eligible,f.ok,f.missing,fmt(f.pct),f.need,f.pass?'ถึงเป้าหมาย':'ต่ำกว่าเป้าหมาย'])));
@@ -2431,7 +2478,7 @@ async function cs48Run(){
  const active=()=>token===cs48Epoch;
  for(const sport of cs48Sports){
   if(!active())return;
-  $('cs48Status').textContent=from+' ถึง '+to+' · ตรวจ '+cs48Labels[sport]+' ('+(cs48Results.length+1)+'/5)';
+  $('cs48Status').textContent=from+' ถึง '+to+' · ตรวจ '+cs48Labels[sport]+' ('+(cs48Results.length+1)+'/'+cs48Sports.length+')';
   try{
    const v=await collectAutoImport(sport,from,to,get,active,(n,t)=>{if(active())$('cs48Status').textContent='ตรวจเทนนิส '+n+' / '+t+' วันในดัชนี'},()=>{},true);
    if(!active())return;
@@ -2440,7 +2487,7 @@ async function cs48Run(){
   cs48Draw();
  }
  if(!active())return;
- cs48Busy=false;$('cs48Status').textContent=from+' ถึง '+to+' · ตรวจครบ 5 กีฬา · ผลสำเร็จ/ไม่สำเร็จแยกในตาราง · ไม่มีตัวหารอิสระสำหรับ Match Coverage จริง';cs48Draw();
+ cs48Busy=false;$('cs48Status').textContent=from+' ถึง '+to+' · ตรวจครบ 10 กีฬา · ผลสำเร็จ/ไม่สำเร็จแยกในตาราง · ไม่มีตัวหารอิสระสำหรับ Match Coverage จริง';cs48Draw();
 }
 function cs48Export(){
  if(cs48Busy||!cs48Range||!cs48Results.length)return;
@@ -2686,11 +2733,26 @@ function oddsArchiveQuality(records){
 }
 let oddsResearchEpoch=0,oddsResearchRows=[];
 function resetOddsResearch(){oddsResearchEpoch++;oddsResearchRows=[];$('odResearchCsv').disabled=true;$('odResearchLoad').disabled=false;$('odResearchTable').replaceChildren();$('odResearchStatus').textContent='เลือกวันแล้วกดตรวจคลังราคา'}
+async function extraResearchOdds(sport,date,token){
+ const archive=await collectAutoImport(sport,date,date,get,()=>token===oddsResearchEpoch,undefined,undefined,true);
+ const records=[];
+ for(const row of archive.rows){
+  for(const q of row.quotes)for(const price of q.prices){
+   if(price!==null)records.push({matchId:row.id,provider:row.provider,market:q.market,period:q.period,
+    unit:q.unit||'',price,bookmaker:q.book,checkedAt:q.at});
+  }
+ }
+ return {records};
+}
 async function loadOddsResearch(){
  resetOddsResearch();const token=oddsResearchEpoch,sport=$('sport').value,date=$('odResearchDate').value;
  if(!validDate(date)||date>today){$('odResearchStatus').textContent='เลือกวันที่ไม่เกินวันนี้';return}
  $('odResearchLoad').disabled=true;$('odResearchStatus').textContent='กำลังตรวจคลังราคา…';
- try{const d=await get('odds-history/'+sport+'/'+date+'.json.gz');if(token!==oddsResearchEpoch)return;if(!Array.isArray(d?.records))throw Error('โครงสร้างคลังไม่ถูกต้อง');
+ try{const d=hm58Sports.includes(sport)?await get('odds-history/'+sport+'/'+date+'.json.gz'):await extraResearchOdds(sport,date,token);if(token!==oddsResearchEpoch)return;if(!Array.isArray(d?.records))throw Error('โครงสร้างคลังไม่ถูกต้อง');
+ if(!hm58Sports.includes(sport)&&!d.records.length){
+  $('odResearchStatus').textContent='ไม่พบราคาที่มีหลักฐานสำหรับวันนี้ในคลังผลเชิงลึก';
+  return;
+ }
  const result=oddsArchiveQuality(d.records);oddsResearchRows=result.rows.map(row=>[sport,date,...row]);
  $('odResearchStatus').textContent='จำนวนแถวต้นทาง '+d.records.length+' · แถวที่ไม่มีรหัสคู่หรือตลาด '+result.rejected+' · '+result.rows.length+' กลุ่ม · จำนวนแถวไม่ใช่จำนวนคู่หรือจำนวนการเปลี่ยนราคา';
  table($('odResearchTable'),['ตลาด','ช่วง','หน่วย','Provider','คู่ไม่ซ้ำ','Bookmaker ไม่ซ้ำ','แถว','ราคาตัวเลข > 1','เวลาตรวจมีเขตเวลา','เวลาราคามีเขตเวลา'],result.rows);$('odResearchCsv').disabled=!result.rows.length;
@@ -2737,6 +2799,19 @@ function hm58AgeState(t,now){return t===null?'UNKNOWN':now-t>=180*60000?'STALE':
 // The independent tennis feed is fixture evidence only. Never combine IDs,
  // results or rankings from this feed with the historical player archive.
 async function researchDailyBoard(sport,date,read){
+ if(['beachvolleyball','baseball','hockey','americanfootball','tabletennis'].includes(sport)){
+  const index=await read('sports-extra/index.json');
+  const dates=index?.sports?.[sport]?.dates;
+  if(!dates||typeof dates!=='object'||Array.isArray(dates))throw Error('ไม่มีดัชนีรายวันของกีฬานี้');
+  if(!Object.hasOwn(dates,date)){
+   const latest=Object.keys(dates).filter(d=>validDate(d)&&d<=today).sort().at(-1);
+   throw Error('ไม่มีข้อมูลรายวันในดัชนี'+(latest?' · วันล่าสุดในคลัง '+latest:''));
+  }
+  const doc=await read('sports-extra/'+sport+'/'+date+'.json.gz');
+  if(doc?.date!==date||doc.sport!==sport||!Array.isArray(doc.matches)||dates[date]?.matches!==doc.matches.length)
+   throw Error('ไฟล์รายวันไม่ตรงกับดัชนี');
+  return doc;
+ }
  if(sport!=='tennis')return read('sports-daily/'+sport+'/'+date+'.json.gz');
  try{return await read('daily/dates/'+date+'.json.gz')}
  catch(error){
@@ -2848,12 +2923,27 @@ function snapshotResearchRows(matches,sport,now){
  const rows=out.filter(r=>!duplicates.has(r.id));return {rows,rejected:rejected+out.length-rows.length};
 }
 let liveResearchEpoch=0,liveResearchRows=[];
-function clearLiveResearch(){liveResearchEpoch++;liveResearchRows=[];$('liveResearchLoad').disabled=false;$('liveResearchStatus').textContent='เลือกวันที่แล้วโหลด snapshot';$('liveResearchMetrics').replaceChildren();$('liveResearchTable').replaceChildren()}
+function clearLiveResearch(){liveResearchEpoch++;$('liveResearchRecent').disabled=false;liveResearchRows=[];$('liveResearchLoad').disabled=false;$('liveResearchStatus').textContent='เลือกวันที่แล้วโหลด snapshot';$('liveResearchMetrics').replaceChildren();$('liveResearchTable').replaceChildren()}
 function drawLiveResearch(){
  const host=$('liveResearchMetrics');host.replaceChildren();const filter=$('liveResearchFilter').value;
  for(const [key,label] of [['','ผลทั้งหมด'],['live-fresh','รายงาน Live ≤60 นาที'],['live-stale','Live เก่า / ไม่ทราบเวลา'],['completed','จบแล้ว'],['scheduled','รอแข่ง'],['other','อื่น ๆ']]){const box=el('div',undefined,host);box.className='metric';el('small',label,box);el('b',key?liveResearchRows.filter(r=>r.state===key).length:liveResearchRows.length,box)}
  const rows=liveResearchRows.filter(r=>!filter||r.state===filter);table($('liveResearchTable'),['Match ID','สถานะตรวจสอบ','สถานะต้นทาง','Score ต้นทาง','เวลาตรวจต้นทาง','อายุ (นาที)','Provider'],rows.slice(0,300).map(r=>[r.id,r.state,r.status||'—',r.score||'—',r.stamp||'—',r.age===null?'—':r.age.toFixed(1),r.provider||'—']));
 }
+$('liveResearchRecent').onclick=async()=>{
+ clearLiveResearch();const token=liveResearchEpoch,sport=$('sport').value;
+ if(hm58Sports.includes(sport))return;
+ $('liveResearchRecent').disabled=true;
+ try{
+  const dates=(await get('sports-extra/index.json'))?.sports?.[sport]?.dates;
+  if(token!==liveResearchEpoch)return;
+  if(!dates||typeof dates!=='object')throw Error('อ่านดัชนีไม่ได้');
+  const date=Object.keys(dates).filter(d=>validDate(d)&&d<=today&&dates[d]?.matches>0).sort().at(-1);
+  if(!date){$('liveResearchStatus').textContent='ยังไม่มีรายการในคลังรายวัน · ดูผลย้อนหลังในโมดูล 01';return}
+  $('liveResearchDate').value=date;
+  await loadLiveResearch();
+ }catch(e){if(token===liveResearchEpoch)$('liveResearchStatus').textContent='โหลดไม่ได้ · '+e.message}
+ finally{if(token===liveResearchEpoch)$('liveResearchRecent').disabled=false}
+};
 async function loadLiveResearch(){
  clearLiveResearch();const token=liveResearchEpoch,sport=$('sport').value,date=$('liveResearchDate').value;if(!validDate(date)||date>today){$('liveResearchStatus').textContent='เลือกวันที่ไม่เกินวันนี้';return}
  $('liveResearchLoad').disabled=true;$('liveResearchStatus').textContent='กำลังตรวจ snapshot…';
@@ -2869,7 +2959,7 @@ $('liveResearchDate').value=today;$('liveResearchDate').max=today;$('liveResearc
 
 function validateWorkspace(doc){
  if(!doc||doc.schema!==1||doc.kind!=='rallybook-sports-research'||!Array.isArray(doc.rows)||doc.rows.length>100)throw Error('รูปแบบไฟล์ไม่ถูกต้อง');
- return doc.rows.map(row=>{if(!Array.isArray(row)||row.length!==15||!row.slice(0,10).every(v=>typeof v==='string'&&v.length<=2000)||!['football','tennis','basketball','volleyball','badminton'].includes(row[0])||!['A','B'].includes(row[8])||!['5','10','15','20','25','50','100','all'].includes(row[7]))throw Error('ข้อมูลรายงานไม่ถูกต้อง');
+ return doc.rows.map(row=>{if(!Array.isArray(row)||row.length!==15||!row.slice(0,10).every(v=>typeof v==='string'&&v.length<=2000)||!autoImportSports.includes(row[0])||!['A','B'].includes(row[8])||!['5','10','15','20','25','50','100','all'].includes(row[7]))throw Error('ข้อมูลรายงานไม่ถูกต้อง');
  const [n,w,d,l,p]=row.slice(10);if(![n,w,d,l].every(v=>Number.isSafeInteger(v)&&v>=0)||w+d+l!==n||(n===0?p!==null:!Number.isFinite(p)||Math.abs(p-100*w/n)>1e-8))throw Error('สถิติรายงานไม่สอดคล้อง');return row.slice()});
 }
 function saveResearchWorkspace(){
@@ -2904,7 +2994,7 @@ function teamImportReason(m,s,from,to){
  if(!norm(m.provider))return 'MISSING_PROVIDER';
  if(!Array.isArray(m.score)||m.score.length!==2||!m.score.every(v=>/^\d+$/.test(String(v))&&Number.isSafeInteger(Number(v))))return 'INVALID_SCORE';
  const [a,b]=m.score.map(Number),w=a>b?1:a<b?2:'draw';
- if(m.winner!==w||w==='draw'&&s!=='football')return 'WINNER_SCORE_MISMATCH';
+ if(m.winner!==w||w==='draw'&&!['football','americanfootball','hockey','baseball'].includes(s))return 'WINNER_SCORE_MISMATCH';
  if(!/(Z|[+-]\d\d:\d\d)$/.test(norm(m.start))||!Number.isFinite(Date.parse(m.start))||day(Date.parse(m.start)+7*3600000)!==m.date)return 'INVALID_START_OR_TIMEZONE';
  return 'FAILED_SOURCE_OR_RESULT_VALIDATION';
 }
@@ -2915,7 +3005,7 @@ function researchPreviewTeam(m,sport){
  if(!m||typeof m!=='object'||Object.hasOwn(m,'aKey')||Object.hasOwn(m,'bKey'))return m;
  const validText=v=>typeof v==='string'&&v.trim()===v&&!/[|\x00-\x1f]/.test(v);
  const validId=v=>Number.isSafeInteger(v)?v>0:validText(v)&&!['','-1','-2','0','None','null'].includes(v);
- const gender=m.gender??'',discipline=sport==='badminton'?(m.discipline??''):'';
+ const gender=m.gender??'',discipline=['badminton','tabletennis','beachvolleyball'].includes(sport)?(m.discipline??''):'';
  if(!validId(m.aId)||!validId(m.bId)||!validText(m.provider)||!m.provider||!validText(gender)||!validText(discipline))return m;
  const key=id=>[m.provider,sport,gender,discipline,id].join('|');
  return {...m,aKey:key(m.aId),bKey:key(m.bId)};
@@ -2924,7 +3014,7 @@ function validateImportPreview(doc,sport,from,to,normalize,unique,normalizeTenni
  if(sport==='tennis'&&doc&&(!Object.hasOwn(doc,'sport')||doc.sport===sport)&&!Object.hasOwn(doc,'snapshots')&&doc.players&&doc.events&&Array.isArray(doc.matches)){
   doc={sport,snapshots:[doc]};
  }
- if(!['football','basketball','volleyball','badminton','tennis'].includes(sport)||!doc||doc.sport!==sport)throw Error('ชนิดกีฬา หรือรูปแบบไฟล์ไม่ถูกต้อง');
+ if(!autoImportSports.includes(sport)||!doc||doc.sport!==sport)throw Error('ชนิดกีฬา หรือรูปแบบไฟล์ไม่ถูกต้อง');
  const audit=importAudit();
  if(sport==='tennis'){
   if(!Array.isArray(doc.snapshots)||doc.snapshots.length>366)throw Error('ต้องใช้ snapshots ของเทนนิส สูงสุด 366 วัน');
@@ -2992,7 +3082,7 @@ function parseResearchCSV(raw,fields=importCsvFields){
  return rows.map((r,i)=>{if(r.length!==headers.length)throw Error('จำนวนช่องไม่ตรงหัวตาราง แถวข้อมูล '+(i+1));return Object.fromEntries(headers.map((h,j)=>[h,r[j].trim()]))});
 }
 function csvResearchDocument(raw,sport){
- if(!['football','basketball','volleyball','badminton'].includes(sport))throw Error('CSV รองรับ 4 กีฬา; เทนนิสใช้ JSON snapshot');
+ if(!autoImportSports.includes(sport)||sport==='tennis')throw Error('เลือกกีฬาในแม่แบบข้อมูลทีมให้ตรงกับไฟล์');
  const rows=parseResearchCSV(raw);
  if(rows.some(r=>r.sport!==sport))throw Error('ชนิดกีฬาในไฟล์ไม่ตรงตัวกรอง');
  return {sport,matches:rows.map(r=>({...r,score:[r.scoreA,r.scoreB],winner:r.winner==='1'?1:r.winner==='2'?2:r.winner==='draw'?'draw':null}))};
@@ -3055,7 +3145,7 @@ async function researchXlsxCSV(buffer,sport){
 
 
 function researchTemplateSheets(sport){
- if(!['football','tennis','basketball','volleyball','badminton'].includes(sport))throw Error('ชนิดกีฬาไม่ถูกต้อง');
+ if(!autoImportSports.includes(sport))throw Error('ชนิดกีฬาไม่ถูกต้อง');
  const fields=sport==='tennis'?tennisCsvFields:importCsvFields;
  return [{name:'Matches',rows:[fields.slice()],filter:false}];
 }
@@ -3297,7 +3387,7 @@ function verifiedResearchPeriods(sport,r){
   case 'basketball':return r.basketballPeriods?.periods;
   case 'volleyball':return r.volleyballSets;
   case 'badminton':return r.badmintonGames;
-  case 'tennis':return r.periods;
+  default:return r.periods;
  }
 }
 function periodDiscipline(r){
@@ -3853,7 +3943,7 @@ function validateRegistryBackup(raw){
  return doc.records.map(r=>{
   if(!r||r.version!==statisticalMethodVersion||typeof r.stamp!=='string'||r.stamp.length>40||!Number.isFinite(Date.parse(r.stamp))||!Array.isArray(r.context)||r.context.length!==12||!Array.isArray(r.range)||r.range.length!==2||!r.range.every(date)||r.range[0]>r.range[1]||!date(r.holdoutLast)||![r.n,r.validationN,r.holdoutN].every(count)||r.validationN<10||r.holdoutN<10)throw Error('ข้อมูลการทดลองไม่ถูกต้อง');
   const c=r.context;
-  if(!['football','tennis','basketball','volleyball','badminton'].includes(c[0])||![c[1],c[2],c[3],c[5]].every(str)||!Number.isInteger(c[4])||c[4]<1||c[4]>20||!['a','b','total','margin'].includes(c[6])||![30,45,60].includes(c[7])||!['mae','rmse'].includes(c[8])||![.1,1,10].includes(c[9])||!date(c[10])||!date(c[11])||c[10]>=c[11]||c[11]>r.holdoutLast||r.range[0]>c[10]||r.holdoutLast>r.range[1]||c[7]+r.validationN+r.holdoutN!==r.n)throw Error('ขอบเขตการทดลองไม่ถูกต้อง');
+  if(!autoImportSports.includes(c[0])||![c[1],c[2],c[3],c[5]].every(str)||!Number.isInteger(c[4])||c[4]<1||c[4]>20||!['a','b','total','margin'].includes(c[6])||![30,45,60].includes(c[7])||!['mae','rmse'].includes(c[8])||![.1,1,10].includes(c[9])||!date(c[10])||!date(c[11])||c[10]>=c[11]||c[11]>r.holdoutLast||r.range[0]>c[10]||r.holdoutLast>r.range[1]||c[7]+r.validationN+r.holdoutN!==r.n)throw Error('ขอบเขตการทดลองไม่ถูกต้อง');
   if(!Array.isArray(r.metrics)||r.metrics.length!==3||!r.metrics.every((m,i)=>m&&m.label===metricsLabels[i]&&m.n===r.holdoutN&&[m.mae,m.rmse,m.bias].every(finite)&&m.mae>=0&&m.rmse>=0))throw Error('ค่าประเมินโมเดลไม่ถูกต้อง');
   if(!Array.isArray(r.features)||r.features.length!==3||!r.features.every((v,i)=>v&&v.label===featureLabels[i]&&[v.meanAbs,v.meanSigned].every(finite)&&v.meanAbs>=0&&Math.abs(v.meanSigned)<=v.meanAbs+1e-8))throw Error('ข้อมูลตัวแปรไม่ถูกต้อง');
   const lower=r.metrics.slice(1).filter(m=>r.metrics[0][c[8]]<m[c[8]]).length,review=lower===2?'LOWER_THAN_BOTH':lower===1?'LOWER_THAN_ONE':'NOT_LOWER_THAN_BASELINES';
@@ -3908,7 +3998,7 @@ let unifiedRestoreEpoch=0;
 $('unifiedRestore').onchange=async()=>{const token=++unifiedRestoreEpoch,input=$('unifiedRestore'),file=input.files?.[0];if(!file)return;try{if(file.size>unifiedMaxSize)throw Error('ไฟล์เกิน 3 MB');const raw=await file.text();if(token!==unifiedRestoreEpoch)return;const d=decodeUnifiedWorkspace(raw);if(applyUnifiedWorkspace(d))unifiedMessage('กู้ Workspace แล้ว · '+describeUnified(d)+' · ยังไม่ได้บันทึกลงเบราว์เซอร์')}catch(e){if(token===unifiedRestoreEpoch)unifiedMessage('กู้ไม่ได้ · '+e.message)}finally{if(token===unifiedRestoreEpoch)input.value=''}};
 
 
-const autoImportSports=['football','tennis','basketball','volleyball','badminton'];
+const autoImportSports=['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis'];
 // A daily board has no canonical aKey/bKey. Require identical fixture and
 // ordered provider IDs before accepting a newer final over a pending result.
 function dailyFinal(m,r,sport){
@@ -3966,11 +4056,30 @@ async function newerDailyResults(sport,matches,generatedAt,read,ensure,reversed)
  }
  return {recovered,failed};
 }
-async function collectAutoImport(s,from,to,read=get,active=()=>true,progress=()=>{},onIndex=()=>{},allowEmpty=false,{manual=false}={}){
+async function collectAutoImport(s,from,to,read=get,active=()=>true,progress=()=>{},onIndex=()=>{},allowEmpty=false,{manual=false,recent=false}={}){
  if(!autoImportSports.includes(s)||!validDate(from)||!validDate(to)||from>to||to>today)throw Error('INVALID_SCOPE');
  const expected=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
  if(expected>365&&(!manual||s==='tennis'))throw Error('AUTO_IMPORT_MAX_365_DAYS');
  const limit=researchArchiveLimit(s);
+ if(['beachvolleyball','baseball','hockey','americanfootball','tabletennis'].includes(s)){
+  if(!active())throw Error('CANCELLED');
+  const doc=await read('research-data/deep-'+s+'.json.gz');
+  if(!active())throw Error('CANCELLED');
+  let result=window.ResearchDeep.adapter(doc,s,from,to);
+  if(recent&&!result.rows.length){
+   const last=window.ResearchDeep.normalize(doc,s).rows.find(r=>r.date<from)?.date;
+   if(last){
+    result=window.ResearchDeep.adapter(doc,s,day(Date.parse(last)-29*86400000),last);
+    result.shifted=true;
+   }
+  }
+  // This is an availability hint only. Module 15 revalidates the selected day.
+  result.lastQuoteDay=doc.rows.reduce((last,r)=>validDate(r?.date)&&r.date<=today&&r.date>last&&
+   Array.isArray(r.quotes)&&r.quotes.some(q=>window.ResearchMarkets.validQuote(q))?r.date:last,'');
+  if(result.sourceRows>limit)throw Error('IMPORT_ROW_LIMIT '+limit+' · ลดช่วงวันที่');
+  if(!result.rows.length&&!allowEmpty)throw Error('NO_VALID_RESULTS');
+  return result;
+ }
  const dayAudit=expected>365?null:Array.from({length:expected},(_,i)=>({date:day(Date.parse(from)+i*86400000),indexed:s==='tennis'?false:null,sourceRows:0,rejected:0})),byDate=new Map(dayAudit?.map(d=>[d.date,d]));
  let raw=[],rejected=0,sourceRows=0,indexDays=null,loadedDays=null,generatedAt=null,dailyRecovery=null;
  const ensure=()=>{if(!active())throw Error('CANCELLED')};
@@ -4576,7 +4685,7 @@ $('identityDraftExport').onclick=()=>{
 
 const identityLibraryLimit=2000000;
 function identityLibraryKey(sport){
- if(!['football','tennis','basketball','volleyball','badminton'].includes(sport))throw Error('INVALID_LIBRARY_SPORT');
+ if(!autoImportSports.includes(sport))throw Error('INVALID_LIBRARY_SPORT');
  return 'rallybook.research.identity-mapping.v1.'+sport;
 }
 function encodeIdentityLibrary(mapping,sport,stamp){
@@ -4604,7 +4713,7 @@ function drawIdentityLibrary(){
  $('identityLibrarySave').disabled=!current;
  const list=[];
  try{
- for(const s of ['football','tennis','basketball','volleyball','badminton']){
+ for(const s of autoImportSports){
   try{const d=readIdentityLibrary(localStorage,s);list.push([s,d?'SAVED':'EMPTY',d?.mapping.entries.length??'—',d?.savedAt??'—'])}catch{list.push([s,'READ_ERROR','—','—'])}
  }
  }catch{}
@@ -4997,7 +5106,7 @@ function rxSourceOptions(){
 
 let rxRecovering=false;
 async function rxRecoveryLoad(onlyMissing=false){
- if(!rxOddsReady||rxOddsBusy||!loaded||!rxApplied)return;
+ if(!rxOddsReady||rxOddsBusy||!loaded||!rxApplied||!hm58Sports.includes(loaded))return;
  const token=rxOddsEpoch,sport=loaded,missing=new Map();
  for(const row of rxResults){if(onlyMissing&&rxSourceSelect(rxOddsIndex.get(row.date+'|'+String(row.id))||[],$('rxOddsPhase').value,'','',''))continue;if(!missing.has(row.date))missing.set(row.date,[]);missing.get(row.date).push(row)}
  const dates=[...missing.keys()];if(!dates.length){$('rxRecoveryStatus').textContent='ไม่พบคู่ที่ต้องตรวจเพิ่มในขอบเขตนี้';return}
@@ -5030,8 +5139,12 @@ $('rxRecoveryLoad').onclick=()=>rxRecoveryLoad(false);
 
 function rxOddsInvalidate(){
  rxOddsEpoch++;rxRecovering=false;rxOddsIndex=new Map();rxOddsDays=0;rxOddsFailed=0;rxOddsReady=false;rxOddsBusy=false;rxOddsAttempted=false;rxOddsDayAudit=new Map();
- $('rxOddsLoad').disabled=!rxApplied||!rxResults.length;$('rxOddsCancel').disabled=true;$('rxOddsBook').replaceChildren(new Option('ทุก Bookmaker',''));$('rxOddsProvider').replaceChildren(new Option('ทุก Provider',''));$('rxOddsOrigin').value='';
+ $('rxOddsLoad').disabled=!rxApplied||!rxResults.length||!hm58Sports.includes(loaded);$('rxOddsCancel').disabled=true;$('rxOddsBook').replaceChildren(new Option('ทุก Bookmaker',''));$('rxOddsProvider').replaceChildren(new Option('ทุก Provider',''));$('rxOddsOrigin').value='';
  $('rxRecoveryLoad').disabled=true;$('rxRecoveryStatus').textContent='โหลดคลังหลักก่อน · ตรวจราคาจากหลักฐานที่บันทึกไว้แล้ว';$('rxOddsStatus').textContent='ยังไม่โหลดราคา · แสดง — เมื่อไม่มีหลักฐาน';rxMappingDraw();rxCoverageDraw();
+ if(!hm58Sports.includes($('sport').value)){
+  $('rxOddsStatus').textContent='ไม่มีคลังราคารายวันสำหรับกีฬานี้ ตรวจราคาในโมดูล 15 หรือเปิดหน้าวิเคราะห์เชิงลึก';
+  $('rxRecoveryStatus').textContent='การกู้ราคาจากคลังรายวันใช้ได้กับ 5 กีฬาหลัก';
+ }
 }
 let ro56Imported=new Map(),ro56ImportEpoch=0,ro56Output=null;
 function ro56Key(r){return JSON.stringify([r.provider,r.date,String(r.id),r.aKey,r.bKey,r.gender,r.discipline,r.country,r.league])}
@@ -5110,7 +5223,7 @@ function rxOddsCoverage(){
  $('rxOddsStatus').textContent='ชุดราคาครบ '+n.toLocaleString()+' / '+total.toLocaleString()+' นัด ('+(total?(100*n/total).toFixed(1):'0.0')+'%) · อ่านไฟล์สำเร็จ '+rxOddsDays+' วัน · อ่านไม่ได้/ไม่พบไฟล์ '+rxOddsFailed+' วัน · ไม่พบ Match ID '+rxResults.filter(r=>rxOddsRowStatus(r)==='ไม่พบ Match ID').length+' นัด · ชุดราคาไม่ผ่านเกณฑ์ '+rxResults.filter(r=>rxOddsRowStatus(r)==='ไม่มีชุดราคาเต็มแมตช์ที่ผ่านเกณฑ์').length+' นัด · เฉพาะผลที่กรองและประเภทราคาที่เลือก';
 }
 async function rxOddsLoad(){
- if(!loaded||!rxApplied||!rxResults.length||rxOddsBusy)return;
+ if(!loaded||!rxApplied||!rxResults.length||rxOddsBusy||!hm58Sports.includes(loaded))return;
  rxOddsInvalidate();rxOddsAttempted=true;const token=rxOddsEpoch,sport=loaded,byDate=new Map();
  for(const row of rxResults){if(!byDate.has(row.date))byDate.set(row.date,[]);byDate.get(row.date).push(row)}
  const dates=[...byDate.keys()];
@@ -5208,7 +5321,7 @@ $('rxExport').onclick=()=>{
 const tennisAuditLabels={OUTPUT_PRESENT:'มีผลลัพธ์แสดง',ACTION_REQUIRED:'มีเงื่อนไขเบื้องต้น · ต้องรัน/ตรวจ',PREREQUISITE_MISSING:'ยังขาดเงื่อนไข',EXTERNAL_REQUIRED:'ต้องใช้หลักฐาน/ไฟล์เพิ่มเติม',NOT_LOADED:'ยังไม่โหลด'};
 
 const researchPrefKey='rallybook.research.ui.v39';
-const prefSports=['football','tennis','basketball','volleyball','badminton'];
+const prefSports=autoImportSports;
 const prefFields=['scope','a','b','league','surface','rankband'];
 let researchPrefPending=null;
 function validResearchPrefMenu(v){
@@ -5487,7 +5600,7 @@ function db59Draw(){
  const host=$('db59Metrics'),sports=$('db59Sports'),fields=$('db59Fields');if(!host||!sports||!fields)return;
  host.replaceChildren();sports.replaceChildren();fields.replaceChildren();
  const selected=$('sport').value,active=!!loaded&&selected===loaded,summary=active?db59Cached('dashboard',rows,loaded,()=>db59Coverage(rows,loaded)):null;
- const label={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน'};
+ const label={football:'ฟุตบอล',tennis:'เทนนิส',basketball:'บาสเกตบอล',volleyball:'วอลเลย์บอล',badminton:'แบดมินตัน',beachvolleyball:'วอลเลย์บอลชายหาด',baseball:'เบสบอล',hockey:'ฮอกกี้น้ำแข็ง',americanfootball:'อเมริกันฟุตบอล',tabletennis:'เทเบิลเทนนิส'};
  const now=Date.now(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date(now));
  const volume=active&&window.ResearchWorkspace?db59Cached('volume',rows,loaded,()=>window.ResearchWorkspace.volume(rows,$('from').value,$('to').value)):null;
  window.ResearchWorkspace?.draw(volume,active?db59Cached('pairList',scopeRows,chosenScope,()=>window.ResearchWorkspace.pairs(scopeRows,matchLink?.row)):[],active?chosenScope:'');
@@ -5497,9 +5610,9 @@ function db59Draw(){
  for(const sport of Object.keys(label)){
   const card=el('div',undefined,sports);card.className='db59-card';card.dataset.current=String(sport===selected);
   el('h4',label[sport],card);
-  const m=hm58Current.find(r=>r.sport===sport),state=db59MonitorState(m,date,now),st=el('p',labels[state]||state,card);st.className='db59-state';st.dataset.state=state;
+  const m=hm58Current.find(r=>r.sport===sport),state=db59MonitorState(m,date,now),st=el('p',hm58Sports.includes(sport)?labels[state]||state:'ตรวจข้อมูลรายวันในโมดูล 19',card);st.className='db59-state';st.dataset.state=state;
   el('p',sport===loaded?'คลังย้อนหลัง: '+rows.length.toLocaleString()+' ผล':'คลังย้อนหลัง: ไม่ได้โหลดในขณะนี้',card);
-  el('p',m?'ตรวจล่าสุด UTC: '+m.checkedAt+' · '+m.date:'ยังไม่มีผลตรวจในแท็บนี้',card);
+  if(hm58Sports.includes(sport))el('p',m?'ตรวจล่าสุด UTC: '+m.checkedAt+' · '+m.date:'ยังไม่มีผลตรวจในแท็บนี้',card);
   if(m?.date===date&&m.sourceRows!=null)el('p','รายการรายวัน: '+m.sourceRows+' แถว · ไม่ใช่จำนวนผลย้อนหลัง',card);
   const a=el('a',sport===selected?'เปิดพื้นที่วิจัย':'เปลี่ยนกีฬา / โหลดใหม่',card);a.href=sport===selected?'#research-module-1':'?sport='+sport+'#research-module-1';
  }
@@ -5518,6 +5631,10 @@ function db59IntegrationVisibility(){
  $('rankband').closest('label').hidden=type!=='singles';
  $('ro56File').closest('label').hidden=tennis;
  $('periodFootballSources').hidden=sport!=='football';
+ const extra=!hm58Sports.includes(sport);
+ $('liveResearchRecent').hidden=$('extraDailyNote').hidden=$('extraOddsNote').hidden=!extra;
+ $('rxOddsAuto').disabled=extra;
+
 }
 function footballVerifiedPeriods(raw,final){
  if(!Array.isArray(raw)||raw.length!==2||!raw.every(x=>Array.isArray(x)&&x.length===2)||!Array.isArray(final)||final.length!==2)return null;
@@ -5735,7 +5852,7 @@ $('tennisReadinessRefresh').onclick=tennisUnifiedStatus;
 for(const id of ['a','b'])$(id).addEventListener('change',tennisUnifiedStatus);
 
 
-function researchArchiveLimit(sport){return sport==='tennis'?200000:100000}
+function researchArchiveLimit(sport){return sport==='tennis'||['beachvolleyball','baseball','hockey','americanfootball','tabletennis'].includes(sport)?200000:100000}
 function historyDayCount(from,to){return Math.round((Date.parse(to)-Date.parse(from))/86400000)+1}
 function estimateTennisIndex(index,dates){
  let sum=0;for(const d of dates){const n=index[d]?.matches;if(!Number.isSafeInteger(n)||n<0)return null;sum+=n;if(!Number.isSafeInteger(sum))return null}return sum;
@@ -5867,7 +5984,7 @@ $('tennisUpcomingCsv').onclick=()=>{if(tennisUpcoming)tennisEditionCSV('rallyboo
 
 let tennisCareerData=null,tennisCareerBusy=false,tennisCareerError=false,tennisCareerLoadedAt='';
 $('tennisCareerLoad').onclick=tennisCareerLoad;$('tennisCareerCsv').onclick=tennisCareerExport;$('tennisCareerCompareCsv').onclick=tennisCareerCompareExport;
-const rv410Manifest=[[1,["load","tennisHistoryCancel","tennisCategoryExport","tennisReadinessRefresh","tennisAuditExport","ti51Csv","fi52Csv","bi53Csv","vi54Csv","ba55Csv","ro56Template","ro56Run","ro56Csv","rxApply","rxClear","rxExport","rxPrev","rxNext","rxOddsLoad","rxOddsCancel","rxCoverageExport","rxCoverageSourceExport","rxMappingExport","rxRecoveryLoad"]],[2,[]],[3,[]],[4,["csv","prev","next"]],[5,["tennisOpponentExport","tennisRankHistoryCsv","tennisRankOddsCsv","tennisCareerLoad","tennisCareerCsv","tennisCareerCompareCsv"]],[6,[]],[7,["backtest","backcsv"]],[8,["windowcsv","rp46Csv"]],[9,["rc47Csv","cs48Run","cs48Cancel","cs48Csv"]],[10,["advancedh2hcsv"]],[11,["archivecsv","rl45Csv","tennisTourExport","tennisEditionCsv","tennisUpcomingLoad","tennisCalendarCsv","tennisUpcomingCsv","tennisUpcomingAuditCsv","tennisSurfaceExport"]],[12,["distCsv"]],[13,[]],[14,["calCsv"]],[15,["odResearchLoad","odResearchCsv"]],[16,["bootRun"]],[17,["updateCheck","hm58Run","hm58Stop","hm58Csv"]],[18,["reportAdd","reportClear","reportCsv"]],[19,["liveResearchLoad"]],[20,["workspaceSave","workspaceOpen"]],[21,["importValidCsv","importPrev","importNext","importPreview","importClear","importTemplate","importXlsxTemplate","importIssueCsv"]],[22,["importHistoryCsv","importHistoryClear"]],[23,["fullReportRefresh","fullReportXlsx"]],[24,[]],[25,["mcRun"]],[26,["periodLoad","tennisUseScopePeriods","periodCancel","periodCsv","tennisSetExport"]],[27,["periodBestGroup"]],[28,["periodMcRun"]],[29,["periodTrendCsv"]],[30,["anomalyCsv"]],[31,["corrCsv"]],[32,["regRun"]],[33,["wfRun","wfCsv"]],[34,["modelCompareRun","modelCompareCsv"]],[35,["driftCsv"]],[36,["explainCsv"]],[37,["registryCsv","registryClear"]],[38,["registrySaveLocal","registryLoadLocal","registryDeleteLocal","registryBackup"]],[39,["unifiedSave","unifiedLoad","unifiedBackup","unifiedDelete"]],[40,["autoImportRun","autoImportCancel","autoImportApply"]],[41,["autoStatsExport"]],[42,["autoQualityExport"]],[43,["autoCoverageExport"]],[44,["crossSourceExport"]],[45,["recoveryRetry","recoveryAccept","recoveryDiscard","recoveryExport","mr57Csv"]],[46,["safeRefreshExport"]],[47,["retryScheduleReset"]],[48,["identityTemplate","identityClear","identityReport"]],[49,["sourceReliabilityExport"]],[50,["identitySuggestionExport","identityDraftExport"]],[51,["identityLibrarySave","identityLibraryLoad","identityLibraryBackup","identityLibraryDelete"]],[52,["fuzzyIdentityRun","fuzzyIdentityExport"]],[53,["identityApprove","identityReject","identityApprovalExport"]]];
+const rv410Manifest=[[1,["load","tennisHistoryCancel","tennisCategoryExport","tennisReadinessRefresh","tennisAuditExport","ti51Csv","fi52Csv","bi53Csv","vi54Csv","ba55Csv","ro56Template","ro56Run","ro56Csv","rxApply","rxClear","rxExport","rxPrev","rxNext","rxOddsLoad","rxOddsCancel","rxCoverageExport","rxCoverageSourceExport","rxMappingExport","rxRecoveryLoad"]],[2,[]],[3,[]],[4,["csv","prev","next"]],[5,["tennisOpponentExport","tennisRankHistoryCsv","tennisRankOddsCsv","tennisCareerLoad","tennisCareerCsv","tennisCareerCompareCsv"]],[6,[]],[7,["backtest","backcsv"]],[8,["windowcsv","rp46Csv"]],[9,["rc47Csv","cs48Run","cs48Cancel","cs48Csv"]],[10,["advancedh2hcsv"]],[11,["archivecsv","rl45Csv","tennisTourExport","tennisEditionCsv","tennisUpcomingLoad","tennisCalendarCsv","tennisUpcomingCsv","tennisUpcomingAuditCsv","tennisSurfaceExport"]],[12,["distCsv"]],[13,[]],[14,["calCsv"]],[15,["odResearchLoad","odResearchCsv"]],[16,["bootRun"]],[17,["updateCheck","hm58Run","hm58Stop","hm58Csv"]],[18,["reportAdd","reportClear","reportCsv"]],[19,["liveResearchLoad","liveResearchRecent"]],[20,["workspaceSave","workspaceOpen"]],[21,["importValidCsv","importPrev","importNext","importPreview","importClear","importTemplate","importXlsxTemplate","importIssueCsv"]],[22,["importHistoryCsv","importHistoryClear"]],[23,["fullReportRefresh","fullReportXlsx"]],[24,[]],[25,["mcRun"]],[26,["periodLoad","tennisUseScopePeriods","periodCancel","periodCsv","tennisSetExport"]],[27,["periodBestGroup"]],[28,["periodMcRun"]],[29,["periodTrendCsv"]],[30,["anomalyCsv"]],[31,["corrCsv"]],[32,["regRun"]],[33,["wfRun","wfCsv"]],[34,["modelCompareRun","modelCompareCsv"]],[35,["driftCsv"]],[36,["explainCsv"]],[37,["registryCsv","registryClear"]],[38,["registrySaveLocal","registryLoadLocal","registryDeleteLocal","registryBackup"]],[39,["unifiedSave","unifiedLoad","unifiedBackup","unifiedDelete"]],[40,["autoImportRun","autoImportCancel","autoImportApply"]],[41,["autoStatsExport"]],[42,["autoQualityExport"]],[43,["autoCoverageExport"]],[44,["crossSourceExport"]],[45,["recoveryRetry","recoveryAccept","recoveryDiscard","recoveryExport","mr57Csv"]],[46,["safeRefreshExport"]],[47,["retryScheduleReset"]],[48,["identityTemplate","identityClear","identityReport"]],[49,["sourceReliabilityExport"]],[50,["identitySuggestionExport","identityDraftExport"]],[51,["identityLibrarySave","identityLibraryLoad","identityLibraryBackup","identityLibraryDelete"]],[52,["fuzzyIdentityRun","fuzzyIdentityExport"]],[53,["identityApprove","identityReject","identityApprovalExport"]]];
 let rv410Result=null;
 function rv410Inspect(getNodes,hasLink,hasHandler){
  return rv410Manifest.map(([i,buttons])=>{
@@ -6241,8 +6358,8 @@ async function hi512Run(){
  if(hi512Busy||ov514Busy)return;
  const from=$('hi512From').value,to=$('hi512To').value,selected=$('hi512Sport').value;
  const cutoff=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date());
- if(!validDate(from)||!validDate(to)||from>to||to>cutoff||Date.parse(to)-Date.parse(from)>=365*86400000||!(selected==='all'||autoImportSports.includes(selected))){$('hi512Status').textContent='เลือกกีฬาและช่วงวันที่ไม่เกินวันนี้และ 365 วัน';return}
- const sports=selected==='all'?autoImportSports.slice():[selected],report={from,to,cutoff,startedAt:new Date().toISOString(),results:sports.map(sport=>({sport,state:'PENDING'}))};
+ if(!validDate(from)||!validDate(to)||from>to||to>cutoff||Date.parse(to)-Date.parse(from)>=365*86400000||!(selected==='all'||hm58Sports.includes(selected))){$('hi512Status').textContent='เลือกกีฬาและช่วงวันที่ไม่เกินวันนี้และ 365 วัน';return}
+ const sports=selected==='all'?hm58Sports.slice():[selected],report={from,to,cutoff,startedAt:new Date().toISOString(),results:sports.map(sport=>({sport,state:'PENDING'}))};
  ov514Reset();hr515Reset();hi512Report=report;pf518Invalidate();hi512Busy=true;hi512Cancel=false;$('hi512Run').disabled=true;$('hi512Stop').disabled=false;$('hi512Csv').disabled=true;
  const view=$('hi512View');view.replaceChildren(new Option('ทั้งหมด','all'));for(const sport of sports)view.add(new Option(sport,sport));
  try{
@@ -6562,7 +6679,7 @@ for(const id of ['lc516Sport','lc516Level','lc516Continent','lc516Country','lc51
 $('lc516Refresh').onclick=lc516Draw;$('lc516Csv').onclick=lc516Export;
 
 
-const mi517Sports=['football','tennis','basketball','volleyball','badminton'];
+const mi517Sports=['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis'];
 const mi517Deps=[
  'history','history','history','history','history','history','history','history','history','history','history','history','history','backtest','odds','history','release','report','daily','manual','manual','manual','report','history','history','period','period','period','period','period','period','period','period','period','model','model','model','manual','manual','snapshot','snapshot','snapshot','snapshot','snapshot','snapshot','snapshot','snapshot','mapping','snapshot','snapshot','manual','snapshot','fuzzy'
 ];
@@ -6586,6 +6703,7 @@ function mi517State(module,source){
  if(i===21)return f.verifiedFile?ready:'IMPORT_FILE';
  if(dep==='manual')return i!==22?'MANUAL_TEST_REQUIRED':f.imported?ready:'IMPORT_FILE';
  if(dep==='release')return f.release?ready:'LIVE_TEST_REQUIRED';
+ if(dep==='odds'&&f.noQuotedDays&&!f.odds)return 'NO_QUOTED_DAYS';
  if(dep==='daily'||dep==='odds')return f[dep]?ready:'SOURCE_ACTION_REQUIRED';
  // Period analysis uses its own date and group controls. A history load alone is insufficient.
  if(dep==='period'||dep==='model'){
@@ -6637,6 +6755,7 @@ const mi517Guidance={
  SWITCH_PERIOD:['เลือกกลุ่มที่มีวันวิเคราะห์มากที่สุดโดยใช้ทุกลีกในกลุ่ม',27],
  MODEL_SAMPLE:['เปลี่ยนช่วงวันให้มีข้อมูลต่อเนื่องอย่างน้อย 5 คู่ต่อวัน',26],RUN_MODEL:['เปรียบเทียบโมเดลให้ได้ผลทดสอบ',34],
  MANUAL_TEST_REQUIRED:['ดำเนินการด้วยตนเอง'],LIVE_TEST_REQUIRED:['ตรวจสถานะเผยแพร่',17],SOURCE_ACTION_REQUIRED:['เลือกวันและตรวจแหล่งข้อมูล'],
+ NO_QUOTED_DAYS:['คลังของกีฬานี้ยังไม่มีราคาที่ตรวจสอบเวลาได้',15],
  ADD_REPORT:['เพิ่มผลในรายงาน',18],IMPORT_FILE:['ตรวจไฟล์นำเข้า',21],IMPORT_SNAPSHOT:['นำเข้าข้อมูลให้ตรงกีฬาและวันที่',40],CHECK_SNAPSHOT:['ตรวจข้อมูลนำเข้า',40],
  NEED_CLOSED_DAY:['นำเข้าผลของวันที่ปิดแล้ว',40],NEED_PROVIDERS:['ต้องมีอย่างน้อย 2 แหล่งในช่วงเดียวกัน',40],
  NO_OVERLAP:['ตรวจรายการที่ตรงกันข้ามแหล่ง',44],IMPORT_MAPPING:['ตรวจหรือเพิ่มการจับคู่ตัวตน',48],
@@ -6720,6 +6839,7 @@ function mi517Context(){
   archiveRows:archiveRows.length,distribution:distRows.length,strength:anySample('strengthTable',2,5),stats:anySample('statEngineTable',4,1),
   backtest:calExport.length,tried:backRows.length,report:reportRows.some(r=>r[0]===selected&&r[1]===loadedRange&&r[2]===chosenScope),
   verifiedFile:verifiedFile?.sport===selected&&!!verifiedFile.items.length,imported:importHistory.some(r=>[r.sport,r.from,r.to].join('|')===scopeKey),odds:oddsResearchRows.some(r=>r[0]===selected&&r[1]===$('odResearchDate').value),
+  noQuotedDays:rc47LoadedAudit?.sport===selected&&rc47LoadedAudit.lastQuoteDay==='',
   daily:liveResearchRows.length,release:!!$('updateTable').querySelector('tbody tr'),...mi517PeriodFacts(selected),
   multiple:crossSourceResult?.providers.length>=2,compared:crossSourceResult?.comparedGroups,reliability:sourceReliabilityResult?.comparisonGroups,
   suggestions:identitySuggestionResult?.report.rows.length,mapping:identityMapping?.sport===selected&&identityMapping.entries.length&&!!identityResult,
@@ -6892,7 +7012,7 @@ async function it520Fixtures(){
  const team={id:'fixture-1',status:'completed',date,start:date+'T01:00:00Z',aKey:'a',bKey:'b',a:'Alpha',b:'Beta',provider:'Fixture',gender:'men',discipline:'singles',competition:'Fixture League',country:'TH',winner:1};
  const config={football:[[2,1],[[1,1],[0,1]]],basketball:[[80,70],[[20,20,20,20],[15,20,15,20]]],volleyball:[[3,0],[[25,25,25],[20,21,22]]],badminton:[[2,0],[[21,21],[18,19]]]};
  const history={from,to,endedAt:cutoff+'T01:00:00Z',results:[]},odds={from,to,historyAt:history.endedAt,endedAt:cutoff+'T02:00:00Z',sports:[],days:[]},imports=new Map(),monitorRows=[];
- for(const sport of mi517Sports)await test(sport,'Import → column → rank → archive → coverage → monitor',async()=>{
+ for(const sport of hm58Sports)await test(sport,'Import → column → rank → archive → coverage → monitor',async()=>{
   let daily,read;
   if(sport==='tennis'){
    const m=Array(17).fill(null);Object.assign(m,{0:'te-100',1:'08:00',2:'evt',3:'a',4:'b',5:'completed',6:1,7:'6:4 6:3',8:[1.5,2.5],10:'singles',12:date,15:'men',16:{resultSummary:[2,0],checkedAt:stamp}});
@@ -6937,9 +7057,22 @@ async function it520Fixtures(){
   check(lc516Build(history,{...odds,historyAt:'other'},imports,{}).every(x=>x.oddsChecked===0),'stale archive accepted');
   return '5 distinct sports / 5 retained / stale scope excluded';
  });
- await test('all','265-cell matrix isolation',()=>{
+ for(const sport of mi517Sports.filter(s=>!hm58Sports.includes(s)))await test(sport,'Archive → scope → periods → coverage',async()=>{
+  const sets=['tabletennis','beachvolleyball'].includes(sport);
+  const ps=sets?[[21,14],[21,10]]:[[1,0],[1,1],[0,0],[0,0]];
+  const record={date,id:'stable',provider:'Example',league:'Sample',ak:'a',bk:'b',a:'A',b:'B',
+   score:sets?[2,0]:[2,1],periods:ps};
+  const imported=await collectAutoImport(sport,from,to,async path=>{
+   check(path==='research-data/deep-'+sport+'.json.gz','wrong sport archive');
+   return {sport,schema:1,rows:[record]};
+  });
+  check(imported.rows.length===1&&verifiedResearchPeriods(sport,imported.rows[0])?.length===ps.length,'missing periods');
+  check(summarizeAutoCoverage(imported,cutoff).observedClosedDays===1,'daily audit');
+  return '1 match / verified periods / one closed date';
+ });
+ await test('all','530-cell matrix isolation',()=>{
   const m=mi517Build(rv410Manifest.map(([i])=>({i,pass:true})),{currentSport:'tennis',loaded:'tennis',rangeMatches:true,scopeCount:1,snapshot:{sport:'football',count:1},snapshotMatches:false,history,odds});
-  check(m.modules.length===53&&m.modules.flatMap(x=>x.states).length===265&&m.sources.filter(x=>x.active).length===1&&m.sources.every(x=>!x.snapshot),'matrix scope leak');return '53 × 5; selected history isolated';
+  check(m.modules.length===53&&m.modules.flatMap(x=>x.states).length===530&&m.sources.filter(x=>x.active).length===1&&m.sources.every(x=>!x.snapshot),'matrix scope leak');return '53 × 10; selected history isolated';
  });
  await test('all','Memo parity and changed-key rebuild',()=>{
   const a=pf518Trial(()=>lc516Build(history,odds,imports,{level:'country'}),3),slots=new Map(),stats=new Map();let n=0;
@@ -6949,8 +7082,8 @@ async function it520Fixtures(){
  await test('all','Freshness, recovery and date isolation',()=>{
   check(monitorRows.length===5,'monitor fixtures incomplete');
   const h=[{at:stamp,rows:monitorRows},{at:stamp,rows:monitorRows.map(x=>({...x,state:'READ_FAILED'}))}];
-  check(um519Build(h,mi517Sports,date,Date.parse(stamp)+180*60000).summaries.every(x=>x.state==='STALE'&&x.recovered===1&&x.streak===0),'monitor recovery');
-  check(um519Build(h,mi517Sports,to,now).summaries.every(x=>x.state==='NOT_CHECKED_TODAY'),'date leak');
+  check(um519Build(h,hm58Sports,date,Date.parse(stamp)+180*60000).summaries.every(x=>x.state==='STALE'&&x.recovered===1&&x.streak===0),'monitor recovery');
+  check(um519Build(h,hm58Sports,to,now).summaries.every(x=>x.state==='NOT_CHECKED_TODAY'),'date leak');
   return '5 recovered / stale at 180 min / next date not checked';
  });
  return tests;
@@ -7010,12 +7143,12 @@ function la61Row(sport,date,idx,daily,now){
  return out;
 }
 function la61HistoryRows(report,date){
- return mi517Sports.map(sport=>{
+ return hm58Sports.map(sport=>{
   const x=report?.endedAt&&report.from<=date&&report.to>=date?report.results.find(x=>x.sport===sport):null,d=x?.daily?.find(x=>x.date===date);
   return {sport,date,state:d?d.status:x?.state==='FAIL'?'AUDIT_FAILED':x?.state==='CANCELLED'?'CANCELLED':'NOT_CHECKED',source:d?.sourceRows??null,accepted:d?.accepted??null,rejected:d?.rejected??null,duplicates:d?.duplicates??null,checkedAt:x?report.endedAt:''};
  });
 }
-function la61Rows(r){return mi517Sports.map(s=>la61Row(s,r.date,r.indexes.get(s),r.daily.get(s),r.now))}
+function la61Rows(r){return hm58Sports.map(s=>la61Row(s,r.date,r.indexes.get(s),r.daily.get(s),r.now))}
 function la61Draw(){
  const r=la61Report;if(!r)return;const rows=la61Rows(r),host=$('la61Metrics');host.replaceChildren();
  for(const [label,n] of [['ตรวจ Endpoint สำเร็จ',r.endpoints.filter(x=>x.state==='READ_OK').length+'/'+r.endpoints.length],['จำนวนตรง ไม่มีข้อเตือน',rows.filter(x=>x.state==='RECONCILED').length],['มีข้อเตือน',rows.filter(x=>x.state==='WARN').length],['จำนวนไม่ตรง',rows.filter(x=>x.state==='COUNT_MISMATCH').length],['ไม่ยืนยัน / ไม่ตรวจ',rows.filter(x=>!['RECONCILED','WARN','COUNT_MISMATCH'].includes(x.state)).length]]){
@@ -7030,7 +7163,7 @@ function la61Draw(){
 async function la61Run(){
  if(la61Busy)return;const date=$('la61Date').value;if(!validDate(date)){$('la61Status').textContent='วันที่ไม่ถูกต้อง';return}
  const r={date,now:Date.now(),startedAt:new Date().toISOString(),endedAt:'',indexes:new Map(),daily:new Map(),endpoints:[]};la61Report=r;la61Busy=true;la61Cancel=false;$('la61Run').disabled=true;$('la61Stop').disabled=false;$('la61Csv').disabled=true;
- const jobs=[{label:'Tennis index',path:'daily/index.json',sports:['tennis']},{label:'Other sports index',path:'sports-daily/index.json',sports:mi517Sports.filter(s=>s!=='tennis')},...mi517Sports.map(s=>({label:s+' snapshot',path:s==='tennis'?'daily/dates/'+date+'.json.gz':'sports-daily/'+s+'/'+date+'.json.gz',sport:s})),{label:'Release',path:'/api/updates/status',release:true}];
+ const jobs=[{label:'Tennis index',path:'daily/index.json',sports:['tennis']},{label:'Other sports index',path:'sports-daily/index.json',sports:hm58Sports.filter(s=>s!=='tennis')},...hm58Sports.map(s=>({label:s+' snapshot',path:s==='tennis'?'daily/dates/'+date+'.json.gz':'sports-daily/'+s+'/'+date+'.json.gz',sport:s})),{label:'Release',path:'/api/updates/status',release:true}];
  r.endpoints=jobs.map(j=>({label:j.label,path:j.release?j.path:'/api/data/'+j.path,state:'PENDING',detail:''}));la61Draw();
  try{
   for(let n=0;n<jobs.length;n++){
@@ -7116,7 +7249,7 @@ window.ResearchWorkspace?.init({
  switchSport(s){
   if(s!==$('sport').value){
    $('sport').value=s;$('sport').dispatchEvent(new Event('change',{bubbles:true}));
-   load();
+   load('initial');
   }
  }
 });
@@ -7129,7 +7262,7 @@ if(q.has('match')){
  if(!matchLink&&!location.hash)history.replaceState(history.state,'','#research-module-1');
 }else restoreResearchPref(q);
 syncTennisHistoryRange();db59IntegrationVisibility();drawAutoImport();
-if(!q.has('match')||matchLink)load().then(()=>{
+if(!q.has('match')||matchLink)load('initial').then(()=>{
  if(q.has('match')){
   if(!matchLink)return;
   if($('status').dataset.archiveState==='READ_FAILED')matchNotice('failed','อ่านคลังผลไม่ได้ ตรวจการโหลดในโมดูล 01');
@@ -7247,7 +7380,7 @@ function mountResearchViews(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(mountResearchViews,0),{once:true});else mountResearchViews();
 })();</script><script>(()=>{'use strict';
-const sports=[["football","ฟุตบอล","Football","ประตู","ครึ่งแรก / ครึ่งหลัง"],["tennis","เทนนิส","Tennis","เซต","รายเซต · พื้นสนาม · อันดับเดี่ยว"],["basketball","บาสเกตบอล","Basketball","แต้ม","รายควอเตอร์ / ช่วงต่อเวลา"],["volleyball","วอลเลย์บอล","Volleyball","เซต","รายเซต"],["badminton","แบดมินตัน","Badminton","เกม","รายเกม"]];
+const sports=[["football","ฟุตบอล","Football","ประตู","ครึ่งแรก / ครึ่งหลัง"],["tennis","เทนนิส","Tennis","เซต","รายเซต · พื้นสนาม · อันดับเดี่ยว"],["basketball","บาสเกตบอล","Basketball","แต้ม","รายควอเตอร์ / ช่วงต่อเวลา"],["volleyball","วอลเลย์บอล","Volleyball","เซต","รายเซต"],["badminton","แบดมินตัน","Badminton","เกม","รายเกม"],["beachvolleyball","วอลเลย์บอลชายหาด","Beach Volleyball","เซต","รายเซต"],["baseball","เบสบอล","Baseball","รัน","รายอินนิง"],["hockey","ฮอกกี้น้ำแข็ง","Ice Hockey","ประตู","รายพีเรียด"],["americanfootball","อเมริกันฟุตบอล","American Football","แต้ม","รายควอเตอร์"],["tabletennis","เทเบิลเทนนิส","Table Tennis","เกม","รายเกม"]];
 const select=document.getElementById('sport'),root=document.getElementById('research-sport-menu-v38');
 if(!select||!root)return;
 function sync(){
@@ -7260,7 +7393,7 @@ function sync(){
 select.addEventListener('change',sync);sync();
 })();</script><script>(()=>{'use strict';
 const key='rallybook.research.favorites.v310';
-const sports=['football','tennis','basketball','volleyball','badminton'];
+const sports=['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis'];
 function cleanFavorites(input,valid){
  const result=Object.fromEntries(sports.map(s=>[s,[]]));
  if(!input||input.version!==1||!input.bySport||typeof input.bySport!=='object')return result;

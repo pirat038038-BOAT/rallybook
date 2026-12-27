@@ -17,14 +17,23 @@ function setup(handler) {
   vm.runInNewContext(script,{window,fetch,Response,Blob,DecompressionStream,TextDecoder});
   return {...window.RallybookHomeGames,paths};
 }
-test('five sports only, strict dates, incorrect responses and aborts',async()=>{
+test('ten sports only, strict dates, incorrect responses and aborts',async()=>{
   const {read,paths}=setup(()=>daily);
-  for(const [s,d] of [['hockey',date],['football','2026-02-30'],['../',date],['tennis','../']])
+  for(const [s,d] of [['futsal',date],['football','2026-02-30'],['../',date],['tennis','../']])
     await assert.rejects(read(s,d));
   await assert.rejects(read('football',date,AbortSignal.abort()),{name:'AbortError'});
   assert.equal(paths.length,0);
   await assert.rejects(read('basketball',date));
   await assert.rejects(read('football','2026-12-02'));
+});
+test('extended sports use their own archive and reject wrong sport responses',async()=>{
+  for(const sport of ['beachvolleyball','baseball','hockey','americanfootball','tabletennis']){
+    const {read,paths}=setup(()=>({...daily,sport}));
+    const board=await read(sport,date);
+    assert.equal(board.matches.length,1);
+    assert.equal(paths[0],'sports-extra/'+sport+'/'+date+'.json.gz');
+    await assert.rejects(setup(()=>daily).read(sport,date));
+  }
 });
 test('gzip, Thai midnight and sorting, no cross-date or conflicting score',async()=>{
   const rows=[fixture,{...fixture,id:'f2',start:'2026-11-30T17:10:00Z',sourceConflicts:true},

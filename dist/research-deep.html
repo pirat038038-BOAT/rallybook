@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>วิเคราะห์ลีก ทีม และราคา · Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-deep.css?v=1">
+<script defer src="/api/data/research-markets.js?v=1"></script>
+<script defer src="/api/data/research-deep-core.js?v=1"></script>
+<script defer src="/api/data/research-deep.js?v=1"></script>
+</head>
+<body>
+<header><div class="wrap">
+<a class="brand" href="sports-research.html"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
+<nav><a id="modules" href="sports-research.html">53 โมดูล</a><a href="#sources">ที่มาข้อมูล</a><a href="sports-home.html">หน้ากีฬา</a></nav>
+</div></header>
+<main class="wrap">
+<div class="heading"><h1>วิเคราะห์ลีก ทีม และราคา</h1><button class="ghost" id="copy">คัดลอกลิงก์ตัวกรอง</button></div>
+<nav id="sports" aria-label="เลือกกีฬา"></nav>
+<p id="message" role="status"></p>
+<button id="retry" hidden>โหลดข้อมูลอีกครั้ง</button>
+<div id="study" hidden>
+<section class="card filters" aria-label="ตัวกรอง">
+<div class="filters-head"><h2 id="sportName"></h2><span id="range"></span><button class="link" id="reset">ล้างตัวกรอง</button></div>
+<div class="grid" id="scope">
+<label class="wide">แหล่งข้อมูล<select id="provider"></select></label>
+<label>ตั้งแต่<input type="date" id="from"></label>
+<label>ถึงวันที่<input type="date" id="to"></label>
+<label>ประเภทการแข่งขัน<select id="kind"></select></label>
+<label>ประเทศ / เขต<select id="country"></select></label>
+<label class="wide">ลีก ถ้วย หรือทัวร์นาเมนต์<select id="league"></select></label>
+<label>ฤดูกาล<select id="season"></select></label>
+<label>รอบการแข่งขัน<select id="round"></select></label>
+<label>เพศ / ประเภท<select id="format"></select></label>
+<label id="surfaceField">พื้นสนาม<select id="surface"></select></label>
+</div>
+<div class="grid focus">
+<label class="wide">ทีม นักกีฬา หรือคู่ที่ต้องการเจาะลึก<input id="teamQuery" list="teamList" placeholder="ค้นหาชื่อ หรือเลือกจากตารางทีม" autocomplete="off"><datalist id="teamList"></datalist></label>
+<label class="wide">คู่แข่งที่พบกัน (H2H)<select id="opponent"></select></label>
+<label class="more">สนาม<select id="venue"><option value="">ทุกสนาม</option><option value="home">เหย้า</option><option value="away">เยือน</option><option value="neutral">สนามกลาง</option><option value="unknown">ไม่ระบุ</option></select></label>
+<label class="more">จำนวนนัดล่าสุด<select id="last"><option value="">ทั้งหมด</option><option>5</option><option>10</option><option>20</option><option>50</option><option>100</option></select></label>
+</div>
+<div id="teamResults" hidden></div>
+<button class="ghost" id="moreFilters" aria-expanded="false" aria-controls="scope venue last">เลือกวันที่ รอบ และสนาม</button>
+<p class="muted" id="focusText"></p>
+</section>
+<nav id="views" aria-label="มุมมองวิจัย">
+<button data-view="overview">ภาพรวม</button><button data-view="leagues">ลีกและถ้วย</button><button data-view="teams">ทีมและ H2H</button><button data-view="periods">แยกช่วง</button><button data-view="markets">อัตราต่อรอง</button><button data-view="games">รายแมตช์</button>
+</nav>
+<div class="heading summary"><span id="matches" role="status"></span><label>ช่วงวิเคราะห์<select id="period"></select></label></div>
+<div class="metrics" id="metrics"></div>
+<div id="periodHint" class="warning" hidden></div>
+<section class="card" id="overview">
+<div class="heading"><h2>ทิศทางการแข่งขัน</h2><span class="sub" id="trendTitle"></span></div>
+<div id="trend"></div>
+<div class="split"><div><h3>ผลในช่วงที่เลือก</h3><div id="wdl"></div></div><div><h3>เจาะลึกตามชนิดกีฬา</h3><div id="special"></div></div></div>
+<h3>เปรียบเทียบตามสนาม</h3><div id="venueTable"></div><p class="muted" id="venueNote"></p>
+</section>
+<section class="card" id="leagues" hidden>
+<h2>ลีก ถ้วย และทัวร์นาเมนต์</h2>
+<p class="muted">กดชื่อรายการเพื่อเจาะลึกถึงรอบแข่งขันและทีม ระบบแยกประเทศ เพศ และประเภทของผู้แข่งขันตามข้อมูลต้นทาง</p>
+<div id="leagueTable"></div><h3>แยกตามรอบ</h3><div id="roundTable"></div></section>
+<section class="card" id="teams" hidden>
+<div class="heading"><h2>ผลงานทีมและนักกีฬา</h2><input type="search" id="teamSearch" placeholder="ค้นหาในตาราง" aria-label="ค้นหาในตาราง"></div>
+<p class="muted" id="teamNote"></p><div id="teamTable"></div>
+</section>
+<section class="card" id="periods" hidden><h2>ผลเต็มแมตช์และรายช่วง</h2>
+<p class="muted" id="periodNote"></p><div id="periodTable"></div>
+<h3>ผลต้นเกม เทียบกับผลจบ</h3><div id="turnTable"></div>
+</section>
+<section class="card" id="markets" hidden>
+<div class="heading"><h2>วิเคราะห์อัตราต่อรอง</h2><button class="ghost" id="quoteCsv">ส่งออกราคา CSV</button></div>
+<div class="grid">
+<label class="wide">ตลาด<select id="market"><option value="1x2">1X2 · ชนะ เสมอ แพ้</option><option value="dc">Double Chance · สองหน้า</option><option value="ah">A/H · แฮนดิแคปเอเชีย</option><option value="ou">O/U · สูง / ต่ำ</option><option value="ml">Moneyline · ผู้ชนะสองทาง</option></select></label>
+<label class="wide">วิธีวิเคราะห์<select id="mode"><option value="actual">ราคาที่บันทึกก่อนแข่ง</option><option value="theory">ทดสอบเงื่อนไขจากผลจริง</option></select></label>
+<label>หน่วย<select id="unit"></select></label>
+<label id="lineBox">เส้นราคา<input type="number" id="line" step="0.25" list="lines" placeholder="ทุกเส้น"><datalist id="lines"></datalist></label>
+</div>
+<div class="grid" id="actual">
+<label class="wide">ผู้ให้ราคา<select id="book"></select></label>
+<label>จังหวะราคา<select id="phase"><option value="latest">ล่าสุดก่อนแข่ง</option><option value="open">เปิด</option><option value="close">ปิด</option><option value="snapshot">ระหว่างเก็บข้อมูล</option></select></label>
+<label>ราคาทศนิยมต่ำสุด<input type="number" id="minPrice" min="1" step=".01" placeholder="ไม่จำกัด"></label>
+<label>สูงสุด<input type="number" id="maxPrice" min="1" step=".01" placeholder="ไม่จำกัด"></label>
+</div>
+<div id="marketCoverage"></div>
+<p id="quoteNote" role="status"></p><div id="marketTable"></div>
+<div id="quoteBlock"><h3>รายละเอียดราคาต่อคู่</h3><div id="quoteTable"></div></div>
+<details><summary>วิธีนับราคาและผลได้เสีย</summary><div id="formula"></div></details>
+</section>
+<section class="card" id="games" hidden>
+<div class="heading"><h2>ตรวจผลรายแมตช์</h2><button class="ghost" id="gameCsv">ส่งออกผล CSV</button></div>
+<div id="gameTable"></div></section>
+</div>
+<section class="card" id="sources">
+<div class="heading"><h2>แหล่งข้อมูลและขอบเขต</h2><a href="research-source-center.html">เปิดคลังวิจัย →</a></div>
+<p id="stamp"></p><div id="references"></div>
+<details><summary>เกณฑ์วิเคราะห์และข้อจำกัด</summary>
+<p>วิเคราะห์เฉพาะผลจบที่ตรวจสอบได้จากแหล่งที่เลือก ไม่รวมยอดข้ามแหล่ง เพราะอาจเป็นการแข่งขันคู่เดียวกัน เลือกวันที่ตามวันที่ในคลังของแหล่งนั้น รายการที่ไม่ทราบชนิดหรือสนามแสดงแยกไว้</p>
+<p>ช่วงความเชื่อมั่น 95% ใช้วิธี Wilson สำหรับสัดส่วนชนะจากเกมที่มีสกอร์ในช่วงที่เลือก นัดที่เสมอนับในตัวหาร ตัวอย่างขนาดเล็กและทีมที่แข่งซ้ำกันอาจทำให้ผลคลาดเคลื่อน ค่าสถิตินี้อธิบายประวัติการแข่งขัน</p>
+<p>หน้าวิเคราะห์ใช้ชุดข้อมูลที่ผ่านการจัดรูปแบบแยกจากคลัง 53 โมดูล เลือกดูทีละแหล่ง หากไม่มีคะแนนบางช่วงหรือไม่มีราคาจะระบุว่าขาดข้อมูล</p>
+</details>
+</section>
+</main>
+</body></html>

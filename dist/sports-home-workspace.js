@@ -202,7 +202,7 @@
       quick.href=centers.get(sport);
       quick.textContent=quick.id==='league-quick'?'ประเทศและลีก':'ภาพรวม'+title+' · ตารางคะแนนและ H2H';
     }
-    standalone.href=['football','tennis','basketball','volleyball','badminton'].includes(sport)?'sports-research.html?sport='+sport:'sports-research.html';
+    standalone.href='sports-research.html?sport='+sport;
     if(updateAddress){
       const url=new URL(location.href);
       url.searchParams.set('sport',sport);

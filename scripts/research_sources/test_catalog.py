@@ -64,7 +64,8 @@ class Catalog(unittest.TestCase):
                     self.assertLessEqual({r[3] for r in rows},set(open_data.SERIES[item['sport']].values()))
                     self.assertTrue(all((not r[1] or r[1]>=r[0]) and r[5].startswith('Q') for r in rows))
         self.assertEqual(sports,set(open_data.SERIES))
-        self.assertEqual({f.name for f in directory.iterdir()},detailed|{'sources.json'})
+        self.assertEqual({f.name for f in directory.iterdir()},detailed|{'sources.json'}|
+                         {f'deep-{s}.json.gz' for s in ('football', 'tennis', 'basketball', 'volleyball', 'badminton', 'beachvolleyball', 'baseball', 'hockey', 'americanfootball', 'tabletennis')})
 
     def test_missing_half_not_treated_as_goalless(self):
         row=dict(date='2026-01-10',team1='A',team2='B',score=[0,0])

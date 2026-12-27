@@ -18,7 +18,11 @@ for(const p of ['research-source-center.html','rallybook-systems.html'])assert.o
 console.log('PASS: 53 research module headings, unique IDs, inline JS syntax and local dependencies (static checks only).');
 
 const controls=[...html.matchAll(/data-research-sport="([a-z]+)"/g)].map(m=>m[1]);
-assert.deepEqual(controls,['football','tennis','basketball','volleyball','badminton']);
+assert.deepEqual(controls,['football','tennis','basketball','volleyball','badminton','beachvolleyball','baseball','hockey','americanfootball','tabletennis']);
+const picker=html.match(/<select id="sport">([\s\S]+?)<\/select>/)[1];
+assert.deepEqual([...picker.matchAll(/<option value="([a-z]+)"/g)].map(m=>m[1]),controls);
+assert.deepEqual([...html.matchAll(/data-research-switch="([a-z]+)"/g)].map(m=>m[1]),controls);
+assert.match(html,/id="research-deep-link" href="research-deep.html\?sport=football"/);
 const directory=html.match(/<nav [^>]*id="research-directory-v3"[\s\S]*?<\/nav>/)?.[0];
 assert(directory,'Missing research directory');
 const links=[...directory.matchAll(/<li><a href="#research-module-(\d+)"/g)].map(m=>Number(m[1]));
@@ -32,4 +36,4 @@ for(const body of [html,sources]){
  }
 }
 new vm.Script(fs.readFileSync('dist/research-workspace.js','utf8'),{filename:'research-workspace.js'});
-console.log('PASS: 5 sports, 53 directory links, source center and workspace dependencies.');
+console.log('PASS: 10 sports, 53 directory links, source center and workspace dependencies.');
