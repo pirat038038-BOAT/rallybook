@@ -1,0 +1,7 @@
+# Tennis and badminton snapshots
+
+The 2026 result files use the [TVEvents.org / Live2Sport LLC dataset](https://www.kaggle.com/datasets/nazarini/2026-global-multi-sport-results-odds-and-tv-rights), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). TVEvents is the source of the results and closing consensus. Rallybook filtered valid two-way closing lines with decisive scores, deduplicated exact fixtures, converted UTC dates to Bangkok days and compacted fields. Columns in each compressed JSON array are id, Bangkok day, source UTC start, A, B, event, decimal A/B, final score and source URL. Closing times, individual bookmakers and collection times are unavailable.
+
+The 2027 scheduled events in calendar.json come from the [BWF calendar](https://corporate.bwfbadminton.com/events/calendar/2027/all/0/-1/) and [WTA calendar](https://api.wtatennis.com/tennis/tournaments/?from=2027-01-01&to=2027-12-31&pageSize=100), consulted on 27 December 2026. Only dated events with a name and complete date range were retained. They do not imply announced player pairings. This snapshot excludes ATP events.
+
+Run offline with Python and use the output of runpy.run_path("scripts/racket-winner.py"). Iterate rows(public, code) for prices, fixtures(public, code) for daily games or events(public, code) for the calendar. The public argument is the staged asset directory. Codes are TN and BD. The site build reads these snapshots without requesting remote services. Newly staged daily and live boards supplement them automatically.

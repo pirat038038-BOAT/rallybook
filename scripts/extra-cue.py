@@ -540,12 +540,8 @@ def chess_rows(raw,tour,rd,checked):
     start=datetime.fromtimestamp(rd['startsAt']/1000,UTC)
     info=tour.get('info') or {}
     location=tidy(info.get('location'))
-    country=location.split(',')[-1].strip() if ',' in location else 'World'
-    if country in ('Türkiye','Turkiye'):
-        country='Turkey'
-    if not country or not re.fullmatch(r"[A-Za-z .'-]{2,45}",country):
-        country='World'
-    competition=re.sub(r'\s*\|\s*Boards? [\d+\-–]+$','',tour['name'],flags=re.I)
+    country=broadcast_country(tour)
+    competition=tournament_title(tour)
     # Use only pairing metadata, never copy game notation or commentary.
     # Some relays carry an earlier PGN setup date. The event's published
     # round start is the time reference shared by all boards.
@@ -927,29 +923,101 @@ def backfill_predictions(archive,rows,policy,deadline):
     return count
 
 
-def chess(reader,backfill,archive):
-    raw=reader.get('https://lichess.org/api/broadcast?nb=24')
-    if not raw:
-        return
-    current=now()
-    queue=[]
-    saved=set(archive.get('settledRounds',[]))
+
+def tournament_title(tour):
+    # Separate broadcast channels for board ranges represent one event.
+    return re.sub(r'\s*\|\s*Boards? [\d+\-–]+$','',tidy(tour.get('name')),flags=re.I)
+
+
+def broadcast_country(tour):
+    location=tidy((tour.get('info') or {}).get('location'))
+    country=location.rsplit(',',1)[-1].strip()
+    if country in ('Türkiye','Turkiye'):country='Turkey'
+    if ',' not in location and country not in SITES.values():return 'World'
+    return country if re.fullmatch(r"[A-Za-z .'-]{2,45}",country) else 'World'
+
+
+def broadcast_rounds(raw):
     for line in raw.splitlines():
-        doc=json.loads(line)
-        for rd in doc.get('rounds',[]):
-            if not re.fullmatch(r'[A-Za-z0-9]{8}',rd.get('id','')) or not rd.get('startsAt'):
-                continue
-            when=datetime.fromtimestamp(rd['startsAt']/1000,UTC)
-            if not current-timedelta(days=21)<when<current+timedelta(hours=12):
-                continue
-            if rd.get('finished') and rd['id'] in saved:
-                continue
-            priority=0 if when<=current and not rd.get('finished') else 1 if rd.get('finished') else 2
-            queue.append((priority,abs((current-when).total_seconds()),doc['tour'],rd))
-    for _,__,tour,rd in sorted(queue,key=lambda x:x[:2])[:5 if backfill else 4]:
-        raw=reader.get('https://lichess.org/api/broadcast/round/'+rd['id']+'.pgn')
-        if not raw:
+        try:
+            packet=json.loads(line)
+            tour=packet['tour']
+            if not isinstance(tour,dict) or not isinstance(packet.get('rounds'),list):continue
+            if not valid_name(tournament_title(tour)):continue
+            for rd in packet['rounds']:
+                if (not isinstance(rd,dict) or not re.fullmatch(r'[A-Za-z0-9]{8}',str(rd.get('id','')))
+                        or type(rd.get('startsAt')) is not int or not 946684800000<=rd['startsAt']<4102444800000):
+                    continue
+                yield tour,rd,datetime.fromtimestamp(rd['startsAt']/1000,UTC)
+        except (TypeError,ValueError,KeyError,AttributeError):
             continue
+
+
+def chess_calendar(rounds,previous,checked):
+    """Include actual upcoming Bangkok round dates before pairings are available.
+    Consecutive days form a span. Gaps between league weekends stay empty.
+    """
+    fresh={}
+    known=set()
+    today=day(checked)
+    for tour,rd,start in rounds:
+        url=tour.get('url')
+        if (not isinstance(url,str) or not re.fullmatch(r'https://lichess\.org/broadcast/[a-zA-Z0-9_-]+/[a-zA-Z0-9]{8}',url)
+                or url.rsplit('/',1)[-1]!=tour.get('id')):continue
+        title=tournament_title(tour)
+        if not valid_name(title) or re.search(r'[<>]|https?://',title):continue
+        country=broadcast_country(tour)
+        known.add(url)
+        if start<=checked or rd.get('finished') or rd.get('ongoing'):continue
+        group=fresh.setdefault((title,country),{})
+        date_key=start.astimezone(BKK).date()
+        # Prefer the first board range when multiple channels overlap.
+        if date_key not in group or re.search(r'\bBoards? 1[-–]',tour['name'],re.I):
+            group[date_key]=url
+    results=[]
+    for (league,country),days in fresh.items():
+        last=None
+        for date_key,url in sorted(days.items()):
+            if not last or date_key-last!=timedelta(days=1) or results[-1]['source']!=url:
+                results.append(dict(date=str(date_key),end=str(date_key),league=league,provider='Lichess',
+                                    country=country,source=url))
+            else:
+                results[-1]['end']=str(date_key)
+            last=date_key
+    # Broadcast lists are capped. Retain scheduled tours which fell outside
+    # this page while retiring finished tours and replacing rescheduled dates.
+    for row in previous:
+        if (row['source'] not in known and row['end']>=today
+                and (row['league'],row.get('country','World')) not in fresh):
+            results.append(row)
+    return sorted(results,key=lambda r:(r['date'],r['league'],r['source']))
+
+
+def chess(reader,backfill,archive):
+    raw=reader.get('https://lichess.org/api/broadcast?nb=64')
+    if not raw:return
+    current=now()
+    rounds=list(broadcast_rounds(raw))
+    if not rounds:return
+    archive['futureTours']=chess_calendar(rounds,archive.get('futureTours',[]),current)
+    saved=set(archive.get('settledRounds',[]))
+    live,done,future=[],[],[]
+    for tour,rd,when in rounds:
+        if not current-timedelta(days=21)<when<current+timedelta(days=2):continue
+        if rd.get('finished') and rd['id'] in saved:continue
+        target=done if rd.get('finished') else future if when>current else live
+        target.append((abs((current-when).total_seconds()),tour,rd))
+    for items in (live,done,future):
+        items.sort(key=lambda x:x[0])
+    # Reserve one slot for published pairings near the next start. Rotate
+    # among concurrent channels without increasing PGN requests per cycle.
+    hour=int(current.timestamp()//3600)
+    near=[x for x in future if x[0]<12*3600] or future[:1]
+    priority=near[hour%len(near):hour%len(near)+1] if near else []
+    queue={x[2]['id']:x for x in priority+live+done+future}
+    for _,tour,rd in list(queue.values())[:5 if backfill else 4]:
+        raw=reader.get('https://lichess.org/api/broadcast/round/'+rd['id']+'.pgn')
+        if not raw:continue
         board=list(chess_rows(raw,tour,rd,now()))
         if board and rd.get('finished') and all(r['status']=='completed' for r in board):
             saved.add(rd['id'])
@@ -1138,6 +1206,7 @@ def run(sport,backfill,policy,deadline):
             write(path,archive)
         print(sport,'backoff or time budget')
         return
+    previous_tours=archive.get('futureTours')
     stream=(chess(reader,backfill,archive) if sport=='chess' else
             snooker(reader,backfill) if sport=='snooker' else futsal(reader,backfill))
     observed=0
@@ -1185,7 +1254,8 @@ def run(sport,backfill,policy,deadline):
         archive['retryAfter']=reader.retry
     elif reader.successes:
         archive.pop('retryAfter',None)
-    if observed:
+    new_calendar=archive.get('futureTours')!=previous_tours
+    if observed or new_calendar:
         archive['checkedAt']=iso(now())
     if not archive.get('checkedAt') and rows:
         archive['checkedAt']=max(m['checkedAt'] for m in rows.values())
@@ -1194,7 +1264,7 @@ def run(sport,backfill,policy,deadline):
         return
     waiting=any(archive.get(k,{}).get('retryAfter',0)>time.time() for k in ('fideTimes','fideResults','chessBook','predictionEvents','predictionHistory'))
     supplemental=sport in ('chess','futsal') and (other.retry or other.successes)
-    if observed or reader.retry or stale or waiting or supplemental or not path.exists():
+    if observed or new_calendar or reader.retry or stale or waiting or supplemental or not path.exists():
         write(path,archive)
     print(sport,'received',observed,'primary requests',reader.attempts,'stored',len(rows),
           dict(Counter(m['status'] for m in rows.values())),flush=True)
@@ -1209,8 +1279,10 @@ def main():
     policy_file=ROOT/'data/sports-source-backoff.json'
     policy=json.loads(policy_file.read_text()) if policy_file.is_file() else {}
     deadline=time.monotonic()+(540 if args.backfill else 81)
-    for sport in ('snooker','futsal','chess'):
-        run(sport,args.backfill,policy,deadline)
+    # During short hourly runs, leave time for later providers even when
+    # an earlier source times out. All collectors retain their previous data.
+    for sport,reserve in (('snooker',56),('futsal',32),('chess',0)):
+        run(sport,args.backfill,policy,deadline-(0 if args.backfill else reserve))
 
 
 if __name__=='__main__':

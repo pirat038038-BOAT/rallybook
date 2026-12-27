@@ -54,8 +54,11 @@ def urls(s,t,teams,full):
                 if y<year or (y==year and ((s=='BS' and t.month>=9) or (s=='IH' and 4<=t.month<8))):
                     for n in teams:
                         yield base+f'teams/{n}/schedule?season={y}&seasontype=3'
-    # Cover both sides of Bangkok midnight on US-local feeds.
-    for offset in range(-6 if full else -2,9 if full else 4):
+    # Keep the six-request refresh budget. Cover both sides of Bangkok
+    # midnight, then rotate less urgent day boards through the next month.
+    slot=int(t.timestamp()//3600)
+    offsets=range(-6,9) if full else (0,-1,1,-2 if slot%3==0 else 2,3+slot%7,10+slot%22)
+    for offset in offsets:
         yield base+'scoreboard?dates='+(t+timedelta(days=offset)).strftime('%Y%m%d')
 
 class Reader:
@@ -354,10 +357,19 @@ def update(s,r,full):
     t=now()
     jobs=list(urls(s,t,teams,full))
     if not full:
-        # Rotate a small slice of the roster instead of downloading all teams on every refresh.
+        # Keep two team requests per run. Alternate a team profile with
+        # its season schedule, so newly announced later games also arrive.
         ids=sorted(teams)
-        n=ids[(t.toordinal()*24+t.hour)%len(ids)]
-        jobs.extend([api(s)+'teams/'+n,api(s)+'teams/'+n+'/roster'])
+        slot=int(t.timestamp()//3600)
+        n=ids[slot%len(ids)]
+        jobs.append(api(s)+'teams/'+n+'/roster')
+        n=ids[(slot//2)%len(ids)]
+        extra=api(s)+'teams/'+n
+        if slot%2:
+            year=target(s,t)
+            if s=='BS' and t.month>=10:year+=1
+            extra+=f'/schedule?season={year}&seasontype=2'
+        jobs.append(extra)
     changed=set()
     for u,z,ts in r.batch(jobs):
         if '/teams/' in u and '/schedule?' not in u:
@@ -368,6 +380,10 @@ def update(s,r,full):
             try:
                 m=parse(s,e,teams,u,ts)
                 if not m:continue
+                # Schedule pages supplement future fixtures only. They must
+                # not overwrite a box score or a more precise daily board.
+                if '/schedule?' in u and (m['status']!='scheduled' or
+                        instant(m['start'])<t+timedelta(days=3) or m['id'] in changed):continue
                 matches[m['id']]=merge(matches.get(m['id']),m)
                 changed.add(m['id'])
             except (ValueError,TypeError,KeyError,AttributeError,IndexError):

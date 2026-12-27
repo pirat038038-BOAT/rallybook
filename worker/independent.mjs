@@ -45,7 +45,8 @@ export default {
   return request.method==='HEAD'?new Response(null,{status:200,headers:res.headers}):res;
  }
  const redirect=await legacyRedirect(u,env);if(redirect)return redirect;
- const raw=supplementalPage(u)?'/center/extra.html':u.pathname.startsWith('/api/data/')?u.pathname.slice('/api/data'.length):u.pathname;
+ const program=u.pathname==='/sports-center.html' && ['fixtures','odds','results','calendar','live','pending'].includes(u.searchParams.get('hub'));
+ const raw=program?'/center/program.html':supplementalPage(u)?'/center/extra.html':u.pathname.startsWith('/api/data/')?u.pathname.slice('/api/data'.length):u.pathname;
  const p=assetPath(raw);if(!p)return reply({error:'Not found'},404);
  u.pathname=p;const res=await env.ASSETS.fetch(new Request(u,request));
  if(![200,304].includes(res.status))return res;

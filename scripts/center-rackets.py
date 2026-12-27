@@ -298,9 +298,14 @@ def collect(sport, full, days):
     errors, accepted, skipped, conflicts, successful = [], 0, 0, 0, 0
     packet.pop('retryAfter', None)
     if sport == 'TT':
-        offsets = [0, -1, 1, -2]
+        # Each Scores24 board spans one UTC date. Keep the same four
+        # requests, rotating the older recovery board with future dates.
+        slot = int(start.timestamp()//3600)
+        offsets = [0, -1, 1]
         if full:
-            offsets += [2] + list(range(-3, -days-1, -1))
+            offsets += [2] + list(range(-2, -days-1, -1))
+        else:
+            offsets.append(-2 if slot%3 == 0 else 2+(slot-slot//3-1)%13)
         urls = [TABLE+str(today+timedelta(days=i)) for i in offsets]
     else:
         urls = [SITEMAP]
@@ -312,7 +317,18 @@ def collect(sport, full, days):
         try:
             body, at = fetch(url)
             if url == SITEMAP:
-                urls += beach_urls(body, full, today, calendar)
+                schedules = beach_urls(body, full, today, calendar)
+                if not full:
+                    def proximity(url):
+                        bounds = calendar.get(url[len(BEACH):-len('/schedule')], {})
+                        begins = bounds.get('start') or ''
+                        ends = bounds.get('end') or ''
+                        if begins and begins <= str(today) <= ends:return 0, begins
+                        if begins and str(today) < begins <= str(today+timedelta(days=14)):return 1, begins
+                        if not begins:return 2, ''
+                        return 3, begins
+                    schedules.sort(key=proximity)
+                urls += schedules
                 successful += 1
                 continue
             if sport == 'BV':

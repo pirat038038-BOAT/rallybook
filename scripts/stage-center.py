@@ -329,6 +329,8 @@ def build(public, capacity):
         added=runpy.run_path(str(ROOT/'scripts/stage-primary.py'))['build'](public,write)
         result['sports'].update(added)
         result['supplement']=runpy.run_path(str(ROOT/'scripts/extra-center.py'))['stage'](public)
+        runpy.run_path(str(ROOT/'scripts/stage-series.py'))['build'](public)
+        result['samples'].append('center/data/tour/index.json.gz')
         result['samples'].append('center/data/supplement.json')
         result['addedFiles']+=1
         result['addedFiles']+=len(list((public/'center/data').rglob('*.json.gz')))-before

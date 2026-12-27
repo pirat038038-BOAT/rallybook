@@ -256,13 +256,15 @@ def collect(public,s,now):
         identity=(g['code'],g['utc'],norm(g['home']),norm(g['away']))
         if identity in events:alias(events[identity][1],g)
         events[identity]=(meta,g,r)
-    return doc,sorted(events.values(),key=lambda x:(x[1]['utc'],x[1]['id'])),skipped
+    events=sorted(events.values(),key=lambda x:(x[1]['utc'],x[1]['id']))
+    runpy.run_path(str(ROOT/'scripts/primary-winner.py'))['supplement'](s,events,now,globals())
+    return doc,events,skipped
 
 
 def details(g,r):
     s=g["sport"]
     d={k:g[k] for k in ('id','home','away','date','code','season','ft','provider','sport')}
-    for k in ('startingQBs','lineups','odds','priceTrail','stats','bookmakers','formation','priceTimes'):
+    for k in ('startingQBs','lineups','odds','priceTrail','stats','bookmakers','formation','priceTimes','priceSources'):
         if r.get(k):d[k]=r[k]
     if text(r.get('source')).startswith('https://'):d['source']=text(r['source'])
     if g['sport']=='TT' and not d.get('lineups') and g.get('ft') and r.get('discipline')=='singles':
@@ -287,6 +289,14 @@ def bundle(public,s,now,write):
                          if re.fullmatch(r'[a-z0-9-]+/[a-z0-9-]+',k)
                          and re.fullmatch(r'20\d\d-\d\d-\d\d',v.get('start') or '')
                          and re.fullmatch(r'20\d\d-\d\d-\d\d',v.get('end') or '') and v['end']>=now.astimezone(TZ).date().isoformat()]
+        planned=ROOT/'data/primary-winner/calendar.json'
+        if planned.is_file():
+            by_slug={c['slug']:c for c in cat['calendar']}
+            for cup in json.loads(planned.read_text()):
+                link=re.fullmatch(r'https://www\.volleyballworld\.com/beachvolleyball/competitions/([a-z0-9-]+/[a-z0-9-]+)(?:/schedule)?/?',cup['source'])
+                if not link or cup['code']!='BV' or cup['end']<now.astimezone(TZ).date().isoformat():continue
+                by_slug.setdefault(link[1],dict(slug=link[1],first=cup['date'],last=cup['end'],name=text(cup['league'])))
+            cat['calendar']=sorted(by_slug.values(),key=lambda r:r['first'])
     tablePath=public/'center-feeds/tables.json.gz'
     snapshots=read(tablePath)['tables'] if tablePath.is_file() else {}
     groups=defaultdict(list)

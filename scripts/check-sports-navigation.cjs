@@ -40,6 +40,11 @@ function check(raw,source){
  assert(fs.existsSync(path.join(root,file)),source+' -> '+raw+' missing file');
  if(file==='sports-center.html'){
   const sport=url.searchParams.get('sport');
+  if(url.searchParams.has('hub')){
+   assert(['fixtures','odds','results','calendar','live','pending'].includes(url.searchParams.get('hub')),raw+' invalid program');
+   assert(!url.hash && (sport===null||[...Object.values(unified),...Object.values(secondary),'TN','BD'].includes(sport)),raw+' invalid program sport');
+   checked.add(source+' -> '+raw);return
+  }
   if(Object.values(secondary).includes(sport)){
    assert(['','#day','#next','#catalog','#archive','#team','#h2h','#overview'].includes(url.hash),raw);
    checked.add(source+' -> '+raw);return
@@ -56,6 +61,11 @@ for(const m of nav.matchAll(/['"]([a-z][a-z0-9-]*\.html(?:[?#][^'"]*)?)['"]/g)){
 for(const id of ids)check('sport-center.html?sport='+id,'sports-home.html');
 console.log('PASS: '+ids.length+' sport centers; '+checked.size+' static navigation references');
 
+for(const code of [...Object.values(unified),...Object.values(secondary),'TN','BD']){
+ for(const hub of ['fixtures','odds','results','calendar','live','pending'])check('sports-center.html?hub='+hub+'&sport='+code,'sports-home.html');
+ assert(read('center/program.js').includes(code+':['),code+' missing program entry')
+}
+for(const m of read('center/program.html').matchAll(/(?:href|src)="([^"]+)"/g))check(m[1],'center/program.html');
 const entry=read('index.html').match(/<script id="rb-root-home">([\s\S]*?)<\/script>/);
 assert(entry,'Missing default homepage route guard');
 for(const [pathname,search,hash,expected] of [

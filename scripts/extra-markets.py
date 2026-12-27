@@ -234,12 +234,20 @@ def harvest(prior):
     # Today's matches, the previous UTC date (Thai morning) and a rotating
     # forward/backfill date. Request a bounded number of market pages per run.
     slot=int(now.timestamp()//3600)
-    for s,rows in bundle['boards'].items():
-        days=[0,-1,[1,2,-2,3,-3,7,-7,14,-14,4,-30][slot%11]]
-        # Cover previous seasons incrementally without large daily scans.
+    # Rotate the first sport too, so slow responses at one provider do
+    # not repeatedly deprive the same league of its next fixtures.
+    start=slot%len(SPORTS)
+    for s in SPORTS[start:]+SPORTS[:start]:
+        rows=bundle['boards'][s]
+        turn=slot+SPORTS.index(s)
+        near=(1,2,-2,1,3,-3,1,4,-7,1,5,-14,1,6,-30,7)
+        days=[0,near[turn%len(near)],-1]
+        # Cover the next month and previous seasons in fixed request slots.
         if s in ('futsal','snooker'):
-            days.extend([-2-slot%730, 1+slot%28])
-        elif slot%5==SPORTS.index(s)-2:days.append(-8-(slot//5)%365)
+            days.extend([8+turn%24,-2-turn%730])
+        elif slot%5==(SPORTS.index(s)-2)%5:
+            turn=slot//5
+            days.append(8+turn//2%24 if turn%2 else -8-turn//2%365)
         for delta in dict.fromkeys(days):
             day=str(now.date()+timedelta(days=delta))
             data=fetch(f'{BASE}/en/{s}/{day}')
