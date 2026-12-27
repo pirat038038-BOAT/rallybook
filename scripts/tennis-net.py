@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from itertools import islice
 import datetime as dt
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import re
 import runpy
 import subprocess
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 from lxml import html, etree
 
@@ -19,12 +20,16 @@ TH = ZoneInfo('Asia/Bangkok')
 CET = ZoneInfo('Europe/Berlin')
 BASE = 'dist/tennis-net/'
 STATE = 'data/tennis-net-state.json'
+LINKS = BASE+'player-links.json'
+SEARCH = '/res/ajax/search.php?s='
+PROFILE_BUDGET = 12
+SEARCH_LIMIT = 4
 names = runpy.run_path(str(Path(__file__).with_name('tennis_daily_profiles.py')))
 name_key = names['name_key']
 
 
 def fetch(path):
-    if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/')):
+    if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/', SEARCH)):
         raise ValueError('Unexpected resource')
     # No redirects, no credentials and no paid API requests.
     response=subprocess.run(['curl','--silent','--show-error','--compressed','--max-time','16',
@@ -500,6 +505,58 @@ def report_profile_checks(checks):
             print('\n'.join(lines),file=summary)
 
 
+def search_player(raw, key, today):
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get('nodata') or data.get('toomuch'):
+        return
+    hits = data.get('links')
+    if not isinstance(hits, list) or len(hits) != 1 or not isinstance(hits[0], dict):
+        return
+    hit = hits[0]
+    gender = {'man':'men', 'woman':'women'}.get(hit.get('sex'))
+    if hit.get('type') != 'p' or gender != key.partition('|')[0]:
+        return
+    record = dict(name=hit.get('name'), slug=hit.get('url'), date=today.isoformat())
+    if names['explorer_links']({key:record}, today):
+        return record
+
+
+def refresh_links(read, today, queue, request, pause, attempt, staged):
+    """Return the remaining budget, stopping on a provider denial."""
+    if not queue:
+        return PROFILE_BUDGET
+    try:
+        previous = load(read, LINKS)
+    except (ValueError, OSError):
+        return PROFILE_BUDGET
+    if not isinstance(previous, dict):
+        return PROFILE_BUDGET
+    valid = names['explorer_links'](previous, today)
+    links = {key:previous[key] for key in valid}
+    remaining = PROFILE_BUDGET
+    for key, label in queue.items():
+        if remaining == PROFILE_BUDGET - SEARCH_LIMIT:
+            break
+        if key in links or not attempt('search:'+hashlib.sha256(key.encode()).hexdigest(), 24):
+            continue
+        remaining -= 1
+        try:
+            pause(1)
+            raw = request(SEARCH+quote(label, safe='')+'&t=p&all=1')
+            match = search_player(raw, key, today)
+            if match:
+                links[key] = match
+        except PermissionError:
+            # Respect the provider pause for the rest of this batch.
+            remaining = 0
+            break
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            continue
+    if links != previous:
+        staged[LINKS] = (json.dumps(links, ensure_ascii=False, sort_keys=True, indent=2)+'\n').encode()
+    return remaining
+
+
 def refresh_profiles(read,now,request,pause,attempt,staged,*,audit=False,collect=True):
     today = now.astimezone(TH).date()
     day = today.isoformat()
@@ -522,9 +579,11 @@ def refresh_profiles(read,now,request,pause,attempt,staged,*,audit=False,collect
     if receipts!=previous:
         staged[proof_path]=packed(receipts)
     batches = {}
+    # Searches share the existing twelve-request profile budget.
+    remaining = refresh_links(read,today,directory.get('explorerQueue'),request,pause,attempt,staged)
     queue=profile_queue(directory,profiles,today,now=now,attempt=attempt)
     # Never mark a thirteenth player attempted without a budgeted request.
-    for slug, aliases, _ in islice(queue,12):
+    for slug, aliases, _ in islice(queue,remaining):
         try:
             pause(1)
             prior=profiles.get(slug,{})

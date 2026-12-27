@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 import gzip
 import json
 import os
-from unittest.mock import patch
+from unittest.mock import patch as mock_patch
 from pathlib import Path
 import runpy
 import tempfile
@@ -113,8 +113,21 @@ receipt = dict(date=day, start=start,time='11:30', id='net-1', a=live['b'], b=li
                final={'sets':[2,0],'games':[[6,6],[2,1]],'winnerSide':1})
 rows=[dict(live,status='unconfirmed')]
 checked=profiles['net_merge'](rows,dict(matches=[receipt]),day)
+assert checked[0]['orderedPlayerIds'] == ['maiko','victoria']
+assert checked[0]['playerIds'] == ['victoria','maiko']
 assert len(rows)==1 and rows[0]['netIds']==['maiko','victoria'] and checked[0]['prices']==[3.6,1.4]
 assert rows[0]['finalResult']['winnerSide']==2 and rows[0]['finalResult']['games'][0]==[2,1]
+assert not checked[0]['resultConflict']
+for change in (dict(source='https://tennisexplorer.net/live-match-detail/?id=2'),
+               dict(source=receipt['source']+'&id=1'),dict(draw='doubles')):
+    assert not profiles['net_merge']([],dict(matches=[dict(receipt,**change)]),day)
+for conflict in (True, False):
+    other = receipt['final'] if conflict else rows[0]['finalResult']
+    current = dict(live,status='completed',finalResult=other)
+    item = profiles['net_merge']([current],dict(matches=[receipt]),day)[0]
+    assert item['resultConflict'] is conflict
+    assert (item['final'] is None) is conflict
+    assert current['status']==('unconfirmed' if conflict else 'completed')
 standalone=[]
 profiles['net_merge'](standalone,dict(matches=[receipt]),day)
 assert standalone[0]['status']=='completed'
@@ -145,7 +158,7 @@ def offline(_):
     raise OSError('test outage')
 with tempfile.TemporaryDirectory() as temp:
     summary = Path(temp)/'summary'
-    with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
+    with mock_patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
         state=net['refresh'](absent,now,offline,lambda t:None)
         assert list(state)==[net['STATE']] and not summary.exists()
         def stored(key):
@@ -156,7 +169,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert not summary.exists()
         # Both Bangkok dates are still scanned without touching provider state.
         capture = io.StringIO()
-        with patch.dict(net['names'], build=lambda _,day,**kw: profiles['build'](Path(temp),day,**kw)), redirect_stdout(capture):
+        with mock_patch.dict(net['names'], build=lambda _,day,**kw: profiles['build'](Path(temp),day,**kw)), redirect_stdout(capture):
             assert not net['refresh'](stored,now,no_request,lambda t:None,audit_profiles=True)
         log = summary.read_text()
         assert capture.getvalue()==log
@@ -711,3 +724,81 @@ def test_historical_navigation():
 
 
 test_historical_navigation()
+
+# Navigation hints stay independent of Rallybook's identity, history and rank data.
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    missing = dict(live, a='Rhea Arora / M. Uchijima', b='Akansha Ghosh / Amodini Naik')
+    tomorrow = dict(live, date='2026-12-25', id='lta-tennis-2', a='Rhea Arora', b='Future Player')
+    put('live-tennis-daily/tennis/'+day, dict(date=day, matches=[missing]))
+    put('live-tennis-daily/tennis/'+tomorrow['date'], dict(date=tomorrow['date'], matches=[tomorrow]))
+    put('singles-data/women', dict(players=[player('ghosh','Akansha Ghosh')]))
+    result = profiles['build'](root,day,check_profiles=True)
+    key = 'women|arora rhea'
+    assert set(result['explorerQueue']) == {key,'women|amodini naik','women|future player'}
+    hit = dict(name='Arora Rhea', url='arora-7091a', type='p', sex='woman')
+    today = now.date()
+    def lookup(*hits):
+        return net['search_player'](json.dumps(dict(links=hits)),key,today)
+    assert not lookup() and not lookup(hit,hit)
+    for change in (dict(url='../x'),dict(type='t'),dict(sex='man'),dict(name='Arora R.'),
+                   dict(name='Arora Rhea Devi'),dict(url='//example.com')):
+        assert not lookup(dict(hit,**change))
+    stored = root/'tennis-net/player-links.json'
+    stored.parent.mkdir(exist_ok=True)
+    stored.write_text(json.dumps({key:lookup(hit)}))
+    cached = profiles['build'](root,day,check_profiles=True)
+    assert cached['explorerLinks']=={key:hit['url']} and key not in cached['explorerQueue']
+    for field in ('byId','byName','fixtures','cards','profileChecks'):
+        assert cached[field]==result[field]
+    assert not profiles['explorer_links']({key:lookup(hit)},today+dt.timedelta(days=30))
+    put('singles-data/women',dict(players=[player('local','Rhea Arora')]))
+    rebound=profiles['build'](root,day,check_profiles=True)
+    assert not rebound['explorerLinks'] and key not in rebound['explorerQueue']
+    assert rebound['byName']['arora rhea']=='local'
+print('PASS external name searches, tour, uniqueness, expiry and Rallybook precedence')
+
+def check_link_budget():
+    queue = {'women|'+profiles['name_key']('Name '+letter*2):'Name '+letter*2 for letter in 'abcdef'}
+    cards = {'test-'+str(i):dict(ranks={}) for i in range(15)}
+    directory = dict(cards=cards, byId={k:'women' for k in cards}, explorerQueue=queue,
+                     fixtures={k:dict(date=day,ids=[k,None]) for k in cards})
+    calls, claims = [], []
+    def claim(k,h):
+        claims.append((k,h))
+        return len(claims)>1
+    def unavailable(url):
+        calls.append(url)
+        raise OSError()
+    with mock_patch.dict(net['names'],build=lambda *a,**kw:directory):
+        net['refresh_profiles'](absent,now,unavailable,lambda _:None,claim,{})
+        assert len(calls)==12 and sum(u.startswith(net['SEARCH']) for u in calls)==4
+        assert calls[0].endswith('Name%20bb&t=p&all=1') and claims[0][1]==24
+        calls.clear()
+        def deny(url):
+            calls.append(url)
+            raise PermissionError()
+        net['refresh_profiles'](absent,now,deny,lambda _:None,claim,{})
+        assert len(calls)==1
+check_link_budget()
+print('PASS 4 searches within 12 total calls, cooldown and denial')
+
+def check_rescheduled_match():
+    original = dict(receipt, final=None, tournament='/live-tournament/?key=42')
+    new = dict(original, date='2026-12-25', start='2026-12-25T04:30:00Z',
+               checkedAt='2026-12-24T17:00:00+07:00')
+    def moves(old=original,**changes):
+        boards = {r['date']:{'tennis-net':dict(matches=[r])} for r in (old,dict(new,**changes))}
+        return profiles['rescheduled_matches'](boards)
+    board = dict(matches=[original])
+    row = dict(live,status='unconfirmed')
+    item = profiles['net_merge']([row],board,day,moves())[0]
+    assert row['status']=='postponed' and item['movedTo']['date']==new['date'] and item['prices'] is None
+    assert row['a']==live['a'] and row['b']==live['b'] and 'movedTo' not in original
+    assert not moves(old=receipt)
+    for change in (dict(checkedAt=original['checkedAt']),dict(playerIds=[None,None]),
+                   dict(tournament='/live-tournament/?key=43'),dict(time='16:30'),
+                   dict(a='Another Player'),dict(source='https://example.test/')):
+        assert not moves(**change)
+check_rescheduled_match()
+print('PASS Thai-day reschedule evidence and original fixture isolation')
