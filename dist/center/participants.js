@@ -1,7 +1,14 @@
 // Season rosters are independent of who actually played in a specific fixture.
 window.rbParticipants=function(target,{games,clubs,code,year,team,details,sport}){
- const people=[],seen=new Set(),individual=['TT','BV'].includes(sport)
+ const records=new Map(),people=[],seen=new Set(),individual=['TT','BV'].includes(sport)
  for(const m of games)for(const [side,name] of [m.home,m.away].entries()){
+  if(individual&&m.ft){
+   const result=records.get(name)||[0,0,0]
+   result[0]++
+   if(m.ft[side]>m.ft[1-side])result[1]++
+   if(m.ft[side]<m.ft[1-side])result[2]++
+   records.set(name,result)
+  }
   const line=details[m.id]?.lineups?.[side]
   if(m.ft&&line)for(const p of line)seen.add(JSON.stringify([name,p.name]))
  }
@@ -34,16 +41,19 @@ window.rbParticipants=function(target,{games,clubs,code,year,team,details,sport}
    rows=people.filter(row=>(!select.value||row[1]===select.value)&&row.join(' ').toLowerCase().includes(q))
    panel.querySelector('small').textContent=rows.length.toLocaleString('th')+' รายชื่อ · เลือกเพื่อดูสถิติผู้เล่นหรือประวัติทีม'
    panel.querySelector('.rp-list').innerHTML=rows.slice(0,limit).map(([name,club,num,pos])=>{
+    const result=records.get(club)
+    const form=result?`<small>${sport==='BV'?'ผลงานคู่ · ':''}${result[0]} นัด · ชนะ ${result[1]} · แพ้ ${result[2]}</small>`:''
     const found=seen.has(JSON.stringify([club,name]))
     const href='#'+(found?'players':'team')+'/'+[code,year,club].map(encodeURIComponent).join('/')+(found?'?player='+encodeURIComponent(name):'?view=past&years=all&n=10')
-    return `<a href="${esc(href)}"><span class="rp-num">${esc(num||name.slice(0,1))}</span><span><strong>${esc(name)}</strong><small>${esc([pos,name===club?'':club,found?'สถิติผู้เล่น':'ประวัติการแข่งขัน'].filter(Boolean).join(' · '))} ›</small></span></a>`
+    return `<a href="${esc(href)}"><span class="rp-num">${esc(num||name.slice(0,1))}</span><span><strong>${esc(name)}</strong>${form}<small>${esc([pos,name===club?'':club,found?'สถิติผู้เล่น':'ประวัติการแข่งขัน'].filter(Boolean).join(' · '))} ›</small></span></a>`
    }).join('')
    more.hidden=rows.length<=limit
   }
   input.oninput=select.onchange=()=>{limit=24;draw()}
   more.onclick=()=>{limit+=48;draw()}
-  for(const b of panel.querySelectorAll('[data-file]'))b.onclick=()=>window.saveRows('Rallybook-'+code+'-'+year,[['ชื่อ','ทีม','หมายเลข','ตำแหน่ง'],...rows],b.dataset.file)
+  for(const b of panel.querySelectorAll('[data-file]'))b.onclick=()=>window.saveRows('Rallybook-'+code+'-'+year,[['ชื่อ','ทีม','หมายเลข','ตำแหน่ง',...(individual?['แข่ง','ชนะ','แพ้']:[])],...rows.map(row=>individual?[...row,...(records.get(row[1])||[0,0,0])]:row)],b.dataset.file)
   draw()
  }
- window.insights.page(stats,games,details,team)
+ if(!individual||seen.size)window.insights.page(stats,games,details,team)
+ else stats.textContent='สถิตินับจากผลจบของผู้เข้าแข่งขันแต่ละฝั่ง ข้อมูลที่ไม่ได้แจ้งรายชื่อแยกจะคงชื่อคู่หรือทีมตามต้นทาง'
 }

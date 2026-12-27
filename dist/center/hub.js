@@ -247,6 +247,13 @@ function configure(l,ys,teams,hasTable,groups){
 function club(facts,l){
  if(!facts)return ''
  const f=facts,c=f.country||l.country
+ if(l.primary&&['BV','TT'].includes(sport)){
+  const label=sport==='BV'?'ข้อมูลคู่แข่งขัน':'ข้อมูลผู้เข้าแข่งขัน'
+  const fields=[['รายการ',l.name],['ฤดูกาล',l.seasons[year]?.label||year],['ประเทศที่เป็นตัวแทน',f.country],['ผู้เล่น',f.roster?.map(p=>p.name).join(' · ')]]
+  return `<details class="card profile" open><summary><span>${center.badge(a,code)} <b>${esc(f.fullName||a)}</b></span><span>${label}</span></summary>
+   <div class="profile-body"><dl>${fields.filter(([,v])=>v).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>
+   <a class="roster-link" href="${url('players',code,year,a)}">ผู้เข้าแข่งขันและสถิติในรายการ ›</a></details>`
+ }
  return `<details class="card profile" open><summary><span>${center.badge(a,code)} <b>${esc(f.fullName||a)}</b></span><span>ข้อมูลสโมสร</span></summary>
  <div class="profile-body">${center.photo(a)}<dl>${[['เมือง / ประเทศ',[f.city,country[c]||c].filter(Boolean).join(' · ')],['ก่อตั้ง',f.founded],['สนามเหย้า',f.stadium],['ความจุสนาม',f.capacity?pretty(f.capacity)+' ที่นั่ง':''],['ที่อยู่สโมสร',f.clubAddress],['ที่อยู่สนาม',f.venueAddress]].filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>
  <a class="roster-link" href="${url('players',code,year,a)}">รายชื่อและสถิติผู้เล่น</a><p class="hint">ข้อมูลสโมสร${f.season?' ฤดูกาล '+esc(f.season):'จากชุดข้อมูลล่าสุด'} · สนามของแต่ละนัดอาจแตกต่างจากสนามเหย้า</p></details>`

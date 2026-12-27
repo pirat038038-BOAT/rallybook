@@ -22,7 +22,7 @@ const eventTitle={goal:'ประตู',penalty:'จุดโทษเข้า
 const goals=['goal','own','penalty']
 const events=m=>Array.isArray(m.events)?m.events:[]
 function metadata(m){
- const rows=[['สนามแข่งขัน',m.stadium],['ประเภทสนาม',m.neutral?'สนามกลาง':m.neutral===false?'สนามเหย้า · '+m.home:''],
+ const rows=[['สนามแข่งขัน',m.stadium],['สถานที่',m.venueAddress],['ประเภทสนาม',m.neutral?'สนามกลาง':m.neutral===false?'สนามเหย้า · '+m.home:''],
  ['ความจุ',num(m.capacity)>0?fmt(m.capacity)+' ที่นั่ง':''],['ผู้ชม',num(m.attendance)!=null?fmt(m.attendance)+' คน':''],['ผู้ตัดสิน',m.ref]].filter(([,v])=>v)
  if(!rows.length)return ''
  return `<dl class="ri-meta">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`+

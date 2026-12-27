@@ -128,8 +128,11 @@ def normalize(s,r,now):
     elif r.get('homeAwayVerified') is True or (r.get('matchMetadata') or {}).get('homeAwayVerified') is True:g['neutral']=False
     else:g['unverifiedSides']=True
     if r.get('knockout'):g['knockout']=True
-    for k in ('stage','group','clock'):
+    if text(r.get('referee')):g['ref']=text(r['referee'])
+    for k in ('stage','group','clock','round'):
         if text(r.get(k)):g[k]=text(r[k])
+    if g.get('round') and s=='AF':
+        g['stage']=' · '.join(filter(None,(g.get('stage'),g['round'])))
     ps=r.get('periods') or []
     raw=r.get('periodScores') or []
     if not ps and len(raw)==2 and all(isinstance(x,list) for x in raw):ps=list(zip(*raw))
