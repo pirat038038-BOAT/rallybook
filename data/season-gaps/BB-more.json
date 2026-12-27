@@ -1,0 +1,522 @@
+[
+  {
+    "division": "BB-BX0166",
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL"
+      ]
+    ],
+    "note": "NBL (Australia, Men). Teams include South East Melbourne Phoenix and Tasmania JackJumpers. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB0167",
+    "tv": [
+      [
+        "Australia",
+        "Australian WNBL"
+      ]
+    ],
+    "note": "WNBL (Australia, Women). Teams include Adelaide Lightning and Canberra Capitals."
+  },
+  {
+    "division": "BB-XBB0154",
+    "tv": [
+      [
+        "Bahrain",
+        "Bahraini Premier League Basketball"
+      ]
+    ],
+    "note": "Premier League (Bahrain, Men). Teams include Al-Ahli Manama and ISSA Town."
+  },
+  {
+    "division": "BB-XBBDFCCFA0B4",
+    "tv": [
+      [
+        "Bosnia-and-herzegovina",
+        "Bosnian Prvenstvo Basketball"
+      ]
+    ],
+    "note": "Championship (Bosnia and Herzegovina, Men). Teams include Mladost Mrkonjić Grad and Promo Donji Vakuf."
+  },
+  {
+    "division": "BB-XBB8ABAED339",
+    "tv": [
+      [
+        "Bulgaria",
+        "Bulgarian NBL"
+      ]
+    ],
+    "note": "NBL (Bulgaria, Men). Teams include Lokomotiv Plovdiv and Balkan Botevgrad."
+  },
+  {
+    "division": "BB-XBBB155E4B32",
+    "tv": [
+      [
+        "Cyprus",
+        "Cypriot Division A Basketball"
+      ]
+    ],
+    "note": "Division A (Cyprus, Men). Teams include Enosis Neon Paralimni and Apollon Limassol BC."
+  },
+  {
+    "division": "BB-XBB0244",
+    "tv": [
+      [
+        "Europe",
+        "Adriatic League"
+      ]
+    ],
+    "note": "ABA League (Europe, Men). Teams include Studentski Centar and Slovan Bratislava."
+  },
+  {
+    "division": "BB-XBB0242",
+    "tv": [
+      [
+        "Europe",
+        "Champions League Basketball"
+      ]
+    ],
+    "note": "Basketball Champions League (Europe, Men). Teams include Joventut Badalona and Falco Szombathely."
+  },
+  {
+    "division": "BB-XBB0241",
+    "tv": [
+      [
+        "Europe",
+        "Eurocup"
+      ]
+    ],
+    "note": "EuroCup (Europe, Men). Teams include Skyliners Frankfurt and Rostock Seawolves."
+  },
+  {
+    "division": "BB-XBB0248",
+    "tv": [
+      [
+        "Europe",
+        "Eurocup Women"
+      ]
+    ],
+    "note": "EuroCup Women (Europe, Women). Teams include Universitatea Cluj-Napoca and Royal Castors Braine."
+  },
+  {
+    "division": "BB-XBB0240",
+    "tv": [
+      [
+        "Europe",
+        "Euroleague"
+      ]
+    ],
+    "note": "EuroLeague (Europe, Men). Teams include Olympiacos Piraeus and Partizan Belgrade."
+  },
+  {
+    "division": "BB-XBB0243",
+    "tv": [
+      [
+        "Europe",
+        "FIBA Europe Cup"
+      ]
+    ],
+    "note": "FIBA Europe Cup (Europe, Men). Teams include King Wilki Morskie Szczecin and Nitra Blue Wings."
+  },
+  {
+    "division": "BB-XBB0049",
+    "tv": [
+      [
+        "Russia",
+        "VTB United League"
+      ]
+    ],
+    "note": "VTB United League (Europe, Men). Teams include Dynamo Vladivostok and Nizhny Novgorod."
+  },
+  {
+    "division": "BB-XBB8B7DC1DE0",
+    "tv": [
+      [
+        "Finland",
+        "Finnish Korisliiga"
+      ]
+    ],
+    "note": "Korisliiga (Finland, Men). Teams include Helsinki Seagulls and Pyrinto Tampere."
+  },
+  {
+    "division": "BB-XBBC3D9B07C2",
+    "tv": [
+      [
+        "Finland",
+        "Finnish I Divisioona A Basketball"
+      ]
+    ],
+    "note": "Men's 1st Division A (Finland, Men). Teams include Lappeenrannan NMKY and Pyrinto Akatemia."
+  },
+  {
+    "division": "BB-XBB3DA7C19E5",
+    "tv": [
+      [
+        "Georgia",
+        "Georgian Superleague Basketball"
+      ]
+    ],
+    "note": "Superliga (Georgia, Men). Teams include Black Fortress and Kutaisi-2010."
+  },
+  {
+    "division": "BB-XBB4204F5F5E",
+    "tv": [
+      [
+        "Germany",
+        "German BBL"
+      ]
+    ],
+    "note": "BBL (Germany, Men). Teams include Science City Jena and Skyliners Frankfurt."
+  },
+  {
+    "division": "BB-XBB0228",
+    "tv": [
+      [
+        "Germany",
+        "German Pro A Basketball"
+      ]
+    ],
+    "note": "ProA (Germany, Men). Teams include Eisbären Bremerhaven and Crailsheim Merlins."
+  },
+  {
+    "division": "BB-XBBE1DCC3BC1",
+    "tv": [
+      [
+        "Greece",
+        "Greek Elite League Basketball"
+      ]
+    ],
+    "note": "Elite League (Greece, Men). Teams include Peiramatiko Machites and Proteas Voulas."
+  },
+  {
+    "division": "BB-XBB0047",
+    "tv": [
+      [
+        "Greece",
+        "Greek Basket League A1"
+      ]
+    ],
+    "note": "Greek Basketball League (Greece, Men). Teams include Maroussi Athens and Doxa Lefkadas."
+  },
+  {
+    "division": "BB-XBB48A965588",
+    "tv": [
+      [
+        "Israel",
+        "Israeli Basketball Super League"
+      ]
+    ],
+    "note": "Premier League (Israel, Men). Teams include Maccabi Rishon LeZion and Maccabi Ironi Ramat Gan."
+  },
+  {
+    "division": "BB-XBB0041",
+    "tv": [
+      [
+        "Italy",
+        "Italian Lega A Basketball"
+      ]
+    ],
+    "note": "Serie A (LBA) (Italy, Men). Teams include Virtus Bologna and Olimpia Milano."
+  },
+  {
+    "division": "BB-XBB0222",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A2 Basketball"
+      ]
+    ],
+    "note": "Serie A2 (Italy, Men). Teams include Fortitudo Bologna and Libertas Livorno."
+  },
+  {
+    "division": "BB-XBB0116",
+    "tv": [
+      [
+        "Japan",
+        "Japan B League One"
+      ]
+    ],
+    "note": "B.LEAGUE ONE (Japan, Men). Teams include Tokyo Hachioji Bee Trains and Ehime Orange Vikings. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB0114",
+    "tv": [
+      [
+        "Japan",
+        "Japan B League Premier"
+      ]
+    ],
+    "note": "B.LEAGUE PREMIER (Japan, Men). Teams include Shinshu Brave Warriors Nagano and Ryukyu Golden Kings Okinawa. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB5D1BC0117",
+    "tv": [
+      [
+        "Kosovo",
+        "Kosovo Superliga Basketball"
+      ]
+    ],
+    "note": "Superleague (Kosovo, Men). Teams include Bashkimi Prizren and Vëllaznimi."
+  },
+  {
+    "division": "BB-XBB0104",
+    "tv": [
+      [
+        "Kosovo",
+        "Kosovo Superliga Basketball Women"
+      ]
+    ],
+    "note": "Superleague Women (Kosovo, Women). Teams include Prishtina and Trepça."
+  },
+  {
+    "division": "BB-XBBC6F7C9CBB",
+    "tv": [
+      [
+        "Lithuania",
+        "Lietuvos Krepsinio Lyga"
+      ]
+    ],
+    "note": "LKL (Lithuania, Men). Teams include Žalgiris Kaunas and Juventus Utena."
+  },
+  {
+    "division": "BB-XBB1CB105941",
+    "tv": [
+      [
+        "Lithuania",
+        "Lietuvos NKL"
+      ]
+    ],
+    "note": "NKL (Lithuania, Men). Teams include Kauno Atletas and Omega Tauras."
+  },
+  {
+    "division": "BB-XBBC397B5036",
+    "tv": [
+      [
+        "Norway",
+        "Norwegian BLNO"
+      ]
+    ],
+    "note": "BLNO (Norway, Men). Teams include Kongsberg Miners and Centrum Tigers."
+  },
+  {
+    "division": "BB-XBB0083",
+    "tv": [
+      [
+        "Norway",
+        "Norwegian BLNO Women"
+      ]
+    ],
+    "note": "BLNO Women (Norway, Women). Teams include Asker Aliens and Skjetten."
+  },
+  {
+    "division": "BB-XBB0127",
+    "tv": [
+      [
+        "Philippines",
+        "Philippines MBPL"
+      ]
+    ],
+    "note": "MPBL (Philippines, Men). Teams include Quezon Huskers and Abra Weavers."
+  },
+  {
+    "division": "BB-XBB37B2D0BA9",
+    "tv": [
+      [
+        "Romania",
+        "Romanian Divizia A Basketball"
+      ]
+    ],
+    "note": "Liga Națională (Romania, Men). Teams include Steaua București and Dinamo Bucureşti."
+  },
+  {
+    "division": "BB-XBB742069023",
+    "tv": [
+      [
+        "Romania",
+        "Romanian Liga National Basketball Women"
+      ]
+    ],
+    "note": "Liga Națională Women (Romania, Women). Teams include Universitatea Cluj-Napoca and Politehnica Timișoara."
+  },
+  {
+    "division": "BB-XBB9D735BA7F",
+    "tv": [
+      [
+        "Russia",
+        "Russian Premier League Basketball Women"
+      ]
+    ],
+    "note": "Premier League Women (Russia, Women). Teams include Dynamo Novosibirsk and Nadezhda Orenburg."
+  },
+  {
+    "division": "BB-XBB0075",
+    "tv": [
+      [
+        "Slovakia",
+        "Slovak Extraliga Basketball Women"
+      ]
+    ],
+    "note": "Extraliga Women (Slovakia, Women). Teams include Klokani Ivanka Pri Dunaji and Young Angels Kosice."
+  },
+  {
+    "division": "BB-XBB0119",
+    "tv": [
+      [
+        "South-korea",
+        "KBL"
+      ]
+    ],
+    "note": "KBL (South Korea, Men). Teams include Seoul Samsung Thunders and Goyang Sono Skygunners."
+  },
+  {
+    "division": "BB-XBBE48589EF8",
+    "tv": [
+      [
+        "South-korea",
+        "WKBL"
+      ]
+    ],
+    "note": "WKBL (South Korea, Women). Teams include Bucheon KEB Hana Bank and Cheongju KB Stars."
+  },
+  {
+    "division": "BB-XBB0037",
+    "tv": [
+      [
+        "Spain",
+        "Spanish ACB League"
+      ]
+    ],
+    "note": "Liga ACB / Liga Endesa (Spain, Men). Teams include Joventut Badalona and Basquet Manresa."
+  },
+  {
+    "division": "BB-XBB0218",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Primera FEB Basketball"
+      ]
+    ],
+    "note": "Primera FEB (Spain, Men). Teams include Baloncesto Fuenlabrada and CB Lucentum Alicante."
+  },
+  {
+    "division": "BB-XBB0219",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Segunda FEB Basketball"
+      ]
+    ],
+    "note": "Segunda FEB (Spain, Men). Teams include Spanish Basketball Academy and Peñas Huesca."
+  },
+  {
+    "division": "BB-XBB0039",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Basketball Super Ligi"
+      ]
+    ],
+    "note": "BSL (Turkey, Men). Teams include Bahcesehir Koleji and Esenler Erokspor."
+  },
+  {
+    "division": "BB-XBB0231",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish TBL"
+      ]
+    ],
+    "note": "TBL (Turkey, Men). Teams include TED Ankara Kolejliler and Final Gençlik."
+  },
+  {
+    "division": "BB-XBBDA69DFB3B",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish TKBL Women"
+      ]
+    ],
+    "note": "TKBL (Turkey, Women). Teams include İstanbul Utku and Emlak Konut 2."
+  },
+  {
+    "division": "BB-BX0005",
+    "tv": [
+      [
+        "Usa",
+        "NBA G-League"
+      ]
+    ],
+    "note": "NBA G League (USA, Men). Teams include Salt Lake City Stars and Coachella Valley Lakers. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB0003",
+    "tv": [
+      [
+        "Usa",
+        "NCAA College Basketball"
+      ]
+    ],
+    "note": "NCAA Division I (USA, Men). Teams include North Carolina Wesleyan Battling Bishops and Mississippi Valley State Delta Devils. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB0004",
+    "tv": [
+      [
+        "Usa",
+        "NCAA College Basketball Women"
+      ]
+    ],
+    "note": "NCAA Division I Women (USA, Women). Teams include Black Hills State Yellow Jackets and Arkansas-Pine Bluff Golden Lions. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-NBA",
+    "tv": [
+      [
+        "Usa",
+        "NBA"
+      ]
+    ],
+    "note": "NBA (USA / Canada, Men). Teams include Portland Trail Blazers and Oklahoma City Thunder. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-WNBA",
+    "tv": [
+      [
+        "Usa",
+        "WNBA"
+      ]
+    ],
+    "note": "WNBA (USA / Canada, Women). Teams include Golden State Valkyries and Washington Mystics. Match existing fixtures only to respect season and phase filters."
+  },
+  {
+    "division": "BB-XBB131032A6D",
+    "tv": [
+      [
+        "Ukraine",
+        "Ukrainian FBU Super League"
+      ]
+    ],
+    "note": "SuperLeague (Ukraine, Men). Teams include Kharkivski Sokoly and Niko-Basket Mykolaiv."
+  },
+  {
+    "division": "BB-XBB0098",
+    "tv": [
+      [
+        "Ukraine",
+        "Ukrainian Super League Basketball Women"
+      ]
+    ],
+    "note": "SuperLeague Women (Ukraine, Women). Teams include Budivelnyk and Frankivsk-PNU."
+  },
+  {
+    "division": "BB-XBB0066",
+    "tv": [
+      [
+        "United-kingdom",
+        "British Basketball League"
+      ]
+    ],
+    "note": "Super League Basketball (United Kingdom, Men). Teams include Caledonia Gladiators and Sheffield Sharks."
+  }
+]

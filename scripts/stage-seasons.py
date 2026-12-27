@@ -8,6 +8,8 @@ import gzip,hashlib,json,re,runpy,unicodedata
 
 HERE=Path(__file__).resolve().parent
 series=runpy.run_path(str(HERE/'stage-series.py'))
+backfill=runpy.run_path(str(HERE/'season-recovery.py'))
+standings=runpy.run_path(str(HERE/'season-tables.py'))
 CODES=series['CODES']
 CORE=series['CORE']
 STATES=(*series['STATES'],'cancelled')
@@ -93,6 +95,8 @@ def sport(public,code,items,now,dest):
     pending,expected=registry(public,code,meta)
     if expected and expected!=len(seen):
         print(f'::warning::{code} season count {len(seen)} vs {expected} in registry',flush=True)
+    linked,changes=backfill['apply'](code,meta,records,pending,now,globals())
+    make_table=standings['prepare'](public,code)
     pack={};number=1;count=0;catalog=[]
     def name():return 'sn-'+code+'-'+str(number).zfill(3)
     def save():
@@ -101,6 +105,8 @@ def sport(public,code,items,now,dest):
         rows=records[uid]
         rows.sort(key=lambda r:(r['date'],r.get('start') or '~',r['id']))
         info=summary(meta[uid],rows)
+        table=make_table(info,rows)
+        if table:info['tableKind']=table['type']
         parts=[]
         for offset in range(0,len(rows),6500):
             block=rows[offset:offset+6500]
@@ -109,6 +115,7 @@ def sport(public,code,items,now,dest):
                 number+=1;pack={};count=0
             parts.append(name())
             pack[uid]=block
+            if offset==0 and table:pack.setdefault('_tables',{})[uid]=table
             count+=len(block)
         catalog.append(dict(info,parts=parts))
     save()
@@ -117,24 +124,30 @@ def sport(public,code,items,now,dest):
                 duplicates=duplicates,rejected=rejected,expected=expected or None)
     for k in ('total','finished','upcoming','live','pending','cancelled','priced','scored'):
         totals[k]=sum(m[k] for m in catalog)
-    assert totals['total']==len(seen)
+    all_ids={r['id'] for rows in records.values() for r in rows}
+    assert totals['total']==len(seen)+changes['added']==len(all_ids) and seen<=all_ids
+    totals['tables']=dict(Counter(m['tableKind'] for m in catalog if m.get('tableKind')))
+    print('Recovery',code,changes,flush=True)
+    if changes['quotes']:backfill['publish_quotes'](dest,code,meta,records,write)
     print('Seasons',code,totals,flush=True)
-    return catalog,pending,totals
+    return catalog,pending,totals,linked,changes
 
 def build(public,now=None,codes=CODES):
     now=now or datetime.now(timezone.utc)
     dest=public/'center/data/tour'
-    meta=dict(schema=1,built=now.isoformat(),sports={},seasons=[],empty=[])
+    meta=dict(schema=1,built=now.isoformat(),sports={},seasons=[],empty=[],linked=[],recovery={})
     readers={}
     for code in codes:
         family='main' if code in CORE else 'extra' if code in series['EXTRA'] else 'racket'
         if family not in readers:
             readers[family]=runpy.run_path(str(HERE/('seasons-'+family+'.py')))['records']
         items=readers[family](public,code,now)
-        seasons,empty,totals=sport(public,code,items,now,dest)
+        seasons,empty,totals,linked,changes=sport(public,code,items,now,dest)
         meta['sports'][code]=totals
         meta['seasons']+=seasons
         meta['empty']+=empty
+        meta['linked']+=linked
+        meta['recovery'][code]=changes
     if len({x['id'] for x in meta['seasons']})!=len(meta['seasons']):raise ValueError('Duplicate season key')
     meta['seasons'].sort(key=lambda v:(v['last'],v['league'],v['first']),reverse=True)
     write(dest/'seasons.json.gz',meta)

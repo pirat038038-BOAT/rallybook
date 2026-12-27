@@ -1,0 +1,872 @@
+[
+  {
+    "division": "RG-90e7ff50af28282003",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Top 14 Rugby"
+      ]
+    ],
+    "note": "Argentina · Argentinian Top 14 Rugby: La Plata v Atlético del Rosario (2026-03-15, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-51f52634d1b60d2682",
+    "tv": [
+      [
+        "Australia",
+        "Australian NRL"
+      ]
+    ],
+    "note": "Australia · Australian NRL: Canterbury-Bankstown Bulldogs v North Queensland Cowboys (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-cab543de7f733fe298",
+    "tv": [
+      [
+        "Australia",
+        "Australian NRL Women"
+      ]
+    ],
+    "note": "Australia · Australian NRL Women: Parramatta Eels v Wests Tigers (2026-07-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-6e9684596dd380183d",
+    "tv": [
+      [
+        "Australia",
+        "Australian NSW Cup"
+      ]
+    ],
+    "note": "Penrith and Newtown, NSW Cup on 26 September 2026. Australia · NSW Cup: TVEvents Penrith Panthers II v Newtown Jets (2026-09-26, Bangkok)."
+  },
+  {
+    "division": "RG-10ecfe5980311095f0",
+    "tv": [
+      [
+        "Australia",
+        "Australian Queensland Cup"
+      ]
+    ],
+    "note": "Sunshine Coast and Redcliffe, Queensland Cup on 26 September 2026. Australia · QLD Cup: TVEvents Sunshine Coast Falcons v Redcliffe Dolphins (2026-09-26, Bangkok)."
+  },
+  {
+    "division": "RG-60c3ac730b9ed76a08",
+    "tv": [
+      [
+        "Australia",
+        "Australian Shute Shield"
+      ]
+    ],
+    "note": "Australia · Australian Shute Shield: Eastwood v Western Sydney Two Blues (2026-05-02, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-b5639d46a30430df98",
+    "tv": [
+      [
+        "Australia",
+        "Australian State of Origin"
+      ]
+    ],
+    "note": "Australia · Australian State of Origin: New South Wales v Queensland Maroons (2026-05-27, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d868b38c5e92c568d2",
+    "tv": [
+      [
+        "Australia",
+        "Australian State of Origin Women"
+      ]
+    ],
+    "note": "Australia · Australian State of Origin Women: New South Wales v Queensland (2026-04-30, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-198795599fac5944d6",
+    "tv": [
+      [
+        "Australia",
+        "Australian Super W Rugby Union"
+      ]
+    ],
+    "note": "Australia · Australian Super W Rugby Union: NSW Waratahs v Fijiana Drua (2026-06-06, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-731ebe8d77495a7635",
+    "tv": [
+      [
+        "Australia",
+        "Super Rugby AUS"
+      ]
+    ],
+    "note": "Australia · Super Rugby AUS: Reds v Western Force (2026-09-12, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-1d14076b29f1508d3f",
+    "tv": [
+      [
+        "Czech-republic",
+        "Czech Extraliga Rugby"
+      ]
+    ],
+    "note": "Czech-republic · Czech Extraliga Rugby: Slavia Praha v Říčany (2026-05-16, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d1b212a1abe7e11f34",
+    "tv": [
+      [
+        "England",
+        "English 1895 Cup"
+      ]
+    ],
+    "note": "England · English 1895 Cup: Swinton Lions v Sheffield Eagles (2026-03-15, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-24b655bce1fa6f5417",
+    "tv": [
+      [
+        "England",
+        "English Championship Rugby"
+      ]
+    ],
+    "note": "England · English Championship Rugby: Hartpury University v Ampthill (2026-03-21, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-6e66265fea472a5d7e",
+    "tv": [
+      [
+        "England",
+        "English Championship Rugby League"
+      ]
+    ],
+    "note": "England · English Championship Rugby League: Whitehaven v Workington Town (2026-04-03, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-e145f834b9d2a14182",
+    "tv": [
+      [
+        "England",
+        "English Premiership Rugby"
+      ]
+    ],
+    "note": "England · English Premiership Rugby: Leicester Tigers v Saracens (2026-01-04, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-b837fd8e68ca75cbc7",
+    "tv": [
+      [
+        "England",
+        "English Premiership Rugby Cup"
+      ]
+    ],
+    "note": "England · English Premiership Rugby Cup: Newcastle Red Bulls v Saracens (2026-01-31, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-15edd2f381590f9386",
+    "tv": [
+      [
+        "England",
+        "English Premiership Rugby Women"
+      ]
+    ],
+    "note": "England · English Premiership Rugby Women: Ealing Trailfinders v Harlequins (2026-01-31, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f644d74c7f2158dc5a",
+    "tv": [
+      [
+        "England",
+        "English Super League Rugby Women"
+      ]
+    ],
+    "note": "England · Women's Super League: Huddersfield Giants v Leeds Rhinos (2026-07-12, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-16749dceebcaff111a",
+    "tv": [
+      [
+        "England",
+        "Super League Rugby"
+      ]
+    ],
+    "note": "England · Super League: Castleford Tigers v Wigan Warriors (2026-02-15, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-aa0bb3889e4bf4f38e",
+    "tv": [
+      [
+        "Europe",
+        "Challenge Cup Rugby"
+      ]
+    ],
+    "note": "Europe · Challenge Cup Rugby: Montauban v Black Lion (2026-01-10, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-208cf327a85c89026f",
+    "tv": [
+      [
+        "Europe",
+        "Challenge Cup Rugby League"
+      ]
+    ],
+    "note": "Europe · Challenge Cup Rugby League: Wigan St Judes v Leigh Miners Rangers (2026-01-17, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-48b1a09c0bb90ee85d",
+    "tv": [
+      [
+        "Europe",
+        "Europe Super Cup Rugby Union"
+      ]
+    ],
+    "note": "Europe · Europe Super Cup Rugby Union: Bohemia Warriors v Delta (2026-10-10, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-195627a429c23e2652",
+    "tv": [
+      [
+        "Europe",
+        "European Rugby Champions Cup"
+      ]
+    ],
+    "note": "Europe · European Rugby Champions Cup: Harlequins v Stormers (2026-01-11, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-64c5866c245878ea0a",
+    "tv": [
+      [
+        "Europe",
+        "Rugby Europe Championship"
+      ]
+    ],
+    "note": "Europe · Rugby Europe Championship: Netherlands v Spain (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-6d64659e6d2d2a234b",
+    "tv": [
+      [
+        "Europe",
+        "Rugby Europe Conference"
+      ]
+    ],
+    "note": "Europe · Rugby Europe Conference: Bulgaria v Moldova (2026-04-25, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-3a84a458a82349e7f7",
+    "tv": [
+      [
+        "Europe",
+        "Rugby Europe Trophy"
+      ]
+    ],
+    "note": "Europe · Rugby Europe Trophy: Lithuania v Croatia (2026-04-18, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-17cf8f345dbf1efe04",
+    "tv": [
+      [
+        "Europe",
+        "Sevens Europe Series - Croatia"
+      ]
+    ],
+    "note": "Europe · Sevens Europe Series - Croatia: Belgium 7s v Czech Republic 7s (2026-07-24, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-ea103b647a64d97758",
+    "tv": [
+      [
+        "Europe",
+        "Sevens Europe Series - Germany"
+      ]
+    ],
+    "note": "Europe · Sevens Europe Series - Germany: France 7s v Ukraine 7s (2026-07-03, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-1e7f06d62fa2c71f03",
+    "tv": [
+      [
+        "Europe",
+        "Sevens Europe Series Women - Croatia"
+      ]
+    ],
+    "note": "Europe · Sevens Europe Series Women - Croatia: Spain 7s W v Denmark 7s W (2026-07-24, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-02e4d6bea0841b48ba",
+    "tv": [
+      [
+        "Europe",
+        "Sevens Europe Series Women - Germany"
+      ]
+    ],
+    "note": "Europe · Sevens Europe Series Women - Germany: France 7s W v Sweden 7s W (2026-07-03, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-53ff71a5efcdc93968",
+    "tv": [
+      [
+        "Europe",
+        "Six Nations"
+      ]
+    ],
+    "note": "Europe · Six Nations: France v Ireland (2026-02-06, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-1bcd71ee91cbdfc54e",
+    "tv": [
+      [
+        "Europe",
+        "Six Nations U20"
+      ]
+    ],
+    "note": "Europe · Six Nations U20: Italy U20 v Scotland U20 (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-9b0c536d599ffb36d4",
+    "tv": [
+      [
+        "Europe",
+        "Six Nations Women"
+      ]
+    ],
+    "note": "Europe · Six Nations Women: France W v Italy W (2026-04-11, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f372c2f4a559e25777",
+    "tv": [
+      [
+        "France",
+        "French Elite 1 Rugby League"
+      ]
+    ],
+    "note": "France · French Elite 1 Rugby League: Pia Donkeys v Saint Esteve XIII Catalan (2026-04-25, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-2692ebbf977b633ccf",
+    "tv": [
+      [
+        "France",
+        "French Nationale Rugby Union"
+      ]
+    ],
+    "note": "France · French Nationale Rugby Union: Rouen Normandie v Rennes (2026-02-14, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d180151f999784c649",
+    "tv": [
+      [
+        "France",
+        "French Pro D2"
+      ]
+    ],
+    "note": "France · French Pro D2: Stade Aurillacois v Colomiers (2026-01-10, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-08ea97931cb7a15e5d",
+    "tv": [
+      [
+        "France",
+        "French Supersevens"
+      ]
+    ],
+    "note": "France · French Supersevens: La Rochelle 7s v Section Paloise 7s (2026-08-21, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-da460f5ac433a71037",
+    "tv": [
+      [
+        "France",
+        "French Supersevens 2"
+      ]
+    ],
+    "note": "France · French Supersevens 2: Monaco v Aviron Bayonnais 7s (2026-08-28, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-7e8dc992277c46c111",
+    "tv": [
+      [
+        "France",
+        "French Supersevens Finals"
+      ]
+    ],
+    "note": "France · French Supersevens Finals: Monaco v Montauban 7s (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-68c25355e0665bdba8",
+    "tv": [
+      [
+        "France",
+        "French Top 14"
+      ]
+    ],
+    "note": "France · French Top 14: La Rochelle v Toulon (2026-01-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-0972605dc3bf19ff18",
+    "tv": [
+      [
+        "Georgia",
+        "Georgian Didi 10"
+      ]
+    ],
+    "note": "Georgia · Georgian Didi 10: Batumi v Ares Kutaisi (2026-04-25, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-00566c9a36e0e9367e",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A Elite Rugby Union"
+      ]
+    ],
+    "note": "Italy · Italian Serie A Elite Rugby Union: Rovigo v Viadana (2026-01-10, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-a7c2a25016c3d538bd",
+    "tv": [
+      [
+        "Japan",
+        "Japan League One Rugby Union"
+      ]
+    ],
+    "note": "Japan · Japan League One Rugby Union: Honda Heat v Kubota Spears (2026-01-11, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-0706a74764f74d53f8",
+    "tv": [
+      [
+        "New-zealand",
+        "Heartland Championships"
+      ]
+    ],
+    "note": "New-zealand · Heartland Championships: Poverty Bay v Wairarapa Bush (2026-08-15, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-7c0e7fe17a7d7e27a2",
+    "tv": [
+      [
+        "New-zealand",
+        "New Zealand NPC"
+      ]
+    ],
+    "note": "New-zealand · New Zealand NPC: Otago v Tasman (2026-09-11, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-94646091e60c2e61fe",
+    "tv": [
+      [
+        "New-zealand",
+        "New Zealand Super Rugby Aupiki Women"
+      ]
+    ],
+    "note": "New-zealand · New Zealand Super Rugby Aupiki Women: Matatū v Chiefs Manawa (2026-06-13, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-28a7ff5b7aeb057966",
+    "tv": [
+      [
+        "Poland",
+        "Polish Ekstraliga Rugby"
+      ]
+    ],
+    "note": "Poland · Polish Ekstraliga Rugby: Orkan Sochaczew v Arka Gdynia (2026-10-11, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f8a8f282cf0f846c96",
+    "tv": [
+      [
+        "Russia",
+        "Russian Premier League Rugby"
+      ]
+    ],
+    "note": "Russia · Russian Premier League Rugby: Dynamo Moscow v Lokomotiv Penza (2026-05-01, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-169875d1431e175292",
+    "tv": [
+      [
+        "Scotland",
+        "Scottish Premiership Rugby"
+      ]
+    ],
+    "note": "Scotland · Scottish Premiership Rugby: Melrose v Selkirk (2026-01-17, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-83db73ab09407f2315",
+    "tv": [
+      [
+        "South-africa",
+        "Currie Cup"
+      ]
+    ],
+    "note": "South-africa · Currie Cup: Blue Bulls v Cheetahs (2026-08-16, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-2381c03246de018907",
+    "tv": [
+      [
+        "South-america",
+        "Super Rugby Americas"
+      ]
+    ],
+    "note": "South-america · Super Rugby Americas: Dogos XV v Cobras Brasil XV (2026-02-24, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-4d970daf17af897261",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Division de Honor Rugby"
+      ]
+    ],
+    "note": "Spain · Spanish Division de Honor Rugby: Ciencias Sevilla v Barcelona (2026-01-25, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d7f90feb4300031388",
+    "tv": [
+      [
+        "Usa",
+        "USA Major League Rugby"
+      ]
+    ],
+    "note": "Usa · USA Major League Rugby: California Legion v Anthem (2026-03-29, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-e5736a4e78c02bb36d",
+    "tv": [
+      [
+        "Wales",
+        "Welsh Super Rygbi Cymru"
+      ]
+    ],
+    "note": "Wales · Welsh Super Rygbi Cymru: Cardiff v Ebbw Vale (2026-01-24, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-022e3ff050b5ed3951",
+    "tv": [
+      [
+        "World",
+        "Club Friendly Rugby Union"
+      ]
+    ],
+    "note": "World · Club Friendly Rugby Union: Cardiff Rugby v Exeter Chiefs (2026-09-19, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-84ef42c1e0b04c2c3e",
+    "tv": [
+      [
+        "World",
+        "Friendly International Rugby Union"
+      ]
+    ],
+    "note": "World · Friendly International Rugby Union: South Africa v Barbarians (2026-06-20, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-4007b993d9aaedb1d6",
+    "tv": [
+      [
+        "World",
+        "Friendly International Rugby Union Women"
+      ]
+    ],
+    "note": "World · Friendly International Rugby Union Women: TVEvents South Africa W v USA W (2026-07-04, Bangkok)."
+  },
+  {
+    "division": "RG-694c6db72f01b0952c",
+    "tv": [
+      [
+        "World",
+        "Nations Championship Rugby"
+      ]
+    ],
+    "note": "World · Nations Championship: Argentina v Scotland (2026-07-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-3510ff2cf0966dd266",
+    "tv": [
+      [
+        "World",
+        "Pacific Four Series Rugby Women"
+      ]
+    ],
+    "note": "World · Pacific Four Series Rugby Women: USA W v New Zealand W (2026-04-12, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-2944b06d6ecd449e02",
+    "tv": [
+      [
+        "World",
+        "Pacific Nations Cup Rugby Union"
+      ]
+    ],
+    "note": "World · Pacific Nations Cup: Japan v USA (2026-09-12, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-593e6a0e8be3842329",
+    "tv": [
+      [
+        "World",
+        "Rugby League World Cup"
+      ]
+    ],
+    "note": "World · Rugby League World Cup: Australia v New Zealand (2026-10-15, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-5adb7d8b79e2b6f267",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Australia"
+      ]
+    ],
+    "note": "World · Sevens World Series - Australia: South Africa 7s v Spain 7s (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-795c87419e3bd2680b",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Canada"
+      ]
+    ],
+    "note": "World · Sevens World Series - Canada: Australia 7s v Argentina 7s (2026-03-08, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f4c953e39a04e30bfd",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Dubai"
+      ]
+    ],
+    "note": "World · Sevens World Series - Dubai: Australia 7s v USA 7s (2026-11-28, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-af83ede1eb95f0ee92",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - France"
+      ]
+    ],
+    "note": "World · Sevens World Series - France: Spain 7s v USA 7s (2026-06-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-353493241169e53891",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Hong Kong"
+      ]
+    ],
+    "note": "World · Sevens World Series - Hong Kong: Argentina 7s v Spain 7s (2026-04-17, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-130c9a588fbef6a436",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Singapore"
+      ]
+    ],
+    "note": "World · Sevens World Series - Singapore: France 7s v New Zealand 7s (2026-01-31, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-3f4288c84e3ae28a79",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - South Africa"
+      ]
+    ],
+    "note": "World · Sevens World Series - South Africa: France 7s v USA 7s (2026-12-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-9968027323042cdb50",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - Spain"
+      ]
+    ],
+    "note": "World · Sevens World Series - Spain: New Zealand 7s v Uruguay 7s (2026-05-29, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f67a57c21775b26ae7",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series - USA"
+      ]
+    ],
+    "note": "World · Sevens World Series - USA: Fiji 7s v Argentina 7s (2026-03-14, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-6a041c92f6c919efb0",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Australia"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Australia: USA 7s W v Fiji 7s W (2026-02-07, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-a66a98e552f097bee1",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Canada"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Canada: France 7s W v Japan 7s W (2026-03-08, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-696f6411320f1c04e5",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Dubai"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Dubai: USA 7s W v Spain 7s W (2026-11-28, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-af2cb51b177bcb1d98",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - France"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - France: Canada 7s W v Spain 7s W (2026-06-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-658edb3d60c6bb8e1b",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Hong Kong"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Hong Kong: France 7s W v Argentina 7s W (2026-04-17, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-11659f9a8de6db03a4",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Singapore"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Singapore: France 7s W v Canada 7s W (2026-01-31, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-44df0e429c500ce7e9",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - South Africa"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - South Africa: USA 7s W v Canada 7s W (2026-12-05, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-0bb38ae0c70d826eb5",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - Spain"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - Spain: USA 7s W v Fiji 7s W (2026-05-29, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-9c8cda8befa174c934",
+    "tv": [
+      [
+        "World",
+        "Sevens World Series Women - USA"
+      ]
+    ],
+    "note": "World · Sevens World Series Women - USA: France 7s W v Fiji 7s W (2026-03-14, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-744601c3c1a0fd1d8b",
+    "tv": [
+      [
+        "World",
+        "Super Rugby"
+      ]
+    ],
+    "note": "World · Super Rugby: Highlanders v Crusaders (2026-02-13, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-f19c04bdbfeee5843d",
+    "tv": [
+      [
+        "World",
+        "U20 Rugby Championship"
+      ]
+    ],
+    "note": "World · U20 Rugby Championship: New Zealand U20 v Australia U20 (2026-04-27, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-ee9f9a5db3bbca3630",
+    "tv": [
+      [
+        "World",
+        "United Rugby Championship"
+      ]
+    ],
+    "note": "World · United Rugby Championship: Connacht v Stormers (2026-09-26, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-c048ac0a4031974f23",
+    "tv": [
+      [
+        "World",
+        "WXV Global Series Rugby Women"
+      ]
+    ],
+    "note": "World · WXV Global Series Rugby Women: Scotland W v Canada W (2026-09-12, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-51f5831e2b9bc754b5",
+    "tv": [
+      [
+        "World",
+        "World Championship U20 Rugby Union"
+      ]
+    ],
+    "note": "World · World Rugby U20 Championship: Italy U20 v Scotland U20 (2026-06-27, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-c3774c5332d2731276",
+    "tv": [
+      [
+        "World",
+        "World Club Challenge Rugby League"
+      ]
+    ],
+    "note": "World · World Club Challenge Rugby League: Hull Kingston Rovers v Brisbane Broncos (2026-02-20, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d94410417439537d73",
+    "tv": [
+      [
+        "World",
+        "World Cup Rugby League Women"
+      ]
+    ],
+    "note": "World · World Cup Rugby League Women: New Zealand W v Fiji W (2026-10-18, Bangkok) in both archives."
+  },
+  {
+    "division": "RG-d6d67e6a755c8bf833",
+    "tv": [
+      [
+        "World",
+        "World Rugby Nations Cup"
+      ]
+    ],
+    "note": "World · World Rugby Nations Cup: Uruguay v Georgia (2026-07-05, Bangkok) in both archives."
+  }
+]

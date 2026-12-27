@@ -1,0 +1,132 @@
+[
+  {
+    "division": "BS-BSF03EE6C82",
+    "tv": [
+      [
+        "Australia",
+        "Australian ABL"
+      ]
+    ],
+    "note": "Australia · ABL: Adelaide Giants v Sydney Blue Sox (2026-01-01, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSEDB5DC24D",
+    "tv": [
+      [
+        "Cuba",
+        "Cuba Serie Nacional Baseball"
+      ]
+    ],
+    "note": "Cuba Serie Nacional, Industriales and Las Tunas. Excludes Liga Elite. Cuba · Serie Nacional: TVEvents Leñadores de Las Tunas v Naranjas de Villa Clara (2026-01-08, Bangkok)."
+  },
+  {
+    "division": "BS-BSEA46D8AF8",
+    "tv": [
+      [
+        "Dominican-republic",
+        "LIDOM"
+      ]
+    ],
+    "note": "Dominican Republic · LIDOM: Leones del Escogido v Toros del Este (2026-01-28, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSB544E243A",
+    "tv": [
+      [
+        "Mexico",
+        "LMB"
+      ]
+    ],
+    "note": "Mexico · Mexican League: Conspiradores de Querétaro v Diablos Rojos del Mexico (2026-04-25, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BS5DAB2FC5D",
+    "tv": [
+      [
+        "Mexico",
+        "LMP"
+      ]
+    ],
+    "note": "Mexico · Liga Mexicana del Pacifico: Cañeros de Los Mochis v Tomateros de Culiacán (2026-01-06, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSE98E3B0F7",
+    "tv": [
+      [
+        "North-central-america",
+        "Baseball Caribbean Series"
+      ]
+    ],
+    "note": "2026 Serie del Caribe. Mexico Rojo = Charros de Jalisco and Mexico Verde = Tomateros de Culiacán in the final. World · Caribbean Series: TVEvents Cangrejeros de Santurce v Tomateros de Culiacán (2026-02-02, Bangkok)."
+  },
+  {
+    "division": "BS-BSB1B695F7D",
+    "tv": [
+      [
+        "Puerto-rico",
+        "LBPRC"
+      ]
+    ],
+    "note": "Puerto Rico · LBPRC: Cangrejeros de Santurce v Criollos de Caguas (2026-01-09, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSD797BC7C5",
+    "tv": [
+      [
+        "Usa",
+        "IL"
+      ]
+    ],
+    "note": "USA / Canada · International League: Rochester Red Wings v Lehigh Valley IronPigs (2026-05-16, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSMLB",
+    "tv": [
+      [
+        "Usa",
+        "MLB"
+      ]
+    ],
+    "note": "USA / Canada · MLB: Toronto Blue Jays v Athletics (2026-03-29, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSE58852AE8",
+    "tv": [
+      [
+        "Usa",
+        "PCL"
+      ]
+    ],
+    "note": "USA · Pacific Coast League: Las Vegas Aviators v Sacramento River Cats (2026-09-14, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BS2049FE61A",
+    "tv": [
+      [
+        "Venezuela",
+        "Venezuelan LVBP"
+      ]
+    ],
+    "note": "Venezuela · Liga Venezuela Beisbol Profesional: Caribes de Anzoátegui v Cardenales de Lara (2026-01-14, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BS70338814D",
+    "tv": [
+      [
+        "World",
+        "WBSC Premier 12"
+      ]
+    ],
+    "note": "World · WBSC Premier12: Great Britain v China (2026-11-27, Bangkok) in both archives."
+  },
+  {
+    "division": "BS-BSB0BB9EC15",
+    "tv": [
+      [
+        "World",
+        "World Baseball Classic"
+      ]
+    ],
+    "note": "World · World Baseball Classic: Italy v Great Britain (2026-03-09, Bangkok) in both archives."
+  }
+]

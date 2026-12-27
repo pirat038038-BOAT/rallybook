@@ -1,0 +1,2300 @@
+[
+  {
+    "division": "FB-B1",
+    "tv": [
+      [
+        "Belgium",
+        "Belgian Jupiler Pro League"
+      ]
+    ],
+    "note": "Belgium · Pro League: Antwerp v St. Gilloise (2025-07-26) · TVEvents: Club Brugge v RAAL La Louvière (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-D1",
+    "tv": [
+      [
+        "Germany",
+        "German Bundesliga"
+      ]
+    ],
+    "note": "Germany · Bundesliga: Bayern Munich v Hertha (2019-08-17) · TVEvents: Eintracht Frankfurt v Borussia Dortmund (2026-01-09 UTC)"
+  },
+  {
+    "division": "FB-D2",
+    "tv": [
+      [
+        "Germany",
+        "German 2 Bundesliga"
+      ]
+    ],
+    "note": "Germany · 2. Bundesliga: Schalke 04 v Hertha (2025-08-02) · TVEvents: Fortuna Düsseldorf v Arminia Bielefeld (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-DFB2D8A99FED",
+    "tv": [
+      [
+        "England",
+        "English Baller League UK"
+      ]
+    ],
+    "note": "England · 6x6. Baller League UK: RTG FC v P17 FC (2026-11-17) · TVEvents: Gold Devils v SDS (2026-10-26 UTC)"
+  },
+  {
+    "division": "FB-DFBAC5D4B1B1",
+    "tv": [
+      [
+        "England",
+        "English EFL Trophy"
+      ]
+    ],
+    "note": "England · EFL Trophy: Stockport County v Tranmere Rovers (2026-11-11) · TVEvents: AFC Wimbledon v West Ham United U21 (2026-01-12 UTC)"
+  },
+  {
+    "division": "FB-E0",
+    "tv": [
+      [
+        "England",
+        "English Premier League"
+      ]
+    ],
+    "note": "England · Premier League: Liverpool v Norwich (2019-08-10) · TVEvents: Crystal Palace v Fulham (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-E1",
+    "tv": [
+      [
+        "England",
+        "English League Championship"
+      ]
+    ],
+    "note": "England · Championship: Luton v Middlesbrough (2019-08-03) · TVEvents: Blackburn Rovers v Wrexham (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-E2",
+    "tv": [
+      [
+        "England",
+        "English League One"
+      ]
+    ],
+    "note": "England · League One: Crewe Alexandra v Plymouth Argyle (2020-12-16) · TVEvents: Doncaster Rovers v Bolton Wanderers (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-E3",
+    "tv": [
+      [
+        "England",
+        "English League Two"
+      ]
+    ],
+    "note": "England · League Two: Plymouth Argyle v Crewe Alexandra (2020-02-15) · TVEvents: Barnet v Crawley Town (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-EC",
+    "tv": [
+      [
+        "England",
+        "English National League"
+      ]
+    ],
+    "note": "England · National League: Altrincham v Aldershot (2025-08-09) · TVEvents: Boston United v Eastleigh (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-F1",
+    "tv": [
+      [
+        "France",
+        "French Ligue 1"
+      ]
+    ],
+    "note": "France · Ligue 1: Monaco v Lyon (2019-08-10) · TVEvents: Toulouse v Lens (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-F2",
+    "tv": [
+      [
+        "France",
+        "French Ligue 2"
+      ]
+    ],
+    "note": "France · Ligue 2: Troyes v Havre (2019-08-10) · TVEvents: Troyes v Red Star (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-FAC",
+    "tv": [
+      [
+        "England",
+        "English FA Cup"
+      ]
+    ],
+    "note": "England · FA Cup: Brighton & Hove Albion v Hull City (2014-02-18) · TVEvents: Wrexham v Nottingham Forest (2026-01-09 UTC)"
+  },
+  {
+    "division": "FB-G0004",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Liga F Women"
+      ]
+    ],
+    "note": "Spain · Liga F: Athletic Club v Tenerife (2025-08-30) · TVEvents: Alhama v Eibar (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0010",
+    "tv": [
+      [
+        "France",
+        "French Division 1 Women"
+      ]
+    ],
+    "note": "France · Première Ligue: Le Havre AC v Strasbourg (2025-09-06) · TVEvents: Olympique Marseille v Saint-Étienne (2026-01-14 UTC)"
+  },
+  {
+    "division": "FB-G0014",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch Eredivisie Women"
+      ]
+    ],
+    "note": "Netherlands · Vrouwen Eredivisie: Ajax Amsterdam v ADO Den Haag (2025-09-06) · TVEvents: Twente v Ajax (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-G0021",
+    "tv": [
+      [
+        "Russia",
+        "Russian Premier League"
+      ]
+    ],
+    "note": "Russia · Premier League: Dinamo Moscow v FC Baltika Kaliningrad (2025-07-19) · TVEvents: Zenit v Baltika Kaliningrad (2026-02-27 UTC)"
+  },
+  {
+    "division": "FB-G0025",
+    "tv": [
+      [
+        "Austria",
+        "Austrian Bundesliga"
+      ]
+    ],
+    "note": "Austria · Bundesliga: LASK Linz v SK Sturm Graz (2025-08-02) · TVEvents: Red Bull Salzburg v Austria Wien (2026-02-06 UTC)"
+  },
+  {
+    "division": "FB-G0027",
+    "tv": [
+      [
+        "Denmark",
+        "Danish Superliga"
+      ]
+    ],
+    "note": "Denmark · Superliga: Viborg FF v F.C. København (2025-07-19) · TVEvents: Nordsjælland v SønderjyskE (2026-02-08 UTC)"
+  },
+  {
+    "division": "FB-G0029",
+    "tv": [
+      [
+        "Sweden",
+        "Swedish Allsvenskan"
+      ]
+    ],
+    "note": "Sweden · Allsvenskan: Djurgården v Malmö FF (2025-03-29) · TVEvents: Hammarby v Mjällby (2026-04-04 UTC)"
+  },
+  {
+    "division": "FB-G0031",
+    "tv": [
+      [
+        "Norway",
+        "Norwegian Eliteserien"
+      ]
+    ],
+    "note": "Norway · Eliteserien: Stromsgodset v Rosenborg (2025-03-29) · TVEvents: Hamarkameratene v Viking Stavanger (2026-03-14 UTC)"
+  },
+  {
+    "division": "FB-G0103",
+    "tv": [
+      [
+        "Japan",
+        "Japan J1 League"
+      ]
+    ],
+    "note": "Japan · J1 League: Gamba Osaka v Cerezo Osaka (2025-02-14) · TVEvents: Yokohama F. Marinos v Machida Zelvia (2026-02-06 UTC)"
+  },
+  {
+    "division": "FB-G0112",
+    "tv": [
+      [
+        "China",
+        "Chinese Super League"
+      ]
+    ],
+    "note": "China · Chinese Super League: Chengdu Rongcheng v Wuhan Three Towns (2025-02-22) · TVEvents: Chengdu Rongcheng v Shenzhen Peng City (2026-03-06 UTC)"
+  },
+  {
+    "division": "FB-G0116",
+    "tv": [
+      [
+        "Saudi-arabia",
+        "Saudi Professional League"
+      ]
+    ],
+    "note": "Saudi Arabia · Saudi Pro League: Damac v Al Hazem (2025-08-28) · TVEvents: Al-Najma v Al-Khaleej (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-G0137",
+    "tv": [
+      [
+        "India",
+        "Indian ISL"
+      ]
+    ],
+    "note": "India · Indian Super League: Mohun Bagan Super Giant v Kerala Blasters FC (2026-02-14) · TVEvents: ATK Mohun Bagan v Kerala Blasters (2026-02-14 UTC)"
+  },
+  {
+    "division": "FB-G0139",
+    "tv": [
+      [
+        "India",
+        "Indian I-League"
+      ]
+    ],
+    "note": "India · I-League: Namdhari Sports Club v Aizawl FC (2026-02-27) · TVEvents: Namdhari v Aizawl (2026-02-27 UTC)"
+  },
+  {
+    "division": "FB-G0185",
+    "tv": [
+      [
+        "Usa",
+        "MLS"
+      ]
+    ],
+    "note": "USA / Canada · Major League Soccer (MLS): LAFC v Minnesota United FC (2025-02-23) · TVEvents: St. Louis City v Charlotte (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-G0186",
+    "tv": [
+      [
+        "Usa",
+        "NWSL"
+      ]
+    ],
+    "note": "USA · NWSL: Houston Dash v Washington Spirit (2025-03-15) · TVEvents: Washington Spirit v Portland Thorns (2026-03-14 UTC)"
+  },
+  {
+    "division": "FB-G0187",
+    "tv": [
+      [
+        "Usa",
+        "USL Championship"
+      ]
+    ],
+    "note": "USA · USL Championship: Lexington v Hartford Athletic (2025-03-09) · TVEvents: Lexington v Louisville City (2026-03-07 UTC)"
+  },
+  {
+    "division": "FB-G0188",
+    "tv": [
+      [
+        "Usa",
+        "USL Super League Women"
+      ]
+    ],
+    "note": "USA · USL Super League: Brooklyn FC v Tampa Bay Sun FC (2025-08-24) · TVEvents: Sporting Jacksonville v Carolina Ascent (2026-01-31 UTC)"
+  },
+  {
+    "division": "FB-G0189",
+    "tv": [
+      [
+        "Usa",
+        "USL League One"
+      ]
+    ],
+    "note": "USA · USL League One: South Georgia Tormenta FC v Richmond Kickers (2025-03-08) · TVEvents: Westchester SC v One Knoxville (2026-03-08 UTC)"
+  },
+  {
+    "division": "FB-G0193",
+    "tv": [
+      [
+        "Mexico",
+        "Mexican Liga MX"
+      ]
+    ],
+    "note": "Mexico · Liga MX: Puebla v Atlas (2025-07-12) · TVEvents: Mazatlan v Juárez (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0194",
+    "tv": [
+      [
+        "Mexico",
+        "Mexican Liga MX Women"
+      ]
+    ],
+    "note": "Mexico · Liga MX Femenil: Cruz Azul v Atlas (2026-08-01) · TVEvents: Chivas Guadalajara v Atlético San Luis (2026-01-04 UTC)"
+  },
+  {
+    "division": "FB-G0195",
+    "tv": [
+      [
+        "Mexico",
+        "Mexican Liga de Expansion MX"
+      ]
+    ],
+    "note": "Mexico · Liga de Expansión MX: Club Deportivo Irapuato v Venados FC (2025-08-02) · TVEvents: Venados v Irapuato (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0198",
+    "tv": [
+      [
+        "Canada",
+        "Canadian NSL Women"
+      ]
+    ],
+    "note": "Canada · Northern Super League: Vancouver Rise FC v Calgary Wild FC (2025-04-17) · TVEvents: Montreal Roses v Vancouver Rise (2026-05-02 UTC)"
+  },
+  {
+    "division": "FB-G0199",
+    "tv": [
+      [
+        "Costa-rica",
+        "Costa Rican Primera Division"
+      ]
+    ],
+    "note": "Costa Rica · Primera División: Guadalupe FC v Herediano (2025-07-25) · TVEvents: Pérez Zeledón v San Carlos (2026-01-13 UTC)"
+  },
+  {
+    "division": "FB-G0201",
+    "tv": [
+      [
+        "Honduras",
+        "Honduras Liga Nacional"
+      ]
+    ],
+    "note": "Honduras · Liga Nacional: Real España v Olancho FC (2025-07-23) · TVEvents: CD Marathón v Olimpia Tegucigalpa (2026-01-04 UTC)"
+  },
+  {
+    "division": "FB-G0203",
+    "tv": [
+      [
+        "Guatemala",
+        "Guatemala Liga Nacional"
+      ]
+    ],
+    "note": "Guatemala · Liga Nacional: Cobán Imperial v Deportivo Mixco (2025-07-20) · TVEvents: Xelajú v Aurora (2026-01-21 UTC)"
+  },
+  {
+    "division": "FB-G0205",
+    "tv": [
+      [
+        "El-salvador",
+        "El Salvador Primera Division"
+      ]
+    ],
+    "note": "El Salvador · Primera División: Alianza FC v Internacional Santa Tecla (2025-07-20) · TVEvents: Zacatecoluca v Cacahuatique (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-G0221",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Serie A"
+      ]
+    ],
+    "note": "Brazil · Série A: Cruzeiro v Mirassol (2025-03-30) · TVEvents: Atlético Mineiro v Palmeiras (2026-01-28 UTC)"
+  },
+  {
+    "division": "FB-G0223",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Serie B"
+      ]
+    ],
+    "note": "Brazil · Série B: Goiás v Amazonas (2025-04-05) · TVEvents: Vila Nova v CRB Maceio (2026-03-21 UTC)"
+  },
+  {
+    "division": "FB-G0228",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Liga Profesional"
+      ]
+    ],
+    "note": "Argentina · Primera División: Godoy Cruz Antonio Tomba v Rosario Central (2025-01-24) · TVEvents: Aldosivi v Defensa y Justicia (2026-01-22 UTC)"
+  },
+  {
+    "division": "FB-G0230",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Primera Nacional"
+      ]
+    ],
+    "note": "Argentina · Primera Nacional: Colón (Santa Fe) v Temperley (2025-02-07) · TVEvents: San Miguel v Central Norte (2026-02-13 UTC)"
+  },
+  {
+    "division": "FB-G0232",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Primera B"
+      ]
+    ],
+    "note": "Argentina · Primera B Metropolitana: Argentino de Merlo v Acassuso (2025-02-08) · TVEvents: Ituzaingó v Deportivo Armenio (2026-02-13 UTC)"
+  },
+  {
+    "division": "FB-G0234",
+    "tv": [
+      [
+        "Colombia",
+        "Colombian Primera A"
+      ]
+    ],
+    "note": "Colombia · Categoría Primera A: Boyacá Chicó FC v Atlético Bucaramanga (2025-01-25) · TVEvents: Deportivo Pereira v Llaneros SA (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-G0237",
+    "tv": [
+      [
+        "Chile",
+        "Chilean Primera Division"
+      ]
+    ],
+    "note": "Chile · Primera División: Deportes Iquique v Coquimbo Unido (2025-02-15) · TVEvents: Universidad de Chile v Audax Italiano (2026-01-30 UTC)"
+  },
+  {
+    "division": "FB-G0241",
+    "tv": [
+      [
+        "Uruguay",
+        "Uruguayan Primera Division"
+      ]
+    ],
+    "note": "Uruguay · Primera División: Cerro Largo v Juventud (2025-02-01) · TVEvents: Albion Montevideo v Liverpool Montevideo (2026-02-06 UTC)"
+  },
+  {
+    "division": "FB-G0243",
+    "tv": [
+      [
+        "Paraguay",
+        "Paraguayan Primera Division"
+      ]
+    ],
+    "note": "Paraguay · Primera División: Sportivo Trinidense v Sportivo Ameliano (2025-01-25) · TVEvents: Deportivo Recoleta v Sportivo Trinidense (2026-01-23 UTC)"
+  },
+  {
+    "division": "FB-G0245",
+    "tv": [
+      [
+        "Ecuador",
+        "Ecuadorian Liga Pro"
+      ]
+    ],
+    "note": "Ecuador · LigaPro Serie A: Manta F.C. v Barcelona SC (2025-02-15) · TVEvents: Orense v LDU Quito (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-G0248",
+    "tv": [
+      [
+        "Peru",
+        "Peruvian Liga 1"
+      ]
+    ],
+    "note": "Peru · Liga 1: Sport Huancayo v Alianza Atlético (2025-02-08) · TVEvents: Sport Huancayo v Alianza Lima (2026-01-30 UTC)"
+  },
+  {
+    "division": "FB-G0250",
+    "tv": [
+      [
+        "Bolivia",
+        "Bolivian Division Profesional"
+      ]
+    ],
+    "note": "Bolivia · División Profesional: Universitario de Vinto v Guabirá (2025-03-29) · TVEvents: Bolívar v Real Oruro (2026-04-03 UTC)"
+  },
+  {
+    "division": "FB-G0252",
+    "tv": [
+      [
+        "Venezuela",
+        "Venezuelan Primera Division"
+      ]
+    ],
+    "note": "Venezuela · Liga FUTVE: Metropolitanos v Academia Puerto Cabello (2025-01-25) · TVEvents: Deportivo Táchira v Academia Anzoátegui (2026-01-29 UTC)"
+  },
+  {
+    "division": "FB-G0254",
+    "tv": [
+      [
+        "Australia",
+        "Australian A-League"
+      ]
+    ],
+    "note": "Australia / New Zealand · A-League Men: Adelaide United FC v Sydney FC (2025-10-17) · TVEvents: Western Sydney Wanderers v Macarthur FC (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-G0255",
+    "tv": [
+      [
+        "Australia",
+        "Australian A-League Women"
+      ]
+    ],
+    "note": "Australia / New Zealand · A-League Women: Western Sydney  v Perth Glory (2025-10-31) · TVEvents: Western Sydney Wanderers v Canberra United (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-G0297",
+    "tv": [
+      [
+        "South-africa",
+        "South African Premier Soccer League"
+      ]
+    ],
+    "note": "South Africa · Premiership (PSL): AmaZulu v Orbit College (2025-08-09) · TVEvents: Mamelodi Sundowns v Orbit College (2026-01-19 UTC)"
+  },
+  {
+    "division": "FB-G0371",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch Eerste Divisie"
+      ]
+    ],
+    "note": "Netherlands · Eerste Divisie: Telstar v PEC Zwolle (2022-08-13) · TVEvents: Jong AZ Alkmaar v Jong Ajax (2026-01-12 UTC)"
+  },
+  {
+    "division": "FB-G0396",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Paulista"
+      ]
+    ],
+    "note": "Brazil · Campeonato Paulista: AE Velo Clube v EC Noroeste (2025-01-16) · TVEvents: São Bernardo v Capivariano (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0398",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Carioca"
+      ]
+    ],
+    "note": "Brazil · Campeonato Carioca: Botafogo v Maricá (2025-01-12) · TVEvents: Flamengo v Portuguesa RJ (2026-01-11 UTC)"
+  },
+  {
+    "division": "FB-G0400",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Mineiro"
+      ]
+    ],
+    "note": "Brazil · Campeonato Mineiro: Pouso Alegre v Athletic (2025-01-19) · TVEvents: Uberlândia v Tombense (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0402",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Gaucho"
+      ]
+    ],
+    "note": "Brazil · Campeonato Gaúcho: Guarany de Bagé v Internacional (2025-01-23) · TVEvents: Juventude v Ypiranga (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0416",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Champions League"
+      ]
+    ],
+    "note": "Europe · Champions League: Borussia Dortmund v Inter Milan (2019-11-06) · TVEvents: Kairat v Club Brugge (2026-01-20 UTC)"
+  },
+  {
+    "division": "FB-G0417",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Europa League"
+      ]
+    ],
+    "note": "Europe · Europa League: Red Star v Gent (2020-11-06) · TVEvents: Viktoria Plzeň v Porto (2026-01-22 UTC)"
+  },
+  {
+    "division": "FB-G0418",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Europa Conference League"
+      ]
+    ],
+    "note": "Europe · Conference League: Dynamo Kyiv v Crystal Palace (2025-10-02) · TVEvents: Sigma Olomouc v Lausanne-Sport (2026-02-19 UTC)"
+  },
+  {
+    "division": "FB-G0419",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Super Cup"
+      ]
+    ],
+    "note": "Europe · Super Cup: Paris SG v Tottenham (2025-08-14) · TVEvents: Paris Saint-Germain v Aston Villa (2026-08-12 UTC)"
+  },
+  {
+    "division": "FB-G0420",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Champions League Women"
+      ]
+    ],
+    "note": "Europe · Women's Champions League: PSG (W) v Chelsea (W) (2019-03-28) · TVEvents: Leuven v Arsenal LFC (2026-02-11 UTC)"
+  },
+  {
+    "division": "FB-G0421",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Europa Cup Women"
+      ]
+    ],
+    "note": "Europe · Women's Europa Cup: PARTIZANI TIRANA WOMEN v Spartak Subotica (2025-09-10) · TVEvents: Sparta Praha v Austria Wien (2026-02-11 UTC)"
+  },
+  {
+    "division": "FB-G0423",
+    "tv": [
+      [
+        "Asia",
+        "AFC Champions League"
+      ]
+    ],
+    "note": "Asia · Champions League Elite: Sharjah v Al-Gharafa (2025-09-15) · TVEvents: Nasaf Qarshi v Al-Shorta Baghdad (2026-02-09 UTC)"
+  },
+  {
+    "division": "FB-G0424",
+    "tv": [
+      [
+        "Asia",
+        "AFC Champions League 2"
+      ]
+    ],
+    "note": "Asia · Champions League Two: Mohun Bagan Super Giant v Ahal (2025-09-16) · TVEvents: Esteghlal v Al-Hussein Irbid (2026-02-10 UTC)"
+  },
+  {
+    "division": "FB-G0428",
+    "tv": [
+      [
+        "South-america",
+        "Copa Libertadores"
+      ]
+    ],
+    "note": "South America · Copa Libertadores: Boca Juniors v Atletico Mineiro (2021-07-14) · TVEvents: The Strongest v Deportivo Táchira (2026-02-04 UTC)"
+  },
+  {
+    "division": "FB-G0429",
+    "tv": [
+      [
+        "South-america",
+        "Copa Sudamericana"
+      ]
+    ],
+    "note": "South America · Copa Sudamericana: Sportivo Luqueño v Sportivo Ameliano (2025-03-05) · TVEvents: Montevideo City Torque v Defensor Sporting (2026-03-03 UTC)"
+  },
+  {
+    "division": "FB-G0430",
+    "tv": [
+      [
+        "South-america",
+        "Recopa Sudamericana"
+      ]
+    ],
+    "note": "South America · Recopa Sudamericana: Racing Club v Botafogo (2025-02-21) · TVEvents: Lanús v Flamengo (2026-02-20 UTC)"
+  },
+  {
+    "division": "FB-G0432",
+    "tv": [
+      [
+        "North-central-america",
+        "CONCACAF Champions Cup"
+      ]
+    ],
+    "note": "North America · Champions Cup: Real Hope v Cruz Azul (2025-02-05) · TVEvents: Forge v Tigres UANL (2026-02-04 UTC)"
+  },
+  {
+    "division": "FB-G0433",
+    "tv": [
+      [
+        "North-central-america",
+        "CONCACAF Champions Cup Women"
+      ]
+    ],
+    "note": "North America · W Champions Cup: Alianza FC v Washington Spirit (2025-08-20) · TVEvents: Club America v NJ NY Gotham (2026-05-20 UTC)"
+  },
+  {
+    "division": "FB-G0434",
+    "tv": [
+      [
+        "North-central-america",
+        "CONCACAF Central American Cup"
+      ]
+    ],
+    "note": "North America · Central American Cup: Verdes FC v FC Motagua (2025-07-30) · TVEvents: Verdes v Motagua (2026-07-29 UTC)"
+  },
+  {
+    "division": "FB-G0436",
+    "tv": [
+      [
+        "North-central-america",
+        "CONCACAF League Cup"
+      ]
+    ],
+    "note": "North America · Leagues Cup: CF Montréal v León (2025-07-30) · TVEvents: Columbus Crew v Atlas (2026-08-04 UTC)"
+  },
+  {
+    "division": "FB-G0437",
+    "tv": [
+      [
+        "Africa",
+        "CAF Champions League"
+      ]
+    ],
+    "note": "Africa · Champions League: Al Hilal Omdurman v MC Alger (2025-11-21) · TVEvents: Al Ahly Cairo v Young Africans (2026-01-23 UTC)"
+  },
+  {
+    "division": "FB-G0438",
+    "tv": [
+      [
+        "Africa",
+        "CAF Confederation Cup"
+      ]
+    ],
+    "note": "Africa · Confederation Cup: CR Belouizdad v Singida Black Stars (2025-11-23) · TVEvents: USM Alger v Djoliba (2026-01-24 UTC)"
+  },
+  {
+    "division": "FB-G0444",
+    "tv": [
+      [
+        "World",
+        "FIFA Intercontinental Cup"
+      ]
+    ],
+    "note": "World · Intercontinental Cup: Pyramids FC v Auckland City (2025-09-15) · TVEvents: Al-Ahli Jeddah v Auckland FC (2026-08-26 UTC)"
+  },
+  {
+    "division": "FB-G0445",
+    "tv": [
+      [
+        "World",
+        "FIFA Womens Champions Cup"
+      ]
+    ],
+    "note": "World · Women's Champions Cup: Wuhan Jiangda v Auckland United FC (2025-10-08) · TVEvents: NJ NY Gotham v Corinthians (2026-01-28 UTC)"
+  },
+  {
+    "division": "FB-G0448",
+    "tv": [
+      [
+        "England",
+        "English League Cup"
+      ]
+    ],
+    "note": "England · EFL Cup: Barnet v Newport County (2025-07-30) · TVEvents: Newcastle United v Manchester City (2026-01-13 UTC)"
+  },
+  {
+    "division": "FB-G0451",
+    "tv": [
+      [
+        "England",
+        "English League Cup Women"
+      ]
+    ],
+    "note": "England · Women's League Cup: Charlton Athletic v West Ham United (2025-09-25) · TVEvents: Arsenal LFC v Manchester United (2026-01-21 UTC)"
+  },
+  {
+    "division": "FB-G0452",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Copa del Rey"
+      ]
+    ],
+    "note": "Spain · Copa del Rey: Alaves v Deportivo La Coruna (2017-01-12) · TVEvents: Granada v Rayo Vallecano (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-G0453",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Supercopa"
+      ]
+    ],
+    "note": "Spain · Supercopa: Barcelona v Ath Bilbao (2026-01-08) · TVEvents: Barcelona v Athletic Bilbao (2026-01-07 UTC)"
+  },
+  {
+    "division": "FB-G0454",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Copa De La Reina"
+      ]
+    ],
+    "note": "Spain · Copa de la Reina: Balears v AEM (2025-09-10) · TVEvents: Atlético Madrid v Athletic Bilbao (2026-02-04 UTC)"
+  },
+  {
+    "division": "FB-G0456",
+    "tv": [
+      [
+        "Germany",
+        "German DFB Pokal"
+      ]
+    ],
+    "note": "Germany · DFB-Pokal: Paderborn v Bayern Munich (2018-02-07) · TVEvents: Bayer Leverkusen v St. Pauli (2026-02-03 UTC)"
+  },
+  {
+    "division": "FB-G0457",
+    "tv": [
+      [
+        "Germany",
+        "German Super Cup"
+      ]
+    ],
+    "note": "Germany · Supercup: Stuttgart v Bayern Munich (2025-08-17) · TVEvents: Borussia Dortmund v Bayern Munich (2026-08-22 UTC)"
+  },
+  {
+    "division": "FB-G0460",
+    "tv": [
+      [
+        "Italy",
+        "Coppa Italia"
+      ]
+    ],
+    "note": "Italy · Coppa Italia: Virtus Entella v Ternana (2025-08-10) · TVEvents: Roma v Torino (2026-01-13 UTC)"
+  },
+  {
+    "division": "FB-G0464",
+    "tv": [
+      [
+        "France",
+        "Coupe De France"
+      ]
+    ],
+    "note": "France · Coupe de France: Avranches v Brest (2025-12-20) · TVEvents: Angers v Toulouse (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-G0467",
+    "tv": [
+      [
+        "Portugal",
+        "Taça de Portugal"
+      ]
+    ],
+    "note": "Portugal · Taça de Portugal: GD Chaves v Benfica (2025-10-18) · TVEvents: Torreense v Leiria (2026-01-11 UTC)"
+  },
+  {
+    "division": "FB-G0471",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch KNVB Beker"
+      ]
+    ],
+    "note": "Netherlands · KNVB Cup: FC Den Bosch v Den Haag (2025-10-29) · TVEvents: Utrecht v Twente (2026-01-13 UTC)"
+  },
+  {
+    "division": "FB-G0472",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch KNVB Beker Women"
+      ]
+    ],
+    "note": "Netherlands · KNVB Women's Cup: DTS Ede v Feyenoord Rotterdam (2025-10-18) · TVEvents: PSV Eindhoven v Utrecht (2026-01-28 UTC)"
+  },
+  {
+    "division": "FB-G0484",
+    "tv": [
+      [
+        "Saudi-arabia",
+        "Saudi King Cup"
+      ]
+    ],
+    "note": "Saudi Arabia · King's Cup: Al Arabi v Al Ahli (2025-08-31) · TVEvents: Al-Kholood v Al-Ittihad Jeddah (2026-03-18 UTC)"
+  },
+  {
+    "division": "FB-G0488",
+    "tv": [
+      [
+        "Brazil",
+        "Copa do Brasil"
+      ]
+    ],
+    "note": "Brazil · Copa do Brasil: Tocantinopolis v Atlético-MG (2025-02-19) · TVEvents: Sampaio Corrêa FE v Desportiva Ferroviaria (2026-02-17 UTC)"
+  },
+  {
+    "division": "FB-G0490",
+    "tv": [
+      [
+        "Argentina",
+        "Copa Argentina"
+      ]
+    ],
+    "note": "Argentina · Copa Argentina: Boca Juniors v Argentino Monte Maíz (2025-01-23) · TVEvents: Independiente Rivadavia v Estudiantes de Caseros (2026-01-18 UTC)"
+  },
+  {
+    "division": "FB-G0492",
+    "tv": [
+      [
+        "Usa",
+        "US Open Cup"
+      ]
+    ],
+    "note": "USA · U.S. Open Cup: Hartford Athletic v New York Shockers (2025-03-19) · TVEvents: Richmond Kickers v Northern Virginia (2026-03-17 UTC)"
+  },
+  {
+    "division": "FB-G0493",
+    "tv": [
+      [
+        "Usa",
+        "NWSL Challenge Cup"
+      ]
+    ],
+    "note": "USA · NWSL Challenge Cup: Orlando Pride v Washington Spirit (2025-03-08) · TVEvents: NJ NY Gotham v Kansas City Current (2026-06-27 UTC)"
+  },
+  {
+    "division": "FB-G0509",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Nations League"
+      ]
+    ],
+    "note": "Europe · UEFA Nations League: Spain v England (2018-10-16) · TVEvents: Gibraltar v Latvia (2026-03-26 UTC)"
+  },
+  {
+    "division": "FB-G0512",
+    "tv": [
+      [
+        "Asia",
+        "Asian Cup Women"
+      ]
+    ],
+    "note": "Asia · AFC Women's Asian Cup: Australia v Philippines (2026-03-01) · TVEvents: Australia W v Philippines W (2026-03-01 UTC)"
+  },
+  {
+    "division": "FB-G0517",
+    "tv": [
+      [
+        "North-central-america",
+        "CONCACAF Nations League"
+      ]
+    ],
+    "note": "North America · CONCACAF Nations League: Anguilla v Turks and Caicos Islands (2024-09-05) · TVEvents: Turks and Caicos v Montserrat (2026-09-23 UTC)"
+  },
+  {
+    "division": "FB-G0519",
+    "tv": [
+      [
+        "Africa",
+        "Africa Cup of Nations Women"
+      ]
+    ],
+    "note": "Africa · Women's Africa Cup of Nations: Algeria v Senegal (2026-07-27) · TVEvents: Algeria W v Senegal W (2026-07-26 UTC)"
+  },
+  {
+    "division": "FB-G0522",
+    "tv": [
+      [
+        "Asia",
+        "ASEAN Championship"
+      ]
+    ],
+    "note": "Asia · ASEAN Championship: Cambodia v Singapore (2026-07-24) · TVEvents: Brunei v Timor-Leste (2026-06-02 UTC)"
+  },
+  {
+    "division": "FB-G0534",
+    "tv": [
+      [
+        "World",
+        "FIFA World Cup U17"
+      ]
+    ],
+    "note": "World · U17 World Cup: Costa Rica U17 v United Arab Emirates U17 (2025-11-03) · TVEvents: Saint Martin U17 v Sint Maarten U17 (2026-02-03 UTC)"
+  },
+  {
+    "division": "FB-G0535",
+    "tv": [
+      [
+        "World",
+        "World Cup Women U17"
+      ]
+    ],
+    "note": "World · U17 Women's World Cup: Morocco U17 v Brazil U17 (2025-10-18) · TVEvents: North Korea U17 W v Poland U17 W (2026-10-20 UTC)"
+  },
+  {
+    "division": "FB-G0537",
+    "tv": [
+      [
+        "Europe",
+        "UEFA Euro U19"
+      ]
+    ],
+    "note": "Europe · European U19 Championship: Spain U19 v Denmark U19 (2025-06-13) · TVEvents: Armenia U19 v Kosovo U19 (2026-03-24 UTC)"
+  },
+  {
+    "division": "FB-G1",
+    "tv": [
+      [
+        "Greece",
+        "Greek Super League"
+      ]
+    ],
+    "note": "Greece · Super League: Aris v Volos NFC (2025-08-24) · TVEvents: AE Kifisia v AEL Larissa (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-I1",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A"
+      ]
+    ],
+    "note": "Italy · Serie A: Parma v Juventus (2019-08-24) · TVEvents: Cagliari v Milan (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-I2",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie B"
+      ]
+    ],
+    "note": "Italy · Serie B: Como v Cremonese (2022-05-07) · TVEvents: Avellino v Sampdoria (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-N1",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch Eredivisie"
+      ]
+    ],
+    "note": "Netherlands · Eredivisie: ADO Den Haag v Ajax (2019-02-24) · TVEvents: AZ Alkmaar v Volendam (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-P1",
+    "tv": [
+      [
+        "Portugal",
+        "Liga Portugal"
+      ]
+    ],
+    "note": "Portugal · Primeira Liga: Braga v Casa Pia (2024-12-30) · TVEvents: Gil Vicente v Sporting Lisbon (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-SC0",
+    "tv": [
+      [
+        "Scotland",
+        "Scottish Premier League"
+      ]
+    ],
+    "note": "Scotland · Scottish Premiership: Kilmarnock v Livingston (2025-08-02) · TVEvents: Celtic v Glasgow Rangers (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-SC1",
+    "tv": [
+      [
+        "Scotland",
+        "Scottish Football Championship"
+      ]
+    ],
+    "note": "Scotland · Championship: Arbroath v Ayr (2025-08-02) · TVEvents: Airdrieonians v Raith Rovers (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-SP1",
+    "tv": [
+      [
+        "Spain",
+        "Spanish LaLiga"
+      ]
+    ],
+    "note": "Spain · La Liga: Ath Bilbao v Barcelona (2019-08-17) · TVEvents: Rayo Vallecano v Getafe (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-SP2",
+    "tv": [
+      [
+        "Spain",
+        "Spanish LaLiga2"
+      ]
+    ],
+    "note": "Spain · Segunda División: Cadiz CF v Eibar (2003-12-07) · TVEvents: Eibar v Mirandés (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-T1",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Super League"
+      ]
+    ],
+    "note": "Turkey · Süper Lig: Genclerbirligi v Gazisehir Gaziantep (2020-01-25) · TVEvents: İstanbul Başakşehir v Fatih Karagümrükspor (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-THA",
+    "tv": [
+      [
+        "Thailand",
+        "Thai League 1"
+      ]
+    ],
+    "note": "Thailand · Thai League 1: Ratchaburi FC v Kanchanaburi Power FC (2025-08-15) · TVEvents: Prachuap v Buriram United (2026-01-04 UTC)"
+  },
+  {
+    "division": "FB-WFAC",
+    "tv": [
+      [
+        "England",
+        "English FA Cup Women"
+      ]
+    ],
+    "note": "England · Women's FA Cup: Middlesbrough v Cheadle Town (2025-10-25) · TVEvents: West Bromwich Albion v Everton (2026-01-15 UTC)"
+  },
+  {
+    "division": "FB-WSL",
+    "tv": [
+      [
+        "England",
+        "English WSL"
+      ]
+    ],
+    "note": "England · Women's Super League (WSL): Chelsea v Manchester City (2025-09-06) · TVEvents: Arsenal LFC v Manchester United (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-XFB0006",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A Women"
+      ]
+    ],
+    "note": "Italy · Serie A Women: Como 2000 (w) v As Roma (2026-11-07) · TVEvents: Parma v Milan (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFB0023",
+    "tv": [
+      [
+        "Switzerland",
+        "Swiss Super League"
+      ]
+    ],
+    "note": "Switzerland · Super League: Thun v Lugano (2026-10-25) · TVEvents: Sion v Winterthur (2026-01-14 UTC)"
+  },
+  {
+    "division": "FB-XFB0030",
+    "tv": [
+      [
+        "Sweden",
+        "Swedish Allsvenskan Women"
+      ]
+    ],
+    "note": "Sweden · Damallsvenskan: Hacken Gothenburg (W) v Pitea IF (2026-11-15) · TVEvents: AIK v Norrköping (2026-03-28 UTC)"
+  },
+  {
+    "division": "FB-XFB0033",
+    "tv": [
+      [
+        "Finland",
+        "Finnish Veikkausliiga"
+      ]
+    ],
+    "note": "Finland · Veikkausliiga: KuPS v Inter Turku (2026-11-08) · TVEvents: Inter Turku v VPS Vaasa (2026-04-04 UTC)"
+  },
+  {
+    "division": "FB-XFB0037",
+    "tv": [
+      [
+        "Poland",
+        "Polish Ekstraklasa"
+      ]
+    ],
+    "note": "Poland · Ekstraklasa: Wieczysta Krakow v Motor Lublin (2026-11-24) · TVEvents: Zagłębie Lubin v GKS Katowice (2026-01-30 UTC)"
+  },
+  {
+    "division": "FB-XFB0041",
+    "tv": [
+      [
+        "Croatia",
+        "Croatian HNL"
+      ]
+    ],
+    "note": "Croatia · HNL: Lokomotiva Zagreb v HNK Hajduk Split (2026-11-21) · TVEvents: Istra 1961 v Rijeka (2026-01-20 UTC)"
+  },
+  {
+    "division": "FB-XFB0043",
+    "tv": [
+      [
+        "Serbia",
+        "Serbian Superliga"
+      ]
+    ],
+    "note": "Serbia · SuperLiga: Red Star v Radnik Surdulica (2026-11-21) · TVEvents: Napredak Kruševac v Javor Ivanjica (2026-01-31 UTC)"
+  },
+  {
+    "division": "FB-XFB0045",
+    "tv": [
+      [
+        "Ukraine",
+        "Ukrainian Premier League"
+      ]
+    ],
+    "note": "Ukraine · Premier League: Kudrivka v Shakhtar Donetsk (2026-12-12) · TVEvents: Veres Rivne v Poltava (2026-02-20 UTC)"
+  },
+  {
+    "division": "FB-XFB0047",
+    "tv": [
+      [
+        "Romania",
+        "Romanian SuperLiga"
+      ]
+    ],
+    "note": "Romania · SuperLiga: Arges v Fotbal Club FCSB (2005-08-06) · TVEvents: Argeș Pitești v FCSB (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-XFB0049",
+    "tv": [
+      [
+        "Hungary",
+        "Hungarian NB I"
+      ]
+    ],
+    "note": "Hungary · NB I: Honved v Gyori ETO (2026-12-20) · TVEvents: Nyíregyháza Spartacus v Ujpest (2026-01-24 UTC)"
+  },
+  {
+    "division": "FB-XFB0057",
+    "tv": [
+      [
+        "Israel",
+        "Israeli Ligat haAl"
+      ]
+    ],
+    "note": "Israel · Premier League: Maccabi Petah Tikva FC v Hapoel Tel Aviv (2026-11-27) · TVEvents: Beitar Jerusalem v Hapoel Tel Aviv (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0059",
+    "tv": [
+      [
+        "Cyprus",
+        "Cypriot First Division"
+      ]
+    ],
+    "note": "Cyprus · First Division: Aris Limassol v Omonia 29th May (2026-12-03) · TVEvents: Omonia Aradippou v Krasava Ypsonas (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0079",
+    "tv": [
+      [
+        "Azerbaijan",
+        "Azerbaijan Premier League"
+      ]
+    ],
+    "note": "Azerbaijan · Premier League: Qarabag v Kapaz (2026-12-17) · TVEvents: İmişli v Araz Naxçıvan (2026-01-23 UTC)"
+  },
+  {
+    "division": "FB-XFB0081",
+    "tv": [
+      [
+        "Armenia",
+        "Armenian Premier League"
+      ]
+    ],
+    "note": "Armenia · Premier League: Van v Alashkert (2026-12-14) · TVEvents: Gandzasar v Urartu Yerevan (2026-03-06 UTC)"
+  },
+  {
+    "division": "FB-XFB0085",
+    "tv": [
+      [
+        "Bosnia-and-herzegovina",
+        "Bosnian Premier League"
+      ]
+    ],
+    "note": "Bosnia and Herzegovina · Premier League: Zeljeznicar v Borac Banja Luka (2026-11-21) · TVEvents: Rudar Prijedor v Široki Brijeg (2026-02-06 UTC)"
+  },
+  {
+    "division": "FB-XFB0089",
+    "tv": [
+      [
+        "Kosovo",
+        "Kosovo Superliga"
+      ]
+    ],
+    "note": "Kosovo · Superleague: KF Drita v Ballkani (2026-12-20) · TVEvents: Ferizaj v Drita Gjilan (2026-02-07 UTC)"
+  },
+  {
+    "division": "FB-XFB0093",
+    "tv": [
+      [
+        "Montenegro",
+        "Montenegrin First League"
+      ]
+    ],
+    "note": "Montenegro · First League: OFK Petrovac v Decic Tuzi (2026-11-22) · TVEvents: Petrovac v Jezero (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-XFB0099",
+    "tv": [
+      [
+        "Malta",
+        "Maltese Premier League"
+      ]
+    ],
+    "note": "Malta · Premier League: Birzebbuga v Birkirkara FC (2026-11-21) · TVEvents: Paola Hibernians v Gżira United (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-XFB0107",
+    "tv": [
+      [
+        "Japan",
+        "Japan J3 League"
+      ]
+    ],
+    "note": "Japan · J3 League: Tochigi v Nara Club (2026-11-15) · TVEvents: Sagamihara v Roasso Kumamoto (2026-08-08 UTC)"
+  },
+  {
+    "division": "FB-XFB0111",
+    "tv": [
+      [
+        "South-korea",
+        "South Korean K-League 2"
+      ]
+    ],
+    "note": "South Korea · K League 2: Paju Frontier v Cheonan City (2026-11-22) · TVEvents: Gimhae v Ansan Greeners (2026-02-28 UTC)"
+  },
+  {
+    "division": "FB-XFB0128",
+    "tv": [
+      [
+        "Indonesia",
+        "Indonesian Super League"
+      ]
+    ],
+    "note": "Indonesia · Super League: Persik Kediri v Isenmulang Kalteng (2026-12-04) · TVEvents: Borneo Samarinda v PSM Makassar (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB0130",
+    "tv": [
+      [
+        "Indonesia",
+        "Indonesian Championship"
+      ]
+    ],
+    "note": "Indonesia · Championship: Persiku Kudus v PSMS Medan (2026-11-30) · TVEvents: Adhyaksa Bekasi v Persiraja Banda Aceh (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB0133",
+    "tv": [
+      [
+        "Singapore",
+        "Singapore Premier League"
+      ]
+    ],
+    "note": "Singapore · Singapore Premier League: Geylang International v Tanjong Pagar United (2026-11-27) · TVEvents: Tampines Rovers v Courts Young Lions (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-XFB0138",
+    "tv": [
+      [
+        "India",
+        "Indian IWL Women"
+      ]
+    ],
+    "note": "India · Indian Women's League: East Bengal FC Women v Garhwal United Women (2025-12-27) · TVEvents: Gokulam Kerala v Garhwal United (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0147",
+    "tv": [
+      [
+        "United-arab-emirates",
+        "UAE Football League"
+      ]
+    ],
+    "note": "United Arab Emirates · UAE Pro League: Al Sharjah v Al Ain (2026-12-24) · TVEvents: Khor Fakkan v Al Dhafra (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0151",
+    "tv": [
+      [
+        "Uzbekistan",
+        "Uzbek League"
+      ]
+    ],
+    "note": "Uzbekistan · Uzbekistan Super League: Buxoro FK v Mashal Muborak (2026-11-27) · TVEvents: Buxoro v Kokand 1912 (2026-02-27 UTC)"
+  },
+  {
+    "division": "FB-XFB0153",
+    "tv": [
+      [
+        "Iraq",
+        "Iraqi Premier League"
+      ]
+    ],
+    "note": "Iraq · Iraq Stars League: Newroz SC(IRQ) v Al Karma (2026-11-21) · TVEvents: Najaf v Al-Naft (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0157",
+    "tv": [
+      [
+        "Bahrain",
+        "Bahraini Premier League"
+      ]
+    ],
+    "note": "Bahrain · Premier League: Al Khalidiya v Sitra Club (2026-12-27) · TVEvents: Al-Hidd v Al-Ahli Manama (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0159",
+    "tv": [
+      [
+        "Kuwait",
+        "Kuwaiti Premier League"
+      ]
+    ],
+    "note": "Kuwait · Premier League: Qadsia v Al-Sahel Kuwait (2026-12-18) · TVEvents: Al-Fahaheel v Al Jahra (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0161",
+    "tv": [
+      [
+        "Oman",
+        "Omani League"
+      ]
+    ],
+    "note": "Oman · Professional League: Al-Musannah v Al-Seeb Sports Club (2026-12-22) · TVEvents: Al-Khaboora v Samail (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-XFB0163",
+    "tv": [
+      [
+        "Lebanon",
+        "Lebanese Premier League"
+      ]
+    ],
+    "note": "Lebanon · Premier League: Al Akhaa Al Ahli Aley v Al Riyadi Al Abassiya (2026-12-10) · TVEvents: Al-Mabarrah v Shabab Al Sahel (2026-01-23 UTC)"
+  },
+  {
+    "division": "FB-XFB0165",
+    "tv": [
+      [
+        "Syria",
+        "Syrian Premier League"
+      ]
+    ],
+    "note": "Syria · Premier League: Al-Karamah v Al-Hurriya (2026-12-27) · TVEvents: Al-Ittihad Aleppo v Damascus Al-Ahli (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0173",
+    "tv": [
+      [
+        "Bangladesh",
+        "Bangladesh BFL"
+      ]
+    ],
+    "note": "Bangladesh · Premier League: Fakirapool Young Men's Club v Abahani Limited Dhaka (2026-12-12) · TVEvents: Brothers Union v Mohammedan (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0209",
+    "tv": [
+      [
+        "Nicaragua",
+        "Nicaraguan Liga Primera"
+      ]
+    ],
+    "note": "Nicaragua · Liga Primera: Juventus Managua v Chinandega FC (2017-10-15) · TVEvents: Municipal Jalapa v Managua (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFB0211",
+    "tv": [
+      [
+        "Jamaica",
+        "Jamaica National Premier League"
+      ]
+    ],
+    "note": "Jamaica · Jamaica Premier League: Humble Lions v Arnett Gardens (2017-05-21) · TVEvents: Treasure Beach v Chapelton Maroons (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0305",
+    "tv": [
+      [
+        "Ghana",
+        "Ghanaian Premier League"
+      ]
+    ],
+    "note": "Ghana · Ghana Premier League: Bibiani Gold Stars v Asante Kotoko FC (2021-11-12) · TVEvents: Hohoe United v Heart of Lions (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0307",
+    "tv": [
+      [
+        "Tanzania",
+        "Tanzanian Premier League"
+      ]
+    ],
+    "note": "Tanzania · Premier League: Dodoma v Young Africans (2026-12-25) · TVEvents: Dodoma Jiji v Singida Black Stars (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-XFB0311",
+    "tv": [
+      [
+        "Uganda",
+        "Ugandan Super League"
+      ]
+    ],
+    "note": "Uganda · Uganda Premier League: URA Kampala v Kigezi Homeboys FC (2026-11-26) · TVEvents: Police v Kampala City Council (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-XFB0313",
+    "tv": [
+      [
+        "Zambia",
+        "Zambian Premier League"
+      ]
+    ],
+    "note": "Zambia · Super League: Red Arrows v Green Eagles (2026-12-09) · TVEvents: Mutondo Stars v Power Dynamos (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-XFB0317",
+    "tv": [
+      [
+        "Cameroon",
+        "Cameroon Elite One"
+      ]
+    ],
+    "note": "Cameroon · Elite One: Dynamo de Douala v Colombe du Dja et Lobo (2023-11-12) · TVEvents: Unisport Bafang v Aigle Royal Menoua (2026-01-24 UTC)"
+  },
+  {
+    "division": "FB-XFB0319",
+    "tv": [
+      [
+        "Senegal",
+        "Senegal Ligue 1"
+      ]
+    ],
+    "note": "Senegal · Ligue 1: Casa Sports Zinguinchor v Linguere (2015-02-14) · TVEvents: Teungueth v Ouakam (2026-01-07 UTC)"
+  },
+  {
+    "division": "FB-XFB0331",
+    "tv": [
+      [
+        "Libya",
+        "Libyan Premier League"
+      ]
+    ],
+    "note": "Libya · Premier League: Al Bashaer Club v Al Shomooa (2026-12-26) · TVEvents: Al-Afreeki v Al Wefaq Ajdabiya (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0335",
+    "tv": [
+      [
+        "Mali",
+        "Malian Première Division"
+      ]
+    ],
+    "note": "Mali · Première Division: Binga v Djoliba (2023-04-09) · TVEvents: Derby Académie v Diarra (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB0343",
+    "tv": [
+      [
+        "Botswana",
+        "Botswana Premier League"
+      ]
+    ],
+    "note": "Botswana · Premier League: Botswana Police XI SC v Jwaneng Galaxy (2018-11-04) · TVEvents: Calendar Stars v TAFIC (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFB0372",
+    "tv": [
+      [
+        "Portugal",
+        "Portuguese Liga 2"
+      ]
+    ],
+    "note": "Portugal · Liga Portugal 2: Portimonense SC v CF Estrela Amadora SAD (2004-11-21) · TVEvents: Feirense v Leiria (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB0374",
+    "tv": [
+      [
+        "Belgium",
+        "Belgian Challenger Pro League"
+      ]
+    ],
+    "note": "Belgium · Challenger Pro League: Gent II v Francs Borains (2026-11-23) · TVEvents: Genk U23 v Lommel (2026-01-16 UTC)"
+  },
+  {
+    "division": "FB-XFB0458",
+    "tv": [
+      [
+        "Germany",
+        "German DFB Pokal Women"
+      ]
+    ],
+    "note": "Germany · DFB-Pokal Women: Bayern Munich (W) v Bayer 04 Leverkusen (W) (2026-11-01) · TVEvents: Carl Zeiss Jena v Sand (2026-03-11 UTC)"
+  },
+  {
+    "division": "FB-XFB0481",
+    "tv": [
+      [
+        "Thailand",
+        "Thai FA Cup"
+      ]
+    ],
+    "note": "Thailand · FA Cup: Sisaket United v Samui United (2026-12-15) · TVEvents: Prime Bangkok v Chiangrai United (2026-01-14 UTC)"
+  },
+  {
+    "division": "FB-XFB0482",
+    "tv": [
+      [
+        "Thailand",
+        "Thai League Cup"
+      ]
+    ],
+    "note": "Thailand · League Cup: Thapluang United v Bangkok United (2026-12-08) · TVEvents: Buriram United v Prachuap (2026-01-21 UTC)"
+  },
+  {
+    "division": "FB-XFB0499",
+    "tv": [
+      [
+        "Egypt",
+        "Egyptian League Cup"
+      ]
+    ],
+    "note": "Egypt · League Cup: Tala'ea El-Gaish v Al Ittihad Alexandria (2026-12-04) · TVEvents: Al-Ittihad Alexandria v Zamalek (2026-01-01 UTC)"
+  },
+  {
+    "division": "FB-XFB0546",
+    "tv": [
+      [
+        "England",
+        "English Premier League 2"
+      ]
+    ],
+    "note": "England · Premier League 2: Bournemouth U21 v Sunderland U21 (2026-12-15) · TVEvents: Everton U21 v Leicester City U21 (2026-01-09 UTC)"
+  },
+  {
+    "division": "FB-XFB0A2EA10EF",
+    "tv": [
+      [
+        "Costa-rica",
+        "Costa Rican Liga de Ascenso"
+      ]
+    ],
+    "note": "Costa Rica · Costa Rica 2.Liga: ADR Jicaral v Guadalupe FC (2023-11-20) · TVEvents: Cofutpa v Deportivo Upala (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFB0E21195C0",
+    "tv": [
+      [
+        "Serbia",
+        "Serbian Prva Liga"
+      ]
+    ],
+    "note": "Serbia · Serbian Mozzart Bet Prva Liga: FK Vozdovac Beograd v FK Graficar Beograd (2024-10-13) · TVEvents: Loznica v Trayal Kruševac (2026-02-13 UTC)"
+  },
+  {
+    "division": "FB-XFB13ABE359F",
+    "tv": [
+      [
+        "Greece",
+        "Greek Gamma Ethniki - Group 8"
+      ]
+    ],
+    "note": "Greece · Greece. League 3. Group 8: Diagoras Rodos v Doxa Vyronas (2026-12-02) · TVEvents: PAO Rouf v Ethnikos Piraeus (2026-09-27 UTC)"
+  },
+  {
+    "division": "FB-XFB169318DB1",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Catarinense 2"
+      ]
+    ],
+    "note": "Brazil · Brazilian Catarinense Division 2: Atletico Tubarao SC v Hercilio Luz SC (2026-07-19) · TVEvents: Blumenau v Atlético Tubarão (2026-04-21 UTC)"
+  },
+  {
+    "division": "FB-XFB1A3C6307A",
+    "tv": [
+      [
+        "Venezuela",
+        "Venezuelan Segunda Division"
+      ]
+    ],
+    "note": "Venezuela · Venezuela Segunda Division: Barquisimeto v Urena SC (2025-10-05) · TVEvents: Yaracuyanos v Atlético El Vigía (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-XFB22DF926EC",
+    "tv": [
+      [
+        "Morocco",
+        "Moroccan Botola 2"
+      ]
+    ],
+    "note": "Morocco · Morocco. Botola 2: USM Oujda v Yacoub El Mansour (2024-12-07) · TVEvents: Widad Témara v Chabab Mohammedia (2026-01-24 UTC)"
+  },
+  {
+    "division": "FB-XFB24FF70F8B",
+    "tv": [
+      [
+        "Peru",
+        "Peruvian Liga 2"
+      ]
+    ],
+    "note": "Peru · Peruvian Liga 2: Universidad San Martin v Deportivo Union Comercio (2025-04-13) · TVEvents: Universidad San Martín v Pirata (2026-03-28 UTC)"
+  },
+  {
+    "division": "FB-XFB25242117B",
+    "tv": [
+      [
+        "Venezuela",
+        "Copa Venezuela"
+      ]
+    ],
+    "note": "Venezuela · Venezuela Cup: Deportivo Metropolitano v Deportivo La Guaira (2024-07-21) · TVEvents: Real Fronteras v Atlético Barinas (2026-06-24 UTC)"
+  },
+  {
+    "division": "FB-XFB2616B3B39",
+    "tv": [
+      [
+        "Italy",
+        "Coppa Italia Serie C"
+      ]
+    ],
+    "note": "Italy · Italian Serie C PRO Cup: Pro Vercelli v Us Pergolettese (2021-08-21) · TVEvents: Renate v Latina (2026-01-14 UTC)"
+  },
+  {
+    "division": "FB-XFB373E4647E",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Primera C"
+      ]
+    ],
+    "note": "Argentina · Argentine Group C Tebolidun League Manchester: Canuelas FC v Estrella del Sur Alejandro Korn (2025-08-04) · TVEvents: Argentino de Rosario v Juventud Unida de San Miguel (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-XFB3DCAB8E0B",
+    "tv": [
+      [
+        "Greece",
+        "Greek Super League 2"
+      ]
+    ],
+    "note": "Greece · Greek Super League 2: Panionios G.S.S. v Olympiakos Piraeus B (2025-12-03) · TVEvents: Niki Volos v Iraklis (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-XFB47535029C",
+    "tv": [
+      [
+        "England",
+        "English National League North"
+      ]
+    ],
+    "note": "England · England. National League North: South Shields v Scarborough Athletic (2026-12-09) · TVEvents: Bedford Town v Fylde (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB4C18F2081",
+    "tv": [
+      [
+        "Romania",
+        "Romanian Cup"
+      ]
+    ],
+    "note": "Romania · Romanian Cup: A.C.F. Gloria Bistrita v Fotbal Club FCSB (2026-10-30) · TVEvents: Sănătatea Servicii Publice Cluj v Petrolul Ploieşti (2026-02-10 UTC)"
+  },
+  {
+    "division": "FB-XFB514C94427",
+    "tv": [
+      [
+        "Paraguay",
+        "Copa Paraguay"
+      ]
+    ],
+    "note": "Paraguay · Paraguayan Cup: Cerro Porteno v Sol de America (2021-10-07) · TVEvents: Independiente Asuncion v Sportivo Ameliano (2026-08-11 UTC)"
+  },
+  {
+    "division": "FB-XFB54B4CF463",
+    "tv": [
+      [
+        "Chile",
+        "Chilean Cup"
+      ]
+    ],
+    "note": "Chile · Chilean Cup: Union San Felipe v Union Espanola (2009-10-14) · TVEvents: Deportes Antofagasta v Cobreloa (2026-01-30 UTC)"
+  },
+  {
+    "division": "FB-XFB59001BECE",
+    "tv": [
+      [
+        "Iran",
+        "Iran Division 1"
+      ]
+    ],
+    "note": "Iran · Iran. Azadegan League: Niroye Zamini v Naft Gachsaran (2014-10-21) · TVEvents: Mes Sungun v Mes Shahr-e Babak Kerman (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB596019A31",
+    "tv": [
+      [
+        "Kuwait",
+        "Kuwaiti Division 1"
+      ]
+    ],
+    "note": "Kuwait · Kuwaiti First Division Leagus: Al-Jahra v Al-Yarmouk (2010-04-18) · TVEvents: Al-Jazeera Kuwait v Al-Shamiya (2026-01-15 UTC)"
+  },
+  {
+    "division": "FB-XFB5D0F2AC4C",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Segunda RFEF - Group 1"
+      ],
+      [
+        "Spain",
+        "Spanish Segunda RFEF - Group 2"
+      ],
+      [
+        "Spain",
+        "Spanish Segunda RFEF - Group 3"
+      ],
+      [
+        "Spain",
+        "Spanish Segunda RFEF - Group 4"
+      ],
+      [
+        "Spain",
+        "Spanish Segunda RFEF - Group 5"
+      ]
+    ],
+    "note": "Spain · Spanish Segunda División RFEF: Amurrio v Cultural de Durango (2005-10-31) · TVEvents: Numancia v Real Oviedo B (2026-01-04 UTC)"
+  },
+  {
+    "division": "FB-XFB5E89FD6BA",
+    "tv": [
+      [
+        "Israel",
+        "Israeli Liga Leumit"
+      ]
+    ],
+    "note": "Israel · Israel. Liga Leumit: Hapoel Afula v Bnei Yehuda Tel Aviv (2026-11-28) · TVEvents: Hapoel Rishon LeZion v Hapoel Afula (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB61C8342E5",
+    "tv": [
+      [
+        "Serbia",
+        "Serbian Cup"
+      ]
+    ],
+    "note": "Serbia · Serbian Cup: FAP Priboj v TSC Backa Topola (2026-12-02) · TVEvents: Budućnost Dobanovci v Crvena Zvezda Belgrade (2026-02-11 UTC)"
+  },
+  {
+    "division": "FB-XFB6708371E3",
+    "tv": [
+      [
+        "Sierra-leone",
+        "Sierra Leone Premier League"
+      ]
+    ],
+    "note": "Sierra Leone · Sierra Leone. Premier League: Bo Rangers v Bullom Stars (2024-07-01) · TVEvents: Wilberforce Strikers v Bhantal (2026-01-02 UTC)"
+  },
+  {
+    "division": "FB-XFB7725ADF98",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Copa Fares Lopes"
+      ]
+    ],
+    "note": "Brazil · Brazilian Copa Fares Lopes: Fortaleza EC XI v Ceara B (2019-09-17) · TVEvents: Palmácia v Tirol (2026-10-31 UTC)"
+  },
+  {
+    "division": "FB-XFB7A608A8A3",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish 3 Lig Group 2"
+      ]
+    ],
+    "note": "Turkey · Turkey. TFF 3. Lig. Group 2: Bucaspor v Karsıyaka (2026-11-15) · TVEvents: Niğde Belediyespor v Yeni Diyarbakırspor (2026-01-10 UTC)"
+  },
+  {
+    "division": "FB-XFB859330161",
+    "tv": [
+      [
+        "England",
+        "English National League South"
+      ]
+    ],
+    "note": "England · England. National League South: Ebbsfleet United v Slough Town (2026-12-09) · TVEvents: Totton v Enfield Town (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFB8BDE139A6",
+    "tv": [
+      [
+        "Romania",
+        "Romanian Division 2"
+      ]
+    ],
+    "note": "Romania · Romania. Liga 2: Chindia Targoviste v Dumbravita (2026-12-12) · TVEvents: Voluntari v Steaua București (2026-02-19 UTC)"
+  },
+  {
+    "division": "FB-XFB8C4E8AFA0",
+    "tv": [
+      [
+        "England",
+        "English Premier League Cup"
+      ]
+    ],
+    "note": "England · England. Premier League Cup: Wycombe Wanderers U21 v Hull City U21 (2026-12-12) · TVEvents: Derby County U21 v Sheffield United U21 (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-XFB8CE7C2F27",
+    "tv": [
+      [
+        "Aruba",
+        "Aruban Division di Honor"
+      ]
+    ],
+    "note": "Aruba · Aruba Championship: SV Sporting v SV Dakota (2026-11-22) · TVEvents: La Fama v Britannia (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-XFB8D4F275DA",
+    "tv": [
+      [
+        "Saudi-arabia",
+        "Saudi Division 2"
+      ]
+    ],
+    "note": "Saudi Arabia · Division 2: Baish v Al Safa (2026-12-25) · TVEvents: Al-Sahel Qatif v Al-Entesar (2026-02-06 UTC)"
+  },
+  {
+    "division": "FB-XFB919D385BE",
+    "tv": [
+      [
+        "Greece",
+        "Greek Gamma Ethniki - Group 6"
+      ]
+    ],
+    "note": "Greece · Greece. League 3. Group 6: Lefkimmi v Pallixouriakos (2026-11-22) · TVEvents: Thyella Rafina v Ethnikos Piraeus (2026-01-11 UTC)"
+  },
+  {
+    "division": "FB-XFB970D739B7",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Paulista U20"
+      ]
+    ],
+    "note": "Brazil · Brazilian Campeonato Paulista Youth: Palmeiras Youth v Corinthians Paulista Youth (2018-11-18) · TVEvents: Velo Clube U20 v CA Bandeirante U20 (2026-05-29 UTC)"
+  },
+  {
+    "division": "FB-XFB975F17610",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Potiguar 2"
+      ]
+    ],
+    "note": "Brazil · Brazilian Campeonato Potiguar Division 2: Baraunas v Alecrim Natal RN (2022-11-03) · TVEvents: Baraúnas v Mossoró (2026-10-11 UTC)"
+  },
+  {
+    "division": "FB-XFB9895186EE",
+    "tv": [
+      [
+        "Africa",
+        "Africa Cup of Nations U17"
+      ]
+    ],
+    "note": "Africa · CAF U17 Championship: Morocco U17 v Tunisia U17 (2013-04-27) · TVEvents: Ivory Coast U17 v Cameroon U17 (2026-05-13 UTC)"
+  },
+  {
+    "division": "FB-XFB9A223E921",
+    "tv": [
+      [
+        "Greece",
+        "Greek Cup"
+      ]
+    ],
+    "note": "Greece · Greek Cup: Marko v Olympiacos Piraeus (2026-10-28) · TVEvents: Aris v Panetolikos (2026-01-06 UTC)"
+  },
+  {
+    "division": "FB-XFB9F8ACDD07",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Copa Santa Catarina"
+      ]
+    ],
+    "note": "Brazil · Brazilian Santa Catarina Cup: Hercilio Luz SC v Metropolitano SC (2026-08-31) · TVEvents: Blumenau v Santa Catarina (2026-08-29 UTC)"
+  },
+  {
+    "division": "FB-XFBA523D5B9D",
+    "tv": [
+      [
+        "Ukraine",
+        "Ukrainian Druha Liga"
+      ]
+    ],
+    "note": "Ukraine · Ukrainian Second League: FC Chernigiv v Lokomotiv Kyiv (2024-08-31) · TVEvents: Skala 1911 v Atlet Kyiv (2026-03-20 UTC)"
+  },
+  {
+    "division": "FB-XFBA5FF6BF5A",
+    "tv": [
+      [
+        "Brazil",
+        "Copa do Brasil U20"
+      ]
+    ],
+    "note": "Brazil · Brazilian Youth Cup: CSA U20 v Confianca PB Youth (2026-09-10) · TVEvents: Bahia U20 v Alagoinhas U20 (2026-09-08 UTC)"
+  },
+  {
+    "division": "FB-XFBA70400949",
+    "tv": [
+      [
+        "Tunisia",
+        "Tunisian Ligue 2"
+      ]
+    ],
+    "note": "Tunisia · Tunisia. Ligue 2: Sfax Railways v Megrine (2026-12-14) · TVEvents: Ariana v Kalaâ (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFBA8BC741F4",
+    "tv": [
+      [
+        "Mexico",
+        "Mexican Primera Premier"
+      ]
+    ],
+    "note": "Mexico · Mexico. Liga Premier. Primera: Jaguares de Chiapas v Los Cabos United (2026-11-22) · TVEvents: Tritones Vallarta v La Piedad (2026-08-28 UTC)"
+  },
+  {
+    "division": "FB-XFBAD461DDEA",
+    "tv": [
+      [
+        "Indonesia",
+        "Indonesian I League Cup"
+      ]
+    ],
+    "note": "Indonesia · Indonesia. League Cup: PS Barito Putera v Persiba Balikpapan (2026-12-02) · TVEvents: PSS Sleman v PSGC Ciamis (2026-11-04 UTC)"
+  },
+  {
+    "division": "FB-XFBAF7E4D9A4",
+    "tv": [
+      [
+        "Bangladesh",
+        "Bangladesh Federation Cup"
+      ]
+    ],
+    "note": "Bangladesh · Bangladesh. Federation Cup: Chattogram City v Fortis Limited (2026-12-08) · TVEvents: Brothers Union v PWD SC (2026-03-10 UTC)"
+  },
+  {
+    "division": "FB-XFBBEE321552",
+    "tv": [
+      [
+        "Suriname",
+        "Suriname Major League"
+      ]
+    ],
+    "note": "Suriname · Suriname Major League: Sportvereniging Notch v Broki (2025-12-21) · TVEvents: Inter Moengotapoe v Notch (2026-01-03 UTC)"
+  },
+  {
+    "division": "FB-XFBC1B4051B9",
+    "tv": [
+      [
+        "Georgia",
+        "Georgian Erovnuli Liga 2"
+      ]
+    ],
+    "note": "Georgia · Georgia. National League 2: Merani Martvili v Samtredia (2026-12-04) · TVEvents: Kolkheti Poti v Shturmi (2026-03-01 UTC)"
+  },
+  {
+    "division": "FB-XFBC656CC36E",
+    "tv": [
+      [
+        "Uruguay",
+        "Uruguay Copa"
+      ]
+    ],
+    "note": "Uruguay · Uruguay Cup: CA Juventud Colonia v Salto FC (2023-09-21) · TVEvents: Defensor Sporting v Rentistas (2026-08-25 UTC)"
+  },
+  {
+    "division": "FB-XFBD22C2F09B",
+    "tv": [
+      [
+        "Colombia",
+        "Colombian Copa"
+      ]
+    ],
+    "note": "Colombia · Colombian Copa BetPlay DIMAYOR: Real Soacha Cundinamarca v Internacional de Bogota (2026-09-10) · TVEvents: Patriotas v Boyacá Chicó (2026-05-07 UTC)"
+  },
+  {
+    "division": "FB-XFBD856747F5",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Torneo Federal"
+      ]
+    ],
+    "note": "Argentina · Argentina Torneo A: Concepcion FC v San Jorge Tucuman (2016-10-27) · TVEvents: Sportivo Belgrano v 9 de Julio (2026-03-21 UTC)"
+  },
+  {
+    "division": "FB-XFBDEB142C2E",
+    "tv": [
+      [
+        "Ukraine",
+        "Ukrainian Persha Liga"
+      ]
+    ],
+    "note": "Ukraine · Ukrainian First League: Probiy Horodenka v FC Inhulets Petrove (2025-10-12) · TVEvents: Viktoriya Sumy v Bukovyna Chernivtsi (2026-03-20 UTC)"
+  },
+  {
+    "division": "FB-XFBDF2ACCD6A",
+    "tv": [
+      [
+        "Albania",
+        "Albanian First Division"
+      ]
+    ],
+    "note": "Albania · Albania. Division 1: Beselidhja Lezhe v KS Bylis Ballsh (2026-12-07) · TVEvents: Laçi v Kukësi (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFBE234C68E9",
+    "tv": [
+      [
+        "Russia",
+        "Russian FNL"
+      ]
+    ],
+    "note": "Russia · Russian Championship. League 1: Ufa v Spartak Kostroma (2026-11-15) · TVEvents: Fakel v Ural (2026-02-27 UTC)"
+  },
+  {
+    "division": "FB-XFBE7234E7BD",
+    "tv": [
+      [
+        "Poland",
+        "Polish Division 2"
+      ]
+    ],
+    "note": "Poland · Poland Liga 2: Stal Stalowa Wola v Olimpia Grudziadz (2018-10-01) · TVEvents: Śląsk Wrocław 2 v Podbeskidzie Bielsko-Biała (2026-02-21 UTC)"
+  },
+  {
+    "division": "FB-XFBE9892697C",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian Campeonato Paraibano"
+      ]
+    ],
+    "note": "Brazil · Brazilian Campeonato Paraibano: Atletico Cajazeirense PB v Campinense (2014-04-24) · TVEvents: Sousa v Confiança PB (2026-01-17 UTC)"
+  },
+  {
+    "division": "FB-XFBEAFA2F2C6",
+    "tv": [
+      [
+        "Uruguay",
+        "Uruguayan Segunda Division"
+      ]
+    ],
+    "note": "Uruguay · Uruguay Segunda League: Salus v Salto FC (2021-11-14) · TVEvents: Paysandú v Colón Montevideo (2026-03-13 UTC)"
+  },
+  {
+    "division": "FB-XFBEB0A9E225",
+    "tv": [
+      [
+        "Paraguay",
+        "Paraguayan Division Intermedia"
+      ]
+    ],
+    "note": "Paraguay · Paraguayan Division Intermedia: Guairena v Sol de America (2026-08-30) · TVEvents: Guaireña v Benjamín Aceval (2026-04-04 UTC)"
+  },
+  {
+    "division": "FB-XFBF4CA7E9C9",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Copa Federacion"
+      ]
+    ],
+    "note": "Spain · Spanish Copa Federación: Don Benito v CD Badajoz (2016-08-15) · TVEvents: UD San Fernando v Orihuela (2026-09-08 UTC)"
+  },
+  {
+    "division": "FB-XFBF89A2F549",
+    "tv": [
+      [
+        "Georgia",
+        "Georgian Erovnuli Liga"
+      ]
+    ],
+    "note": "Georgia · Georgia Championship: Dila Gori v Spaeri (2026-12-04) · TVEvents: Torpedo Kutaisi v Spaeri (2026-02-28 UTC)"
+  },
+  {
+    "division": "FB-XFBF8D4023BA",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 1"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 10"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 11"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 13"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 14"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 15"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 16"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 18"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 2"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 3"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 4"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 6"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 7"
+      ],
+      [
+        "Spain",
+        "Spanish Tercera RFEF - Group 9"
+      ]
+    ],
+    "note": "Spain · Spanish Tercera División RFEF: Condal CF v Andes CF (2013-11-24) · TVEvents: Estradense v Compostela (2026-01-10 UTC)"
+  }
+]

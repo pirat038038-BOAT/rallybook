@@ -5,6 +5,42 @@ const basis={source:'ฤดูกาลจากต้นทาง',catalog:'ฤ
 const genders={men:'ชาย',women:'หญิง',male:'ชาย',female:'หญิง',mixed:'ผสม'}
 const describe=r=>genders[(r.gender||'').toLowerCase()]||(!r.gender||r.gender==='Unknown'?'':r.gender)
 const label=r=>(r.basis==='year'?'ปี ':'')+r.season
+const tableTypes={provider:'ตารางจากต้นทาง',computed:'ตารางคำนวณ',summary:'สรุปผลงาน'}
+const matchBasis=r=>r.dateBasis==='source'?'วันที่ตามต้นทาง':r.start?'เวลาไทย':'ไม่ระบุเวลาเริ่ม'
+const validSource=v=>typeof v==='string'&&/^https:\/\/[\w.-]+(?:[/?#]|$)/.test(v)
+const methods={alias:'จับคู่กับชื่อเดิม',source:'พบผลจากแหล่งข้อมูล',native:'เชื่อมกับข้อมูลลีกโดยตรง'}
+function standings({table,m,banner,matches,e,select,num,$,country,sports,stamp,built,open,entry}){
+ const groups=(table?.groups||[]).map(g=>({title:g.title||'',rows:g.rows.filter(r=>matches(g.title,r[1]))})).filter(g=>g.rows.length)
+ const type=table?.type||m.tableKind
+ const typeName=tableTypes[type]||'ตารางคะแนน'
+ const n=groups.reduce((total,g)=>total+g.rows.length,0)
+ const provider=table?.provider||'Rallybook'
+ const source=validSource(table?.source)?table.source:''
+ const checked=table?.checkedAt&&Number.isFinite(Date.parse(table.checkedAt))?stamp(table.checkedAt):''
+ const who=source?`<a href="${e(source)}" target="_blank" rel="noopener noreferrer">${e(provider)} ↗</a>`:e(provider)
+ const note=type==='provider'?'ลำดับและคะแนนตามตารางของต้นทาง อาจต่างจากผลรายนัดในคลัง':
+  type==='computed'?'คำนวณจากผลที่มีในคลัง ข้อมูลอาจไม่ครบหรือใช้เกณฑ์ตัดสินต่างจากผู้จัด จึงไม่ใช่ตารางทางการ':
+  'สรุปเฉพาะผลที่มีในคลัง อาจไม่ครบทุกรอบและไม่ใช่อันดับทางการ'
+ const heads=[type==='summary'?'ลำดับ':'อันดับ','ทีม / ผู้แข่งขัน','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','คะแนน','ชนะ %']
+ const sourceLine=`<div class="sn-legend"><div><b>${typeName}</b> · ${who}${checked?' · ตรวจเมื่อ '+e(checked)+' น. ไทย':''}</div><span>${note}</span></div>`
+ const line=r=>select({...open(m),q:r},e(r))
+ const fmt=(value,i)=>value==null||value===''?'—':i===9&&Number.isFinite(value)?value.toLocaleString('th-TH',{maximumFractionDigits:2})+'%':e(value)
+ const markup=g=>{
+  const indices=heads.map((_,i)=>i).filter(i=>i===1||g.rows.some(r=>r[i]!=null&&r[i]!==''))
+  const heading=g.title||typeName
+  return `<section class="box sn-group"><div class="sn-group-top"><h3>${e(heading)}</h3><small>${num(g.rows.length)} ทีม / ผู้แข่งขัน</small></div>
+    <div class="sn-scroll" tabindex="0" role="region" aria-label="${e(heading)}">
+    <table aria-label="${e(heading)}"><thead><tr>${indices.map(i=>`<th scope="col" class="sc-${i}">${heads[i]}</th>`).join('')}</tr></thead>
+    <tbody>${g.rows.map(r=>'<tr>'+indices.map(i=>i===1?`<th scope="row" class="sc-1">${line(r[1])}</th>`:`<td class="sc-${i}">${fmt(r[i],i)}</td>`).join('')+'</tr>').join('')}</tbody></table></div></section>`
+ }
+ $('total').innerHTML=select(entry(m),'← ทุกฤดูกาลของลีกนี้')+' · '+typeName+' · '+num(n)+' แถว'
+ $('results').innerHTML=banner+(table?sourceLine:'')+(n?
+   `<p class="sn-note">เลือกชื่อเพื่อดูรายนัดของทีมหรือผู้แข่งขัน · ขีดหมายถึงไม่มีข้อมูล</p>`+groups.map(markup).join(''):
+   `<div class="empty">${table?'ไม่พบทีมตามคำค้น':'ยังไม่มีตารางสำหรับฤดูกาลนี้'}${select(open(m),'ดูผลรายนัด')}</div>`)
+ if(!n)return []
+ return ()=>[['กีฬา','ประเทศ','ลีก / รายการ','ประเภท','ฤดูกาล / ปี','กลุ่ม',...heads,'ประเภทตาราง','แหล่งข้อมูล','ลิงก์ต้นทาง','ตรวจตาราง (ไทย)','หมายเหตุ','ข้อมูล ณ เวลาไทย'],
+  ...groups.flatMap(g=>g.rows.map(row=>[sports[m.code][1],country(m),m.league,describe(m),m.season,g.title,...heads.map((_,i)=>row[i]??''),typeName,provider,source,checked,note,stamp(built)]))]
+}
 const cache=new Map()
 let directory
 function clear(){directory=null;cache.clear()}
@@ -21,23 +57,24 @@ async function load(p,fetchData,bust){
    if(cache.size>4)cache.delete(cache.keys().next().value)
    cache.set(file,pack)
   }
-  return cache.get(file)[id]
+  return cache.get(file)
  }))
- const rows=chunks.flat()
+ const rows=chunks.flatMap(pack=>pack[id])
+ const table=chunks[0]?._tables?.[id]||null
  if(rows.length!==active.total||rows.some(r=>!r?.id)||new Set(rows.map(r=>r.id)).size!==rows.length){
   clear()
   throw Error('Season index changed')
  }
- return {...list,active,rows}
+ return {...list,active,rows,table}
 }
 function choose(value){
  const p=new URLSearchParams(location.search)
  return {day:null,range:null,q:null,season:p.has('division')?null:value,edition:p.has('division')?value:null}
 }
 function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state,states,phase,reset,country,options,icon,path}){
- const {seasons,rows,active,empty,built}=window.rbYears.index
+ const {seasons,rows,active,empty=[],linked=[],recovery={},table,built}=window.rbYears.index
  const area=p.get('country')||'',division=p.get('division')||'',year=p.get('season')||''
- const q=(p.get('q')||'').toLowerCase().trim(),day=p.get('day')||'',range=p.get('range')||''
+ const q=(p.get('q')||'').toLowerCase().trim(),day=p.get('day')||'',range=p.get('range')==='standings'?'table':p.get('range')||''
  const eligible=r=>!code||r.code===code
  const inCountry=r=>eligible(r)&&(!area||country(r)===area)
  const specific=r=>inCountry(r)&&(!division||r.division===division)
@@ -45,6 +82,8 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
  const labelDiv=r=>[r.league,describe(r),!area&&country(r),!code&&sports[r.code][1]].filter(Boolean).join(' · ')
  const entry=r=>({...reset,sport:r.code,country:country(r),division:r.division})
  const open=r=>({...entry(r),edition:r.id})
+ const tablePath=r=>({...open(r),range:'table'})
+ const tableLink=r=>select(tablePath(r),r.tableKind==='summary'?'สรุปผลงาน →':'ตารางคะแนน →')
  const link=(r,title)=>select(open(r),title)
  const title=r=>[sports[r.code][1],country(r),describe(r)].filter(Boolean).join(' · ')
  const byName=(a,b)=>a[1].localeCompare(b[1],'th')
@@ -57,15 +96,15 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
   $(id).value=value
  }
  const sportRows=seasons.filter(eligible)
- options('country',sportRows.concat(empty.filter(eligible)).map(country),area,'ทุกประเทศ')
+ options('country',sportRows.concat(empty.filter(eligible),linked.filter(eligible)).map(country),area,'ทุกประเทศ')
  const divisions=new Map()
  for(const r of sportRows)if(inCountry(r))divisions.set(r.division,labelDiv(r))
  optionList('league',[...divisions].sort(byName),division,'ทุกลีกและรายการ')
  const years=division?inScope.map(r=>[r.id,label(r)]):[...new Set(inScope.map(r=>r.season))].sort((a,b)=>b.localeCompare(a,'th',{numeric:true})).map(y=>[y,y])
  optionList('season',years,division?p.get('edition')||'':year,'ทุกฤดูกาล')
- $('day').parentNode.hidden=!active
+ $('day').parentNode.hidden=!active||range==='table'
  $('day').value=day
- $('q').placeholder=active?'ทีม นักกีฬา รอบ แหล่งข้อมูล':'ค้นหาลีก ประเทศ หรือฤดูกาล'
+ $('q').placeholder=active&&range==='table'?'ค้นหาทีม ผู้แข่งขัน หรือกลุ่ม':active?'ทีม นักกีฬา รอบ แหล่งข้อมูล':'ค้นหาลีก ประเทศ หรือฤดูกาล'
  $('strip').innerHTML=''
  $('pages').innerHTML=''
  const paginate=(list,size)=>{
@@ -74,7 +113,7 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
   if(max>1)$('pages').innerHTML=(page>1?select({page:1},'หน้าแรก')+select({page:page-1},'← ก่อนหน้า'):'')+`<span>หน้า ${num(page)} / ${num(max)}</span>`+(page<max?select({page:page+1},'ถัดไป →')+select({page:max},'หน้าสุดท้าย'):'')
   return list.slice((page-1)*size,page*size)
  }
- const filters=items=>Object.entries(items).map(([k,t])=>select({range:k||null},t,k===range)).join('')
+ const filters=items=>Object.entries(items).map(([k,t])=>select({range:k||null,...(k==='table'||range==='table'?{day:null,q:null}:{})},t,k===range)).join('')
  const noData=()=>`<div class="empty">ไม่พบข้อมูลตามตัวกรอง${select(reset,'กลับไปดูทุกฤดูกาล')}</div>`
  const matches=(...args)=>!q||args.join(' ').toLowerCase().includes(q)
  if(p.get('edition')&&!active){
@@ -84,38 +123,89 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
  }
  if(active){
   const m=active
-  $('strip').innerHTML=inScope.map(r=>select(open(r),e(label(r))+`<b>${num(r.total)} นัด</b>`,r.id===m.id)).join('')
+  $('strip').innerHTML=inScope.map(r=>select(range==='table'&&r.tableKind?tablePath(r):open(r),e(label(r))+`<b>${num(r.total)} นัด</b>`,r.id===m.id)).join('')
   const selected=$('strip').querySelector('.selected')
   if(selected)$('strip').scrollLeft=selected.offsetLeft-$('strip').offsetLeft-12
-  const filtered=rows.filter(r=>(!day||day===r.date)&&matches(r.a,r.b,r.round,r.provider,r.book,r.id,r.date))
+  const filtered=range==='table'?rows:rows.filter(r=>(!day||day===r.date)&&matches(r.a,r.b,r.round,r.stage,r.venue,r.referee,r.provider,r.book,r.id,r.date))
   const status=(r,k)=>!k||(k==='priced'?!!r.prices:k==='missing'?!r.prices:k==='review'?['unconfirmed','postponed','cancelled'].includes(state(r)):state(r)===k)
   const counts={'':'ทั้งหมด',completed:'จบแล้ว',scheduled:'ล่วงหน้า',live:'สด',review:'รอตรวจ / ยกเลิก',priced:'มีราคา',missing:'ไม่มีราคา'}
-  $('range').innerHTML=filters(Object.fromEntries(Object.entries(counts).map(([k,t])=>[k,t+' '+num(filtered.filter(r=>status(r,k)).length)])))
+  const tabs=Object.fromEntries(Object.entries(counts).map(([k,t])=>[k,t+' '+num(filtered.filter(r=>status(r,k)).length)]))
+  if(m.tableKind||table||range==='table')tabs.table=m.tableKind==='summary'?'สรุปผลงาน':'ตารางคะแนน'
+  $('range').innerHTML=filters(tabs)
   const view=filtered.filter(r=>status(r,range))
   if(!['scheduled','live'].includes(range))view.reverse()
-  const native=m.competition&&/^\d{4}$/.test(m.ref)?`<a href="/sports-center.html?sport=${m.code}#league/${encodeURIComponent(m.competition)}/${encodeURIComponent(m.ref)}">รายละเอียดลีกและตารางคะแนน →</a>`:''
+  const native=!m.imported&&m.competition&&/^\d{4}$/.test(m.ref)?`<a href="/sports-center.html?sport=${m.code}#league/${encodeURIComponent(m.competition)}/${encodeURIComponent(m.ref)}">รายละเอียดลีก →</a>`:''
   $('total').innerHTML=select(entry(m),'← ทุกฤดูกาลของลีกนี้')+' · '+e(basis[m.basis])+' · '+num(view.length)+' จาก '+num(m.total)+' นัด'
-  const banner=`<div class="season-head"><div><small>${e(title(m))}</small><h2>${e(m.league)} · ${e(label(m))}</h2><small>${date(m.first)} – ${date(m.last)} · ${num(m.teams)} ทีม / ผู้แข่งขัน · มีสกอร์จบ ${num(m.scored)} จาก ${num(m.finished)} นัดที่จบแล้ว</small></div>${native}</div>`
-  $('results').innerHTML=banner+(view.length?`<section class="box">${paginate(view,30).map(r=>{
-   const tags=[r.round,r.rankA||r.rankB?'อันดับก่อนแข่ง A '+(r.rankA?'#'+r.rankA:'—')+' · B '+(r.rankB?'#'+r.rankB:'—'):'',r.rankSource,r.matchProvider||r.provider]
-   return `<div class="season-match"><div class="season-round">${e(tags.filter(Boolean).join(' · '))}</div>${fixture(r)}</div>`
+  const banner=`<div class="season-head"><div><small>${e(title(m))}</small><h2>${e(m.league)} · ${e(label(m))}</h2><small>${date(m.first)} – ${date(m.last)} · ${num(m.teams)} ทีม / ผู้แข่งขัน · มีสกอร์จบ ${num(m.scored)} จาก ${num(m.finished)} นัดที่จบแล้ว</small></div><div class="sn-actions">${range==='table'?select(open(m),'ดูรายนัด →'):m.tableKind||table?tableLink(m):''}${native}</div></div>`
+  if(range==='table')return standings({table,m,banner,matches,e,select,num,$,country,sports,stamp,built,open,entry})
+  const sourceDay=view.some(r=>r.dateBasis==='source')
+  const note=sourceDay?'<p class="sn-note">วันที่ตามต้นทางใช้วันปฏิทินที่ผู้ให้ข้อมูลระบุ เมื่อไม่มีเวลาเริ่มจึงยังแปลงเป็นเวลาไทยไม่ได้</p>':''
+  const matchLink=r=>m.imported||r.imported?'':r.url||''
+  $('results').innerHTML=banner+note+(view.length?`<section class="box">${paginate(view,30).map(r=>{
+   const tags=[r.dateBasis==='source'?'วันที่ตามต้นทาง':'',r.round,r.stage!==r.round?r.stage:'',r.venue,r.referee?'กรรมการ '+r.referee:'',r.rankA||r.rankB?'อันดับก่อนแข่ง A '+(r.rankA?'#'+r.rankA:'—')+' · B '+(r.rankB?'#'+r.rankB:'—'):'',r.rankSource,r.matchProvider||r.provider]
+   return `<div class="season-match"><div class="season-round">${e(tags.filter(Boolean).join(' · '))}</div>${fixture({...r,url:matchLink(r),start:r.dateBasis==='source'?null:r.start})}</div>`
   }).join('')}</section>`:`<div class="empty">ไม่มีนัดตามตัวกรอง${select(open(m),'แสดงทุกนัดในฤดูกาลนี้')}</div>`)
   if(!view.length)return []
-  return ()=>[['กีฬา','ประเทศ','ลีก','ประเภท','ฤดูกาล / ปี','เกณฑ์','วันที่ไทย','เวลาไทย','รอบ','A','B','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','ที่มาอันดับ','สนาม','กรรมการ','สถานะ','สกอร์','ราคา A','X','ราคา B','เจ้ามือ','ช่วงราคา','ประกาศ (ไทย)','เปลี่ยน (ไทย)','ตรวจราคา (ไทย)','ตรวจผล (ไทย)','ที่มา','รหัสการแข่งขัน','ลิงก์','ข้อมูล ณ เวลาไทย'],...view.map(r=>[sports[m.code][1],country(m),m.league,describe(m),m.season,basis[m.basis],r.date,r.start?time(r.start):'',r.round||'',r.a,r.b,r.rankA||'',r.rankB||'',r.rankSource||'',r.venue||'',r.referee||'',states[state(r)],r.score||'',r.prices?.[0]??'',r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1)??'',r.book||'',phase[r.phase]||'',stamp(r.at),stamp(r.tickAt),r.prices?stamp(r.checkedAt):'',stamp(r.matchCheckedAt),r.provider||'',r.id,r.url?location.origin+r.url:r.source||'',stamp(built)])]
+  return ()=>[['กีฬา','ประเทศ','ลีก','ประเภท','ฤดูกาล / ปี','เกณฑ์','วันที่แข่งขัน','เกณฑ์วันที่','เวลาไทย','รอบ','A','B','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','ที่มาอันดับ','สนาม','กรรมการ','สถานะ','สกอร์','ราคา A','X','ราคา B','เจ้ามือ','ช่วงราคา','ประกาศ (ไทย)','เปลี่ยน (ไทย)','ตรวจราคา (ไทย)','ตรวจผล (ไทย)','ที่มา','รหัสการแข่งขัน','ลิงก์','ข้อมูล ณ เวลาไทย'],...view.map(r=>[sports[m.code][1],country(m),m.league,describe(m),m.season,basis[m.basis],r.date,matchBasis(r),r.dateBasis!=='source'&&r.start?time(r.start):'',r.round||'',r.a,r.b,r.rankA||'',r.rankB||'',r.rankSource||'',r.venue||'',r.referee||'',states[state(r)],r.score||'',r.prices?.[0]??'',r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1)??'',r.book||'',phase[r.phase]||'',stamp(r.at),stamp(r.tickAt),r.prices?stamp(r.checkedAt):'',stamp(r.matchCheckedAt),r.provider||'',r.id,matchLink(r)?location.origin+matchLink(r):r.source||'',stamp(built)])]
  }
 
- const find=r=>matches(r.league,country(r),sports[r.code][1],r.season,describe(r),r.kind,r.competition)
+ const find=r=>matches(r.league,country(r),sports[r.code][1],r.season,describe(r),r.kind,r.competition,r.ref)
  const unlinked=empty.filter(r=>inCountry(r)&&find(r)&&!division&&!year)
+ const divisionSeasons=new Map()
+ for(const m of sportRows){
+  if(!divisionSeasons.has(m.division))divisionSeasons.set(m.division,[])
+  divisionSeasons.get(m.division).push(m)
+ }
+ const linkedRows=linked.filter(r=>inCountry(r)&&!division&&!year&&
+  (find(r)||matches(r.division,r.note,methods[r.method],divisionSeasons.get(r.division)?.[0]?.league)))
  const visible=inScope.filter(r=>find(r)&&(!year||year===r.season))
  const tags={'':'ทุกฤดูกาล',known:'มีข้อมูลฤดูกาล',year:'ตามปีแข่งขัน',review:'รอตรวจผล'}
- if(!division&&!year)tags.empty='มีแต่ทะเบียน '+num(unlinked.length)
+ if(visible.some(r=>r.tableKind)||range==='table')tags.table='มีตาราง / สรุป'
+ if(!division&&!year){
+  if(linked.length||range==='linked')tags.linked='เชื่อมแล้ว '+num(linkedRows.length)
+  tags.empty='มีแต่ทะเบียน '+num(unlinked.length)
+ }
  $('range').innerHTML=filters(tags)
+ if(range==='linked'){
+  // Let the sport picker narrow the linked registry without losing the selected tab.
+  for(const a of $('sports').querySelectorAll('a[data-nav]')){
+   const url=new URL(a.href)
+   url.searchParams.set('range','linked')
+   a.href=url.href
+  }
+  const resolve=r=>{
+   const editions=divisionSeasons.get(r.division)||[]
+   const latest=editions.find(v=>v.tableKind)
+   return {r,editions,latest,dest:editions[0]}
+  }
+  const report=Object.entries(recovery).filter(([c])=>!code||c===code)
+  const sum=key=>num(report.reduce((n,[,r])=>n+(Number(r?.[key])||0),0))
+  const scope=code?sports[code][1]:'ทุกกีฬา'
+  $('q').placeholder='ชื่อลีก ชื่อเดิม หรือรหัสทะเบียน'
+  $('total').textContent='เชื่อมทะเบียนแล้ว '+num(linkedRows.length)+' ลีก / รายการ'
+  const summary=report.length&&!area&&!q?`<div class="sn-recovery"><div><small>ข้อมูลที่เพิ่ม · ${e(scope)}</small><strong>${sum('added')} นัด</strong></div><div><small>ราคาที่เพิ่ม</small><strong>${sum('quotes')} รายการ</strong></div></div>`:''
+  const note='<p class="sn-note">เลือกชื่อลีกเพื่อดูทุกฤดูกาล · ลีกที่ใช้ชื่ออื่นอาจมีผลอยู่ในคลังแล้ว จำนวนที่เพิ่มจึงเป็นศูนย์ได้</p>'
+  const display=paginate(linkedRows,25).map(resolve)
+  $('results').innerHTML=summary+note+(display.length?display.map(({r,editions,latest,dest})=>{
+   const different=dest&&dest.league!==r.league
+   return `<article class="period sn-linked"><div class="sn-league">${icon(r.code)}<div><b>${dest?select(entry(dest),e(r.league)):e(r.league)}</b>
+    <span>${e(title(r))} · ${e(r.ref)}</span>
+    <span>${e(methods[r.method]||'เชื่อมกับฤดูกาลแล้ว')}${different?' · '+e(dest.league):''}</span>
+    ${r.note?'<details><summary>หลักฐานการเชื่อมโยง</summary><small>'+e(r.note)+'</small></details>':''}</div></div>
+    <div class="sn-added"><b>เพิ่ม ${num(r.added)} นัด</b><span>เพิ่มราคา ${num(r.quotes)} รายการ</span></div>
+    <div class="sn-actions">${dest?select(entry(dest),num(editions.length)+' ฤดูกาล →'):''}${latest?select(tablePath(latest),(latest.tableKind==='summary'?'สรุป ':'ตาราง ')+e(label(latest))+' →'):''}</div></article>`
+  }).join(''):noData())
+  return linkedRows.length?()=>[['กีฬา','ประเทศ','ชื่อในทะเบียน','ประเภท','รหัสทะเบียน','วิธีเชื่อม','ชื่อในคลัง','ฤดูกาล','นัดที่เพิ่ม','ราคาที่เพิ่ม','หลักฐาน','ลิงก์ฤดูกาล','ลิงก์ตารางล่าสุด','ข้อมูล ณ เวลาไทย'],...linkedRows.map(r=>{
+   const {dest,editions,latest}=resolve(r)
+   return [sports[r.code][1],country(r),r.league,describe(r),r.ref,methods[r.method]||'',dest?.league||'',editions.length,r.added??0,r.quotes??0,r.note||'',dest?location.origin+path(entry(dest)):'',latest?location.origin+path(tablePath(latest)):'',stamp(built)]
+  })]:[]
+ }
  if(range==='empty'){
   $('total').textContent='พบชื่อในทะเบียน '+num(unlinked.length)+' ลีกที่ยังไม่มีนัดเชื่อมโยง · ไม่นับรวมในยอดแข่ง'
   $('results').innerHTML=unlinked.length?paginate(unlinked,25).map(r=>`<article class="period"><div><b>${e(r.league)}</b><span>${e(title(r))} · ${e(r.ref)}</span></div><small>รอข้อมูลฤดูกาล</small></article>`).join(''):noData()
   return unlinked.length?()=>[['กีฬา','ประเทศ','ลีก','ประเภท','รหัสทะเบียน','สถานะ'],...unlinked.map(r=>[sports[r.code][1],country(r),r.league,describe(r),r.ref,'รอข้อมูลฤดูกาล'])]:[]
  }
- const shown=visible.filter(r=>range==='known'?r.basis!=='year':range==='year'?r.basis==='year':range==='review'?r.pending||r.finished>r.scored:true)
+ const shown=visible.filter(r=>range==='table'?!!r.tableKind:range==='known'?r.basis!=='year':range==='year'?r.basis==='year':range==='review'?r.pending||r.finished>r.scored:true)
  const nLeagues=new Set(shown.map(r=>r.division)).size
  const sum=field=>num(shown.reduce((n,x)=>n+x[field],0))
  if(division)shown.sort((a,b)=>b.first.localeCompare(a.first))
@@ -130,14 +220,14 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
  const lines=list.map(r=>{
   const count=(k,i)=>`<td data-title="${headings[i]}">${num(r[k])}</td>`
   return `<tr><td><div class="sn-league">${icon(r.code)}<div>${directoryLink(r)}<small>${e(title(r))}</small></div></div></td>
-    <td>${link(r,e(label(r))+' →')}${badge(r)}</td>
+    <td>${link(r,e(label(r))+' →')}${badge(r)}${r.tableKind?'<div class="sn-to-table">'+tableLink(r)+'</div>':''}</td>
     <td><small>${date(r.first)} <br>ถึง ${date(r.last)}</small></td>
     <td data-title="นัด">${link(r,num(r.total))}</td>
     ${count('finished',4)}${count('upcoming',5)}${count('live',6)}${count('pending',7)}${count('cancelled',8)}
     <td data-title="ราคา A/B"><b>${num(r.priced)}</b><meter value="${r.priced}" max="${r.total}" aria-label="นัดที่มีราคา"></meter></td></tr>`
  }).join('')
- $('results').innerHTML=description+`<div class="sn-note">เลือกชื่อลีกเพื่อเทียบฤดูกาล หรือเลือกฤดูกาลเพื่อดูรายนัด · “ปีแข่งขัน” ใช้ปีของวันแข่งตามเวลาไทย เมื่อไม่พบฤดูกาลจากต้นทาง</div><div class="box sn-table"><table><thead><tr>${headings.map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${lines}</tbody></table></div><small>รวมเฉพาะนัดที่พบในคลัง ข้อมูลบางฤดูกาลอาจยังไม่ครบ · รอผลรวมรายการเลื่อนแข่ง</small>`
- return ()=>[['กีฬา','ประเทศ','ลีก / รายการ','ประเภท','ฤดูกาล / ปี','เกณฑ์','ตั้งแต่','ถึง','ทีม / ผู้แข่งขัน','นัด','จบแล้ว','ล่วงหน้า','สด','รอผล / เลื่อน','ยกเลิก','มีสกอร์จบ','มีราคา A/B','รายละเอียด','ข้อมูล ณ เวลาไทย'],...shown.map(r=>[sports[r.code][1],country(r),r.league,describe(r),r.season,basis[r.basis],r.first,r.last,r.teams,r.total,r.finished,r.upcoming,r.live,r.pending,r.cancelled,r.scored,r.priced,location.origin+path(open(r)),stamp(built)])]
+ $('results').innerHTML=description+`<div class="sn-note">เลือกชื่อลีกเพื่อเทียบฤดูกาล หรือเลือกฤดูกาลเพื่อดูรายนัด · “ปีแข่งขัน” ใช้ปีของวันแข่งเมื่อไม่พบชื่อฤดูกาล</div><div class="box sn-table"><table><thead><tr>${headings.map(v=>'<th scope="col">'+v+'</th>').join('')}</tr></thead><tbody>${lines}</tbody></table></div><small>รวมเฉพาะนัดที่พบในคลัง ข้อมูลบางฤดูกาลอาจยังไม่ครบ · รอผลรวมรายการเลื่อนแข่ง</small>`
+ return ()=>[['กีฬา','ประเทศ','ลีก / รายการ','ประเภท','ฤดูกาล / ปี','เกณฑ์','ตั้งแต่','ถึง','ทีม / ผู้แข่งขัน','นัด','จบแล้ว','ล่วงหน้า','สด','รอผล / เลื่อน','ยกเลิก','มีสกอร์จบ','มีราคา A/B','รายละเอียด','ประเภทตาราง','ตาราง','ข้อมูล ณ เวลาไทย'],...shown.map(r=>[sports[r.code][1],country(r),r.league,describe(r),r.season,basis[r.basis],r.first,r.last,r.teams,r.total,r.finished,r.upcoming,r.live,r.pending,r.cancelled,r.scored,r.priced,location.origin+path(open(r)),tableTypes[r.tableKind]||'',r.tableKind?location.origin+path(tablePath(r)):'',stamp(built)])]
 }
 window.rbYears={load,draw,clear,choose}
 })()

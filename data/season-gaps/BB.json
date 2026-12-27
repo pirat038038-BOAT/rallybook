@@ -1,0 +1,1108 @@
+{
+  "BB0006": {
+    "tv": [
+      [
+        "Canada",
+        "Canadian CEBL"
+      ]
+    ],
+    "note": "CEBL, Brampton Honey Badgers and Vancouver Bandits."
+  },
+  "BB0007": {
+    "division": "BB-XBB84E189B3A",
+    "tv": [
+      [
+        "Mexico",
+        "Mexican LNBP"
+      ]
+    ],
+    "note": "LNBP, Soles de Mexicali and Astros de Jalisco."
+  },
+  "BB0009": {
+    "tv": [
+      [
+        "Mexico",
+        "Mexican CIBACOPA"
+      ]
+    ],
+    "note": "CIBACOPA, Guasave and Obregón. Distinct from CIBAPAC."
+  },
+  "BB0010": {
+    "tv": [
+      [
+        "Puerto-rico",
+        "Puerto Rican BSN"
+      ]
+    ],
+    "note": "BSN, Aguada and Bayamón."
+  },
+  "BB0011": {
+    "division": "BB-XBB62511199B",
+    "tv": [],
+    "note": "BSNF, Carolina and Santurce women."
+  },
+  "BB0012": {
+    "tv": [
+      [
+        "Dominican-republic",
+        "Dominican Republic LNB Basketball"
+      ]
+    ],
+    "note": "Dominican LNB, Santiago and San Francisco."
+  },
+  "BB0018": {
+    "division": "BB-XBB9465EAA96",
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian NBB"
+      ]
+    ],
+    "note": "Brazilian NBB, Franca, Pinheiros and São José."
+  },
+  "BB0019": {
+    "tv": [
+      [
+        "Brazil",
+        "Brazilian LBF Women"
+      ]
+    ],
+    "note": "LBF women, Campinas and Sampaio Corrêa."
+  },
+  "BB0020": {
+    "division": "BB-XBBAE30DD223",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian LNB"
+      ]
+    ],
+    "note": "Argentine LNB, Quimsa and Gimnasia."
+  },
+  "BB0021": {
+    "division": "BB-XBBE00D5F091",
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Liga Femenina Basketball"
+      ]
+    ],
+    "note": "Liga Femenina, El Talar, Unión Florida and Ferro."
+  },
+  "BB0023": {
+    "tv": [
+      [
+        "Chile",
+        "Chilean LNB"
+      ]
+    ],
+    "note": "First tier with Leones de Quilpué and Puerto Varas. Excludes LNB 2."
+  },
+  "BB0024": {
+    "division": "BB-XBB540863B84",
+    "tv": [],
+    "note": "Chilean women, Leones Quilpué and Boston College."
+  },
+  "BB0025": {
+    "division": "BB-XBBCE2474550",
+    "tv": [
+      [
+        "Uruguay",
+        "Uruguayan Liga Basketball"
+      ]
+    ],
+    "note": "LUB, Aguada, Peñarol and Defensor Sporting."
+  },
+  "BB0027": {
+    "division": "BB-XBB53BD0F9E3",
+    "tv": [
+      [
+        "Colombia",
+        "Colombian LBP Basketball"
+      ]
+    ],
+    "note": "Colombian professional league, Paisas and Toros del Valle."
+  },
+  "BB0029": {
+    "tv": [
+      [
+        "Venezuela",
+        "Venezuelan Superliga Basketball"
+      ]
+    ],
+    "note": "SPB, Guaiqueríes and Marinos."
+  },
+  "BB0033": {
+    "tv": [
+      [
+        "Paraguay",
+        "Paraguayan LNB Basketball"
+      ]
+    ],
+    "note": "Paraguay LNB, San José and Olimpia Kings."
+  },
+  "BB0038": {
+    "division": "BB-XBB4B88C8586",
+    "tv": [
+      [
+        "Spain",
+        "Spanish Liga Femenina Basketball"
+      ]
+    ],
+    "note": "LF Endesa, Valencia, Zaragoza and Estudiantes women."
+  },
+  "BB0040": {
+    "division": "BB-XBB175A50F6D",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Basketball League Women"
+      ]
+    ],
+    "note": "KBSL, Fenerbahçe and CBK Mersin. Excludes TKBL."
+  },
+  "BB0042": {
+    "division": "BB-XBBC5D8C7C9F",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A1 Basketball Women"
+      ]
+    ],
+    "note": "A1 women, Venezia and Schio."
+  },
+  "BB0043": {
+    "division": "BB-DBBD4F2F13A5",
+    "tv": [
+      [
+        "France",
+        "French LNB"
+      ]
+    ],
+    "note": "French Pro A, Paris Basketball, ASVEL and Cholet."
+  },
+  "BB0044": {
+    "division": "BB-XBBD50305A38",
+    "tv": [
+      [
+        "France",
+        "French LFB"
+      ]
+    ],
+    "note": "LFB, Landes, Bourges and Toulouse women."
+  },
+  "BB0046": {
+    "division": "BB-XBB6B2068D94",
+    "tv": [
+      [
+        "Germany",
+        "German DBBL"
+      ]
+    ],
+    "note": "DBBL top tier, Keltern and Hannover."
+  },
+  "BB0048": {
+    "division": "BB-XBB7CCBD35BA",
+    "tv": [
+      [
+        "Greece",
+        "Greek WBL1 Women"
+      ]
+    ],
+    "note": "Greek A1 women, Proteas Voulas and Amyntas."
+  },
+  "BB0052": {
+    "division": "BB-XBBC457672E0",
+    "tv": [],
+    "note": "Lithuanian women, Alytaus Dzūkija and Kibirkštis. Mixed Baltic feed excluded."
+  },
+  "BB0054": {
+    "division": "BB-XBB6CF2FEA3E",
+    "tv": [
+      [
+        "Israel",
+        "Israeli WBL Women"
+      ]
+    ],
+    "note": "Israeli women’s top division including Elitzur Ramla."
+  },
+  "BB0055": {
+    "division": "BB-XBBD1F1A0AEB",
+    "tv": [
+      [
+        "Poland",
+        "Polish Basket Liga"
+      ]
+    ],
+    "note": "PLK, Legia Warsaw, Dziki and Śląsk."
+  },
+  "BB0056": {
+    "division": "BB-XBB1A6096F06",
+    "tv": [
+      [
+        "Poland",
+        "Polish Basket Liga Women"
+      ]
+    ],
+    "note": "Basket Liga Kobiet, Gorzów and AZS Lublin."
+  },
+  "BB0057": {
+    "division": "BB-XBBC4EEDE3E0",
+    "tv": [
+      [
+        "Serbia",
+        "Serbian First League Basketball"
+      ]
+    ],
+    "note": "Serbian KLS regular league, Hercegovac, Zlatibor and Tamiš."
+  },
+  "BB0058": {
+    "division": "BB-XBB7DEC65591",
+    "tv": [
+      [
+        "Serbia",
+        "Serbian 1 ZLS Basketball Women"
+      ]
+    ],
+    "note": "First ŽLS, Partizan and Kraljevo women."
+  },
+  "BB0059": {
+    "division": "BB-XBB7839D8215",
+    "tv": [
+      [
+        "Czech-republic",
+        "Czech NBL"
+      ]
+    ],
+    "note": "Czech NBL, Prague and Písek. Separate from 1 Liga."
+  },
+  "BB0060": {
+    "division": "BB-XBBF364F457A",
+    "tv": [
+      [
+        "Czech-republic",
+        "Czech ZBL Women"
+      ]
+    ],
+    "note": "Czech ŽBL, KP Brno and Žabiny."
+  },
+  "BB0061": {
+    "division": "BB-XBB5C912C3D0",
+    "tv": [
+      [
+        "Hungary",
+        "Hungarian NB I Basketball"
+      ]
+    ],
+    "note": "NB I/A, Szolnoki Olaj and Debrecen."
+  },
+  "BB0062": {
+    "division": "BB-XBBDBFB8036F",
+    "tv": [
+      [
+        "Hungary",
+        "Hungarian NB I Basketball Women"
+      ]
+    ],
+    "note": "NB I/A women, BEAC, Pécs and Győr."
+  },
+  "BB0063": {
+    "division": "BB-XBB5C6BB42EE",
+    "tv": [
+      [
+        "Europe",
+        "BNXT League"
+      ]
+    ],
+    "note": "BNXT cross-border clubs Mechelen, Antwerp, Leiden and Donar."
+  },
+  "BB0064": {
+    "division": "BB-XBB3EEDCF770",
+    "tv": [
+      [
+        "Belgium",
+        "Belgian Top Division Basketball Women"
+      ]
+    ],
+    "note": "Belgian women’s top division, Donza and Braine."
+  },
+  "BB0065": {
+    "division": "BB-XBB313A9E602",
+    "tv": [
+      [
+        "Netherlands",
+        "Dutch WBL Basketball"
+      ]
+    ],
+    "note": "Dutch WBL, Den Helder and Binnenland."
+  },
+  "BB0067": {
+    "division": "BB-XBBD1222F6B1",
+    "tv": [
+      [
+        "United-kingdom",
+        "British SLB Women"
+      ]
+    ],
+    "note": "British women’s league, Sheffield Hatters and Leicester Riders."
+  },
+  "BB0070": {
+    "division": "BB-XBB8E0981B3A",
+    "tv": [
+      [
+        "Croatia",
+        "Croatian Premijer Liga Basketball"
+      ]
+    ],
+    "note": "Croatian men’s Premijer, Dubrava, Zadar and Split."
+  },
+  "BB0071": {
+    "division": "BB-XBB2782EC8F9",
+    "tv": [
+      [
+        "Croatia",
+        "Croatian Premijer Liga Basketball Women"
+      ]
+    ],
+    "note": "Croatian women’s Premijer, Trešnjevka and Plamen Požega."
+  },
+  "BB0072": {
+    "division": "BB-XBB139114F9C",
+    "tv": [
+      [
+        "Slovenia",
+        "Slovenian Liga Basketball"
+      ]
+    ],
+    "note": "Slovenian 1. SKL, Zlatorog Laško and Krka."
+  },
+  "BB0073": {
+    "division": "BB-XBBF06D044BA",
+    "tv": [
+      [
+        "Slovenia",
+        "Slovenian Liga Basketball Women"
+      ]
+    ],
+    "note": "Slovenian women’s top division, Celje and Maribor."
+  },
+  "BB0074": {
+    "division": "BB-XBB21F58D261",
+    "tv": [
+      [
+        "Slovakia",
+        "Slovak Extraliga Basketball"
+      ]
+    ],
+    "note": "Slovak Extraliga, Prievidza and Komárno."
+  },
+  "BB0077": {
+    "division": "BB-XBBD415B0687",
+    "tv": [
+      [
+        "Finland",
+        "Finnish Korisliiga Women"
+      ]
+    ],
+    "note": "Finnish women’s Korisliiga, Torpan Pojat and Vimpeli."
+  },
+  "BB0078": {
+    "division": "BB-XBB8C2A6F362",
+    "tv": [
+      [
+        "Sweden",
+        "Swedish Basketligan"
+      ]
+    ],
+    "note": "Swedish SBL, Borås and Luleå."
+  },
+  "BB0079": {
+    "division": "BB-XBB577513934",
+    "tv": [
+      [
+        "Sweden",
+        "Swedish Basketligan Women"
+      ]
+    ],
+    "note": "SBL Dam, Luleå and Norrköping women."
+  },
+  "BB0080": {
+    "division": "BB-XBB88E280098",
+    "tv": [
+      [
+        "Denmark",
+        "Danish Basketligaen"
+      ]
+    ],
+    "note": "Basketligaen, Svendborg Rabbits and Bakken Bears."
+  },
+  "BB0081": {
+    "division": "BB-XBB3744FD52E",
+    "tv": [
+      [
+        "Denmark",
+        "Danish Basketligaen Women"
+      ]
+    ],
+    "note": "Danish top women, BMS Herlev and Hørsholm."
+  },
+  "BB0084": {
+    "division": "BB-XBB8C6A65D07",
+    "tv": [
+      [
+        "Iceland",
+        "Icelandic Premier League Basketball"
+      ]
+    ],
+    "note": "Icelandic men’s top tier, Njarðvík and Grindavík."
+  },
+  "BB0085": {
+    "division": "BB-XBBD1C5079AC",
+    "tv": [
+      [
+        "Iceland",
+        "Icelandic Premier League Basketball Women"
+      ]
+    ],
+    "note": "Icelandic women’s top tier, Haukar and Njarðvík."
+  },
+  "BB0086": {
+    "division": "BB-XBB417B894A4",
+    "tv": [
+      [
+        "Portugal",
+        "Portuguese LPB"
+      ]
+    ],
+    "note": "LPB, Oliveirense, Braga, Porto and Benfica."
+  },
+  "BB0087": {
+    "division": "BB-XBBA516076EC",
+    "tv": [
+      [
+        "Portugal",
+        "Portuguese LFB"
+      ]
+    ],
+    "note": "LFB, GDESSA Barreiro and Quinta dos Lombos."
+  },
+  "BB0088": {
+    "division": "BB-XBB297C39E12",
+    "tv": [
+      [
+        "Switzerland",
+        "Swiss SB League Basketball"
+      ]
+    ],
+    "note": "Swiss SB League, Starwings and Lugano."
+  },
+  "BB0089": {
+    "division": "BB-XBB2A745F94E",
+    "tv": [
+      [
+        "Switzerland",
+        "Swiss SB League Basketball Women"
+      ]
+    ],
+    "note": "Swiss women’s SB League, Hélios and Nyon."
+  },
+  "BB0090": {
+    "division": "BB-XBBC9DFC68B1",
+    "tv": [
+      [
+        "Austria",
+        "Austrian Superliga Basketball"
+      ]
+    ],
+    "note": "Austrian Superliga, Graz and Wels."
+  },
+  "BB0092": {
+    "division": "BB-XBB10575848F",
+    "tv": [
+      [
+        "Europe",
+        "Estonian–Latvian Basketball League"
+      ]
+    ],
+    "note": "Joint Estonian–Latvian league, Tartu, Kalev and VEF Riga."
+  },
+  "BB0105": {
+    "division": "BB-XBB66EB000F3",
+    "tv": [
+      [
+        "North-macedonia",
+        "North Macedonian Super League Basketball"
+      ]
+    ],
+    "note": "North Macedonian first tier, TFT Skopje and Kumanovo."
+  },
+  "BB0106": {
+    "division": "BB-XBBF7490AA0B",
+    "tv": [
+      [
+        "North-macedonia",
+        "North Macedonian Prva Liga Basketball Women"
+      ]
+    ],
+    "note": "North Macedonian women, Vardar and Kriva Palanka."
+  },
+  "BB0107": {
+    "division": "BB-XBB83808C4ED",
+    "tv": [
+      [
+        "Montenegro",
+        "Montenegrin Prva A Liga Basketball"
+      ]
+    ],
+    "note": "Montenegrin Prva A, Sutjeska and Dečić."
+  },
+  "BB0111": {
+    "division": "BB-XBB7C0BF4CB7",
+    "tv": [
+      [
+        "China",
+        "CBA"
+      ]
+    ],
+    "note": "CBA teams Shanghai Sharks and Zhejiang Lions. Club Cup excluded."
+  },
+  "BB0112": {
+    "division": "BB-XBB16AFF5D13",
+    "tv": [
+      [
+        "China",
+        "WCBA"
+      ]
+    ],
+    "note": "WCBA, Sichuan, Shanxi and Xinjiang women."
+  },
+  "BB0113": {
+    "division": "BB-DBB35C1C0C7D",
+    "tv": [],
+    "note": "Chinese NBL, Changsha and Guizhou. Distinct from CBA."
+  },
+  "BB0115": {
+    "division": "BB-XBB0C9B89DA6",
+    "tv": [],
+    "note": "Only W Premier teams in alias, including Denso and Toyota. Excluded mixed TV promotion games."
+  },
+  "BB0121": {
+    "division": "BB-XBBCCF6E98F6",
+    "tv": [
+      [
+        "Taiwan",
+        "Taiwan TPBL"
+      ]
+    ],
+    "note": "TPBL, CTBC DEA and New Taipei Kings."
+  },
+  "BB0122": {
+    "tv": [
+      [
+        "Taiwan",
+        "Taiwan WSBL Women"
+      ]
+    ],
+    "note": "WSBL, Cathay Life, Chunghua Telecom and Taipower."
+  },
+  "BB0123": {
+    "division": "BB-XBB6A07438C2",
+    "tv": [
+      [
+        "Taiwan",
+        "Taiwan P League Basketball"
+      ]
+    ],
+    "note": "P. LEAGUE+, Fubon Braves and Tainan GhostHawks."
+  },
+  "BB0124": {
+    "tv": [
+      [
+        "Taiwan",
+        "Taiwan SBL"
+      ]
+    ],
+    "note": "Taiwan SBL, Bank of Taiwan and Yulon."
+  },
+  "BB0125": {
+    "tv": [
+      [
+        "Philippines",
+        "Philippines - Commissioners Cup"
+      ],
+      [
+        "Philippines",
+        "Philippines - Governors Cup"
+      ],
+      [
+        "Philippines",
+        "Philippines Cup"
+      ]
+    ],
+    "note": "PBA conferences with TNT, San Miguel and Ginebra. Excludes MPBL."
+  },
+  "BB0128": {
+    "tv": [
+      [
+        "Indonesia",
+        "Indonesian IBL"
+      ]
+    ],
+    "note": "IBL, Pelita Jaya and Dewa United."
+  },
+  "BB0132": {
+    "tv": [
+      [
+        "Vietnam",
+        "Vietnamese VBA"
+      ]
+    ],
+    "note": "VBA, Hanoi Buffaloes and Saigon Heat."
+  },
+  "BB0136": {
+    "tv": [
+      [
+        "Singapore",
+        "Singapore NBL"
+      ]
+    ],
+    "note": "Singapore NBL, Eng Tat Hornets and Tagawa."
+  },
+  "BB0138": {
+    "division": "BB-XBBFBE1AB5ED",
+    "tv": [
+      [
+        "Hong-kong",
+        "Hong Kong A1 Basketball"
+      ]
+    ],
+    "note": "Hong Kong A1, Eastern and Winling."
+  },
+  "BB0144": {
+    "division": "BB-XBBD2E93328B",
+    "tv": [
+      [
+        "Lebanon",
+        "Lebanese Division 1 Basketball"
+      ]
+    ],
+    "note": "Lebanese first division, Al Riyadi and Sagesse."
+  },
+  "BB0146": {
+    "division": "BB-XBB768A02709",
+    "tv": [
+      [
+        "Iran",
+        "Iran Super League Basketball"
+      ]
+    ],
+    "note": "Iranian top league, Shahrdari Gorgan and Naft Abadan."
+  },
+  "BB0148": {
+    "division": "BB-XBB9BBB95D62",
+    "tv": [
+      [
+        "Saudi-arabia",
+        "Saudi Premier League Basketball"
+      ]
+    ],
+    "note": "Saudi top league, Ohud Medina and Al-Salam."
+  },
+  "BB0150": {
+    "division": "BB-XBBBD1D18F0A",
+    "tv": [
+      [
+        "Qatar",
+        "Qatar Basketball League"
+      ]
+    ],
+    "note": "QBL, Al-Rayyan and Al-Ahli Doha."
+  },
+  "BB0158": {
+    "tv": [
+      [
+        "Jordan",
+        "Jordan Premier League Basketball"
+      ]
+    ],
+    "note": "Jordan Premier League, Amman United and Al Faisaly."
+  },
+  "BB0164": {
+    "division": "BB-XBB12CB99D80",
+    "tv": [
+      [
+        "Kazakhstan",
+        "Kazakh National League Basketball"
+      ]
+    ],
+    "note": "Kazakh National League, Astana and Tobol. Higher League excluded."
+  },
+  "BB0165": {
+    "division": "BB-XBB4FB3E826E",
+    "tv": [
+      [
+        "Kazakhstan",
+        "Kazakh National League Basketball Women"
+      ]
+    ],
+    "note": "Kazakh women’s National League, Astana Tigers and Ertis."
+  },
+  "BB0168": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 North"
+      ]
+    ],
+    "note": "Australian NBL1 North including Sunshine Coast Phoenix and Northside Wizards."
+  },
+  "BB0169": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 North Women"
+      ]
+    ],
+    "note": "Australian NBL1 North Women including Sunshine Coast Phoenix and Northside Wizards."
+  },
+  "BB0170": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 South"
+      ]
+    ],
+    "note": "Australian NBL1 South including Hobart Chargers and Nunawading Spectres."
+  },
+  "BB0171": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 South Women"
+      ]
+    ],
+    "note": "Australian NBL1 South Women including Hobart Chargers and Nunawading Spectres."
+  },
+  "BB0172": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 East"
+      ]
+    ],
+    "note": "Australian NBL1 East including Manly Warringah Sea Eagles and Canberra Gunners."
+  },
+  "BB0173": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 East Women"
+      ]
+    ],
+    "note": "Australian NBL1 East Women including Manly Warringah Sea Eagles and Canberra Nationals."
+  },
+  "BB0174": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 West"
+      ]
+    ],
+    "note": "Australian NBL1 West including Warwick Senators and Perry Lakes Hawks."
+  },
+  "BB0175": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 West Women"
+      ]
+    ],
+    "note": "Australian NBL1 West Women including Warwick Senators and Perry Lakes Hawks."
+  },
+  "BB0176": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 Central"
+      ]
+    ],
+    "note": "Australian NBL1 Central including Sturt Sabres and South Adelaide Panthers."
+  },
+  "BB0177": {
+    "tv": [
+      [
+        "Australia",
+        "Australian NBL1 Central Women"
+      ]
+    ],
+    "note": "Australian NBL1 Central Women including Norwood Flames and Woodville Warriors."
+  },
+  "BB0182": {
+    "tv": [
+      [
+        "New-zealand",
+        "New Zealand NBL"
+      ]
+    ],
+    "note": "NZ NBL, Wellington Saints and Otago Nuggets."
+  },
+  "BB0183": {
+    "division": "BB-XBBEB7ED496C",
+    "tv": [
+      [
+        "New-zealand",
+        "New Zealand Tauihi Basketball Women"
+      ]
+    ],
+    "note": "Tauihi women, Hoiho and Tokomanawa Queens."
+  },
+  "BB0192": {
+    "division": "BB-XBBB7339CC07",
+    "tv": [],
+    "note": "Tunisia top division, Hammam Sousse and US Monastir."
+  },
+  "BB0194": {
+    "division": "BB-XBBBFF0AB777",
+    "tv": [],
+    "note": "Morocco D1 men, Wydad and Maghreb Fès."
+  },
+  "BB0195": {
+    "division": "BB-XBB3EBC6ABCE",
+    "tv": [],
+    "note": "Morocco D1 women, FUS Rabat and COD Meknès."
+  },
+  "BB0216": {
+    "division": "BB-XBB135BF8421",
+    "tv": [],
+    "note": "Ivorian men’s top flight N1, SOA and JCA."
+  },
+  "BB0221": {
+    "division": "BB-XBB24340E070",
+    "tv": [],
+    "note": "Spanish LF2, Real Canoe and Pozuelo."
+  },
+  "BB0224": {
+    "division": "BB-XBB26EE5E47D",
+    "tv": [
+      [
+        "Italy",
+        "Italian Serie A2 Basketball Women Group A"
+      ],
+      [
+        "Italy",
+        "Italian Serie A2 Basketball Women Group B"
+      ]
+    ],
+    "note": "Serie A2 women, both official geographical groups including Milano and Ragusa."
+  },
+  "BB0225": {
+    "division": "BB-XBBAC20A9CEC",
+    "tv": [
+      [
+        "France",
+        "French Elite 2"
+      ]
+    ],
+    "note": "Former Pro B, now Élite 2, Denain and Rouen."
+  },
+  "BB0226": {
+    "division": "BB-XBB770692D6C",
+    "tv": [],
+    "note": "NM1, Tours, Andrézieux and Tarbes Lourdes."
+  },
+  "BB0227": {
+    "division": "BB-XBBF0C9E34F2",
+    "tv": [
+      [
+        "France",
+        "French Ligue 2 Basketball Women"
+      ]
+    ],
+    "note": "French women’s second division, Feytiat and Montbrison."
+  },
+  "BB0232": {
+    "division": "BB-XBBAC10AE9DC",
+    "tv": [
+      [
+        "Turkey",
+        "Turkish TB2L"
+      ]
+    ],
+    "note": "TB2L, Kütahya and Akhisar. Separate from TBL."
+  },
+  "BB0236": {
+    "division": "BB-XBB177BA26CE",
+    "tv": [
+      [
+        "Poland",
+        "Polish 1 Liga Basketball"
+      ]
+    ],
+    "note": "Polish I Liga men, WKK Wrocław and Leszno."
+  },
+  "BB0237": {
+    "division": "BB-XBB856C2BB89",
+    "tv": [],
+    "note": "Polish I Liga women, ROW Rybnik and SMS Łomianki."
+  },
+  "BB0245": {
+    "division": "BB-XBB8D20AEB57",
+    "tv": [
+      [
+        "Europe",
+        "Adriatic League 2"
+      ]
+    ],
+    "note": "ABA second tier, TFT Skopje and Podgorica."
+  },
+  "BB0246": {
+    "division": "BB-XBBA48973D8B",
+    "tv": [
+      [
+        "Europe",
+        "ENBL"
+      ]
+    ],
+    "note": "ENBL, Bristol Flyers and Kapfenberg Bulls."
+  },
+  "BB0247": {
+    "tv": [
+      [
+        "Europe",
+        "Euroleague Women"
+      ]
+    ],
+    "note": "EuroLeague Women, Zaragoza, Galatasaray and Landes."
+  },
+  "BB0249": {
+    "division": "BB-XBB727CA48D1",
+    "tv": [
+      [
+        "Europe",
+        "WABA League"
+      ]
+    ],
+    "note": "Women’s Adriatic league, Budućnost and Rilski Sportist."
+  },
+  "BB0251": {
+    "division": "BB-XBB91D33183A",
+    "tv": [
+      [
+        "World",
+        "Champions League Americas Basketball"
+      ]
+    ],
+    "note": "BCL Americas, Quimsa, Aguada and Franca."
+  },
+  "BB0252": {
+    "division": "BB-XBB76C5279C8",
+    "tv": [
+      [
+        "South-america",
+        "Basketball South American League"
+      ]
+    ],
+    "note": "Liga Sudamericana, Boca, Flamengo and Brasília."
+  },
+  "BB0253": {
+    "tv": [
+      [
+        "World",
+        "WBLA Women"
+      ]
+    ],
+    "note": "Americas women, SESI São Paulo, Ferro and Defensor."
+  },
+  "BB0255": {
+    "tv": [
+      [
+        "Asia",
+        "Asia Champions League Basketball"
+      ]
+    ],
+    "note": "BCL Asia-East only, March–May field including Dewa, Taoyuan and South China."
+  },
+  "BB0256": {
+    "division": "BB-XBB6FE8954BF",
+    "tv": [
+      [
+        "Asia",
+        "EASL Basketball"
+      ]
+    ],
+    "note": "EASL clubs Hong Kong Eastern, Fubon and Alvark."
+  },
+  "BB0257": {
+    "tv": [
+      [
+        "Asia",
+        "WASL Basketball"
+      ]
+    ],
+    "note": "WASL, Al Kuwait, Sagesse and Al Riyadi."
+  },
+  "BB0258": {
+    "tv": [
+      [
+        "Asia",
+        "WBL Asia Women"
+      ]
+    ],
+    "note": "Women’s Basketball League Asia, Denso Iris and KB Stars."
+  },
+  "BB0259": {
+    "tv": [
+      [
+        "Africa",
+        "Basketball Africa League"
+      ]
+    ],
+    "note": "BAL main competition, Al Ahly, Petro de Luanda and RSSB Tigers."
+  },
+  "BB0261": {
+    "tv": [
+      [
+        "World",
+        "Basketball Intercontinental Cup"
+      ]
+    ],
+    "note": "Intercontinental Cup clubs, including Rytas and NBA G League United."
+  },
+  "BB0262": {
+    "division": "BB-XBB7B21D8769",
+    "tv": [],
+    "note": "2023 World Cup quarter-final, Germany 81–79 Latvia."
+  },
+  "BB0266": {
+    "tv": [
+      [
+        "World",
+        "World Championship Basketball"
+      ]
+    ],
+    "note": "Men’s World Cup qualifying windows in 2026. No men’s World Cup finals that year."
+  },
+  "BB0270": {
+    "division": "BB-XBB31470D219",
+    "tv": [],
+    "note": "EuroBasket finals in 2017 and 2022 including Spain–Montenegro and Finland–Slovenia."
+  },
+  "BB0280": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Games Basketball"
+      ]
+    ],
+    "note": "Asian Games national teams, Japan, Iran and China. Excludes 3x3."
+  },
+  "BB0281": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Games Basketball Women"
+      ]
+    ],
+    "note": "Asian Games women, Japan, Korea and China. Excludes 3x3."
+  }
+}

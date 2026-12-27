@@ -4,14 +4,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>โปรแกรมและราคาทุกกีฬา · Rallybook</title>
 <meta name="theme-color" content="#103339">
-<link rel="icon" href="/center/mark.svg"><link rel="stylesheet" href="/center/program.css?v=3401">
-<script defer src="/api/data/center/files.js?v=3212"></script><script defer src="/api/data/center/season-archive.js?v=3401"></script><script defer src="/api/data/center/program.js?v=3401"></script>
+<link rel="icon" href="/center/mark.svg"><link rel="stylesheet" href="/center/program.css?v=3502">
+<script defer src="/api/data/center/files.js?v=3212"></script><script defer src="/api/data/center/season-archive.js?v=3502"></script><script defer src="/api/data/center/program.js?v=3503"></script>
 </head>
 <body>
 <header><div class="frame">
 <a class="brand" href="/sports-home.html#home-dashboard"><img src="/center/mark.svg" alt="" width="30" height="30">Rallybook</a>
 <a class="back" href="/sports-home.html#home-dashboard">หน้าแรกกีฬา</a>
-<span class="spacer"></span><button id="update">↻ รีเฟรช</button><button id="share">แชร์ลิงก์</button>
+<span class="spacer"></span><button id="update" title="โหลดดัชนีและข้อมูลล่าสุดอีกครั้ง">↻ รีเฟรช</button><button id="share">แชร์ลิงก์</button>
 </div></header>
 <div class="layout frame">
 <aside><div class="rail-head"><b>เลือกกีฬา</b><small id="railInfo">19 กีฬา</small></div><nav id="sports" aria-label="เลือกกีฬา"></nav></aside>
@@ -30,12 +30,14 @@
 <button id="clear">ล้างตัวกรอง</button>
 </div>
 <div id="strip"></div>
-<div class="bar"><div id="range"></div><span class="spacer"></span><button id="csv" disabled>CSV</button><button id="xlsx" disabled>Excel</button></div>
+<div class="bar"><div id="range" role="navigation" aria-label="เลือกประเภทข้อมูล"></div><span class="spacer"></span><button id="csv" title="ดาวน์โหลดทุกแถวตามตัวกรองเป็น CSV" disabled>CSV</button><button id="xlsx" title="ดาวน์โหลดทุกแถวตามตัวกรองเป็น Excel" disabled>Excel</button></div>
 <div id="notice" role="status"></div><div id="total" aria-live="polite"></div>
 <div id="results" aria-busy="true"><div class="empty">กำลังโหลดข้อมูลการแข่งขัน…</div></div>
 <div id="pages"></div>
 <footer>ตรวจการเปลี่ยนแปลงอัตโนมัติทุก 2 นาทีเมื่อเปิดหน้านี้ · ข้อมูลต้นทางอาจอัปเดตช้ากว่าเวลาจริง<br>
 A และ B เรียงตามรายชื่อคู่แข่งขัน · X คือเสมอในตลาด 1X2 · เวลาเก็บข้อมูลแยกจากเวลาออกราคา<br>
+วันที่ที่ไม่มีเวลาเริ่มอาจเป็นวันที่ท้องถิ่นตามต้นทาง · แสดงเวลาออกราคาเฉพาะที่ต้นทางระบุ<br>
+ผลการแข่งขันฟุตบอลและราคาย้อนหลังบางส่วนจาก <a href="https://www.football-data.co.uk/">Football-Data.co.uk</a><br>
 ข้อมูลคริกเก็ตบางส่วนดัดแปลงจาก <a href="https://cricsheet.org/">Cricsheet</a> · <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a><br>
 ผลและราคาปิดรวมบางส่วนจาก <a href="https://tvevents.org/sports-api.php">TVEvents.org / Live2Sport LLC</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · คัดกรองและจัดรูปแบบใหม่</footer>
 </main>

@@ -20,7 +20,7 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
+const reset={block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
@@ -57,7 +57,7 @@ function fixture(r){
  const score=['live','completed'].includes(s)&&r.score?r.score:r.winner?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ'})[r.winner]:'VS'
  const teams=`<b class="${r.winner==='a'?'win':''}"><i>A</i> ${escape(participant(r.a))}</b><strong>${escape(score)}<small>${states[s]}</small></strong><b class="${r.winner==='b'?'win':''}"><i>B</i> ${escape(participant(r.b))}</b>`
  const pair=r.url?`<a class="versus" href="${escape(r.url)}">${teams}</a>`:`<div class="versus">${teams}</div>`
- return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':'ยังไม่ระบุเวลา'}</small>${!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div></article>`
+ return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div></article>`
 }
 function groups(rows){
  const map=new Map()
@@ -137,6 +137,10 @@ function render(p,hub,code){
   const t=now+(hub==='results'?i-6:i)*86400000,d=iso(t)
   return select({day:d,range:null},d===today?'วันนี้ · '+dayFmt.format(t):dayFmt.format(t),d===day)
  }).join(''):''
+ if(isOdds&&code&&index.sports[code].blocks){
+  $('strip').innerHTML=index.sports[code].blocks.map(b=>select({block:String(b.first),day:null,range:range==='next'?null:range},
+    b.first+'–'+b.last+'<b>'+num(b.total)+' นัด</b>',b.file===archive.file)).join('')
+ }
  const output=$('results')
  $('pages').innerHTML=''
  if(catalog){
@@ -222,7 +226,12 @@ async function refresh(force=false,scroll=false){
    if(force||index?.built!==frame.built){schedule=null;archive=null}
    index=null
   }else{
-  const [idx,body]=await Promise.all([!force&&index||data('index',suffix),prices?(!force&&archive?.code===code?archive:data(code,suffix)):hub!=='odds'?(!force&&schedule||data('schedule',suffix)):null])
+  const idx=!force&&index||await data('index',suffix)
+  if(id!==generation)return
+  const blocks=prices&&idx.sports[code].blocks
+  const year=Number(p.get('day')?.slice(0,4)||p.get('block'))
+  const file=(blocks&&p.get('range')!=='next'&&blocks.find(b=>year>=b.first&&year<=b.last)?.file)||code
+  const body=prices?(!force&&archive?.file===file?archive:{...await data(file,suffix),file}):hub!=='odds'?(!force&&schedule||await data('schedule',suffix)):null
   if(id!==generation)return
   if(force||idx.built!==index?.built){schedule=null;archive=null}
   index=idx

@@ -162,6 +162,7 @@ def refresh(read_committed):
     with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
+        historical=pool.submit(runpy.run_path(str(ROOT/'scripts/season-free.py'))['refresh'],read_committed)
         calendar=pool.submit(runpy.run_path(str(ROOT/'scripts/refresh-racket-calendar.py'))['refresh'],read_committed)
         supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None
@@ -177,6 +178,8 @@ def refresh(read_committed):
             try:assets.update(espn.result())
             except Exception as error:
                 print('::warning::Retained international ESPN archives',type(error).__name__)
+        try:assets.update(historical.result())
+        except Exception as exc:print('::warning::Keeping previous historical data',type(exc).__name__)
         try:assets.update(calendar.result())
         except Exception as exc:print('::warning::Retaining tournament calendars',type(exc).__name__)
         try:assets.update(supplements.result())

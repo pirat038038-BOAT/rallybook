@@ -1,0 +1,32 @@
+[
+  {
+    "division": "AF-AF7482BED6D",
+    "tv": [
+      [
+        "Usa",
+        "NCAA College Football"
+      ]
+    ],
+    "note": "2026 TVEvents NCAA board. 824 of 828 dates and pairs match NCAA FBS after school-name normalization. No FCS-only pair matched. USA · NCAA FBS: Texas Tech Red Raiders v Oregon Ducks (2026-01-02, Bangkok) in both archives."
+  },
+  {
+    "division": "AF-AFNFL",
+    "tv": [
+      [
+        "Usa",
+        "NFL"
+      ]
+    ],
+    "note": "USA · NFL: New York Giants v Dallas Cowboys (2026-01-05, Bangkok) in both archives."
+  },
+  {
+    "division": "AF-AFD0514887D",
+    "tv": [
+      [
+        "Usa",
+        "UFL"
+      ]
+    ],
+    "note": "USA · UFL: Dallas Renegades v Orlando Storm (2026-05-16, Bangkok) in both archives."
+  }
+]

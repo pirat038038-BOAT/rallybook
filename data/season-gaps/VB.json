@@ -1,0 +1,1069 @@
+{
+  "VB0009": {
+    "tv": [
+      [
+        "Poland",
+        "Polish I Liga Volleyball"
+      ]
+    ],
+    "note": "Poland men's I Liga, TAURON sponsor name. Toruń and Radom in the second tier.",
+    "division": "VB-XVB607DFAC86"
+  },
+  "VB0010": {
+    "tv": [
+      [
+        "Poland",
+        "Polish I Liga Volleyball Women"
+      ]
+    ],
+    "note": "Poland women's I Liga, with Gedania Gdańsk and Imielin. Separate from TAURON Liga.",
+    "division": "VB-XVBD11EEEEC7"
+  },
+  "VB0019": {
+    "tv": [
+      [
+        "France",
+        "French Ligue A Volleyball"
+      ]
+    ],
+    "note": "Marmara SpikeLigue is France's men's Ligue A. Cannes, Chaumont and Montpellier.",
+    "division": "VB-XVB323ED7AD9"
+  },
+  "VB0020": {
+    "tv": [
+      [
+        "France",
+        "French Ligue A Volleyball Women"
+      ]
+    ],
+    "note": "Saforelle Power 6 is France's women's Ligue A. Béziers and Chamalières.",
+    "division": "VB-XVBF7C03559D"
+  },
+  "VB0025": {
+    "tv": [
+      [
+        "Germany",
+        "German 2 Bundesliga North Volleyball"
+      ],
+      [
+        "Germany",
+        "German 2 Bundesliga South Volleyball"
+      ],
+      [
+        "Germany",
+        "German 2 Bundesliga Play Off Volleyball"
+      ]
+    ],
+    "note": "Men's German 2. Bundesliga, North and South plus cross-group play-offs. Essen and Rottenburg."
+  },
+  "VB0031": {
+    "tv": [
+      [
+        "Belgium",
+        "Belgian League Volleyball"
+      ]
+    ],
+    "note": "Men's Belgian top division, also Volley League. Maaseik, Menen and Aalst.",
+    "division": "VB-XVBEA620015E"
+  },
+  "VB0036": {
+    "tv": [
+      [
+        "Spain",
+        "Spanish SuperLiga Volleyball Women"
+      ]
+    ],
+    "note": "Liga Iberdrola is Spain's women's Superliga. Avarca de Menorca and Aguere.",
+    "division": "VB-XVB6D69B283D"
+  },
+  "VB0045": {
+    "tv": [
+      [
+        "Bulgaria",
+        "Bulgarian SuperLiga Volleyball"
+      ]
+    ],
+    "note": "Bulgarian men's Superliga, marketed as Super Volley. CSKA Sofia, Levski and Dunav.",
+    "division": "VB-XVB778067131"
+  },
+  "VB0046": {
+    "tv": [
+      [
+        "Bulgaria",
+        "Bulgarian SuperLiga Volleyball Women"
+      ]
+    ],
+    "note": "Bulgarian women's national top division. Dragoman, CSKA Sofia and Levski.",
+    "division": "VB-XVB00044440D"
+  },
+  "VB0053": {
+    "tv": [
+      [
+        "Switzerland",
+        "Swiss NLA Volleyball"
+      ]
+    ],
+    "note": "NLA is Swiss Nationalliga A. Men's Amriswil and Chênois.",
+    "division": "VB-XVBCC3F089FC"
+  },
+  "VB0054": {
+    "tv": [
+      [
+        "Switzerland",
+        "Swiss NLA Volleyball Women"
+      ]
+    ],
+    "note": "Swiss women's NLA, including Aesch Pfeffingen and Cheseaux.",
+    "division": "VB-XVB2BA25047F"
+  },
+  "VB0055": {
+    "tv": [
+      [
+        "Austria",
+        "Austrian Volley League"
+      ]
+    ],
+    "note": "AVL is Austrian Volley League. Men's Ried, Aich/Dob and Waldviertel.",
+    "division": "VB-XVB5F464BD6F"
+  },
+  "VB0056": {
+    "tv": [
+      [
+        "Austria",
+        "Austrian Volley League Women"
+      ]
+    ],
+    "note": "Women's AVL, including Linz-Steg, Bisamberg and Purgstall.",
+    "division": "VB-XVBA7160B0D0"
+  },
+  "VB0063": {
+    "tv": [
+      [
+        "Norway",
+        "Norwegian Eliteserien Volleyball"
+      ]
+    ],
+    "note": "Mizunoligaen is Norway's men's Eliteserien. NTNUI and Førde.",
+    "division": "VB-XVBF60225947"
+  },
+  "VB0064": {
+    "tv": [
+      [
+        "Norway",
+        "Norwegian Eliteserien Volleyball Women"
+      ]
+    ],
+    "note": "Norway's women's Eliteserien, also Mizunoligaen. Koll and Førde.",
+    "division": "VB-XVB05193205C"
+  },
+  "VB0069": {
+    "tv": [
+      [
+        "Estonia",
+        "Estonian EMV Volleyball"
+      ]
+    ],
+    "note": "Estonian senior men's EMV championship stage, Tartu, Võru, Pärnu and Selver x TalTech."
+  },
+  "VB0070": {
+    "tv": [
+      [
+        "Estonia",
+        "Estonian Meeste Liiga Volleyball Women"
+      ]
+    ],
+    "note": "Estonian women. The Võru–Tartu and Audentes–Viljandi fixtures have the same kickoff times in both sources.",
+    "division": "VB-XVBFCC70C8A3"
+  },
+  "VB0079": {
+    "tv": [
+      [
+        "Cyprus",
+        "Cypriot Championship Volleyball"
+      ]
+    ],
+    "note": "Cyprus men's Division 1 (Division A). APOEL, Anorthosis and Anagennisi.",
+    "division": "VB-XVB202B28F2C"
+  },
+  "VB0085": {
+    "tv": [
+      [
+        "Bosnia-and-herzegovina",
+        "Bosnian Premijer Liga Volleyball"
+      ]
+    ],
+    "note": "Bosnian men's Premijer Liga, including Borac, Bosna and Domaljevac.",
+    "division": "VB-XVBFE3C5058B"
+  },
+  "VB0087": {
+    "tv": [
+      [
+        "Montenegro",
+        "Montenegrin Superliga Volleyball"
+      ]
+    ],
+    "note": "Montenegro men's top championship (Superliga), Budva and Mornar.",
+    "division": "VB-XVB8D195A3FE"
+  },
+  "VB0088": {
+    "tv": [
+      [
+        "Montenegro",
+        "Montenegrin Superliga Volleyball Women"
+      ]
+    ],
+    "note": "Montenegro women's top championship, Galeb Bar, Mediteran and Luka Bar.",
+    "division": "VB-XVB0549A1568"
+  },
+  "VB0093": {
+    "tv": [
+      [
+        "Albania",
+        "Albanian Superliga Volleyball"
+      ]
+    ],
+    "note": "Albanian men's Superliga. Erzeni, Studenti Tirana and Elbasani."
+  },
+  "VB0095": {
+    "tv": [
+      [
+        "Iceland",
+        "Icelandic Mizunodeild Volleyball"
+      ]
+    ],
+    "note": "Iceland men's Úrvalsdeild, branded Mizunodeild. Hamar, Vestri and Þróttur.",
+    "division": "VB-XVBF2A1FA2CF"
+  },
+  "VB0096": {
+    "tv": [
+      [
+        "Iceland",
+        "Icelandic Mizunodeild Volleyball Women"
+      ]
+    ],
+    "note": "Iceland women's top flight, Mizunodeild. HK, KA Akureyri and Afturelding.",
+    "division": "VB-XVB8408F3BE5"
+  },
+  "VB0097": {
+    "tv": [
+      [
+        "Belarus",
+        "Belarusian Division A Volleyball"
+      ]
+    ],
+    "note": "Belarusian men's Division A national championship. MAPID Minsk, Stroitel and BATE.",
+    "division": "VB-XVB02B0EE1D9"
+  },
+  "VB0103": {
+    "tv": [
+      [
+        "South-korea",
+        "South Korean V-League"
+      ]
+    ],
+    "note": "KOVO men's V-League seven-club field including KAL Jumbos and Samsung Bluefangs.",
+    "division": "VB-XVBFAEE44D77"
+  },
+  "VB0104": {
+    "tv": [
+      [
+        "South-korea",
+        "South Korean V-League Women"
+      ]
+    ],
+    "note": "KOVO women's V-League seven-club field including GS Caltex and IBK Altos.",
+    "division": "VB-XVB0DFE7D067"
+  },
+  "VB0105": {
+    "tv": [
+      [
+        "China",
+        "Chinese CVL"
+      ]
+    ],
+    "note": "Chinese men's CVL first stage including Fujian, Guangdong, Jiangsu and Shanghai.",
+    "division": "VB-XVB4F1496191"
+  },
+  "VB0106": {
+    "tv": [
+      [
+        "China",
+        "Chinese CVL Women"
+      ]
+    ],
+    "note": "Chinese women's CVL first stage including Henan and Jiangsu Zenith Steel.",
+    "division": "VB-XVB1A3993E9A"
+  },
+  "VB0116": {
+    "tv": [
+      [
+        "Indonesia",
+        "Indonesian Proliga Volleyball Women"
+      ]
+    ],
+    "note": "Women's Indonesian Proliga, Bandung BJB and Gresik Petrokimia."
+  },
+  "VB0119": {
+    "tv": [],
+    "note": "Philippine men's Spikers' Turf winners stage. Criss Cross King Crunchers and Savouge Spin Doctors.",
+    "division": "VB-XVB68BF891C1"
+  },
+  "VB0120": {
+    "tv": [
+      [
+        "Philippines",
+        "Philippines PVL Women"
+      ]
+    ],
+    "note": "Philippine women's PVL. Both December 1 matchups include Choco Mucho, Nxled, Creamline and Farm Fresh.",
+    "division": "VB-XVB53D9051C8"
+  },
+  "VB0127": {
+    "tv": [
+      [
+        "India",
+        "Indian Prime Volleyball"
+      ]
+    ],
+    "note": "India men's Prime Volleyball League. Ahmedabad Defenders, Calicut Heroes and Chennai Blitz.",
+    "division": "VB-XVB99846BF6B"
+  },
+  "VB0129": {
+    "tv": [
+      [
+        "Iran",
+        "Iran Super League Volleyball"
+      ]
+    ],
+    "note": "Iran men's Super League, including Mes Rafsanjan and Esteghlal Gonbad.",
+    "division": "VB-XVBB5EBAA750"
+  },
+  "VB0144": {
+    "tv": [
+      [
+        "Lebanon",
+        "Lebanese 1st Division Volleyball"
+      ]
+    ],
+    "note": "Lebanon's senior men's 1st Division. Al Salam Salima, Blat and Andalos Okaibe.",
+    "division": "VB-XVBB9F693670"
+  },
+  "VB0171": {
+    "tv": [
+      [
+        "Usa",
+        "MLV Women"
+      ]
+    ],
+    "note": "USA women's MLV clubs include Atlanta Vibe and Columbus Fury. Separate from LOVB."
+  },
+  "VB0172": {
+    "tv": [
+      [
+        "Usa",
+        "LOVB Women"
+      ]
+    ],
+    "note": "USA women's League One Volleyball. Six LOVB franchises including Atlanta, Austin and Madison.",
+    "division": "VB-XVBD22C94F8A"
+  },
+  "VB0213": {
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian LVA Volleyball"
+      ]
+    ],
+    "note": "Argentina men's LVA, also Superliga. Ciudad de Buenos Aires, Boca Juniors and Monteros.",
+    "division": "VB-XVB5579BC845"
+  },
+  "VB0214": {
+    "tv": [
+      [
+        "Argentina",
+        "Argentinian Liga Volleyball Women"
+      ]
+    ],
+    "note": "Argentinian senior women's league with Villa Dora and Boca Juniors."
+  },
+  "VB0220": {
+    "tv": [
+      [
+        "Peru",
+        "Peruvian LNSV Women"
+      ]
+    ],
+    "note": "Women's Peruvian LNSV (Liga Peruana de Vóley). Alianza Lima and Atenea.",
+    "division": "VB-XVB217C8F761"
+  },
+  "VB0235": {
+    "tv": [
+      [
+        "Australia",
+        "Australian Volleyball League"
+      ]
+    ],
+    "note": "Men's Australian national league. Six franchises including Canberra Heat and Queensland Pirates."
+  },
+  "VB0236": {
+    "tv": [
+      [
+        "Australia",
+        "Australian Volleyball League Women"
+      ]
+    ],
+    "note": "Women's Australian national league. Six franchises including Canberra Heat and Queensland Pirates."
+  },
+  "VB0299": {
+    "tv": [
+      [
+        "Asia",
+        "AVC Champions League Volleyball"
+      ]
+    ],
+    "note": "AVC men's club champions. Jakarta Bhayangkara faced Cheonan Skywalkers on May 16.",
+    "division": "VB-XVB42555CF98"
+  },
+  "VB0300": {
+    "tv": [
+      [
+        "Asia",
+        "AVC Champions League Volleyball Women"
+      ]
+    ],
+    "note": "AVC women's club champions. NEC Red Rockets and Zhetysu Taldıqorğan."
+  },
+  "VB0301": {
+    "tv": [
+      [
+        "South-america",
+        "South American Club Championship Volleyball"
+      ]
+    ],
+    "note": "South American men's clubs. Ciudad de Buenos Aires, Sada Cruzeiro and Vôlei Renata."
+  },
+  "VB0302": {
+    "tv": [
+      [
+        "South-america",
+        "South American Club Championship Volleyball Women"
+      ]
+    ],
+    "note": "South American women's clubs. Osasco, Regatas Lima and Alianza Lima."
+  },
+  "VB0303": {
+    "tv": [
+      [
+        "Africa",
+        "African Club Championship Volleyball"
+      ]
+    ],
+    "note": "African men's club championship. Kepler and INJS Yaoundé."
+  },
+  "VB0304": {
+    "tv": [
+      [
+        "Africa",
+        "African Club Championship Volleyball Women"
+      ]
+    ],
+    "note": "African women's club championship. Al Ahly and Kenya Commercial Bank in the April final."
+  },
+  "VB0305": {
+    "tv": [
+      [
+        "Europe",
+        "MEVZA"
+      ]
+    ],
+    "note": "MEVZA men's Middle European League, including Mursa Osijek and Fino Kaposvár.",
+    "division": "VB-XVB336EF6B29"
+  },
+  "VB0309": {
+    "tv": [
+      [
+        "Europe",
+        "Baltic League Volleyball"
+      ]
+    ],
+    "note": "Schenker League is the Baltic men's league, with Tartu, Jēkabpils and Selver TalTech.",
+    "division": "VB-XVB0A343F281"
+  },
+  "VB0310": {
+    "tv": [
+      [
+        "Europe",
+        "Baltic League Volleyball Women"
+      ]
+    ],
+    "note": "Baltic women's league. Tartu, RSU and Kaunas from three Baltic countries.",
+    "division": "VB-XVB0BE139DC1"
+  },
+  "VB0313": {
+    "tv": [
+      [
+        "World",
+        "Nations League Volleyball"
+      ]
+    ],
+    "note": "Men's VNL national teams, including Cuba and Poland in June."
+  },
+  "VB0314": {
+    "tv": [
+      [
+        "World",
+        "Nations League Volleyball Women"
+      ]
+    ],
+    "note": "Volleyball Nations League Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0321": {
+    "tv": [
+      [
+        "Europe",
+        "European Championships Volleyball"
+      ]
+    ],
+    "note": "Men's CEV EuroVolley. European senior national teams from September 9 to 26."
+  },
+  "VB0322": {
+    "tv": [
+      [
+        "Europe",
+        "European Championships Volleyball Women"
+      ]
+    ],
+    "note": "Women's CEV EuroVolley. Senior women's national teams from August 21 to September 6."
+  },
+  "VB0323": {
+    "tv": [
+      [
+        "Europe",
+        "European League Volleyball"
+      ]
+    ],
+    "note": "Men's European League. National teams in June and July, before EuroVolley."
+  },
+  "VB0324": {
+    "tv": [
+      [
+        "Europe",
+        "European League Volleyball Women"
+      ]
+    ],
+    "note": "Women's European League. National teams in May through July, before EuroVolley."
+  },
+  "VB0325": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Championship Volleyball"
+      ]
+    ],
+    "note": "Men's Asian senior championship in September. South Korea and Chinese Taipei."
+  },
+  "VB0326": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Championship Volleyball Women"
+      ]
+    ],
+    "note": "Asian Volleyball Championship Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0329": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Games Volleyball"
+      ]
+    ],
+    "note": "Men's Asian Games, September 27 to October 3. Pakistan and Kazakhstan."
+  },
+  "VB0330": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Games Volleyball Women"
+      ]
+    ],
+    "note": "Asian Games Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0337": {
+    "tv": [
+      [
+        "North-central-america",
+        "NORCECA Championship Volleyball"
+      ]
+    ],
+    "note": "Men's NORCECA continental championship. Cuba, Puerto Rico and Canada."
+  },
+  "VB0338": {
+    "tv": [
+      [
+        "North-central-america",
+        "NORCECA Championship Volleyball Women"
+      ]
+    ],
+    "note": "NORCECA Championship Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0339": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup Final Six Volleyball"
+      ]
+    ],
+    "note": "Men's NORCECA Pan American Cup Final Six. Six NORCECA teams, August 25 to 27."
+  },
+  "VB0340": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup Final Six Volleyball Women"
+      ]
+    ],
+    "note": "NORCECA Final Six Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0341": {
+    "tv": [
+      [
+        "North-central-america",
+        "NORCECA Final Four Volleyball"
+      ]
+    ],
+    "note": "Men's NORCECA Final Four in June, Dominican Republic, Guatemala, Mexico and Puerto Rico."
+  },
+  "VB0342": {
+    "tv": [
+      [
+        "North-central-america",
+        "NORCECA Final Four Volleyball Women"
+      ]
+    ],
+    "note": "Women's NORCECA Final Four in June, Costa Rica, Cuba, Mexico and Puerto Rico."
+  },
+  "VB0343": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup Volleyball"
+      ]
+    ],
+    "note": "Senior men's Pan American Cup. Includes Canada and Puerto Rico in August."
+  },
+  "VB0344": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup Volleyball Women"
+      ]
+    ],
+    "note": "Pan American Cup Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0347": {
+    "tv": [
+      [
+        "South-america",
+        "South American Championship Volleyball"
+      ]
+    ],
+    "note": "Men's South American continental championship, September 15 to 20. Separate from Copa América."
+  },
+  "VB0348": {
+    "tv": [
+      [
+        "South-america",
+        "Volleyball South American Championship Women"
+      ]
+    ],
+    "note": "Women's South American continental championship, September 8 to 13."
+  },
+  "VB0349": {
+    "tv": [
+      [
+        "Africa",
+        "African Championship Volleyball"
+      ]
+    ],
+    "note": "Men's African continental championship. Rwanda, Tunisia, Egypt and other national teams in September."
+  },
+  "VB0350": {
+    "tv": [
+      [
+        "Africa",
+        "African Championship Volleyball Women"
+      ]
+    ],
+    "note": "African Nations Championship Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0353": {
+    "tv": [
+      [
+        "World",
+        "Friendly International Volleyball"
+      ]
+    ],
+    "note": "International Friendlies national teams. Only valid for rows where both participant names do not end in literal ' W'.",
+    "women": false
+  },
+  "VB0354": {
+    "tv": [
+      [
+        "World",
+        "Friendly International Volleyball Women"
+      ]
+    ],
+    "note": "International women's friendlies, including Italy and France. National teams only."
+  },
+  "VB0359": {
+    "tv": [
+      [
+        "Poland",
+        "Polish Cup Volleyball"
+      ]
+    ],
+    "note": "Polish men's national cup. Projekt Warszawa, Lublin and Olsztyn.",
+    "division": "VB-XVBF35FCEDFB"
+  },
+  "VB0361": {
+    "tv": [
+      [
+        "Poland",
+        "Polish Super Cup Volleyball"
+      ]
+    ],
+    "note": "Polish men's Super Cup, Warta Zawiercie and Lublin on October 25.",
+    "division": "VB-XVB83725AE68"
+  },
+  "VB0362": {
+    "tv": [
+      [
+        "Poland",
+        "Polish Super Cup Volleyball Women"
+      ]
+    ],
+    "note": "Polish women's Super Cup, Budowlani Łódź and Rzeszów on October 24."
+  },
+  "VB0363": {
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Cup Volleyball"
+      ]
+    ],
+    "note": "Turkish men's cup, Galatasaray and Gebze on November 11.",
+    "division": "VB-XVB3460B063D"
+  },
+  "VB0364": {
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Cup Volleyball Women"
+      ]
+    ],
+    "note": "Turkish women's domestic cup, including Beşiktaş and Aras Kargo.",
+    "division": "VB-XVBEFD72850C"
+  },
+  "VB0365": {
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Super Cup Volleyball"
+      ]
+    ],
+    "note": "Turkish men's Super Cup between Ziraat Bankası and Galatasaray."
+  },
+  "VB0366": {
+    "tv": [
+      [
+        "Turkey",
+        "Turkish Super Cup Volleyball Women"
+      ]
+    ],
+    "note": "Turkish women's Super Cup between VakıfBank and Eczacıbaşı."
+  },
+  "VB0367": {
+    "tv": [
+      [
+        "Russia",
+        "Russian Cup Volleyball"
+      ]
+    ],
+    "note": "Кубок России is the men's Russian Cup. Dynamo-LO and Dynamo Chelyabinsk.",
+    "division": "VB-XVBA52BD4CAD"
+  },
+  "VB0368": {
+    "tv": [
+      [
+        "Russia",
+        "Russian Cup Volleyball Women"
+      ]
+    ],
+    "note": "Women's Russian Cup, including Dinamo Kazan and Dinamo Krasnodar."
+  },
+  "VB0373": {
+    "tv": [
+      [
+        "Germany",
+        "German DVV Cup"
+      ]
+    ],
+    "note": "Germany's men's DVV-Pokal, Berlin Recycling Volleys and Friedrichshafen.",
+    "division": "VB-XVB03FB03777"
+  },
+  "VB0374": {
+    "tv": [
+      [
+        "Germany",
+        "German DVV Cup Women"
+      ]
+    ],
+    "note": "Germany's women's DVV-Pokal, Dresdner SC and Erfurt.",
+    "division": "VB-XVBC7C9EC183"
+  },
+  "VB0377": {
+    "tv": [
+      [
+        "South-korea",
+        "South Korean KOVO Cup Volleyball"
+      ]
+    ],
+    "note": "South Korean KOVO men's cup, seven V-League teams in October."
+  },
+  "VB0378": {
+    "tv": [
+      [
+        "South-korea",
+        "South Korean KOVO Cup Volleyball Women"
+      ]
+    ],
+    "note": "South Korean KOVO women's cup, seven V-League teams in October."
+  },
+  "VB0379": {
+    "tv": [
+      [
+        "Brazil",
+        "Copa Brasil Volleyball"
+      ]
+    ],
+    "note": "Men's Copa Brasil, including Suzano and Praia Clube."
+  },
+  "VB0380": {
+    "tv": [
+      [
+        "Brazil",
+        "Copa Brasil Volleyball Women"
+      ]
+    ],
+    "note": "Women's Copa Brasil, including SESC-RJ and Barueri."
+  },
+  "VB0381": {
+    "tv": [
+      [
+        "Brazil",
+        "Brasilian Supercopa Volleyball"
+      ]
+    ],
+    "note": "Brazilian men's Supercopa, Sada Cruzeiro and Vôlei Renata."
+  },
+  "VB0382": {
+    "tv": [
+      [
+        "Brazil",
+        "Brasilian Supercopa Volleyball Women"
+      ]
+    ],
+    "note": "Brazilian women's Supercopa, Praia Clube and Osasco."
+  },
+  "VB0383": {
+    "tv": [
+      [
+        "Spain",
+        "Spanish Copa del Rey Volleyball"
+      ]
+    ],
+    "note": "Spain men's Copa del Rey, Manacor and Melilla."
+  },
+  "VB0384": {
+    "tv": [
+      [
+        "Spain",
+        "Spanish Copa de la Reina Volleyball Women"
+      ]
+    ],
+    "note": "Spain women's Copa de la Reina. Avarca de Menorca and Emeve Lugo."
+  },
+  "VB0385": {
+    "tv": [
+      [
+        "Greece",
+        "Greek Cup Volleyball"
+      ]
+    ],
+    "note": "Greek men's national cup. Foinikas and Milon. Separate Greek League Cup.",
+    "division": "VB-XVBD75B18CD5"
+  },
+  "VB0386": {
+    "tv": [
+      [
+        "Greece",
+        "Greek Cup Volleyball Women"
+      ]
+    ],
+    "note": "Greek women's national cup. Olympiacos and Milon."
+  },
+  "VB0387": {
+    "tv": [
+      [
+        "Belgium",
+        "Belgian Cup Volleyball"
+      ]
+    ],
+    "note": "Belgian men's national cup. Nivelles and Achel in December.",
+    "division": "VB-XVB281F02DE3"
+  },
+  "VB0388": {
+    "tv": [
+      [
+        "Belgium",
+        "Belgian Cup Volleyball Women"
+      ]
+    ],
+    "note": "Belgian women's national cup. Waregem and Roeselare in December.",
+    "division": "VB-XVBB51D07A4B"
+  },
+  "VB0389": {
+    "tv": [
+      [
+        "Portugal",
+        "Portuguese Cup Volleyball"
+      ]
+    ],
+    "note": "Men's Portuguese Cup. Leixões and Machico."
+  },
+  "VB0390": {
+    "tv": [
+      [
+        "Portugal",
+        "Portuguese Cup Volleyball Women"
+      ]
+    ],
+    "note": "Women's Portuguese Cup. Vilacondense and Sporting Lisbon."
+  },
+  "VB0391": {
+    "tv": [
+      [
+        "Czech-republic",
+        "Czech Cup Volleyball"
+      ]
+    ],
+    "note": "Czech men's cup play-offs, including České Budějovice and Kladno in December.",
+    "division": "VB-XVBEB8D1B49F"
+  },
+  "VB0392": {
+    "tv": [],
+    "note": "Czech women's cup play-offs. Šelmy Brno and Dukla Liberec.",
+    "division": "VB-XVB355EAAE7B"
+  },
+  "VB0393": {
+    "tv": [
+      [
+        "Romania",
+        "Romanian Cup Volleyball"
+      ]
+    ],
+    "note": "Men's Romanian Cup, CSM București and Rapid București."
+  },
+  "VB0395": {
+    "tv": [
+      [
+        "Finland",
+        "Finnish Cup Volleyball"
+      ]
+    ],
+    "note": "Finnish men's domestic cup, Hurrikaani Loimaa and Oulu.",
+    "division": "VB-XVB7E00B37D4"
+  },
+  "VB0396": {
+    "tv": [
+      [
+        "Finland",
+        "Finnish Cup Volleyball Women"
+      ]
+    ],
+    "note": "Finnish women's domestic cup, LP Viesti Salo among the clubs.",
+    "division": "VB-XVB8B2920265"
+  },
+  "VB0407": {
+    "tv": [
+      [
+        "Europe",
+        "European Championship U22 Volleyball"
+      ]
+    ],
+    "note": "Men's U22 European Championship, eight U22 national teams."
+  },
+  "VB0408": {
+    "tv": [
+      [
+        "Europe",
+        "European Championship U22 Volleyball Women"
+      ]
+    ],
+    "note": "Women's U22 European Championship, eight women's U22 national teams."
+  },
+  "VB0411": {
+    "tv": [
+      [
+        "Europe",
+        "European Championship U18 Volleyball"
+      ]
+    ],
+    "note": "Men's European U18 championship with Germany U18 and Netherlands U18."
+  },
+  "VB0412": {
+    "tv": [
+      [
+        "Europe",
+        "European Championship U18 Volleyball Women"
+      ]
+    ],
+    "note": "European U18 Championship Women national teams. Only valid for rows where both participant names end in literal ' W'.",
+    "women": true
+  },
+  "VB0417": {
+    "tv": [
+      [
+        "Asia",
+        "Asian Championship U18 Volleyball"
+      ]
+    ],
+    "note": "Asian U18 boys, Bahrain and India among 16 national sides."
+  },
+  "VB0429": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup U23 Volleyball"
+      ]
+    ],
+    "note": "Men's U23 Pan American Cup, NORCECA and South American participants."
+  },
+  "VB0430": {
+    "tv": [
+      [
+        "World",
+        "Pan-American Cup U23 Volleyball Women"
+      ]
+    ],
+    "note": "Women's U23 Pan American Cup, including Dominican Republic and Costa Rica."
+  }
+}
