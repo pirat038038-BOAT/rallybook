@@ -16,6 +16,7 @@ const docs={
  'daily/index.json':{dates:{[day]:{matches:0,checkedAt:stamp}},lastSuccessAt:stamp},
  'sports-daily/index.json':{sports:{football:{dates:{[day]:{matches:1,tournaments:1,checkedAt:stamp}}}}},
  'sports-extra/index.json':{sports:{}},
+ 'center/data/supplement.json':{sports:{}},
  ['sports-daily/football/'+day+'.json.gz']:{matches:[fixture]},
  ['odds-history/football/'+day+'.json.gz']:{records:[]},
  'daily/update-health.json':health,
@@ -44,7 +45,7 @@ const server=http.createServer((req,res)=>{
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
   const context=await browser.newContext({acceptDownloads:true});
   await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
   const page=await context.newPage(),errors=[];
@@ -219,12 +220,18 @@ const server=http.createServer((req,res)=>{
   // Independent fixture day: exercise every supported sport without external requests.
   const allDay='2026-11-29';
   const core=['football','basketball','volleyball','badminton'];
-  const extra=['baseball','hockey','americanfootball','futsal','beachvolleyball','snooker','tabletennis'];
+  const supplemental=['futsal','snooker','chess','mma','boxing','muaythai','handball','rugby','cricket'];
+  const extra=['baseball','hockey','americanfootball','beachvolleyball','tabletennis',...supplemental];
   const meta={matches:1,tournaments:1,checkedAt:stamp};
   docs['daily/index.json'].dates[allDay]=meta;
   docs['daily/dates/'+allDay+'.json.gz']={matches:[['tennis-1','09:00','e1','a1','b1','scheduled',null,'',[1.8,2.1]]],events:{e1:{title:'Test Tennis',country:'TH',level:'ITF W15'}},players:{a1:{name:'Tennis A'},b1:{name:'Tennis B'}}};
   // Deliberately omit upcoming-registry.json to test dated snapshot fallback.
   for(const sport of [...core,...extra]){
+   if(supplemental.includes(sport)){
+    docs['center/data/supplement.json'].sports[sport]={dates:{[allDay]:meta}};
+    docs['center-feeds/EX-'+sport+'.json.gz']={sport,matches:[{...fixture,date:allDay,id:sport+'-1',competition:'Test '+sport,a:sport+' A',b:sport+' B',provider:'test',checkedAt:stamp}]};
+    continue;
+   }
    const kind=core.includes(sport)?'sports-daily':'sports-extra';
    const index=docs[kind+'/index.json'].sports;
    index[sport]??={dates:{}};
@@ -235,16 +242,16 @@ const server=http.createServer((req,res)=>{
   await page.locator('#overview-all').click();
   await page.locator('#overview-refresh').click();
   await text('#overview-status','โหลดดัชนีสำเร็จ');
-  assert.equal(await page.locator('#overview-rows tr').count(),12);
+  assert.equal(await page.locator('#overview-rows tr').count(),19);
   await page.locator('#directory-load').click();
   await page.waitForFunction(()=>!document.getElementById('directory-load').disabled);
-  assert.equal(await page.locator('#directory-rows tr').count(),12);
-  assert.equal(await page.locator('#match-rows tr').count(),12);
+  assert.equal(await page.locator('#directory-rows tr').count(),19);
+  assert.equal(await page.locator('#match-rows tr').count(),19);
   await text('#match-rows','Tennis A');
   for(const sport of [...core,...extra])await text('#match-rows',sport+' A');
   await page.locator('#match-all').click();
   const allCsv=(await download('#match-csv','.csv')).toString('utf8');
-  assert.equal(allCsv.trim().split(/\r?\n/).length,13);
+  assert.equal(allCsv.trim().split(/\r?\n/).length,20);
   // A verified empty snapshot must be distinct from missing/unavailable data.
   const emptyDay='2026-11-30';
   docs['sports-daily/index.json'].sports.football.dates[emptyDay]={matches:0,tournaments:0,checkedAt:stamp};
@@ -271,7 +278,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#overview-next').click();
   assert.ok(!(await page.locator('#overview-rows').innerText()).includes('LiveTennisAPI'));
   assert.equal(errors.length,0,errors.join('\n'));
-  console.log('PASS: twelve-sport fixture matrix, dated tennis fallback, mixed price completeness, all-sport CSV and verified empty snapshot.');
+  console.log('PASS: nineteen-sport fixture matrix, dated tennis fallback, mixed price completeness, all-sport CSV and verified empty snapshot.');
   console.log('PASS: offline Chromium navigation, gzip fixtures, watchlist and presets persistence and restore, duplicate/invalid imports, CSV/XLSX downloads, market module routing, health/history charts, source failure/recovery, mobile controls and date reset.');
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));fs.rmSync(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

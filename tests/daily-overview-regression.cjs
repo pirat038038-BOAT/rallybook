@@ -38,7 +38,14 @@ function run(html,odds){
   assert.equal(gaps.find(x=>x.key==='competition').missing,null);
   assert.equal(H.extraColumnGapRows(feeds,date,new Set()).length,0);
  });
- check('12 supported dashboard sports',()=>assert.equal(H.SPORTS.length,12));
+ check('19 supported dashboard sports',()=>{assert.equal(H.SPORTS.length,19);assert.equal(new Set(H.SPORTS.map(s=>s[0])).size,19)});
+ check('supplementary prices require a dated, sourced two-sided market',()=>{
+  const q={market:'1x2',prices:[1.8,3,2.1],checkedAt:date+'T02:00:00Z',book:'aggregate',source:'https://example.org',provider:'provider'};
+  const m={provider:'board',checkedAt:q.checkedAt,quotes:[q]};
+  assert.equal(H.snapshotPriceState('futsal',m),'both');
+  assert.equal(H.snapshotPriceState('futsal',{...m,quotes:[{...q,checkedAt:null}]}),'none');
+  assert.equal(H.snapshotPriceState('mma',{...m,quotes:[{...q,market:'ou',prices:[1.8,1.9]}]}),'none');
+ });
  check('invalid calendar day rejected',()=>assert.equal(H.validDay('2026-02-30'),false));
  check('index zero distinguished from missing',()=>{const rows=H.getRows({core:{data:{sports:{football:{dates:{[date]:{matches:0,checkedAt:row.stamp}}}}}}},date,now);assert.equal(rows[0].state,'zero');assert.equal(rows[0].matches,0);assert.equal(rows.find(r=>r.id==='basketball').matches,null)});
  check('watch merge preserves original',()=>{const a=H.planWatchRestore(wfile([watch]),new Map());const b=H.planWatchRestore(wfile([watch]),a.merged);assert.equal(b.added,0);assert.equal(b.duplicates,1)});
