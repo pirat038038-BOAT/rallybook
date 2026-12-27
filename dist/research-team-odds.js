@@ -57,6 +57,31 @@ function select(x,sport,o){
  return {q,price:q.prices[index],grade,score,role:actualRole};
 }
 
+// Explicit file columns only, never included in the default time-verified feed.
+// The source gives no observation timestamp. Neither column is a live "latest".
+function selectLocal(x,sport,o){
+ if(sport!=='football'||x?.r?.localArchive!==true||!Array.isArray(x.r.quotes)||!o)return null;
+ const {market,period='ft',index=0,unit=null,book='',phase,
+  lineMin=null,lineMax=null,minPrice=null,maxPrice=null,role=''}=o;
+ const count=market==='1x2'?3:market==='ah'||market==='ou'?2:0;
+ if(!count||!Number.isInteger(index)||index<0||index>=count||period!=='ft'||unit!==null||
+    !['archive','archiveClose'].includes(phase)||!range(lineMin,lineMax)||!range(minPrice,maxPrice)||
+    (count===3&&(lineMin!==null||lineMax!==null)))return null;
+ const choices=x.r.quotes.filter(q=>q&&q.market===market&&q.phase===phase);
+ if(choices.length!==1)return null;
+ const v=choices[0];
+ if(v.at!==null||v.period!==period||v.unit!=null||v.book!=='Bet365'||(book&&book!==v.book)||
+    !Array.isArray(v.prices)||v.prices.length!==count||
+    !Array.from(v.prices).every(p=>Number.isFinite(p)&&p>1&&p<100000)||
+    (count===3?v.line!=null:!Number.isFinite(v.line)||!Number.isSafeInteger(4*v.line)||(market==='ou'&&v.line!==2.5)))return null;
+ const [q]=C.quotes({flip:x.flip,r:{quotes:[v]}});
+ const price=q.prices[index],actualRole=teamRole(q);
+ if(!inside(q.line,lineMin,lineMax)||!inside(price,minPrice,maxPrice)||(role&&role!==actualRole))return null;
+ const score=C.value(x,sport,period);
+ const grade=M.grade(market,index,score,q.line);
+ return grade?{q,price,grade,score,role:actualRole}:null;
+}
+
 // Half-open intervals; a price exactly on an edge belongs to the next band.
 function bands(entries,edges){
  if(!Array.isArray(entries)||!Array.isArray(edges))return [];
@@ -81,7 +106,7 @@ function bands(entries,edges){
  return groups;
 }
 
-const api=Object.freeze({select,bands});
+const api=Object.freeze({select,selectLocal,bands});
 if(commonJS)module.exports=api;
 else root.ResearchTeamOdds=api;
 })(typeof window!=='undefined'?window:globalThis);
