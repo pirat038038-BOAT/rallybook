@@ -63,36 +63,55 @@ def verify(files):
             raise ValueError('Missing retained match')
 
 
+def standby_due(state,now):
+    """The backup is only for missed listing runs. Share the main collector clock."""
+    prior=state.get('daily')
+    return not prior or now>=dt.datetime.fromisoformat(prior)+dt.timedelta(hours=1)
+
+
 def main():
     if (os.getenv('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.getenv('GITHUB_REF')!='refs/heads/main'
             or os.getenv('GITHUB_ACTIONS')!='true'):
         raise SystemExit('Run on GitHub Actions main only')
     base=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     now=dt.datetime.now(feed['TH'])
+    if os.getenv('GITHUB_EVENT_NAME')=='workflow_run':
+        if not standby_due(feed['load'](read,feed['STATE']),now):
+            print('Scheduled monitor fallback · collection attempted within the last hour')
+            return
     files=feed['refresh'](read,now,audit_profiles=True)
     verify(files)
     today=feed['BASE']+now.date().isoformat()+'.json.gz'
     state=json.loads(files[feed['STATE']]) if feed['STATE'] in files else feed['load'](read,feed['STATE'])
     attempted=state.get('daily')==now.isoformat()
-    failed=attempted and state.get('validated:'+now.date().isoformat())!=now.isoformat()
+    missing=feed['missing_pages'](now,state)
     if today in files:
         report=json.loads(gzip.decompress(files[today]))
         print('Thai day',report['date'],'matches',len(report['matches']),'final scores',
               sum(bool(r.get('final')) for r in report['matches']))
     elif attempted:
         print('::warning::No new Thai-day board. Keeping last verified data.')
-    if failed:
-        print('::warning::Current TennisExplorer.net page unavailable. Check provider status and retained boards.')
     with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8') as summary:
         print('### TennisExplorer.net ·',now.date(),file=summary)
-        print(('ไม่ได้รับข้อมูลใหม่จากหน้าวันนี้' if failed else
-               'ตรวจหน้าวันนี้แล้ว' if attempted else 'อยู่ในช่วงพักระหว่างการดึงข้อมูล'),file=summary)
+        if missing:
+            print('ตรวจหน้าต้นทางไม่ครบ (วันที่ยุโรป) ·',', '.join(missing),file=summary)
+        elif attempted:
+            print('ตรวจวันที่ต้นทางแล้ว · นับเฉพาะแมตช์ที่ตรวจสอบได้ตามวันไทย',file=summary)
+        else:
+            print('อยู่ในช่วงพักระหว่างการดึงข้อมูล',file=summary)
+        for offset in (0,1):
+            day=(now.date()+dt.timedelta(days=offset)).isoformat()
+            path=feed['BASE']+day+'.json.gz'
+            if path not in files:
+                old=feed['load'](read,path)
+                print('-',day,'ไม่มีแมตช์ที่ตรวจใหม่ · เก็บข้อมูลเดิม',len(old.get('matches',[])),
+                      '· ตรวจตารางล่าสุด',old.get('checkedAt','—'),file=summary)
         for path,raw in sorted(files.items()):
             if re.fullmatch(r'dist/tennis-net/20[0-9-]{8}\.json\.gz',path):
                 doc=json.loads(gzip.decompress(raw))
                 print('-',doc['date'],'ตรวจใหม่',doc['accepted'],'แมตช์ · เก็บข้อมูลเดิม',doc['retained'],
                       '· มีผลจบ',sum(bool(m.get('final')) for m in doc['matches']),file=summary)
-    if failed:
+    if missing:
         with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf8') as out:
             print('source_missing=true',file=out)
     if not files:
