@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
-import gzip, html, io, json, re, runpy, time, zipfile
+import csv, gzip, html, io, json, re, runpy, time, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist/center-feeds'
@@ -67,13 +67,15 @@ class Reader:
                 self.pause[host]=state.get('retryAfter',0)
     def read(self,url,binary=False):
         host=urlsplit(url).hostname
+        if url==TV_ZIP and self.pause.get('storage.googleapis.com',0)>time.time():return
         if self.pause.get(host,0)>time.time() or time.monotonic()>self.deadline:
             return
         time.sleep(max(0,self.last.get(host,0)+0.5-time.monotonic()))
         try:
-            cap=24000000 if binary else 11000000
+            cap=34000000 if url==TV_ZIP else 24000000 if binary else 11000000
             with urlopen(Request(url,headers={'User-Agent':'Rallybook/1.0'}),timeout=9 if self.full else 7) as r:
-                check(r.geturl().startswith('https://'+host+'/'))
+                check(r.geturl().startswith('https://'+host+'/') or (url==TV_ZIP and
+                      urlsplit(r.geturl()).scheme=='https' and urlsplit(r.geturl()).hostname=='storage.googleapis.com'))
                 data=r.read(cap+1)
             check(len(data)<=cap)
             return data if binary else data.decode('utf-8')
@@ -858,13 +860,133 @@ def ball_by_ball(f,full):
         f.collect(CS+code+'_json.zip',archive,code,binary=True)
         if not full:break
 
+
+# 2026 global sports matches, TVEvents.org / Live2Sport LLC, CC BY 4.0.
+# A closing market consensus. Neither the opening price nor the observation
+# timestamp are published. Never substitute kickoff for the price time.
+TV_PROVIDER='TVEvents.org / Live2Sport LLC'
+TV_SLUG='nazarini/2026-global-multi-sport-results-odds-and-tv-rights'
+TV_ZIP='https://www.kaggle.com/api/v1/datasets/download/'+TV_SLUG
+TV_DATA='https://www.kaggle.com/datasets/'+TV_SLUG
+TV_ATTR={'provider':TV_PROVIDER,'source':'https://tvevents.org/sports-api.php',
+         'license':'https://creativecommons.org/licenses/by/4.0/','archive':TV_DATA,
+         'note':'Filtered, matched and reformatted results and closing market consensus, 2026.'}
+
+def tv_records(blob,sports):
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        name='tvevents_global_sports_matches_2026.csv'
+        check(z.namelist()==[name] and z.getinfo(name).file_size<=140000000)
+        with io.TextIOWrapper(z.open(name),encoding='utf-8-sig',newline='') as data:
+            reader=csv.DictReader(data)
+            check({'sport','match_id','league','kickoff_utc','odds_home','odds_draw','odds_away'}<=set(reader.fieldnames))
+            for item in reader:
+                if item['sport'] in sports:yield item
+
+def tv_quote(row,checked):
+    keys=['odds_home','odds_away']
+    if row['odds_draw']:keys.insert(1,'odds_draw')
+    if len(keys)==2 and row['sport'] in ('handball','soccer','futsal'):return
+    try:prices=[float(row[k]) for k in keys]
+    except (ValueError,TypeError):return
+    if not all(1<p<=10000 for p in prices):return
+    if not .95<=sum(1/p for p in prices)<=1.4:return
+    return dict(provider=TV_PROVIDER,book='TVEvents · รวม',market='1x2' if len(keys)==3 else 'ha',
+                prices=prices,phase='close',at=None,checkedAt=checked,source=TV_DATA,matchId=row['match_id'])
+
+def tv_team(name):
+    return re.sub(r'[^\w]+','',name.casefold())
+
+
+def tv_add(f,r,days,checked):
+    mid='tvevents-'+key(r['match_id'])
+    check(r['match_id'].isdigit())
+    a,b=[clean(r[k+'_team']) for k in ('home','away')]
+    title,country=clean(r['league']),clean(r['country']) or 'World'
+    check(title and a and b and a!=b)
+    start=instant(r['kickoff_utc'])
+    check(start.year==2026 and start<now())
+    score=[int(r[k+'_score']) for k in ('home','away')]
+    check(valid(score,2000 if f.sport=='cricket' else 200) and sum(score)>0)
+    check(r['final_score']==':'.join(map(str,score)))
+    won={'H':'a','A':'b','D':'draw'}[r['outcome']]
+    check(won==winner(score))
+    q=tv_quote(r,checked)
+    # Match by both names in order, final scores and the published time or
+    # local match day. Reject ambiguous fixtures and probable duplicates.
+    names=(tv_team(a),tv_team(b))
+    check(all(names) and names[0]!=names[1])
+    other=[]
+    uncertain=False
+    for day in {str((start+timedelta(hours=h)).date()) for h in (-12,0,7,14)}:
+        for m,ordered in days.get(day,()):
+            if m.get('score') in [score,score[::-1]] or ordered in (names,names[::-1]):
+                uncertain=True
+                if (ordered==names and m['score']==score and m['winner']==won and
+                    (instant(m['start'])==start if m.get('start') else day in (str(start.date()),str(start.astimezone(THAI).date())))):
+                    other.append(m)
+    if len(other)==1:
+        m=other[0]
+    elif uncertain:
+        return
+    else:
+        extra={}
+        parts=r['score_breakdown']
+        if f.sport=='cricket':
+            # Require an explicit winner for DLS, Super Over or multi-day play.
+            actual=re.search(r'<strong>([^<>]+?) won by ',parts)
+            check(won in ('a','b') and actual and tv_team(actual[1])==tv_team(a if won=='a' else b))
+        else:
+            halves=re.fullmatch(r'\((\d+):(\d+), (\d+):(\d+)\)',parts)
+            if halves:
+                x,y,z,w=map(int,halves.groups())
+                if [x+z,y+w]==score:extra['periods']=[[x,y],[z,w]]
+        if f.sport=='rugby':extra['division']=r['sport'].title()
+        if re.search(r'\bWomen\b',title):extra['gender']='Women'
+        f.add(mid,TV_PROVIDER,TV_DATA,title,country,a,b,start,'completed',score,won,
+              season=str(start.year),homeAwayVerified=False,**extra)
+        m=f.rows[mid]
+    if q and not any(v.get('provider')==TV_PROVIDER for v in m.get('quotes',[])):
+        m.setdefault('quotes',[]).append(q)
+        f.count['closingQuotes']+=1
+
+def tv_archive(feeds,blob=None):
+    pending={s:f for s,f in feeds.items() if f.doc.get('tvEvents',{}).get('archive')!=TV_DATA}
+    if not pending:return
+    lookup={s:pending[s.split()[0]] for s in ('handball','cricket','rugby union','rugby league') if s.split()[0] in pending}
+    try:
+        if blob is None:blob=next(iter(pending.values())).reader.read(TV_ZIP,True)
+        if not blob:return
+        checked=iso(now())
+        dates=defaultdict(lambda:defaultdict(list))
+        for sport,f in pending.items():
+            for m in f.rows.values():
+                if m['provider']!=TV_PROVIDER and m['date'].startswith('2026-'):
+                    dates[sport][m['date']].append((m,(tv_team(m['a']),tv_team(m['b']))))
+        seen=set()
+        for r in tv_records(blob,lookup):
+            f=lookup[r['sport']]
+            try:
+                tv_add(f,r,dates[f.sport],checked)
+                seen.add(f.sport)
+            except SKIP:continue
+        for sport in seen:
+            f=pending[sport]
+            f.doc['tvEvents']=dict(TV_ATTR,checkedAt=checked)
+            f.count['successful']+=1
+    except (OSError,zipfile.BadZipFile,EOFError,csv.Error,*SKIP) as exc:
+        print('TVEvents archive skipped',str(exc)[:100],flush=True)
+
 def run(full,sports=SPORTS):
     reader=Reader(full)
     feeds={sport:Feed(sport,reader) for sport in sports}
     full=full or not all(f.rows for f in feeds.values())
     # Parallelize across origins only. Each origin remains sequential and
     # respects its own request interval and any Retry-After deadline.
-    with ThreadPoolExecutor(5) as pool:
+    with ThreadPoolExecutor(6) as pool:
+        # A dated, licensed archive is downloaded only on the first backfill.
+        # Fetch concurrently and join only once all native boards are complete.
+        seed=full and any(f.doc.get('tvEvents',{}).get('archive')!=TV_DATA for f in feeds.values())
+        archive_job=pool.submit(reader.read,TV_ZIP,True) if seed else None
         jobs=[pool.submit(boards,feeds,full)]
         if 'handball' in feeds:jobs.append(pool.submit(handball_history_and_squads,feeds['handball']))
         if 'rugby' in feeds:
@@ -872,6 +994,9 @@ def run(full,sports=SPORTS):
             jobs.append(pool.submit(rugby_league,feeds['rugby'],full))
         if 'cricket' in feeds:jobs.append(pool.submit(ball_by_ball,feeds['cricket'],full))
         for job in jobs:job.result()
+    if archive_job:
+        try:tv_archive(feeds,archive_job.result() or b'')
+        except (OSError,*SKIP) as exc:print('TVEvents download skipped',str(exc)[:100],flush=True)
     errors=[]
     for f in feeds.values():
         try:f.save()

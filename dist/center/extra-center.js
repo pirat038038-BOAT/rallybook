@@ -41,8 +41,8 @@ try{saved=new Set(JSON.parse(localStorage.getItem(storage)||'[]'))}catch{}
 let rows=[],games=new Map(),leagues=new Map(),view='day',day=today(),opt={},exportRows=[],page=1,loaded=false
 function path(tab,changes={}){
  const p=new URLSearchParams()
- for(const k of ['c','l','y','g','q','a','b','n','venue','status','game','book','bucket','market','club','who','table']){
-  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'||(tab===view&&({players:['club','who'],odds:['book','market','bucket'],standings:['table']})[tab]?.includes(k))?opt[k]:''
+ for(const k of ['c','l','y','g','q','a','b','n','venue','status','game','book','bucket','market','stage','from','to','club','who','table']){
+  const v=Object.hasOwn(changes,k)?changes[k]:['c','l','y','g','q'].includes(k)||(['a','b','n','venue'].includes(k)&&['team','h2h','league'].includes(tab))||k==='status'&&tab==='day'||(tab===view&&({players:['club','who'],odds:['book','market','bucket','stage','from','to'],standings:['table']})[tab]?.includes(k))?opt[k]:''
   if(v)p.set(k,v)
  }
  return '#'+tab+(p.size?'?'+p:'')
@@ -294,53 +294,115 @@ function standings(ms){
 }
 
 
-const markets={'1x2':'1X2',ha:'A/B',ou:'สูง / ต่ำ',ah:'แฮนดิแคป'}
+const markets={'1x2':'1X2',dc:'Double Chance',ha:'A/B',ou:'สูง / ต่ำ',ah:'แฮนดิแคป'}
 const phases={open:'เปิด',pre:'ก่อนแข่ง',live:'ระหว่างแข่ง',close:'ปิด',archive:'ย้อนหลัง'}
 const hasQuotes=m=>Boolean(m.quotes?.length)
 const qtime=formatter({day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const recorded=t=>qtime.format(new Date(t))+' น.'
-const quoteLabels=q=>q.market==='1x2'?['1','X','2']:q.market==='ou'?['สูง','ต่ำ']:['A','B']
+const quoteLabels=q=>q.market==='1x2'?['1','X','2']:q.market==='dc'?['1X','12','X2']:q.market==='ou'?['สูง','ต่ำ']:['A','B']
 const marketLabel=q=>markets[q.market]+(q.line!=null?' '+q.line:'')
-const quoteStamp=q=>q.at?'ราคาต้นทาง '+recorded(q.at):'ตรวจพบ '+recorded(q.checkedAt)
-const byRecent=(a,b)=>Date.parse(b.at||b.checkedAt)-Date.parse(a.at||a.checkedAt)||Number(a.phase==='open')-Number(b.phase==='open')
+const quoteStamp=q=>q.at?'เวลาต้นทาง '+recorded(q.at):q.tickAt?'เปลี่ยนราคา '+recorded(q.tickAt):
+ (['open','close'].includes(q.phase)?'ไม่ระบุเวลา'+phases[q.phase]+' · ':'')+'ตรวจพบ '+recorded(q.checkedAt)
+const byRecent=(a,b)=>Date.parse(b.at||b.tickAt||b.checkedAt)-Date.parse(a.at||a.tickAt||a.checkedAt)||Number(a.phase==='open')-Number(b.phase==='open')
 function chips(m,q){
  const keys=q.market==='1x2'?['a','draw','b']:['a','b']
- const graded=eligible(m)&&['ha','1x2'].includes(q.market)&&q.phase!=='live'
+ const graded=eligible(m)&&['ha','1x2','dc'].includes(q.market)&&q.phase!=='live'
  return `<div class="quotes">${q.prices.map((p,i)=>{
-  const result=!graded?'':m.winner==='draw'&&q.market==='ha'?'D':m.winner===keys[i]?'W':'L'
+  const result=!graded?'':q.market==='dc'?(['a draw','a b','draw b'][i].split(' ').includes(m.winner)?'W':'L'):m.winner==='draw'&&q.market==='ha'?'D':m.winner===keys[i]?'W':'L'
   return `<span class="${result}"><small>${quoteLabels(q)[i]}</small> ${Number(p).toFixed(3).replace(/0$/,'')}</span>`
  }).join('')}</div>`
 }
 function priceLine(m,q,details=false){
  if(!q)return ''
  return `<div class="quote"><div><b>${esc(marketLabel(q))} · ${esc(q.book)}</b> <small>${phases[q.phase]}</small>
- <small class="stamp">${quoteStamp(q)}${details&&q.at?' · ตรวจพบ '+recorded(q.checkedAt):''}</small></div>
+ <small class="stamp">${quoteStamp(q)}${details&&(q.at||q.tickAt)?' · ตรวจพบ '+recorded(q.checkedAt):''}</small></div>
  ${chips(m,q)}${details?sourceLink(q):`<button data-open="${esc(m.id)}">ดูราคา${m.quotes.length>1?' ('+m.quotes.length+')':''}</button>`}</div>`
 }
-const quoteNote='<p class="note">เวลาไทย · “ตรวจพบ” คือเวลาที่ระบบเก็บข้อมูลเมื่อแหล่งราคาไม่แจ้งเวลาออกจริง · สีอิงผลในคลังเฉพาะ 1X2 และ A/B สีฟ้าชนะ สีชมพูแพ้ สีเหลืองเสมอในตลาดสองทาง</p>'
+const quoteNote='<p class="note odds-note">เวลาไทย (UTC+7) · เวลาเปิดและปิดจะแสดงเมื่อต้นทางระบุเท่านั้น เวลาเก็บข้อมูลและเวลาเปลี่ยนราคาจะแสดงแยกกัน · สีฟ้าชนะ ชมพูแพ้ เหลืองเสมอในตลาดสองทาง</p>'
+const marketKey=q=>JSON.stringify([q.provider,q.book,q.market,q.line??null,q.marketId??null])
+function boundaryPairs(history){
+ const sets=group(history.filter(q=>['open','close'].includes(q.phase)),marketKey),pairs=[]
+ for(const entries of sets.values()){
+  const pick=phase=>entries.filter(q=>q.phase===phase).sort((a,b)=>Number(!!b.at)-Number(!!a.at)||byRecent(a,b))[0]
+  const start=pick('open'),end=pick('close')
+  if(start&&end)pairs.push([start,end])
+ }
+ return pairs
+}
+function comparison(m,pair){
+ const [first,last]=pair
+ const row=q=>`<div class="price-end"><b>${q.phase==='open'?'ราคาเปิด':'ราคาปิด'}</b>${chips(m,q)}
+ <small>${q.at?recorded(q.at):'ต้นทางไม่ระบุเวลา'+phases[q.phase]}</small>
+ <small>เก็บข้อมูล ${recorded(q.checkedAt)}</small></div>`
+ return `<section class="price-comparison">
+ <div class="compare-title"><b>${esc(first.book)} · ${esc(marketLabel(first))}</b>${sourceLink(first)}</div>
+ <div class="price-pair">${row(first)}${row(last)}</div>
+ <div class="price-delta">เปลี่ยนจากราคาเปิด ${first.prices.map((v,i)=>{
+  const delta=last.prices[i]-v
+  return `<span>${quoteLabels(first)[i]} <b>${delta>0?'+':''}${delta.toFixed(3).replace(/0$/,'')}</b></span>`
+ }).join('')}</div></section>`
+}
+function priceHistory(m,h,summary=false){
+ const pairs=boundaryPairs(h)
+ const seen=new Set(pairs.flat())
+ const rest=h.filter(q=>!seen.has(q))
+ const top=pairs.length?comparison(m,pairs.shift()):priceLine(m,rest.shift(),true)
+ const n=rest.length+2*pairs.length
+ const content=pairs.map(p=>comparison(m,p)).join('')+rest.map(q=>priceLine(m,q,true)).join('')
+ return top+(summary&&n?`<details class="older"><summary>เปรียบเทียบและดูประวัติ · อีก ${n} บันทึก</summary>${content}</details>`:content)
+}
 
-
+function forecasts(m){
+ if(!m.predictionMarkets?.length)return ''
+ const h=['เวลาเก็บตัวอย่าง (ไทย)','ผลที่เลือก','ราคา Yes','ช่วงเก็บตัวอย่าง']
+ const data=m.predictionMarkets.flatMap(p=>p.observations.map(v=>[v.at,p.selection==='draw'?'เสมอ':m[p.selection],v.price,v.resolutionSeconds]))
+ data.sort((a,b)=>Date.parse(b[0])-Date.parse(a[0]))
+ return `<section class="panel forecast"><h2>ตลาดคาดการณ์ · ${sourceLink(m.predictionMarkets[0])}</h2>
+ <p class="note">ราคา Yes ระหว่าง 0 ถึง 1 ของสัญญาผลการแข่งขัน แยกจากอัตราต่อรองเจ้ามือและเวลาเปิดหรือปิดราคา</p>
+ <details><summary>ประวัติ ${data.length} จุด</summary>${sheet(h,data.map(r=>[recorded(r[0]),esc(r[1]),esc(r[2]),esc(r[3]/3600)+' ชม.']))}</details></section>`
+}
+function forecastView(ms){
+ const [shown,controls]=pageOf(ms)
+ exportRows=[['วันที่แข่ง','ฝ่าย A','ฝ่าย B','ผลที่เลือก','ราคา Yes','เวลาตัวอย่าง UTC','ช่วงเวลา (วินาที)','เก็บข้อมูล UTC','แหล่งที่มา'],
+  ...ms.flatMap(m=>m.predictionMarkets.flatMap(p=>p.observations.map(v=>[m.date,m.a,m.b,p.selection,v.price,v.at,v.resolutionSeconds,p.checkedAt,p.source])))]
+ return shown.map(m=>`<section class="group"><h3>${leagueLink(m)}</h3>${game(m,'',false)}${forecasts(m)}</section>`).join('')+controls
+}
 function priceView(ms){
+ const predictions=ms.filter(m=>m.predictionMarkets?.length)
+ const toggle=predictions.length?`<div class="line">${link('odds',{stage:''},'ราคาต่อรอง',opt.stage!=='contracts'?'active':'')}${link('odds',{stage:'contracts'},'ตลาดคาดการณ์ · '+predictions.length+' เกม',opt.stage==='contracts'?'active':'')}</div>`:''
+ if(opt.stage==='contracts'&&predictions.length){
+  $('tools').innerHTML=toggle
+  return forecastView(predictions)
+ }
+ const from=valid(opt.from)?opt.from:'',to=valid(opt.to)?opt.to:''
  const all=ms.filter(hasQuotes),qs=all.flatMap(m=>m.quotes)
  const books=[...new Set(qs.map(q=>q.book))].sort(),types=[...new Set(qs.map(q=>q.market))]
  const book=books.includes(opt.book)?opt.book:'',type=types.includes(opt.market)?opt.market:''
  const bucket=['pre','past','pinned'].includes(opt.bucket)?opt.bucket:''
- $('tools').innerHTML=`<div class="choose">${selector('market','ตลาด',[['','ทุกตลาด'],...types.map(k=>[k,markets[k]])],type)}
+ const stages=[['','ทุกบันทึก'],['paired','มีราคาเปิดและปิด'],['timed','ยืนยันเวลาเปิดและปิด'],['open','ราคาเปิด'],['close','ราคาปิด'],['changes','เวลาเปลี่ยนจากต้นทาง'],['archive','ราคาย้อนหลังทั่วไป']]
+ const stage=stages.some(([v])=>v===opt.stage)?opt.stage:''
+ $('tools').innerHTML=toggle+`<div class="choose odds-filters">${selector('market','ตลาด',[['','ทุกตลาด'],...types.map(k=>[k,markets[k]])],type)}
  ${selector('book','ผู้ให้ราคา / แหล่งรวม',[['','ทั้งหมด'],...books],book,true)}
- ${selector('bucket','นัดที่มีราคา',[['','ทุกช่วง'],['pre','ล่วงหน้า'],['past','จบแล้ว'],['pinned','ติดตาม ☆']],bucket)}</div>`
+ ${selector('stage','ประวัติราคา',stages,stage)}
+ ${selector('bucket','นัดที่มีราคา',[['','ทุกช่วง'],['pre','ล่วงหน้า'],['past','จบแล้ว'],['pinned','ติดตาม ☆']],bucket)}
+ <label>วันแข่งตั้งแต่<input data-filter="from" type="date" value="${from}"></label>
+ <label>ถึงวันที่<input data-filter="to" type="date" value="${to}"></label></div>`
  const matches=[]
  for(const m of all){
-  if(bucket==='pre'&&!upcoming(m)||bucket==='past'&&!ended(m)||bucket==='pinned'&&!saved.has(m.id))continue
-  const history=m.quotes.filter(q=>(!book||q.book===book)&&(!type||q.market===type)).sort(byRecent)
+  if(from&&m.date<from||to&&m.date>to||bucket==='pre'&&!upcoming(m)||bucket==='past'&&!ended(m)||bucket==='pinned'&&!saved.has(m.id))continue
+  let history=m.quotes.filter(q=>(!book||q.book===book)&&(!type||q.market===type)).sort(byRecent)
+  if(stage==='paired'||stage==='timed')history=boundaryPairs(history).filter(([a,b])=>stage==='paired'||a.at&&b.at).flat()
+  else if(stage)history=history.filter(q=>stage==='changes'?q.tickAt:q.phase===stage)
   if(history.length)matches.push([m,history])
  }
- matches.sort((a,b)=>byRecent(a[1][0],b[1][0]))
+ matches.sort((a,b)=>bucket==='pre'?a[0].timeKey-b[0].timeKey:bucket==='past'?b[0].timeKey-a[0].timeKey:byRecent(a[1][0],b[1][0]))
  const [shown,controls]=pageOf(matches)
- exportRows=[['วันที่แข่ง','เวลาไทย','รายการ','A','B','สกอร์','ผู้ให้ราคา','ตลาด','เส้น','ประเภท','ฝั่ง','ราคา','เวลาออกจากต้นทาง UTC','เวลาตรวจ UTC','แหล่ง','ID'],
- ...matches.flatMap(([m,history])=>history.flatMap(q=>q.prices.map((p,i)=>[m.date,clock(m),m.competition,m.a,m.b,score(m),q.book,markets[q.market],q.line,phases[q.phase],quoteLabels(q)[i],p,q.at||'',q.checkedAt,q.source,m.id])))]
- if(!shown.length)return `<div class="hint">${qs.length?'ไม่พบราคาตามตัวกรองนี้':'ยังไม่มีราคาที่ตรวจสอบได้สำหรับรายการนี้'}<div class="line">${link('next',{},'โปรแกรม') }${link('quality',{},'ตรวจสอบข้อมูล')}</div></div>`
- return quoteNote+shown.map(([m,h])=>`<section class="group"><h3>${leagueLink(m)}<small>${h.length} บันทึก</small></h3>${game(m,'',false)}
- ${priceLine(m,h[0],true)}${h.length>1?`<details class="older"><summary>เทียบราคาและดูประวัติ · อีก ${h.length-1} บันทึก</summary>${h.slice(1).map(q=>priceLine(m,q,true)).join('')}</details>`:''}</section>`).join('')+controls
+ exportRows=[['วันที่แข่ง','เวลาไทย','รายการ','A','B','สกอร์','ผู้ให้ราคา','ตลาด','เส้น','ประเภท','ฝั่ง','ราคา','เวลาเปิดจริง UTC','เวลาปิดจริง UTC','เวลาเปลี่ยนรายฝั่ง UTC','เวลาเก็บ UTC','แหล่ง','ID','ผู้รวบรวม','ข้อมูลบางจุด'],
+ ...matches.flatMap(([m,history])=>history.flatMap(q=>q.prices.map((p,i)=>[m.date,clock(m),m.competition,m.a,m.b,score(m),q.book,markets[q.market],q.line,phases[q.phase],quoteLabels(q)[i],p,q.phase==='open'?q.at||'':'',q.phase==='close'?q.at||'':'',q.sideTimes?.[i]||q.tickAt||'',q.checkedAt,q.source,m.id,q.provider,q.sampled?'ใช่':''])))]
+ const pairs=matches.flatMap(([,history])=>boundaryPairs(history))
+ const summary=statBoxes([['นัดมีราคา',amount(matches.length)],['คู่ราคาเปิด–ปิด',amount(pairs.length)],['ยืนยันเวลาทั้งคู่',amount(count(pairs,([a,b])=>a.at&&b.at))]])
+ if(!shown.length)return `<div class="hint">${from&&to&&from>to?'วันที่เริ่มต้นต้องมาก่อนหรือเท่ากับวันสิ้นสุด':stage==='timed'?'ยังไม่มีต้นทางยืนยันเวลาเปิดและปิดครบทั้งสองจุดตามตัวกรองนี้':qs.length?'ไม่พบราคาตามตัวกรองนี้':'ยังไม่มีราคาที่ตรวจสอบได้สำหรับรายการนี้'}<div class="line">${link('odds',{stage:'',bucket:'',market:'',book:'',from:'',to:''},'ดูราคาทุกช่วง') }${link('quality',{},'ตรวจสอบข้อมูล')}</div></div>`
+ return summary+quoteNote+shown.map(([m,h])=>`<section class="group"><h3>${leagueLink(m)}<small>${h.length} บันทึก</small></h3>${game(m,'',false)}${priceHistory(m,h,true)}</section>`).join('')+controls
 }
 
 const playerLink=(name,club)=>link('players',{who:name,club,q:''},name)
@@ -444,8 +506,8 @@ function showDetail(m){
  <div class="dlg-body">${pair(m,false)}<div class="line">${pin(m)}${duel(m)}${link('team',{a:m.a,b:'',q:''},'ประวัติ A') }${link('team',{a:m.b,b:'',q:''},'ประวัติ B')}<button id="copy">แชร์นัดนี้</button></div>
  <dl>${meta.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
  ${matrix.length?sheet(['สถิติ','A','B'],matrix.map(r=>r.map(esc))):''}
- ${hasQuotes(m)?`<h3>ประวัติราคา · ${m.quotes.length} บันทึก</h3>${quoteNote}${[...m.quotes].sort(byRecent).map(q=>priceLine(m,q,true)).join('')}`:''}
- ${squadDetail(m)}
+ ${hasQuotes(m)?`<h3>ประวัติราคา · ${m.quotes.length} บันทึก</h3>${quoteNote}${priceHistory(m,[...m.quotes].sort(byRecent))}`:''}
+ ${forecasts(m)}${squadDetail(m)}
  ${m.credit?`<p class="note">${esc(m.credit)}</p>`:''}
  <a href="${esc(m.source)}" rel="noreferrer">แหล่งข้อมูล · ${esc(m.provider)} →</a></div>`
  if(!dialog.open)dialog.showModal()
@@ -562,6 +624,7 @@ async function load(){
   $('sync').textContent='ตรวจข้อมูลล่าสุด '+when(doc.checkedAt)+' เวลาไทย · เลือกสกอร์เพื่อดูรายละเอียด · บางรายการมีข้อมูลเพียงบางช่วง'
   const extra=code==='CR'?'<br>ข้อมูลบางส่วนดัดแปลงจาก <a href="https://cricsheet.org/">Cricsheet</a> · <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a>':''
   $('credit').innerHTML=[...new Set(rows.map(m=>esc(m.provider)))].join(' · ')+extra+
+   (doc.tvEvents?'<br>ข้อมูลผลและราคาปิดรวมจาก <a href="https://tvevents.org/sports-api.php">TVEvents.org / Live2Sport LLC</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · คัดกรองและจัดรูปแบบใหม่':'')+
    (rosters.length||rows.some(m=>m.credit)?'<br>ข้อมูลบางส่วนจาก Wikipedia contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · ปรับรูปแบบและเชื่อมโยงรายชื่อ':'')
   loaded=true;readLink();render()
  }catch(err){

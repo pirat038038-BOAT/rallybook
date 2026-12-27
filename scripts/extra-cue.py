@@ -4,6 +4,7 @@ The three collectors contact separate providers. Archive rows are never dropped
 on a timeout, partial response, unavailable source, or changed participant IDs.
 """
 import argparse
+import runpy
 from collections import Counter
 import hashlib
 from io import BytesIO
@@ -28,6 +29,8 @@ OUT = ROOT/'dist/center-feeds'
 BKK = timezone(timedelta(hours=7))
 UTC = timezone.utc
 HOST = {'futsal':'match.uefa.com', 'snooker':'www.snooker.org', 'chess':'lichess.org'}
+HOST.update(predictionEvents='gamma-api.polymarket.com',predictionHistory='data-api.polymarket.com')
+HOST.update(chessBook='1xbet.com')
 HOST.update(fideTimes='worldrapidandblitz.fide.com',fideResults='results.fide.com')
 HOST.update(twic='theweekinchess.com',poland='www.futsalekstraklasa.pl')
 MAX_BYTES = 10_000_000
@@ -113,7 +116,12 @@ class Reader:
             self.attempts += 1
             req = Request(url, headers={'User-Agent':'Rallybook/1.0 (sports results archive)'})
             with urlopen(req, timeout=max(1, min(8, self.deadline-time.monotonic()))) as response:
-                if response.status != 200 or urlsplit(response.geturl()).hostname != self.host:
+                resolved=urlsplit(response.geturl())
+                # Public listing redirects from the book itself may point to
+                # its regional site. Never retry against a different endpoint.
+                routed=(self.host=='1xbet.com' and resolved.hostname=='1xlite-3808.pro'
+                        and resolved.path==urlsplit(url).path)
+                if response.status!=200 or resolved.scheme!='https' or (resolved.hostname!=self.host and not routed):
                     raise ValueError('unexpected response')
                 raw = response.read(MAX_BYTES+1)
                 if len(raw) > MAX_BYTES or not raw:
@@ -121,7 +129,7 @@ class Reader:
             self.successes += 1
             return raw
         except HTTPError as exc:
-            if exc.code in (401, 403, 429, 503):
+            if exc.code in (401, 403, 429, 451, 503):
                 delay = 3600 if exc.code in (429, 503) else 21600
                 retry = exc.headers.get('Retry-After', '')
                 try:
@@ -220,7 +228,7 @@ def merge(rows, fresh, index, initial=False):
             fresh.update(start=old['start'],date=old['date'])
         if old.get('periods') and not fresh.get('periods'):
             fresh['periods']=old['periods']
-        for k in ('quotes','lineups','substitutes','lineupsSource','lineupsCheckedAt','lineupsTried'):
+        for k in ('quotes','predictionMarkets','lineups','substitutes','lineupsSource','lineupsCheckedAt','lineupsTried'):
             if k in old:
                 fresh[k]=old[k]
     rows[uid] = fresh
@@ -719,6 +727,206 @@ def fide_archive(archive,rows,index,policy,deadline):
     return count
 
 
+CHESS_BOOK='https://1xbet.com/en/line/chess'
+CHESS_LINK=re.compile(r'/en/line/chess/[0-9]+-[a-z0-9-]+/[0-9]+-[a-z0-9-]+')
+
+
+def book_board(raw,path):
+    """Read only public, server-rendered literals. Never execute page scripts."""
+    if not CHESS_LINK.fullmatch(path):
+        return
+    html=raw.decode('utf8')
+    marker='codeToEval:"window.__BETTING_APP__='
+    pos=html.index(marker)+len('codeToEval:')
+    payload=json.JSONDecoder().raw_decode(html,pos)[0].split(';(window.serverData=',1)[0]
+    # Empty Set metadata and an unbounded UI limit are outside the literal
+    # subset. The serializer emits both as unquoted constants.
+    payload=payload.replace('new Set([])','[]').replace('Infinity','null')
+    decode=runpy.run_path(str(ROOT/'scripts/nuxt-literal.py'))['decode']
+    state=decode(payload.replace('window.__BETTING_APP__','window.__NUXT__',1).rstrip(';')+';')
+    games=state['pinia']['game']['gamesById']
+    for g in games.values():
+        if (g['sportName']=='Chess' and g['periodName']=='match' and
+                not any(g.get(k) for k in ('isDummy','isSubGame','hasScores','isLong')) and
+                path=='/en/line/chess/'+g['champNameForUrl']+'/'+g['gameNameForUrl'] and
+                path.split('/')[-1].startswith(str(g['permanentId'])+'-')):
+            return g
+
+
+def person(value):
+    # Names may be published in either family-name or given-name order.
+    name=' '.join(sorted(key(p) for p in value.split()))
+    return {'ivanchuk vassily':'ivanchuk vasyl'}.get(name,name)
+
+
+def board_prices(board,row,checked,path):
+    if row['status']!='scheduled' or not row.get('start') or instant(row['start'])<=checked:
+        return []
+    if int(instant(row['start']).timestamp())!=board['startUnixTimestamp']:
+        return []
+    title=board['champName']
+    if not row['competition'].startswith(FIDE_RAPID) or not re.search(r'\bworld rapid\b',title,re.I):
+        return []
+    if (row.get('gender')=='Women')!=bool(re.search(r'\bwomen',title,re.I)):
+        return []
+    if not re.search(r'\b'+re.escape(row['round'])+r'\b',title,re.I):
+        return []
+    names=[person(board[k+'OpponentName']) for k in ('first','second')]
+    participants=[person(row[k]) for k in ('a','b')]
+    reverse=participants==names[::-1]
+    if len(set(names))!=2 or not reverse and participants!=names:
+        return []
+    out=[]
+    # Published group 1 = 1/X/2, 8 = 1X/12/X2 and 2 = handicap.
+    # Accept an explicit, matching zero handicap only. Never estimate a line.
+    for group,market,types in [(1,'1x2',[1,2,3]),(8,'dc',[4,5,6]),(2,'ah',[7,8])]:
+        data=board.get('marketGroups',{}).get(str(group),[])
+        if len(data)!=1 or data[0]['groupId']!=group:
+            continue
+        events=data[0]['events']
+        if len(events)!=len(types) or any(len(e)!=1 for e in events):
+            continue
+        options=[e[0] for e in events]
+        if [e['type'] for e in options]!=types or any(e.get('blocked') or e.get('isBlocked') for e in options):
+            continue
+        if market=='ah' and any(e.get('eventParams',{}).get('params')!=['(0)'] for e in options):
+            continue
+        prices=[e['cf'] for e in options]
+        if not all(type(c) in (float,int) and 1<c<=10000 for c in prices):
+            continue
+        if any(float(e['cfView'])!=e['cf'] for e in options):
+            continue
+        if reverse:
+            prices.reverse()
+        out.append(dict(market=market,prices=prices,phase='pre',at=None,
+                        provider='1xBet',book='1xBet',source='https://1xbet.com'+path,
+                        checkedAt=iso(checked),**({'line':0} if market=='ah' else {})))
+    return out
+
+
+def price_changes(row,observations):
+    added=0
+    for q in observations:
+        prior=next((x for x in reversed(row.get('quotes',[])) if all(
+            x.get(k)==q.get(k) for k in ('market','line','book','phase','source'))),None)
+        if prior and (prior['prices']==q['prices'] or instant(prior['checkedAt'])>=instant(q['checkedAt'])):
+            continue
+        row.setdefault('quotes',[]).append(q)
+        added+=1
+    return added
+
+
+def chess_prices(archive,rows,policy,deadline):
+    upcoming=[m for m in rows.values() if m['status']=='scheduled' and m.get('start') and
+              m['competition'].startswith(FIDE_RAPID) and instant(m['start'])>now()]
+    if not upcoming:
+        return 0
+    book=Reader('chessBook',archive.get('chessBook',{}),policy,min(deadline,time.monotonic()+18))
+    board=book.get(CHESS_BOOK)
+    count=0
+    if board:
+        paths=dict.fromkeys(re.findall(r'<a href="(/en/line/chess/[^"]+)"',board.decode('utf8','replace')))
+        for path in [p for p in paths if CHESS_LINK.fullmatch(p) and 'world-rapid' in p][:10]:
+            data=book.get('https://1xbet.com'+path)
+            if not data:
+                continue
+            try:
+                g=book_board(data,path)
+                if not g:
+                    continue
+                checked=now()
+                matches=[(m,q) for m in upcoming if (q:=board_prices(g,m,checked,path))]
+                if len(matches)==1:
+                    count+=price_changes(*matches[0])
+            except (ValueError,TypeError,KeyError,AttributeError,IndexError,RecursionError) as exc:
+                print('Incomplete chess board',type(exc).__name__)
+    if book.retry>time.time():
+        archive['chessBook']={'retryAfter':book.retry}
+    print('Chess book',book.attempts,'requests,',count,'new pre-match prices',flush=True)
+    return count
+
+
+# Prediction-market contracts are recorded separately from decimal sportsbook
+# prices. Use the original public Yes price and timestamp without conversion.
+WCH_SEARCH='https://gamma-api.polymarket.com/public-search?q=Sindarov%20Gukesh&limit_per_type=16'
+WCH_HISTORY='https://data-api.polymarket.com/v2/prices-history?token_id='
+WCH_PLAYERS={'fide-14205483':('jsinda','Javokhir Sindarov'),'fide-46616543':('gdomma','Gukesh Dommaraju')}
+
+
+def prediction_history(row,event,reader):
+    if (row['competition']!='WCh 2026' or row['status']!='completed' or row.get('predictionMarkets') or
+            {row.get('aId'),row.get('bId')}!=set(WCH_PLAYERS) or not re.fullmatch(r'\d+\.1',row['round'])):
+        return []
+    a,b=[WCH_PLAYERS[row[k+'Id']] for k in ('a','b')]
+    slug='chess-'+a[0]+'-'+b[0]+'-'+row['date']+'-r'+row['round'].split('.')[0]
+    if (slug!=event['slug'] or not event.get('closed') or len(event['markets'])!=3 or
+            [m['groupItemTitle'] for m in event['markets']]!=[a[1],'Draw',b[1]]):
+        return []
+    selections=['a','draw','b']
+    starts={instant(m['gameStartTime']) for m in event['markets']}
+    if len(starts)!=1:
+        return []
+    start=starts.pop()
+    if start.date().isoformat()!=row['date'] or start>now():
+        return []
+    tokens=[]
+    for selection,m in zip(selections,event['markets']):
+        if (not m.get('closed') or json.loads(m['outcomes'])!=['Yes','No'] or
+                json.loads(m['outcomePrices'])!=(['1','0'] if row['winner']==selection else ['0','1'])):
+            return []
+        token=json.loads(m['clobTokenIds'])[0]
+        if not re.fullmatch(r'\d{30,90}',token):
+            return []
+        tokens.append(token)
+    if len(set(tokens))!=3:
+        return []
+    markets=[]
+    for side,token in zip(selections,tokens):
+        data=reader.get(WCH_HISTORY+token+'&interval=max&fidelity=60')
+        if not data:
+            return []
+        points={}
+        for point in json.loads(data)['data']:
+            when=datetime.fromtimestamp(point['timestamp'],UTC)
+            value=point['price']
+            span=point['resolution_seconds']
+            if (not isinstance(span,int) or span<=0 or when+timedelta(seconds=span)>start or
+                    type(value) not in (int,float) or not 0<value<1):
+                continue
+            points[iso(when)]=dict(at=iso(when),price=value,resolutionSeconds=span)
+        if not points:
+            return []
+        markets.append(dict(provider='Polymarket',source='https://polymarket.com/event/'+slug,
+                            selection=side,checkedAt=iso(now()),observations=[points[t] for t in sorted(points)]))
+    return markets
+
+
+def backfill_predictions(archive,rows,policy,deadline):
+    meta=Reader('predictionEvents',archive.get('predictionEvents',{}),policy,deadline)
+    times=Reader('predictionHistory',archive.get('predictionHistory',{}),policy,deadline)
+    wanted=[r for r in rows.values() if r['competition']=='WCh 2026' and not r.get('predictionMarkets')]
+    if not wanted or not times.allowed():
+        return 0
+    raw=meta.get(WCH_SEARCH)
+    count=0
+    if raw:
+        events=json.loads(raw)['events']
+        for row in wanted:
+            for event in events:
+                try:
+                    predictions=prediction_history(row,event,times)
+                    if predictions:
+                        row['predictionMarkets']=predictions
+                        count+=1
+                        break
+                except (ValueError,KeyError,TypeError,IndexError,OverflowError):
+                    continue
+    for key,client in [('predictionEvents',meta),('predictionHistory',times)]:
+        if client.retry>time.time():
+            archive[key]={'retryAfter':client.retry}
+    return count
+
+
 def chess(reader,backfill,archive):
     raw=reader.get('https://lichess.org/api/broadcast?nb=24')
     if not raw:
@@ -853,7 +1061,9 @@ def twic(reader,archive,backfill):
                 names.setdefault(m[key_id+'Id'],m[key_id])
             if m['provider']!='TWIC':
                 occupied.add((m['date'],m['aId'],m['bId']))
-    for n in ([0,1,13,26,39,52,65,76] if backfill else [0]):
+    selected={1673,1674,1647,1648,1639,1640,1625,1605,1668,1669}
+    picks=[0,1,13,26,39,52,65,76]+[i for i,x in enumerate(ids) if int(x) in selected]
+    for n in (picks if backfill else [0]):
         if n>=len(ids) or ids[n] in done:
             continue
         issue=ids[n]
@@ -874,8 +1084,13 @@ def twic(reader,archive,backfill):
             continue
         # Budget complete event blocks in source order, giving preference to
         # over-the-board venues. Do not silently cut an event to fit the limit.
-        left=4550
-        for group in sorted(grouped.values(),key=lambda g:next(iter(g.values()))['country']=='World'):
+        budget=400 if int(issue) in selected else 4550
+        left=budget
+        def priority(group):
+            row=next(iter(group.values()))
+            major=re.search(r'\b(?:WCh|World Ch|Candidates|Norway Chess|FIDE|Grand Chess|World Cup|Tata Steel|World Blitz)',row['competition'],re.I)
+            return not major,row['country']=='World'
+        for group in sorted(grouped.values(),key=priority):
             if len(group)>left:
                 continue
             left-=len(group)
@@ -885,7 +1100,7 @@ def twic(reader,archive,backfill):
                 yield row
         done.add(issue)
         info['issues']=sorted(done)
-        print('TWIC',issue,'selected',4550-left,flush=True)
+        print('TWIC',issue,'selected',budget-left,flush=True)
 
 
 def run(sport,backfill,policy,deadline):
@@ -937,12 +1152,18 @@ def run(sport,backfill,policy,deadline):
             observed+=fide_archive(archive,rows,index,policy,deadline)
         except (ValueError,KeyError,TypeError) as exc:
             print('FIDE partial:',type(exc).__name__)
+        observed+=chess_prices(archive,rows,policy,deadline)
         other=Reader('twic',archive.get('twic',{}),policy,deadline)
         for row in twic(other,archive,backfill):
             entry=rows.get(row['id'])
             if not entry:
                 rows[row['id']]=row
                 observed+=1
+        if backfill:
+            try:
+                observed+=backfill_predictions(archive,rows,policy,deadline)
+            except (ValueError,KeyError,TypeError) as exc:
+                print('Prediction history partial:',type(exc).__name__)
         if other.retry>time.time():
             archive.setdefault('twic',{})['retryAfter']=other.retry
     if sport=='futsal':
@@ -971,7 +1192,7 @@ def run(sport,backfill,policy,deadline):
     if not rows:
         print(sport,'No records available',flush=True)
         return
-    waiting=any(archive.get(k,{}).get('retryAfter',0)>time.time() for k in ('fideTimes','fideResults'))
+    waiting=any(archive.get(k,{}).get('retryAfter',0)>time.time() for k in ('fideTimes','fideResults','chessBook','predictionEvents','predictionHistory'))
     supplemental=sport in ('chess','futsal') and (other.retry or other.successes)
     if observed or reader.retry or stale or waiting or supplemental or not path.exists():
         write(path,archive)

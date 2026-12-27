@@ -149,3 +149,34 @@ dd{margin:0;overflow-wrap:anywhere}
 .choose input{width:100%}
 @media(min-width:1200px){#tabs{gap:2px;justify-content:space-between}#tabs a{padding-inline:8px}}
 @media(max-width:660px){.quote{gap:6px;padding:9px 12px}.quotes span{padding:5px 7px}.quote>div:first-child{flex-basis:100%}.quote a,.quote button{margin-left:auto}.quotes{font-size:13px}.squad{padding:12px}.dlg-body{padding:12px}.quote small{font-size:12px}}
+
+.odds-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.odds-filters label.grow{min-width:0}
+.odds-filters input,.odds-filters select{height:44px;max-width:100%}
+.odds-note{padding:4px 0 8px}
+.price-comparison{border-top:1px dashed var(--rule);padding:12px 16px}
+.compare-title,.price-delta{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:14px}
+.price-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}
+.price-end{border-radius:12px;border:1px solid var(--rule);padding:12px;background:#f9fbfa;display:grid;align-content:start;gap:6px}
+.price-end:last-child{background:#f2f9f6}
+.price-end small{font-size:12px}
+.price-end>b{font-size:14px}
+.price-delta{justify-content:start;font-size:13px;color:var(--muted)}
+.price-delta span{margin-left:6px;color:var(--ink)}
+.price-delta b{padding-left:5px}
+.forecast{border:0}
+.forecast summary{color:var(--pine);margin:10px 0}
+.dlg-body .price-comparison{padding:12px 0}
+@media(max-width:720px){
+ .odds-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .odds-filters label,.odds-filters label.grow{min-width:0}
+ .odds-filters select,.odds-filters input{font-size:13px;padding:6px;width:100%}
+ .price-comparison{padding:12px}
+ .price-pair{gap:6px}
+ .price-end{padding:8px}
+ .price-end .quotes{gap:3px}
+ .price-end .quotes span{padding:4px;font-size:12px}
+ .price-end small{font-size:11px}
+ .price-delta{font-size:12px;gap:5px}
+}
+@media(max-width:375px){.price-pair{grid-template-columns:1fr}}

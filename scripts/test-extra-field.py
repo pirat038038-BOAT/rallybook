@@ -27,7 +27,15 @@ def check_archive(sport):
             for row in group['rows']:
                 assert (table['competition'],table['country'],table['season'],row['team']) in names
                 assert row['played']==row['w']+row['l']+row['draws']+row.get('noResult',0)
+    quote_ids=set()
     for m in matches:
+        for q in m.get('quotes',[]):
+            if q['provider']!=collector['TV_PROVIDER']:continue
+            assert q['matchId'] not in quote_ids
+            quote_ids.add(q['matchId'])
+            assert q['phase']=='close' and q.get('at') is None
+            assert m['status']=='completed' and doc['tvEvents']['archive']==q['source']
+            assert doc['tvEvents']['license'].endswith('/by/4.0/')
         if m.get('lineupStarters'):
             assert m['status']=='completed' and len(m['lineups'])==2
             assert m.get('lineupCheckedAt')
@@ -42,7 +50,7 @@ def check_archive(sport):
     print(sport,len(raw),len(matches),Counter(m['status'] for m in matches),
           'tables',len(doc.get('tables',[])),Counter(t['provider'] for t in doc.get('tables',[])),
           'competitions',len({m['competition'] for m in matches}),
-          'lineups',sum('lineups' in m for m in matches),
+          'closing consensus',len(quote_ids),'lineups',sum('lineups' in m for m in matches),
           'playerStats',sum('playerStats' in m for m in matches))
 
 def test_retention():
@@ -59,9 +67,22 @@ def test_retention():
     else:
         raise AssertionError('Conflicting result was accepted')
 
+def test_consensus():
+    row=dict(sport='handball',match_id='7',odds_home='1.89',odds_draw='12.8',odds_away='2.08',
+             kickoff_utc='2026-01-15T05:00:00Z')
+    checked='2026-12-27T05:45:00Z'
+    quote=collector['tv_quote'](row,checked)
+    assert quote['prices']==[1.89,12.8,2.08] and quote['market']=='1x2'
+    assert quote['phase']=='close' and quote['at'] is None and quote['checkedAt']==checked
+    assert not collector['tv_quote'](dict(row,odds_draw=''),checked)
+    assert not collector['tv_quote'](dict(row,odds_away='nan'),checked)
+    assert not collector['tv_quote'](dict(row,odds_home='1'),checked)
+    assert collector['tv_quote'](dict(row,sport='cricket',odds_draw=''),checked)['market']=='ha'
+
 def test_archives():
     for sport in collector['SPORTS']:check_archive(sport)
 
 if __name__=='__main__':
     test_retention()
+    test_consensus()
     test_archives()

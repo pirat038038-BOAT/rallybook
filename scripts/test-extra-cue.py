@@ -8,7 +8,37 @@ ROOT = Path(__file__).resolve().parents[1]
 cue=runpy.run_path(str(ROOT/'scripts/extra-cue.py'))
 
 
+def test_chess_prices():
+    observed=cue['instant']('2026-12-27T05:00:00Z')
+    start=cue['instant']('2026-12-27T11:00:00Z')
+    row=dict(status='scheduled',a='Alpha Beta',b='Gamma Delta',round='Round 6',
+             start=cue['iso'](start),competition=cue['FIDE_RAPID']+'Open')
+    def group(g,types,values):
+        return [dict(groupId=g,events=[[dict(type=t,cf=v,cfView=str(v),eventParams={'params':['(0)']})]
+                                      for t,v in zip(types,values)])]
+    board=dict(firstOpponentName='Beta Alpha',secondOpponentName=row['b'],
+               champName='FIDE World Rapid Chess Championship. 2026. Round 6',
+               startUnixTimestamp=int(start.timestamp()),
+               marketGroups={'1':group(1,[1,2,3],[2,3,4]),'8':group(8,[4,5,6],[1.2,1.3,1.5]),
+                             '2':group(2,[7,8],[2.1,1.6])})
+    prices=cue['board_prices'](board,row,observed,'/en/line/chess')
+    assert [p['market'] for p in prices]==['1x2','dc','ah']
+    assert all(p['phase']=='pre' and p['at'] is None for p in prices)
+    assert prices[-1]['line']==0 and cue['price_changes'](row,prices)==3
+    assert cue['price_changes'](row,prices)==0
+    updated={**prices[0],'prices':[2.2,3.1,4],'checkedAt':'2026-12-27T06:00:00Z'}
+    assert cue['price_changes'](row,[updated])==1 and row['quotes'][0]==prices[0]
+    assert not cue['board_prices'](board,row,start,'')
+    assert not cue['board_prices'](board,{**row,'round':'Round 7'},observed,'')
+    assert not cue['board_prices'](board,{**row,'a':'another'},observed,'')
+    reversed_order={**row,'a':row['b'],'b':row['a']}
+    flipped=cue['board_prices'](board,reversed_order,observed,'')
+    assert [p['prices'] for p in flipped]==[p['prices'][::-1] for p in prices]
+    print('PASS chess board identity, sides, cutoffs, and historical price preservation')
+
+
 def main():
+    test_chess_prices()
     for sport in ('chess','snooker','futsal'):
         doc=cue['read'](ROOT/'dist/center-feeds'/('EX-'+sport+'.json.gz'))
         rows={m['id']:m for m in doc['matches']}
@@ -18,6 +48,13 @@ def main():
             assert m.get('winner') in ('a','b','draw',None)
             if m.get('start'):
                 assert cue['day'](cue['instant'](m['start']))==m['date']
+            if m.get('predictionMarkets'):
+                assert [p['selection'] for p in m['predictionMarkets']]==['a','draw','b']
+                for contract in m['predictionMarkets']:
+                    assert contract['provider']=='Polymarket' and contract['observations']
+                    assert all(0<o['price']<1 and cue['instant'](o['at'])<cue['instant'](contract['checkedAt'])
+                               for o in contract['observations'])
+                    assert all(q['provider']!='Polymarket' for q in m.get('quotes',[]))
             if m['provider']=='TWIC':
                 assert m['start'] is None and m['aId'].startswith('fide-') and m['bId'].startswith('fide-')
                 assert 'pgn' not in m and 'moves' not in m

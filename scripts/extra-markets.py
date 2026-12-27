@@ -153,7 +153,7 @@ def apply(doc,bundle):
                     days={t[:10],str(instant(t).astimezone(THAI).date())}
                     def fits(m,points):
                         return (m['date'] in days and m['score']==points and
-                            name(s,m['competition'].split(' - Group ')[0])==name(s,item['competition']))
+                            name(s,m['competition'].split(' - Group ')[0].removesuffix(' Qual'))==name(s,item['competition']))
                     forward=[m for m in finals[a,b] if fits(m,score)]
                     back=[m for m in finals[b,a] if fits(m,score[::-1])]
                 if not a or not b or a==b or len(forward)+len(back)!=1:continue
@@ -235,7 +235,12 @@ def harvest(prior):
     # forward/backfill date. Request a bounded number of market pages per run.
     slot=int(now.timestamp()//3600)
     for s,rows in bundle['boards'].items():
-        for delta in [0,-1,[1,2,-2,3,-3,7,-7,14,-14,4,-30][slot%11]]:
+        days=[0,-1,[1,2,-2,3,-3,7,-7,14,-14,4,-30][slot%11]]
+        # Cover previous seasons incrementally without large daily scans.
+        if s in ('futsal','snooker'):
+            days.extend([-2-slot%730, 1+slot%28])
+        elif slot%5==SPORTS.index(s)-2:days.append(-8-(slot//5)%365)
+        for delta in dict.fromkeys(days):
             day=str(now.date()+timedelta(days=delta))
             data=fetch(f'{BASE}/en/{s}/{day}')
             if data:
