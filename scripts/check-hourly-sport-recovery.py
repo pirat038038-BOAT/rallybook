@@ -587,7 +587,9 @@ def test_tennis_writer_serialization():
         header, jobs = text.split('\njobs:\n', 1)
         # Independent run queues keep a new trigger from replacing the other
         # workflow's pending writer. A run must never wait on its own lock.
-        outer = re.search(r'^concurrency:\n  group: (\S+|tennis-net-daily-\$\{\{[^\n]+\}\})\n  cancel-in-progress: false$', header, re.M)
+        # A workflow_run suffix can be an expression containing spaces.
+        # Compare the fixed queue names independently of that suffix.
+        outer = re.search(r'^concurrency:\n  group: ([a-zA-Z0-9_-]+)(?:\$\{\{[^\n]+\}\})?\n  cancel-in-progress: false$', header, re.M)
         assert outer and outer[1] != 'tennis-net-source' and outer[1] not in outer_groups, workflow
         outer_groups.add(outer[1])
         block = re.split(r'^  [\w-]+:\s*$', jobs.split('  ' + job + ':\n', 1)[1], maxsplit=1, flags=re.M)[0]
