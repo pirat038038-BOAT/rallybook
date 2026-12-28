@@ -3,8 +3,18 @@
 Fixture publication still takes precedence: up to two pages per refresh and
 the existing 38-minute reuse gate. On push or scheduled runs, if a collected fixture is potentially
 in progress, the collector can read one FREE live slate page (up to 200)
-after rechecking /usage. It will not spend the last 78 units below the local
-96-call cap on enrichment. No per-match calls, retries, or history allowance.
+after rechecking /usage. The collector caps data requests at four per run
+and 96 per provider day. It protects 78 fixture reads by default. A fresh
+UTC usage receipt matching the current day, calls and errors in the final
+history bucket lets it budget two pages per remaining 38-minute window
+plus two spare attempts. A clock alone never replenishes quota.
+
+A missing native qualifying draw can share the run with an individual
+settlement or live check. The collector checks one upcoming page for
+Bangkok today and tomorrow and reuses it for ranking enrichment. If a
+subsequent read fails it keeps the successful page. The next eligible
+automatic run recomputes both dates. There are no per-player requests,
+immediate retries or automatic history samples.
 Manual and heartbeat dispatch stay fixtures-only. Budget denials, errors, and unmatched rows still publish verified fixtures.
 
 An in-play snapshot is eligible only when the match's own supplier ID, both
@@ -20,8 +30,8 @@ Coverage is limited to the fixture pages and the first live page. Odds and broad
 ## Limited final-result confirmation
 
 An automatic refresh may spend one additional quota-protected FREE match-detail
-read for a Bangkok-today completed singles fixture. It has the same 78-call
-fixture reserve; manual/heartbeat fixture dispatches cannot start these calls.
+read for a Bangkok-today completed singles fixture. It uses the same fixture
+reserve. Manual and heartbeat dispatches cannot start these calls.
 Only a completed settlement with matching tournament, kickoff, draw and ordered
 native player IDs and a consistent explicit winner, result version, and set
 scores can populate the final result. Prior confirmed entries are reused only
