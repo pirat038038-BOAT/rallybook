@@ -61,11 +61,15 @@ sequence = [
     'python scripts/football-week-overlay.py --write',
     'python scripts/football-week-team-records.py --fetch --write',
     'python scripts/football-week-reserve.py --fetch --write',
+    'python scripts/football-week-context.py --fetch --write',
     'git add -- dist/sports-daily/football dist/moviodds-daily/football dist/sports-detail/football/form data/sports-source-backoff.json',
-    'data/football-week-team-attempts.json data/football-week-table-cache.json.gz data/football-week-reserve.json.gz',
+    'data/football-week-team-attempts.json data/football-week-table-cache.json.gz data/football-week-reserve.json.gz data/football-week-context.json.gz',
     'git diff --cached --quiet -- dist', 'git commit -m', 'python scripts/push-verified-main.py',
     'if [[ "$publish" == yes ]]', '>> "$GITHUB_OUTPUT"'
 ]
+for name in ('clubs','asia','africa','brazil','uae','egypt','ethiopia','vietnam','context'):
+    check = 'scripts/check-football-week-' + name + '.py'
+    assert 'python ' + check in records.split(sequence[3], 1)[0] and 'python3 ' + check in regression
 positions = [records.index(value) for value in sequence]
 assert positions == sorted(positions)
 assert 'commit: ${{ steps.records.outputs.commit }}' in records and 'id: records' in records

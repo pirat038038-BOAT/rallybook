@@ -199,7 +199,21 @@ def valid(table, job, url, now):
             (now-stamp<dt.timedelta(days=7) if prior else stamp.astimezone(TZ).date()==now.astimezone(TZ).date()))
 
 
-def collect(jobs, cache, fetch, clock, delay):
+def parse_job(raw, url, checked, job, now):
+    code, year, prior = job
+    if code in ('India','Syria'):
+        table = GROUPS['parse'](raw,code,year,checked,now)
+    elif str(code).startswith('tier2-'):
+        parent, = [k for k,y in PROMOTED if year==y and code=='tier2-'+str(k)]
+        table = promotion_table(raw,parent,year,checked,now)
+    else:
+        table = adapter(code)['parse'](raw,code,year,checked,now,previous=prior)
+    return table
+
+
+def collect(jobs, cache, fetch, clock, delay, *, parse=parse_job, validate=valid, limits=None):
+    """Deduplicate URLs and bound requests across hosts, including retries."""
+    max_calls, max_seconds = limits or (MAX_CALLS, MAX_SECONDS)
     now = clock()
     saved = cache.get('pages',{}) if isinstance(cache,dict) and cache.get('version')==1 else {}
     tables, attempts, errors = {}, {}, {}
@@ -207,7 +221,7 @@ def collect(jobs, cache, fetch, clock, delay):
         try:
             item = saved.get(url,{})
             table = item.get('table')
-            if table and item.get('checksum')==digest(table) and valid(table,job,url,now):
+            if table and item.get('checksum')==digest(table) and validate(table,job,url,now):
                 tables[url] = table
             stamp = instant(item.get('attempt'))
             if stamp and stamp<=now:
@@ -224,10 +238,10 @@ def collect(jobs, cache, fetch, clock, delay):
             last = attempts.get(url)
             if last and last.astimezone(TZ).date()==now.astimezone(TZ).date() and now-last<dt.timedelta(hours=6):
                 continue
-            if time.monotonic()-start>=MAX_SECONDS or count>=MAX_CALLS:
+            if time.monotonic()-start>=max_seconds or count>=max_calls:
                 errors['remaining'] = 'deferred'
                 break
-            code, year, prior = jobs[url]
+            prior = jobs[url][2]
             if host in recent:
                 time.sleep(max(0,delay-(time.monotonic()-recent[host])))
             recent[host] = time.monotonic()
@@ -235,14 +249,8 @@ def collect(jobs, cache, fetch, clock, delay):
             attempts[url] = clock()
             try:
                 raw, checked = fetch(url, 43200 if prior else 900)
-                if code in ('India','Syria'):
-                    table = GROUPS['parse'](raw,code,year,checked,clock())
-                elif str(code).startswith('tier2-'):
-                    parent, = [k for k,y in PROMOTED if year==y and code=='tier2-'+str(k)]
-                    table = promotion_table(raw,parent,year,checked,clock())
-                else:
-                    table = adapter(code)['parse'](raw,code,year,checked,clock(),previous=prior)
-                if not valid(table,jobs[url],url,clock()):
+                table = parse(raw,url,checked,jobs[url],clock())
+                if not validate(table,jobs[url],url,clock()):
                     raise ValueError('Rejected mismatched table')
                 tables[url] = table
                 attempts[url] = instant(table['checkedAt'])

@@ -367,3 +367,34 @@ console.log('PASS women’s club identity, four source rows, 40 verified fields 
  postponed.row.status='scheduled';
  assert.ok(!reserveView(postponed).standings?.some(Boolean));
 }
+
+// Independent team sources may cover only one team, division or edition.
+{
+ const facts=(s,i)=>({...s,fixtureTeam:fixture[i?'b':'a'],name:fixture[i?'b':'a'],attribution:'Wikipedia',
+  basis:'verified_team_context',postponed:false,afterKickoff:false,predictionEligible:false});
+ const standings=pair.map(facts),previous=observation.previous.map(facts);
+ const entry={binding:observation.binding,standings,previous,postponed:false,predictionEligible:false};
+ const show=(patch={},row=fixture)=>S.footballTeamSeasons(row,{footballContext:{[fixture.id]:{...entry,...patch}}},now);
+ const full=show(),cells=S.rowCells(full,'football');
+ assert.equal(cells.length,25);
+ assert.equal(full.predictionEligible,false);
+ assert.equal(S.footballRecordCoverage([full]).flat().join(''),'1111111111');
+ assert.match(cells.join(''),/สถิติอ้างอิงเท่านั้น/);
+ assert.match(cells.join(''),/England\. National League North/);
+ assert.equal(show({},withStats),withStats);
+ const partial=show({standings:[null,standings[1]],previous:[previous[0],null]});
+ assert.equal(S.footballRecordCoverage([partial]).flat().join(''),'0100010111');
+ assert.equal(S.rowCells(partial,'football').length,25);
+ for(const change of [{binding:{...entry.binding,b:'X'}},{postponed:true},{predictionEligible:true}]){
+  assert.equal(show(change),fixture);
+ }
+ for(const fault of [{afterKickoff:true},{fixtureTeam:fixture.b},{wins:7},{seasonYear:2025},
+   {source:'https://en.wikipedia.org.example.org/wiki/Test'},{recordSource:'javascript:alert(1)'},
+   {source:'https://bogus.com/'},{checkedAt:fixture.start},{license:''},{predictionEligible:true}]){
+  const invalid=show({standings:[{...standings[0],...fault},null],previous:[null,null]});
+  assert.equal(invalid,fixture);
+ }
+ assert.equal(show({standings:standings.slice().reverse(),previous:[null,null]}),fixture);
+ assert.equal(show({standings:[standings[0],standings[0]],previous:[null,null]}),fixture);
+}
+console.log('PASS independent standings, one-sided recovery, prediction exclusions and primary precedence');
