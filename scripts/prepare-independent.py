@@ -13,6 +13,7 @@ REQUIRED.update({'research-hub.html','research-hub.js','research-hub.css','resea
                  'research-events.html','research-events-core.js','research-events.js','research-events.css',
                  'research-ledger.html','research-ledger-core.js','research-ledger.js','research-ledger.css'})
 REQUIRED.update('research-data/events-'+s+'.json.gz' for s in 'americanfootball baseball basketball chess cricket football hockey mma tennis'.split())
+REQUIRED.update(['research-prematch.js', 'research-lens-core.js', 'research-common-core.js', 'research-common.js', 'research-specific-core.js', 'research-specific.js', 'research-lens-analysis.js', 'research-lens.js', 'research-lens.css', 'research-prematch-main.json.gz', 'research-prematch-tennis.json.gz', 'research-specific-evidence.json.gz'])
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
