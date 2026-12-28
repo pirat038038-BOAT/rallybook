@@ -114,6 +114,7 @@ on:
       - "scripts/*football-autofetch*.py"
       - "scripts/recover-football-daily-columns.py"
       - "scripts/badminton-oddspapi-fixtures.py"
+      - "scripts/oddspapi-preview.py"
       - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
@@ -615,7 +616,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     outputs:
-      commit: ${{ steps.fixture_backup.outputs.commit || steps.odds.outputs.commit }}
+      commit: ${{ steps.site_schedule.outputs.commit || steps.fixture_backup.outputs.commit || steps.odds.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -695,6 +696,29 @@ jobs:
           git commit -m "Record bounded badminton fixture check and validated supplemental schedule"
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+
+      # Only a limited preview inside the application. No provider feeds or exports.
+      - name: Update the Sports Center website preview for both Bangkok days
+        id: site_schedule
+        if: ${{ !cancelled() && steps.fixture_backup.outcome == 'success' }}
+        continue-on-error: true
+        working-directory: ${{ steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.' }}
+        env:
+          ODDSPAPI_FREE_KEY: ${{ secrets.ODDSPAPI_FREE_KEY || secrets.ODDSPAPI_API_KEY }}
+          ODDSPAPI_PUBLICATION_APPROVED: ${{ vars.ODDSPAPI_PUBLICATION_APPROVED }}
+          ODDSPAPI_SITE_SCHEDULE: ${{ vars.ODDSPAPI_SITE_SCHEDULE || 'display' }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+        run: |
+          set -euo pipefail
+          python scripts/oddspapi-preview.py
+          unset ODDSPAPI_FREE_KEY RALLYBOOK_API_LIFECYCLE_JSON
+          if git diff --quiet -- dist/center/program.html; then exit 0; fi
+          git config user.name rallybook-hourly-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- dist/center/program.html
+          git commit -m "Refresh the website-only daily schedule preview" -- dist/center/program.html
+          python scripts/push-verified-main.py
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # Refresh football from the latest published boards, including any newly
   # committed supplement. A skipped or failed odds job must not block this.
