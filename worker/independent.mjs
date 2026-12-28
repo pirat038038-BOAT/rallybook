@@ -31,7 +31,7 @@ export function freshnessStatus(release, now=Date.now()){
 export default {
  async scheduled(event,env,ctx){
   // ScheduleStore rolls the six Bangkok date windows, batches scorecards and
-  // retries missing standings independently of the primary calendar refresh.
+  // recovers partial calendars by date. Standings have their own retry clock.
   // Keep the ten-minute cron as its heartbeat even when the site has no visitors.
   const publicCenter=event.cron==='*/2 * * * *'||event.cron==='42 * * * *'
   if(!publicCenter)ctx.waitUntil(refreshPublicThai(env))

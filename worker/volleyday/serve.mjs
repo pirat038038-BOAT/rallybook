@@ -117,8 +117,8 @@ function japan(gender) {
           const d = Number($(el).attr("id").slice("div_day_".length));
           const date = day(month + "-" + pad(d));
           if (date < first || date > end) continue;
-          const page = String(d) === active ? $ : load(await get(monthly + "&d=" + d + "&mode=ajax"));
-          rows.push(...jpDay(page, date, season2, gender));
+          const page2 = String(d) === active ? $ : load(await get(monthly + "&d=" + d + "&mode=ajax"));
+          rows.push(...jpDay(page2, date, season2, gender));
         }
       }
       month = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
@@ -265,8 +265,8 @@ function korea(gender) {
           page: String(n),
           size: "500"
         });
-        const { page, content } = await payload(get, "/stat/game-schedule?" + query);
-        if (page?.number !== n || !Number.isInteger(page.totalPages) || !Array.isArray(content)) {
+        const { page: page2, content } = await payload(get, "/stat/game-schedule?" + query);
+        if (page2?.number !== n || !Number.isInteger(page2.totalPages) || !Array.isArray(content)) {
           throw Error("Invalid KOVO schedule page");
         }
         for (const game of content) {
@@ -282,7 +282,7 @@ function korea(gender) {
             rows.push(krGame(game, stamp3, gender, opened.slice(0, 4) + "/" + closed.slice(0, 4)));
           }
         }
-        if (n + 1 >= page.totalPages) break;
+        if (n + 1 >= page2.totalPages) break;
       }
     }
     return rows;
@@ -1310,8 +1310,8 @@ function applyFinal(row, pairs, wins) {
   });
 }
 var women = async (get, first, last, previous = []) => {
-  const page = load3(await get(womenURL));
-  const href = attr(page('ul[aria-labelledby="filtroSerie"] a.active'), "href");
+  const page2 = load3(await get(womenURL));
+  const href = attr(page2('ul[aria-labelledby="filtroSerie"] a.active'), "href");
   const season2 = /[?&]stagione=(\d{4})\b/.exec(href);
   check(season2, "LVF season missing");
   const year = Number(season2[1]);
@@ -1367,7 +1367,7 @@ var women = async (get, first, last, previous = []) => {
       rows.set(id2, row);
     });
   }
-  parse(page, false);
+  parse(page2, false);
   if (first <= bangkok2(Date.now())) {
     for (const url of [resultsURL, resultsURL + "?serie=2&stagione=" + year]) {
       const current = load3(await get(url));
@@ -1457,20 +1457,20 @@ function roundPage(html) {
   return load3(main2?.includes("calendar-list") ? main2 : html);
 }
 var legaMen = async (get, first, last) => {
-  const page = roundPage(await get(menURL));
-  const year = Number(attr(page('select[data-lvsa-param="stagione"] option[selected]'), "value"));
-  const league3 = text2(page('select[data-lvsa-param="campionato"] option[selected]'));
-  const buttons = page("button[data-round]");
+  const page2 = roundPage(await get(menURL));
+  const year = Number(attr(page2('select[data-lvsa-param="stagione"] option[selected]'), "value"));
+  const league3 = text2(page2('select[data-lvsa-param="campionato"] option[selected]'));
+  const buttons = page2("button[data-round]");
   check(buttons.length && /SuperLega/i.test(league3) && Number.isInteger(year), "SuperLega competition or rounds missing");
   const rows = [];
   const earliest = new Date(Date.parse(first) - 864e5).toISOString().slice(0, 10);
   for (const button of buttons.toArray()) {
-    const tab = page(button);
+    const tab = page2(button);
     const dates = italianDates(text2(tab.children("small")), year);
     if (dates[dates.length - 1] < earliest || dates[0] > last) continue;
     const source2 = attr(tab, "data-lvsa-url");
     check(source2.startsWith(menURL + "?"), "Unexpected SuperLega calendar URL");
-    const $ = tab.attr("aria-current") === "true" ? page : roundPage(await get(source2));
+    const $ = tab.attr("aria-current") === "true" ? page2 : roundPage(await get(source2));
     const active = $('button[data-round][aria-current="true"]');
     check(active.attr("data-round") === tab.attr("data-round"), "SuperLega round mismatch");
     const period = text2(tab.contents().first());
@@ -1774,32 +1774,20 @@ function match2(g, c, region) {
   }
   return row;
 }
-async function singleDays(get, from, to) {
-  const rows = [];
-  for (let d = from; d <= to; d += dayMs) rows.push(...await slice(get, d, d));
-  return rows;
-}
-async function slice(get, from, to) {
+var stopRequests = (err) => /HTTP (?:401|403|429|503)|budget exhausted/.test(String(err));
+async function page(get, from, to) {
   const url = api + "games/allscores?" + local + "&sports=8&startDate=" + dayString(from) + "&endDate=" + dayString(to);
-  let body;
-  try {
-    body = JSON.parse(await get(url));
-  } catch (err) {
-    if (from === to || /HTTP (?:401|403|429|503)|budget exhausted/.test(String(err))) throw err;
-    return singleDays(get, from, to);
-  }
-  if (!Array.isArray(body.games)) throw Error("Invalid volleyball feed");
-  if (from < to && (body.games.length >= 800 || body.games.some((g) => !g.homeCompetitor?.gender && !g.awayCompetitor?.gender))) {
-    return singleDays(get, from, to);
-  }
-  if (body.games.length >= 800) throw Error("Daily volleyball feed exceeded page limit");
+  const body = JSON.parse(await get(url));
+  if (!Array.isArray(body?.games)) throw Error("Invalid volleyball feed");
+  if (body.games.length >= 800 || from < to && body.games.some((g) => !g.homeCompetitor?.gender && !g.awayCompetitor?.gender))
+    throw Error("Daily volleyball feed needs a smaller page");
   const comps = new Map((body.competitions || []).map((c) => [c.id, c]));
   const regions = new Map((body.countries || []).map((c) => [c.id, c]));
   const rows = [];
   for (const game of body.games) {
     if (game.sportId !== 8) continue;
     const c = comps.get(game.competitionId);
-    if (!c || !game.id || !game.startTime || !game.homeCompetitor?.name || !game.awayCompetitor?.name) throw Error("Invalid volleyball fixture");
+    if (!c || !c.name || !game.id || !/(Z|[+-]\d\d:\d\d)$/.test(game.startTime) || !Number.isFinite(Date.parse(game.startTime)) || !game.homeCompetitor?.name || !game.awayCompetitor?.name) throw Error("Invalid volleyball fixture");
     rows.push(match2(game, c, regions.get(c.countryId)));
   }
   return rows;
@@ -1815,18 +1803,53 @@ function populate(row, detail2) {
     row["away_set" + n] = points2(stage.awayCompetitorScore);
   }
 }
-async function allScores(get, first, last, older) {
-  let calls = 0;
-  const calendar = (url) => {
+async function allScores(get, first, last, older, unavailable) {
+  let calls = 0, retries = 0, blocked = null;
+  const calendar = async (url) => {
+    if (blocked) throw blocked;
     calls++;
-    return get(url);
+    try {
+      return await get(url);
+    } catch (err) {
+      if (stopRequests(err)) blocked = err;
+      throw err;
+    }
   };
-  const chunks = [];
-  for (let ms = Date.parse(first); ms <= Date.parse(last); ms += 3 * dayMs) chunks.push(ms);
+  const chunks = [], end = Date.parse(last);
+  for (let ms = Date.parse(first); ms <= end; ms += 3 * dayMs) chunks.push(ms);
+  const missing2 = /* @__PURE__ */ new Map();
+  async function readRange(from, to) {
+    try {
+      return await page(calendar, from, to);
+    } catch (err) {
+      if (from < to && !blocked) {
+        const results2 = [];
+        for (let d = from; d <= to; d += dayMs) results2.push(...await readRange(d, d));
+        return results2;
+      }
+      for (let d = from; d <= to; d += dayMs) missing2.set(d, err);
+      return [];
+    }
+  }
   const unique2 = /* @__PURE__ */ new Map();
   for (let i = 0; i < chunks.length; i += 3) {
-    const pages = await Promise.all(chunks.slice(i, i + 3).map((ms) => slice(calendar, ms, Math.min(Date.parse(last), ms + 2 * dayMs))));
+    const pages = await Promise.all(chunks.slice(i, i + 3).map((ms) => readRange(ms, Math.min(end, ms + 2 * dayMs))));
     for (const row of pages.flat()) unique2.set(row.id, row);
+  }
+  for (const ms of missing2.keys()) {
+    if (blocked || calls >= 47 || retries >= 3) break;
+    retries++;
+    try {
+      const recovered = await page(calendar, ms, ms);
+      for (const row of recovered) unique2.set(row.id, row);
+      missing2.delete(ms);
+    } catch {
+    }
+  }
+  if (missing2.size) {
+    if (!unavailable || missing2.size === 1 + (end - Date.parse(first)) / dayMs)
+      throw blocked || missing2.values().next().value;
+    unavailable.push(...[...missing2.keys()].sort((a, b) => a - b).map((ms) => new Date(ms).toISOString().slice(0, 10)));
   }
   const prior = new Map(older.map((m) => [m.id, m]));
   const pending = [];
@@ -1838,7 +1861,7 @@ async function allScores(get, first, last, older) {
   pending.sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || Number(b.raw.competitionId === 5723) - Number(a.raw.competitionId === 5723));
   const detailLimit = last < new Date(Date.now() + 252e5).toISOString().slice(0, 10) ? 6 : 15;
   const limit = Math.min(pending.length, detailLimit, 47 - calls);
-  let throttle = false;
+  let throttle = !!blocked;
   for (let i = 0; i < limit && !throttle; i += 3) {
     await Promise.all(pending.slice(i, Math.min(limit, i + 3)).map(async (row) => {
       try {
@@ -2266,8 +2289,8 @@ var eng_nvl = async (get, first, last, previous) => {
   const prior = new Map(previous.map((row) => [String(row.id), row]));
   const earliest = previousDay(first);
   const rows = [];
-  for (const page of ["nvl", "super-league", "national-cup", "junior"]) {
-    const url = engIndex + page + "/";
+  for (const page2 of ["nvl", "super-league", "national-cup", "junior"]) {
+    const url = engIndex + page2 + "/";
     rows.push(...engPage(await get(url), url, earliest, first, last, prior));
   }
   return rows;
@@ -2905,6 +2928,12 @@ async function download(code, first, end, older) {
       queue.shift()?.();
     }
   }
+  if (code === "world") {
+    const failedDays = [];
+    const rows = await world.world(fetchOne, first, end, older, failedDays);
+    if (failedDays.length) return { rows, failedDays };
+    return rows;
+  }
   return adapters[code](fetchOne, first, end, older);
 }
 async function collect2(previous, days = 30, readSource = download, first = now()) {
@@ -2916,7 +2945,11 @@ async function collect2(previous, days = 30, readSource = download, first = now(
     const archive = previous;
     const older = archive.matches.filter((m) => m.source === code);
     try {
-      const rows = await readSource(code, first, end, older);
+      const reply = await readSource(code, first, end, older);
+      const partial = code === "world" && !Array.isArray(reply);
+      const rows = partial ? reply.rows : reply;
+      const failed = new Set(partial ? reply.failedDays : []);
+      if (partial && (!failed.size || [...failed].some((d) => d < first || d > end))) throw Error("Invalid calendar gap");
       const seen = /* @__PURE__ */ new Map(), fetched_at = stamp2();
       for (const row of rows) {
         const m = normalize(row, code, fetched_at);
@@ -2924,13 +2957,21 @@ async function collect2(previous, days = 30, readSource = download, first = now(
         if (seen.has(m.key) && JSON.stringify(seen.get(m.key)) !== JSON.stringify(m)) throw Error("Duplicate match identifier");
         seen.set(m.key, m);
       }
+      let staleCount = 0;
+      if (failed.size) for (const m of older) {
+        if (failed.has(m.date) && !seen.has(m.key)) {
+          seen.set(m.key, { ...m, stale: true });
+          staleCount++;
+        }
+      }
       const verified = [...seen.values()];
       const backupCount = code === "it_m" ? verified.filter((m) => m.raw.calendar_backup === "FIVB VIS").length : 0;
       return { rows: verified, source: {
         ...spec,
         count: seen.size,
-        error: null,
+        error: failed.size ? "Partial calendar" : null,
         fetched_at,
+        ...failed.size ? { failedDays: [...failed], staleCount } : {},
         ...backupCount ? { backupCount, backupProvider: "FIVB VIS", primaryUnavailable: true, staleCount: 0 } : {}
       } };
     } catch (e) {
@@ -3328,11 +3369,13 @@ var DetailQueue = class {
   }
   plan(data, today = now()) {
     const source2 = data.sources.find((s) => s.key === "world");
-    if (!source2 || source2.error) return;
+    if (!source2 || source2.error && !source2.failedDays?.length) return;
+    const skipped = new Set(source2.failedDays || []);
     const known2 = /* @__PURE__ */ new Map();
-    for (const r of this.sql.exec("SELECT id,sig FROM fixture_details WHERE day BETWEEN ? AND ?", data.today, data.end)) known2.set(r.id, r.sig);
+    for (const r of this.sql.exec("SELECT id,day,sig FROM fixture_details WHERE day BETWEEN ? AND ?", data.today, data.end))
+      if (!skipped.has(r.day)) known2.set(r.id, r.sig);
     for (const m of data.matches) {
-      if (m.source !== "world" || !["finished", "scheduled"].includes(m.status) || !m.raw.competitionId || !m.raw["homeCompetitor.id"] || !m.raw["awayCompetitor.id"]) continue;
+      if (m.source !== "world" || m.stale || skipped.has(m.date) || !["finished", "scheduled"].includes(m.status) || !m.raw.competitionId || !m.raw["homeCompetitor.id"] || !m.raw["awayCompetitor.id"]) continue;
       const sig = signature2(m);
       if (!matches(m, known2.get(m.key))) {
         this.sql.exec(
@@ -4717,12 +4760,17 @@ function detail(m,n=10,stats=null) {
   if(typeof fetch==='function')showStats(m,n,stats);
 }
 function backupText(s) {
+  if(s.failedDays?.length){
+    const list=s.failedDays.slice(0,3).map(dayLabel).join(', ');
+    return ' · รอตรวจซ้ำ '+s.failedDays.length+' วัน ('+list+(s.failedDays.length>3?' …':'')+')'+
+      (s.staleCount?' · แสดงข้อมูลเดิม '+s.staleCount+' คู่':'');
+  }
   return s.backupCount==null||!s.count ? '' :
     ' · ยืนยันจาก '+(s.backupProvider==='FIVB VIS'?'FIVB VIS':'365Scores')+' '+s.backupCount+' คู่'+(s.staleCount?' · รอยืนยัน '+s.staleCount+' คู่':'');
 }
 function sourceDialog() {
   dialog('แหล่งข้อมูล',\`<p class="hint">ตารางจากลีก สหพันธ์ และผู้ให้บริการข้อมูลกีฬา \${dayLabel(data.today)} – \${dayLabel(data.end)} ตามเวลาไทย ระบบตรวจช่วงปัจจุบันทุก 10 นาทีแม้ปิดหน้าเว็บ และตรวจช่วงย้อนหลังกับล่วงหน้าไกลตามรอบที่แสดงในหน้าตรวจข้อมูล</p>
-    \${data.sources.map(s=>\`<div class="sourceRow">\${flag(({jp:'Japan',kr:'South Korea',pl:'Poland',it:'Italy',th:'Thailand',ru:'Russia',en:'England'})[s.key.slice(0,2)])}<div>\${link(s.url,s.label)}<small>\${s.error?'แหล่งหลักไม่ตอบกลับ · ':s.primaryUnavailable?'ใช้ข้อมูลจากสหพันธ์ · ':''}\${s.fetched_at ? 'ดึงล่าสุด '+dayLabel(s.fetched_at)+' '+ at(s.fetched_at)+' น.' : 'ยังไม่มีข้อมูล'}\${backupText(s)}</small></div><b>\${s.count} คู่</b></div>\`).join('')}
+    \${data.sources.map(s=>\`<div class="sourceRow">\${flag(({jp:'Japan',kr:'South Korea',pl:'Poland',it:'Italy',th:'Thailand',ru:'Russia',en:'England'})[s.key.slice(0,2)])}<div>\${link(s.url,s.label)}<small>\${s.failedDays?.length?'ข้อมูลบางวันยังไม่ครบ · ':s.error?'แหล่งหลักไม่ตอบกลับ · ':s.primaryUnavailable?'ใช้ข้อมูลจากสหพันธ์ · ':''}\${s.fetched_at ? 'ดึงล่าสุด '+dayLabel(s.fetched_at)+' '+ at(s.fetched_at)+' น.' : 'ยังไม่มีข้อมูล'}\${backupText(s)}</small></div><b>\${s.count} คู่</b></div>\`).join('')}
     <p class="hint">แสดงเฉพาะคู่ที่เผยแพร่โดยแหล่งข้อมูลข้างต้น จึงยังยืนยันไม่ได้ว่าครบทุกลีกทั่วโลก รายการเสริมจาก Flashscore มีถึง 7 วันล่วงหน้าตามเวลาสหราชอาณาจักร คะแนนสดอาจล่าช้า หากยังไม่ประกาศเวลา ใช้วันที่ตามปฏิทินของลีกนั้น</p>\`);
 }
 $('#sources').onclick=sourceDialog;
@@ -5070,7 +5118,7 @@ async function load() {
     const backupSummary=problems.map(backupText).join('');
     const warn = data.period&&data.today!==new Date(Date.parse(data.server_date)+(data.period*30+Number(data.period>0))*86400000).toISOString().slice(0,10)?'กำลังปรับช่วงวัน โปรดตรวจวันที่ที่แสดงด้านบน' :
       !data.period && data.server_date!==data.today ? 'กำลังเตรียมตารางวันใหม่ ขณะนี้แสดงวันที่ '+dayLabel(data.today) :
-      problems.length ? 'ดึงข้อมูลไม่ได้ '+problems.length+' แหล่ง'+(backupSummary||' · ข้อมูลอาจยังไม่ครบ')+' · ดูที่แหล่งข้อมูล' : '';
+      problems.length ? 'ข้อมูลยังไม่ครบจาก '+problems.length+' แหล่ง'+(backupSummary||' · ข้อมูลอาจยังไม่ครบ')+' · ดูที่แหล่งข้อมูล' : '';
     $('#notice').textContent=warn;
     $('#notice').hidden=!warn;
     if(showAudit){showAudit=false;audit();}
@@ -5291,7 +5339,7 @@ var ScheduleStore = class {
   }
   async base(previous, first, days) {
     const data = await collect2(previous, days, (code, from, last, older) => this.upstream(code, "fixtures", { code, first: from, last, older }), first);
-    if (data.sources.every((s) => s.error)) throw Error("All calendars failed");
+    if (data.sources.every((s) => s.error && !("failedDays" in s))) throw Error("All calendars failed");
     return data;
   }
   register(data, period, meta) {
@@ -5678,15 +5726,15 @@ var ScheduleStore = class {
       if (!m) return send({ error: "not_found" }, 404);
       return this.analyze(m, current, n);
     }
-    const scope = q.get("scope") || "all", slice2 = subset(data, scope, q);
-    if (!slice2) return send({ error: "invalid_scope" }, 400);
+    const scope = q.get("scope") || "all", slice = subset(data, scope, q);
+    if (!slice) return send({ error: "invalid_scope" }, 400);
     const rows = await this.archive(current);
     const saved = this.verified();
     const idx = indexRows(rows.records.map((m) => withSaved(m, saved)), rows.ranks);
-    const matches2 = slice2.matches.map((m) => enrich(enrichDetail(withSaved(stale ? { ...m, stale: true } : m, saved), patches.get(m.key), rows.seasons), idx));
-    const headings = /* @__PURE__ */ new Set([...defaultColumns, ...meta?.columns || [], ...slice2.columns]);
+    const matches2 = slice.matches.map((m) => enrich(enrichDetail(withSaved(stale ? { ...m, stale: true } : m, saved), patches.get(m.key), rows.seasons), idx));
+    const headings = /* @__PURE__ */ new Set([...defaultColumns, ...meta?.columns || [], ...slice.columns]);
     for (const m of matches2) for (const k of Object.keys(m.raw)) headings.add("raw." + k);
-    const view = { ...slice2, period, rankDates: rows.rankDates, columns: [...headings], matches: matches2 };
+    const view = { ...slice, period, rankDates: rows.rankDates, columns: [...headings], matches: matches2 };
     if (view.sources.some((s) => s.backupCount != null)) view.sources = view.sources.map((s) => {
       if (s.backupCount == null) return s;
       const retained = matches2.filter((m) => m.source === s.key);
@@ -5696,10 +5744,20 @@ var ScheduleStore = class {
         staleCount: retained.filter((m) => m.stale).length
       };
     });
+    if (view.sources.some((s) => s.failedDays)) view.sources = view.sources.map((s) => {
+      if (!s.failedDays) return s;
+      const filtered = s.failedDays.filter((day2) => day2 >= slice.today && day2 <= slice.end && (scope === "all" || scope === "today" && day2 === slice.today || scope === "future" && day2 > slice.today || scope === day2));
+      return {
+        ...s,
+        failedDays: filtered,
+        staleCount: matches2.filter((m) => m.source === s.key && m.stale).length,
+        error: filtered.length ? s.error : null
+      };
+    });
     if (visitor) view.sources = view.sources.map((s) => s.error ? { ...s, error: "กำลังรอตรวจสอบข้อมูลจากต้นทาง" } : s);
     if (stale) view.sources = view.sources.map((s) => ({ ...s, error: s.error || "ยังอัปเดตตารางไม่ได้ กำลังแสดงข้อมูลเดิม" }));
-    if (path === "/api/quality") return send({ ...overview(view), total: matches2.length, updated: data.updated, period, automation: await this.autoStatus(meta, slice2.today, slice2.end, true) });
-    if (path === "/api/schedule") return send({ ...view, busy, revision, windows: windows2, server_date: now(), automation: await this.autoStatus(meta, slice2.today, slice2.end) });
+    if (path === "/api/quality") return send({ ...overview(view), total: matches2.length, updated: data.updated, period, automation: await this.autoStatus(meta, slice.today, slice.end, true) });
+    if (path === "/api/schedule") return send({ ...view, busy, revision, windows: windows2, server_date: now(), automation: await this.autoStatus(meta, slice.today, slice.end) });
     const isCsv = path === "/export.csv";
     const name = "volleyball-" + view.today + "-" + scope + (isCsv ? ".csv" : ".json");
     return new Response(isCsv ? csv(view) : JSON.stringify(view), { headers: {
