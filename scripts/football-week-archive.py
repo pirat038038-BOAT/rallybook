@@ -5,12 +5,16 @@ import re
 
 
 ARCHIVE = {
+    'lib':'l/lib', 'soed':'s/soed', 'antig':'a/antig',
     'gamb':'g/gamb', 'sene':'s/sene', 'jam':'j/jam', 'trin':'t/trin',
     'ethi':'e/ethi', 'mali':'m/mali', 'ivo':'i/ivo', 'ugan':'o/oeg',
     'rwan':'r/rwan', 'uae':'u/uae', 'tanz':'t/tanz', 'jord':'j/jord',
 }
 # Country, section anchor, heading, clubs, matches per club.
 LEAGUES = {
+    'lib': ('Libya', 'div1', 'Premier League', 6, 5),
+    'soed': ('Sudan', 'sfcl', 'Sudan Premier League', 6, 10),
+    'antig': ('Antigua and Barbuda', 'premier', 'Premier Division', 12, 22),
     'gamb': ('Gambia', 'first', 'GFA League First Division {}', 16, 30),
     'sene': ('Senegal', 'ligue1', 'Ligue 1', 16, 30),
     'jam': ('Jamaica', '1st', 'Jamaica Premier League', 14, 39),
@@ -136,6 +140,9 @@ def archive_table(raw, key, year):
     text = html.unescape(raw.decode('latin-1')).replace('\r\n','\n')
     country, anchor, heading, size, played = LEAGUES[key]
     edition = f'{year-1}/{year%100:02d}'
+    if key=='soed':
+        check(year==2026)
+        edition = str(year)
     title = f'{country} {edition}'
     check(re.findall(r'<TITLE>(.*?)</TITLE>', text, re.S) == [title] and text.count(f'<H2>{title}</H2>') == 1)
     credits = between(text, 'About this document')
@@ -148,6 +155,14 @@ def archive_table(raw, key, year):
     updated = dt.datetime.strptime(stamps[0], '%d %b %Y').date()
     check(updated.year == year)
     block = section(text, anchor, heading.format(edition))
+    if key == 'antig':
+        block, _ = block.split('<a name="prorel">Promotion/Relegation Playoff</a>')
+    if key == 'lib':
+        check(year==2026)
+        block = between(block, '<a name="fin">Final Stage</a>')
+        block = between(block, '<a name="qgp1">Group 1</a>', '<a name="qgp2">Group 2</a>')
+    if key == 'soed':
+        block = between(block, '<a name="gp1">Group 1 (East)</a>', '<a name="gp2">Group 2 (Nile River)</a>')
     if key == 'jam':
         block = between(block, '<a name="reg">Regular Stage</a>', '<a name="play">Playoff Stage</a>')
     if key == 'uae':

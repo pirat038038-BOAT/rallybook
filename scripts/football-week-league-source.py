@@ -95,8 +95,72 @@ def integer(element):
     return int(value)
 
 
+# Women's clubs have a separate competition, provider identity and article.
+# Map both labels explicitly. Never strip a suffix to search a men's competition.
+INDIA_W = "Indian_Women's_League"
+JORDAN_W = "Jordan_Women's_Pro_League"
+MOROCCO_W = "Moroccan_Women's_Championship_D1"
+WOMEN = {
+    ('India','India Championship. Women'): (INDIA_W, 'Betapilive',
+        {'East Bengal (Women)':'East Bengal', 'Kickstart (Women)':'Kickstart'}),
+    ('India','India League Women'): (INDIA_W, 'MoviOdds',
+        {'East Bengal Club (W)':'East Bengal', 'Kickstart Karnataka FC (W)':'Kickstart'}),
+    ('Jordan','Jordan League Women'): (JORDAN_W, 'MoviOdds',
+        {'Al Orthodoxi (W)':'Orthodox', 'Al Naser (W)':'Al-Nasser'}),
+    ('Morocco','Morocco League Women'): (MOROCCO_W, 'MoviOdds',
+        {'UTS Touarga (W)':'US Touarga', 'FAR Rabat (W)':'AS FAR'}),
+}
+WOMEN_ARTICLES = {
+    INDIA_W: (8, {'East Bengal':'East_Bengal_FC_(women)', 'Kickstart':'Kickstart_FC_(women)'}),
+    JORDAN_W: (6, {'Orthodox':"Orthodox_Club_(women's_football)", 'Al-Nasser':'Al-Nasser_SC_(women)'}),
+    MOROCCO_W: (12, {'US Touarga':'Union_Touarga_Sportif_(women)', 'AS FAR':'AS_FAR_(women)'}),
+}
+WOMEN_BETA = {'East Bengal (Women)':'65539adf94fca712b4f95f15', 'Kickstart (Women)':'65539adf94fca712b4f95f70'}
+UNLINKED = {
+    '2025–26_Syrian_Premier_League': {'Khan_Shaykhun_SC?action=edit&redlink=1': None},
+    season_title(MOROCCO_W,2026): {
+        'Hilal_Athletic_Nador_FF?action=edit&redlink=1': 'HA Nador',
+        'USS_Berkane?action=edit&redlink=1': 'USS Berkane',
+    },
+}
+for label, (slug, _, aliases) in WOMEN.items():
+    LEAGUES[label] = (slug, 'League table', '', aliases)
+
+
+def jordan_champion(root, sections):
+    """Require the current edition's explicit statement and both exact linked articles."""
+    current = sections.get(('League table',''))
+    if not current:
+        return
+    sentence = ("6 teams contested the 2026–27 Jordan Women's Pro League season. 5 from the previous season "
+                "participated, as well as the 2025 Jordan Women's First Division League champions Al-Nasser, "
+                "who replace Al-Hussein, who withdrew from the previous season.")
+    candidates = [p for p in root.xpath('//p') if text(p)==sentence]
+    if len(candidates)!=1:
+        return
+    links = [(unquote(a.get('href')),text(a)) for a in candidates[0].xpath('.//a[@href]')]
+    if links[:2]==[(DOMAIN+"2025_Jordan_Women's_First_Division_League","2025 Jordan Women's First Division League"),
+                   (DOMAIN+'Al-Nasser_SC_(women)','Al-Nasser')]:
+        current['championFromTierTwo'] = 'Al-Nasser_SC_(women)'
+
+
+def jordan_promotion(table, club, row):
+    if (row.get('gender')!='women' or row.get('competition')!='Jordan League Women'
+            or table.get('source')!=source_url(season_title(JORDAN_W,2026))
+            or table.get('championFromTierTwo')!='Al-Nasser_SC_(women)'
+            or club['teamId']!='Al-Nasser_SC_(women)' or club['name']!='Al-Nasser'):
+        return
+    division = "Jordan Women's First Division League"
+    result = attributes(table)
+    result.update(seasonYear=2025,season='2025 '+division,league=division,currentLeague=row['competition'],
+                  teamId=club['teamId'],sourceTeamId=club['teamId'],name=club['name'],rank=1,scope='Teams',
+                  country='Jordan',asOf=None,priorTier=2,currentTier=1,basis='documented_wikipedia_promotion')
+    return result
+
+
 def parse_rows(rows, title=None):
-    teams = []
+    teams, missing = [], set()
+    unlinked = UNLINKED.get(title,{})
     for row in rows:
         cells = row.xpath('./th|./td')
         if len(cells) < 10:
@@ -111,9 +175,12 @@ def parse_rows(rows, title=None):
         if not href.startswith(DOMAIN):
             raise ValueError('No club article')
         club = unquote(href[len(DOMAIN):])
-        # One relegated club in the closed Syrian table has no article.
-        # Count its games in the balance check but never use it as an identity.
-        if title == '2025–26_Syrian_Premier_League' and club == 'Khan_Shaykhun_SC?action=edit&redlink=1':
+        # Keep games of specifically reviewed unlinked clubs in the balance
+        # checks. Their missing IDs must never be used to match a fixture.
+        if club in unlinked:
+            if club in missing or unlinked[club] not in (None, text(link)):
+                raise ValueError('Ambiguous unlinked team')
+            missing.add(club)
             club = None
         elif not club or re.search(r'[:?#/\\\s]',club) or not text(link):
             raise ValueError('Invalid club article')
@@ -124,7 +191,8 @@ def parse_rows(rows, title=None):
             raise ValueError('Inconsistent standing')
         teams.append(dict(teamId=club, name=text(link), rank=rank, played=played, wins=won, draws=drawn,
                           losses=lost, goalsFor=gf, goalsAgainst=ga, goalDifference=gd, points=points))
-    if (len(teams)<4 or len({r['teamId'] for r in teams})!=len(teams)
+    linked = [r['teamId'] for r in teams if r['teamId']]
+    if (len(teams)<4 or len(set(linked))+len(missing)!=len(teams)
             or len({r['name'].casefold() for r in teams})!=len(teams)
             or sum(r['wins']-r['losses'] for r in teams) or sum(r['goalDifference'] for r in teams) != -ADDITIONS['deducted_goals'](title, rows, teams)
             or sum(r['draws'] for r in teams)%2):
@@ -211,6 +279,8 @@ def parse(raw, title, checked, now, *, previous=False):
                               license=LICENSE, attribution=ATTRIBUTION, asOf=as_of, seasonYear=year,
                               season=title.replace('_',' '), scope=scope, rows=teams, previous=previous)
     result = {k:v[0] for k,v in found.items() if len(v)==1 and v[0]}
+    if not previous and title==season_title(JORDAN_W,2026):
+        jordan_champion(root,result)
     if not previous and title == '2026–27_Egyptian_Premier_League':
         SPLITS['promotions'](root, result)
     if split:
@@ -241,10 +311,19 @@ def candidate(row, day, now):
     if not isinstance(row, dict) or not all(isinstance(row.get(k),str) for k in ('country','competition','id')):
         return
     rule = LEAGUES.get((row['country'],row['competition']))
+    women = WOMEN.get((row['country'],row['competition']))
+    home, away = row.get('a'), row.get('b')
+    if women:
+        if (row.get('gender')!='women' or row.get('provider')!=women[1]
+                or not all(isinstance(n,str) and n in women[2] for n in (home,away))):
+            return
+        home,away = women[2][home],women[2][away]
+    elif row.get('gender') not in ('','men',None):
+        return
     if (not rule or row.get('status') != 'scheduled' or row.get('date') != day
-            or row.get('gender') not in ('','men',None) or row.get('sport','football') != 'football'
+            or row.get('sport','football') != 'football'
             or row.get('identityVerified') is False or not isinstance(row.get('fieldEvidence', {}), dict)
-            or not ROUNDS['names'](row.get('a'), row.get('b'))
+            or not ROUNDS['names'](home,away)
             or any(row.get(k) for k in ROUNDS['CONFLICTS'] if k != 'supplemental')):
         return
     start, checked = (ROUNDS['instant'](row.get(k)) for k in ('start','checkedAt'))
@@ -257,6 +336,13 @@ def candidate(row, day, now):
         if (row.get('discipline') != 'teams' or row.get('countryBasis') != 'league'
                 or row.get('aId') or row.get('bId') or OVERLAY['REVIEWED'].get(row['competition']) != row['country']
                 or not OVERLAY['recover'](dict(row, discipline=None, fieldEvidence={}), day, now)):
+            return
+    elif women:
+        if (not isinstance(row.get('source'),str) or not row['id'].startswith('betapilive-football-')
+                or not ROUNDS['native_beta_clock'](row) or row.get('supplemental')
+                or any(row.get(k+'Id')!=WOMEN_BETA[row[k]] for k in ('a','b'))
+                or not isinstance(row.get('alsoReportedBy',[]),list)
+                or any(not isinstance(r,dict) or r.get('mappingConflict') for r in row.get('alsoReportedBy',[]))):
             return
     elif row.get('provider') not in ('Betapilive','ESPN') or not ROUNDS['safe'](row):
         return
@@ -330,8 +416,12 @@ def pair(key, tables, now):
     teams = []
     for name in key[-1]:
         hits = [s for s in table['rows'] if s['name']==name]
-        if len(hits)!=1 or not hits[0]['played']:
+        if len(hits)!=1 or not hits[0]['played'] or not hits[0]['teamId']:
             return
+        if key[0] in WOMEN_ARTICLES:
+            size, clubs = WOMEN_ARTICLES[key[0]]
+            if len(table['rows'])!=size or clubs.get(name)!=hits[0]['teamId']:
+                return
         teams.append(hits[0])
     if teams[0]['teamId']!=teams[1]['teamId']:
         return table, teams
@@ -346,7 +436,7 @@ def standing(team,table,row):
     overall = {k:team[k] for k in ('rank','points','played','wins','draws','losses')}
     overall.update({'for':team['goalsFor'],'against':team['goalsAgainst'],'difference':team['goalDifference']})
     return dict(team,**attributes(table),league=row['competition'],unit='points',basis=BASIS,
-                gender='men',views={'overall':overall})
+                gender='women' if row.get('gender')=='women' else 'men',views={'overall':overall})
 
 
 def previous_pair(row,tables,day,now):
@@ -355,7 +445,7 @@ def previous_pair(row,tables,day,now):
     key = candidate(row,day,now)
     current = key and pair(key,tables,now)
     prior = current and snapshot(key,tables,now,True)
-    if not prior:
+    if not prior or (key[0] in WOMEN_ARTICLES and len(prior['rows'])!=WOMEN_ARTICLES[key[0]][0]):
         return empty
     teams = current[1]
     proof = row.get('standingsEvidence')
@@ -378,8 +468,12 @@ def previous_pair(row,tables,day,now):
             result.append(dict(**attributes(prior),rank=hits[0]['rank'],name=hits[0]['name'],
                                teamId=club['teamId'],sourceTeamId=club['teamId'],league=row['competition'],
                                basis='closed_same_league_verified_club_article'))
+        elif hits:
+            result.append(None)
+        elif key[0]==JORDAN_W:
+            result.append(jordan_promotion(current[0],club,row))
         else:
-            result.append(SPLITS['promotion'](current[0], row, club) if not hits else None)
+            result.append(SPLITS['promotion'](current[0],row,club))
     return result
 
 
