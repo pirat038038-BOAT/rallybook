@@ -228,15 +228,18 @@ def football_attempt(board,health,recorded,now,offset=0):
 
 def badminton_zero(sources, result, day, recorded):
     """One dated empty board proves a check, never a worldwide absence of matches."""
+    providers=result.get("zeroMatchProviders")
+    if not isinstance(providers,list):
+        return False
     for source in sources:
         if not isinstance(source,dict):
             continue
         name=source.get("provider")
-        if (name not in ("Scores24","Betapilive") or name not in result.get("zeroMatchProviders",[])
+        if (name not in ("Scores24","Betapilive") or name not in providers
                 or source.get("date")!=day or source.get("status")!="ok"
                 or source.get("scope","board")!="board" or source.get("retainedObservation")
                 or type(source.get("matches")) is not int or source["matches"]!=0
-                or any(source.get(k) for k in ("errors","rejected","missingPages"))):
+                or any(source.get(k) for k in ("error","errors","rejected","missingPages"))):
             continue
         prefix="https://scores24.live/en/" if name=="Scores24" else "https://stats.betapilive.com/"
         if source.get("source")!=prefix+"badminton/"+day:

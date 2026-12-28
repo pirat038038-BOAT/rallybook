@@ -352,7 +352,10 @@ def main():
  health=public/'center/data/tour/health.json.gz'
  if health.exists():
   with gzip.open(health) as data:coverage=json.load(data)
-  status['centerCoverage']={'day':coverage['day'],'sports':{s:{k:r.get(k) for k in ('dayCount','checked','lastCheck','linkedToday','both','timed','empty')} for s,r in coverage['sports'].items()}}
+  status['centerCoverage']={'day':coverage['day'],'tomorrow':coverage['tomorrow'],'sports':{
+    s:{**{k:r.get(k) for k in ('dayCount','checked','lastCheck','linkedToday','both','timed','empty')},
+       'tomorrow':{k:r['tomorrow'][k] for k in ('dayCount','checked','lastCheck')}}
+    for s,r in coverage['sports'].items()}}
  # Each sport keeps its own evidence clock. A partial release must not
  # assign the deployment timestamp to a retained source.
  audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))

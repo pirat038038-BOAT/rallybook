@@ -1567,7 +1567,9 @@ def daily_board_wave(jobs,today,fetch,pool,rotation,prime,catchup):
   # The previous ESPN football scoreboard contains early Thai kickoffs.
   if job[:3]==('espn','football','soccer/all') and (today-day).days==1:return 0
   if (day-today).days==1:return 1
-  return 2
+  # Other UTC boards can also supply matches before 07:00 in Bangkok.
+  if (today-day).days==1:return 2
+  return 3
  beta=[i for i,j in enumerate(jobs) if j[0]=='beta']
  independent=[i for i,j in enumerate(jobs) if j[0]!='beta']
  def boards(offset):
