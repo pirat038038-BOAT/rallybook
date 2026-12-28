@@ -1015,7 +1015,16 @@ def chess(reader,backfill,archive):
     near=[x for x in future if x[0]<12*3600] or future[:1]
     priority=near[hour%len(near):hour%len(near)+1] if near else []
     queue={x[2]['id']:x for x in priority+live+done+future}
-    for _,tour,rd in list(queue.values())[:5 if backfill else 4]:
+    work=list(queue.values())
+    if not backfill:
+        # Reserve room for tomorrow even on a crowded day. Preserve the
+        # pairing rotation and live-first order within each Thai date.
+        dates=(day(current),day(current+timedelta(days=1)))
+        by_day={rd['id']:day(when) for _,rd,when in rounds}
+        today=[x for x in work if by_day[x[2]['id']]==dates[0]]
+        tomorrow=[x for x in work if by_day[x[2]['id']]==dates[1]]
+        work=today[:3 if tomorrow else 4]+tomorrow+[x for x in work if by_day[x[2]['id']] not in dates]
+    for _,tour,rd in work[:5 if backfill else 4]:
         raw=reader.get('https://lichess.org/api/broadcast/round/'+rd['id']+'.pgn')
         if not raw:continue
         board=list(chess_rows(raw,tour,rd,now()))

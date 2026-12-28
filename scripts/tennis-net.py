@@ -797,12 +797,17 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                     break
         for day in missing_pages(now,state):
             print('::warning::Unverified priority tennis page',day,'CET. Keeping prior evidence.')
-        for day, fresh in sorted(groups.items(),reverse=True):
+        # Spend the remaining tournament budget on Bangkok today, then
+        # tomorrow. Use the converted match date, not the European page.
+        priority=(today.isoformat(),(today+dt.timedelta(days=1)).isoformat())
+        def staged_read(path):
+            return staged[path] if path in staged else read(path)
+        for day, fresh in sorted(groups.items(),key=lambda item:(item[0] not in priority,item[0])):
             path=BASE+day+'.json.gz'
             old=load(read,path)
             records={r['id']:r for r in old.get('matches',[])}
             venues=old.get('venues',{})
-            catalogue=retained_venues(read,day)
+            catalogue=retained_venues(staged_read if day==priority[1] else read,day)
             accepted=0
             for mid, row in fresh.items():
                 prior=records.get(mid)
@@ -827,7 +832,7 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                 key=row['tournament']
                 if key not in venues and key in catalogue:
                     venues[key]=catalogue[key]
-                if remaining and key.startswith('/live-tournament/?') and key not in venues and day==today.isoformat() and attempt('event:'+key,24):
+                if remaining and key.startswith('/live-tournament/?') and key not in venues and day in priority and attempt('event:'+key,24):
                     remaining-=1
                     try:
                         pause(.6)

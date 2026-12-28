@@ -167,6 +167,20 @@ def ingest(feed, key, url, data):
             feed.tables[key,year]=dict(groups=groups,**meta)
 
 
+def league_plan(rows, at):
+    keys = list(LEAGUES)
+    offset = ((at.toordinal()*24+at.hour)*8)%len(keys)
+    today = at.astimezone(THAI).date()
+    ranks = {str(today): 0, str(today+timedelta(days=1)): 1}
+    priority = {}
+    for row in rows:
+        if row['date'] in ranks:
+            key = row['competitionId']
+            priority[key] = min(priority.get(key, 2), ranks[row['date']])
+    # Keep the hourly rotation among leagues of equal priority.
+    return sorted(keys[offset:]+keys[:offset], key=lambda key: priority.get(key, 2))
+
+
 def collect(full):
     feed = C['Feed']('IH',full)
     feed.path = OUT/'IH-intl.json.gz'
@@ -180,10 +194,7 @@ def collect(full):
         for host, until in packet.get('providerBackoff',{}).items():
             feed.defer[host] = max(until, feed.defer.get(host,0))
     feed.deadline=time.monotonic()+(170 if full else 50)
-    keys = list(LEAGUES)
-    if not full:
-        offset = ((now().toordinal()*24+now().hour)*8)%len(keys)
-        keys = keys[offset:] + keys[:offset]
+    keys = list(LEAGUES) if full else league_plan(feed.rows.values(), now())
     for key in keys:
         url = C['AI']+'ice-hockey/tournament-/'+key
         data = feed.read(url,page)
