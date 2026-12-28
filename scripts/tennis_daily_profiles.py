@@ -1,6 +1,7 @@
 """Project only routable, retained profiles into the existing Tennis Daily response."""
 from collections import Counter, defaultdict
 from functools import lru_cache
+from itertools import zip_longest
 from pathlib import Path
 import datetime as dt
 import gzip
@@ -102,8 +103,50 @@ def pair_proof(row, odds):
     return choices[0] if len(choices) == 1 else None
 
 
-def net_merge(rows, board, day):
+def rescheduled_matches(boards):
+    """Keep both Thai-day receipts. Only a newer, identical draw can move a fixture."""
+    groups = defaultdict(list)
+    for day, docs in boards.items():
+        for row in docs.get('tennis-net', {}).get('matches', []):
+            if row.get('date') == day and row.get('id'):
+                groups[row['id']].append(row)
+    moves = {}
+    for mid, group in groups.items():
+        if len(group) < 2 or len({r['date'] for r in group}) != len(group):
+            continue
+        old = group[0]
+        ids = old.get('playerIds')
+        if (not re.fullmatch('net-[0-9]+',mid) or not old.get('tournament') or
+                not isinstance(ids,list) or len(ids) != (2 if old.get('draw')=='singles' else 4)
+                or not all(ids) or len(set(ids))!=len(ids)):
+            continue
+        if any(any(r.get(k)!=old.get(k) for k in ('tournament','gender','draw','a','b','playerIds'))
+               or not r.get('source','').startswith('https://tennisexplorer.net/live-match-detail/?')
+               or parse_qs(urlsplit(r['source']).query).get('id') != [mid[4:]] for r in group):
+            continue
+        try:
+            latest = max(group,key=lambda r:r['date'])
+            stamp = dt.datetime.fromisoformat(latest['checkedAt'])
+            start = dt.datetime.fromisoformat(latest['start'])
+            local = start.astimezone(dt.timezone(dt.timedelta(hours=7)))
+            if (not stamp.tzinfo or not start.tzinfo or local.date().isoformat()!=latest['date']
+                    or local.strftime('%H:%M')!=latest['time'] or latest.get('notice')):
+                continue
+            for row in group:
+                if (row is not latest and not row.get('final') and not row.get('liveGames')
+                        and row.get('notice') in (None,'postponed') and dt.datetime.fromisoformat(row['checkedAt'])<stamp):
+                    moves[row['date'],mid] = {k:latest[k] for k in ('date','time','source','checkedAt')}
+        except (ValueError, KeyError, TypeError):
+            continue
+    return moves
+
+
+def net_merge(rows, board, day, moves=None):
     """Bind a receipt once, keeping side order and exact fixture time."""
+    def team(label):
+        # Keep both partners on their original side. No fuzzy name joining.
+        return tuple(sorted(m.strip() for m in label.split('/')))
+
     def key(r):
         raw = re.sub(r'\s+\([^()]+\)$', '', r.get('competition') or r['title'])
         event = re.sub(r'^[MW]\d+\s+|\s+ITF$', '', raw, flags=re.I)
@@ -111,11 +154,18 @@ def net_merge(rows, board, day):
             moment = dt.datetime.fromisoformat(r['start'])
         except (ValueError, TypeError, KeyError):
             return None
-        return (r['date'], moment, event.casefold(), r.get('gender'), tuple(sorted((r['a'],r['b']))))
+        sides = sorted((team(r['a']), team(r['b'])))
+        if sides[0] == sides[1] or any(not all(s) or len(set(s)) != len(s) for s in sides):
+            return None
+        return (r['date'], moment, event.casefold(), r.get('gender'), tuple(sides))
 
+    counts = Counter(r.get('id') for r in board.get('matches',[]))
     matches = [r for r in board.get('matches',[]) if r.get('date') == day and
                r.get('source','').startswith(('https://tennisexplorer.net/live-match-detail/?','https://tennisexplorer.net/match-detail/?id=')) and
-               re.fullmatch('net-[0-9]+', r.get('id','')) and key(r)]
+               re.fullmatch('net-[0-9]+', r.get('id','')) and counts[r['id']] == 1 and
+               parse_qs(urlsplit(r['source']).query).get('id') == [r['id'][4:]] and
+               r['a'] != r['b'] and r.get('draw') in ('singles','doubles') and
+               all(len(r[k].split('/')) == (2 if r['draw']=='doubles' else 1) for k in 'ab') and key(r)]
     live, net = defaultdict(list), defaultdict(list)
     for r in rows:
         if r.get('contestKind')!='team':
@@ -142,7 +192,8 @@ def net_merge(rows, board, day):
             if ('/' in candidate['a'])==(record['draw']=='doubles') and not candidate.get('isQualifying'):
                 row=candidate
         original_start = row.get('start') if row else None
-        if row and (row.get('dateBasis') or row['a']==row['b']):
+        if row and (row.get('dateBasis') or row['a']==row['b']
+                    or (row.get('matchFields') or {}).get('draw',record['draw']) != record['draw']):
             continue
         if not row:
             row = dict(record, competition=record['title'],provider='TennisExplorer.net',
@@ -154,14 +205,27 @@ def net_merge(rows, board, day):
         if newer:
             row.update(start=record['start'],time=record['time'])
         notice = record.get('notice') if newer and not row.get('finalResult') and not record.get('final') else None
+        move = (moves or {}).get((day,record['id']))
+        if (move and not row.get('finalResult') and row.get('status') in ('unconfirmed','scheduled','postponed')
+                and (not row.get('checkedAt') or dt.datetime.fromisoformat(move['checkedAt'])>dt.datetime.fromisoformat(row['checkedAt']))):
+            notice = 'postponed'
+            record = dict(record, movedTo=move, prices=None)
         if notice in ('retired','cancelled','postponed','walkover'):
-            row.update(status=notice,checkedAt=record['checkedAt'],resultSource='TennisExplorer.net')
+            row.update(status=notice,checkedAt=record.get('movedTo',record)['checkedAt'],resultSource='TennisExplorer.net')
         if record.get('firstStart'):
             row['firstStart']=record['firstStart']
-        rev = record['a'] != row['a']
-        raw = record.get('playerIds',[])
-        half = len(raw)//2
-        row['netIds'] = raw[half:]+raw[:half] if rev else raw
+        rev = team(record['a']) != team(row['a'])
+        raw = record.get('playerIds') or []
+        width = len(team(record['a']))
+        ordered = []
+        if (isinstance(raw, list) and len(raw) == width*2
+                and all(v is None or isinstance(v,str) and re.fullmatch('[a-z0-9-]{1,100}', v) for v in raw)
+                and len(set(filter(None, raw))) == sum(bool(v) for v in raw)):
+            for target, origin in zip('ab', 'ba' if rev else 'ab'):
+                offset = width if origin == 'b' else 0
+                source = [m.strip() for m in record[origin].split('/')]
+                ordered.extend(raw[offset+source.index(m.strip())] for m in row[target].split('/'))
+        row['netIds'] = ordered
         final = record.get('final')
         if rev and final:
             final = dict(sets=final['sets'][::-1], games=final['games'][::-1], winnerSide=3-final['winnerSide'])
@@ -170,12 +234,18 @@ def net_merge(rows, board, day):
             current=current[::-1]
         if current and row.get('status') in ('unconfirmed','scheduled','live'):
             row.update(status='live',checkedAt=record['checkedAt'])
-        if final and row.get('finalResult') and final['games']!=row['finalResult'].get('games'):
-            final=None
+        # Compare only after putting both scores in Rallybook order. Keep
+        # conflicting results out of the projected profile history and H2H.
+        other = row.get('finalResult')
+        conflict = bool(final and other and any(final.get(k)!=other.get(k) for k in ('winnerSide','sets','games')))
+        if conflict:
+            row['status'] = 'unconfirmed'
+            final = None
         if final and row.get('status') in ('scheduled','unconfirmed','live','completed'):
             row.update(finalResult=final,status='completed',resultSource='TennisExplorer.net',checkedAt=record['checkedAt'])
         prices = record.get('prices')
         receipts.append(dict(record,id=row['id'],originId=record['id'],competition=row['competition'],
+                             orderedPlayerIds=row['netIds'],sourceTime=record['time'],resultConflict=conflict,
                              start=row['start'],time=row.get('time'),liveStart=original_start,notice=notice,a=row['a'],b=row['b'],final=final,liveGames=current,
                              prices=prices[::-1] if rev and prices else prices))
     return receipts
@@ -281,7 +351,7 @@ def archive_match(rows, receipts, archive, day, by_id, history):
         old = slugs(x)
         width=len(old)//2
         row['archiveIds']=old[width:]+old[:width] if flip else old
-        rec.update(archiveId=x[0],archiveFlip=flip,archiveTime=x[1])
+        rec.update(archiveId=x[0],archiveFlip=flip,archiveTime=x[1],archiveSides=x[3:5])
         if x[5]=='completed' and x[6] in (1,2) and x[7]:
             row['archivedScore'] = (3-x[6] if flip else x[6],x[7] if not flip else
                                      re.sub(r'(\d+)[–-](\d+)',r'\2–\1',x[7]))
@@ -1375,6 +1445,46 @@ def daily_profile_check(rows, directory):
     return report
 
 
+def explorer_candidates(rows, report, by_name):
+    """Only unbound full names, never a team, an ambiguous roster entry or an initial."""
+    matches = {r['id']: r for r in rows if r.get('id')}
+    for mid, side, member in report['missing']:
+        row = matches[mid]
+        gender = row.get('gender')
+        label = row[side].split('/')[member].strip()
+        key = name_key(label)
+        if (gender not in TOURS or not key or key in by_name or len(label) > 100
+                or not re.fullmatch(r"[\w ’'.-]+", label)):
+            continue
+        # An exact member path already provides a stronger link.
+        ordered = row.get('netIds') or []
+        width = len(row[side].split('/'))
+        if len(ordered) == 2*width and ordered['ab'.index(side)*width+member]:
+            continue
+        yield gender+'|'+key, label
+
+
+def explorer_links(records, today):
+    """External navigation only. Never add search hits to cards, byId or history."""
+    links = {}
+    if not isinstance(records, dict):
+        return links
+    for key, record in records.items():
+        if not isinstance(record, dict):
+            continue
+        gender, _, identity = key.partition('|')
+        name, slug = record.get('name'), record.get('slug')
+        try:
+            stamp = dt.date.fromisoformat(record.get('date'))
+        except (TypeError, ValueError):
+            continue
+        if (gender in TOURS and identity and isinstance(name, str) and name_key(name) == identity
+                and isinstance(slug, str) and re.fullmatch('[a-z0-9-]{1,100}', slug)
+                and 0 <= (today-stamp).days < 30):
+            links[key] = slug
+    return links
+
+
 def audit_profile_links(directory, history, listings, reviews=None):
     """Fail the staging build on a broken round trip, without logging player data."""
     counts = {}
@@ -1439,7 +1549,7 @@ def profile_snapshot(public, strict):
     return optional(path)
 
 
-def build(public, today, *, stage=False, extra_board=None, check_profiles=False):
+def build(public, today, *, stage=False, extra_board=None, extra_boards=(), check_profiles=False):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
     wanted = set()
@@ -1471,9 +1581,9 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                     for member in (row.get(side) or '').split('/'):
                         wanted.add(name_key(member))
                         patterns.add(initials(member))
-    if extra_board:
-        boards[extra_board['date']]['tennis-net']=extra_board
-        for row in extra_board['matches']:
+    for staged in (*extra_boards, *((extra_board,) if extra_board else ())):
+        boards[staged['date']]['tennis-net']=staged
+        for row in staged['matches']:
             for side in ('a','b'):
                 for member in row[side].split('/'):
                     wanted.add(name_key(member))
@@ -1669,6 +1779,7 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
     edition = defaultdict(set)
     prior_draws = defaultdict(list)
     earlier_teams = defaultdict(list)
+    moves = rescheduled_matches(boards)
     for day, docs in sorted(boards.items()):
         live = docs.get('live-tennis-daily', {})
         rows = [r for r in live.get('matches', []) if r.get('date') == day and r.get('provider') == 'LiveTennisAPI']
@@ -1676,7 +1787,7 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
         retained = optional(public/'tennis-net'/(day+'-edition-teams.json.gz'))
         saved_teams = (retained['receipts'] if isinstance(retained,dict) and retained.get('date')==day
                        and retained.get('schema')==1 and isinstance(retained.get('receipts'),dict) else {})
-        receipts = net_merge(rows,board,day)
+        receipts = net_merge(rows,board,day,moves)
         # Never apply a raw p1/p2 team identifier to a flipped or delayed fixture.
         net_by_id = {}
         for x in board.get('matches',[]):
@@ -1798,6 +1909,24 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                     family = families[tokens(member)[0]]
                     if len(family) == 1 and family <= edition[monday, gender, event]:
                         slug = next(iter(family))
+                # A short label cannot overrule a fixture ID. Legacy slugs can
+                # differ, but require independent full-name evidence and no
+                # conflicting known identity before writing a rank or history.
+                conflicting_id = (ref and slug and ref != slug and
+                                  (ref in by_id or slug in verified or not name_key(member)))
+                # A fixture URL can itself be wrong. If the local directory
+                # contradicts the ID or initials, don't reuse that rejected URL
+                # as an external fallback when rendering this very same slot.
+                wrong_label = (ref and not slug and ref in by_id and
+                               (by_id[ref] not in ('', gender) and gender != 'mixed'
+                                or len(births[ref]) > 1
+                                or labels.get(ref) and (name_key(member) or initials(member))
+                                and name_key(member) not in labels[ref]
+                                and ref not in candidates.get(initials(member), set())
+                                and tuple(sorted(tokens(member))) not in short_labels[ref]))
+                if conflicting_id or wrong_label:
+                    result.setdefault('linkConflicts', {}).setdefault(day+'|'+mid, []).append(ref)
+                    slug = None
                 ids.append(slug)
             partner_ids, edition_ids = {}, {}
             if (width == 2 and row.get('provider') == 'LiveTennisAPI' and not row.get('dateBasis')
@@ -1954,8 +2083,28 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
             if by_id.get(slug) in TOURS:
                 cards.setdefault(slug,dict(name=name))
     historical_profile_links(boards,schedules,result,reviews,draw_rules,draw_players,today)
+    links = explorer_links(optional(public/'tennis-net/player-links.json'), current)
+    result['explorerLinks'] = {key:slug for key,slug in links.items()
+                               if key.split('|')[1] in wanted and key.split('|')[1] not in by_name}
     if check_profiles:
         result['profileChecks'] = {day:daily_profile_check(rows,result) for day,rows in checks.items()}
+        # Interleave both days so a large draw today cannot starve tomorrow.
+        days = (today, (current+dt.timedelta(days=1)).isoformat())
+        candidates = [explorer_candidates(checks[d],result['profileChecks'][d],by_name) for d in days]
+        queue = {}
+        for pair in zip_longest(*candidates):
+            for item in pair:
+                if item and item[0] not in links:
+                    queue.setdefault(*item)
+        # Spend only unused search capacity on recent history. The collector
+        # enforces the same per-player cooldown and shared four-search cap.
+        for offset in range(1, 8):
+            date = (current-dt.timedelta(days=offset)).isoformat()
+            if date in checks:
+                for key, label in explorer_candidates(checks[date],result['profileChecks'][date],by_name):
+                    if key not in links:
+                        queue.setdefault(key, label)
+        result['explorerQueue'] = queue
     if stage:
         result['linkAudit'] = audit_profile_links(result, history, listings, reviews)
         # Only the deployment copy is enriched. Preserve every original archive
