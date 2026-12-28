@@ -297,6 +297,7 @@ def matched_daily_fields(f,m,observed):
     players=[obj(outer.get(k)) for k in ('p1','p2')]
     expected=[f.get('player1_id'),f.get('player2_id')]
     if (not start or draw is None or not ident(f.get('match_id')) or m.get('id')!=f['match_id'] or
+        (draw=='singles' and any(p.get('is_doubles_team') is True for p in players)) or
         not all(ident(x) for x in expected) or expected[0]==expected[1] or
         not all(ident(p.get('id')) for p in players) or [p.get('id') for p in players]!=expected or m.get('draw')!=draw or
         m.get('gender')!=f.get('gender') or exact_title(m.get('tournament'))!=exact_title(f.get('tournament')) or
@@ -347,6 +348,48 @@ def merge_match_fields(row, fields):
     return True
 
 
+def player_label_agrees(label,name):
+    label=exact_title(label)
+    if label==exact_title(name):return True
+    # A title, kickoff and provider match ID have already matched.
+    # Compare every initial, including surname-first display forms.
+    tokens=lambda text:re.findall(r"[^\W_]+",exact_title(text))
+    left,right=tokens(label),tokens(name)
+    if len(left)!=len(right) or len(left)<2:return False
+    def variants(parts):
+        yield parts
+        if len(parts[0])>1:yield parts[1:]+parts[:1]
+    return any(x[-1]==y[-1] and len(x[-1])>1 and all(
+        a==b or min(len(a),len(b))==1 and a[0]==b[0] for a,b in zip(x[:-1],y[:-1]))
+        for x in variants(left) for y in variants(right))
+
+
+def upcoming_sides(fixture,match):
+    """Reorient only pre-match profile metadata. Scores and results stay ordered."""
+    if match.get('status')!='upcoming' or match.get('outcome') is not None:return None
+    players=[obj(obj(match.get('players')).get(k)) for k in ('p1','p2')]
+    ids=[p.get('id') for p in players]
+    expected=[fixture.get(k) for k in ('player1_id','player2_id')]
+    if not all(map(ident,ids+expected)) or ids[0]==ids[1]:return None
+    if ids==expected:
+        if match.get('draw')=='singles':
+            for key,p in zip(('player1_name','player2_name'),players):
+                if (len(exact_title(fixture.get(key)).split())>=2 and named(p.get('name'))
+                        and not player_label_agrees(fixture[key],p['name'])):
+                    return None
+        return match
+    if ids!=expected[::-1] or match.get('draw')!='singles':return None
+    # The IDs alone do not explain contradictory provider names. Require both
+    # labels to agree uniquely before accepting a reversed participant list.
+    one,two=reversed(players)
+    for key,player,other in [('player1_name',one,two),('player2_name',two,one)]:
+        if (not named(player.get('name')) or
+                not player_label_agrees(fixture.get(key),player['name']) or
+                player_label_agrees(fixture.get(key),other.get('name'))):
+            return None
+    return dict(match,players={'p1':one,'p2':two})
+
+
 def match_projection(m,at,observed,prior=None,audit=None):
     """Use a native FREE Match response as its own evidence, never a guessed fixture."""
     mid=m.get('id')
@@ -376,6 +419,17 @@ def match_projection(m,at,observed,prior=None,audit=None):
     a,b=players
     if any(p.get('is_doubles_team') is True for p in players) and m.get('draw')!='doubles':return None
     if a['id']==b['id'] or exact_title(a['name'])==exact_title(b['name']):return None
+    if status=='upcoming' and m.get('outcome') is not None:return None
+    if prior and status=='upcoming' and m.get('draw')=='singles' and prior.get('matchFields'):
+        # A retained native row stores the ordered ID binding, not raw IDs.
+        # Restore its A/B order only if both labels agree. The full digest
+        # (including tournament, gender and time) must still match below.
+        if (player_label_agrees(prior['a'],b['name']) and player_label_agrees(prior['b'],a['name'])
+                and not player_label_agrees(prior['a'],a['name']) and not player_label_agrees(prior['b'],b['name'])):
+            a,b=b,a
+            m=dict(m,players={'p1':a,'p2':b})
+        if not player_label_agrees(prior['a'],a['name']) or not player_label_agrees(prior['b'],b['name']):
+            return None
     f={k:m[k] for k in ('id','gender','draw','tournament','surface','round_code','round_label','is_qualifying') if k in m}
     f.update(match_id=mid,start_time=start.isoformat(),status='scheduled' if status=='upcoming' else status,
              player1_id=a['id'],player2_id=b['id'],player1_name=a['name'],player2_name=b['name'])
@@ -407,21 +461,7 @@ def match_projection(m,at,observed,prior=None,audit=None):
             if prior['matchFields']['binding']!=fields['binding']:return None
             row['matchFields']=prior['matchFields']
         else:
-            def agrees(label,name):
-                label=exact_title(label)
-                if label==exact_title(name):return True
-                # A title, kickoff and provider match ID have already matched.
-                # Compare every initial, including surname-first display forms.
-                tokens=lambda text:re.findall(r"[^\W_]+",exact_title(text))
-                left,right=tokens(label),tokens(name)
-                if len(left)!=len(right) or len(left)<2:return False
-                def variants(parts):
-                    yield parts
-                    if len(parts[0])>1:yield parts[1:]+parts[:1]
-                return any(x[-1]==y[-1] and len(x[-1])>1 and all(
-                    a==b or min(len(a),len(b))==1 and a[0]==b[0] for a,b in zip(x[:-1],y[:-1]))
-                    for x in variants(left) for y in variants(right))
-            if not all(agrees(prior[k],row[k]) and not agrees(prior[k],row[other])
+            if not all(player_label_agrees(prior[k],row[k]) and not player_label_agrees(prior[k],row[other])
                        for k,other in [('a','b'),('b','a')]):return None
         for key in ('isQualifying','roundCode','roundLabel','surface'):
             if prior.get(key) not in (None,''):
@@ -459,6 +499,16 @@ def native_pair(m):
     start=instant(m.get('scheduled_time'))
     if start and all(map(ident,ids)):
         return start.astimezone(TZ).date(),frozenset(ids)
+
+
+def priority_slate(status,at):
+    # The first 200 unbounded matches may belong to later tournaments.
+    # Use the existing FREE window syntax and filter the responses locally too.
+    first=at.astimezone(TZ).replace(hour=0,minute=0,second=0,microsecond=0)
+    last=first+dt.timedelta(days=2,seconds=-1)
+    return {'status':status,'limit':LIMIT,'offset':0,
+            'from':first.astimezone(dt.timezone.utc).isoformat(),
+            'to':last.astimezone(dt.timezone.utc).isoformat()}
 
 
 def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=None):
@@ -499,8 +549,25 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
         existing.add(row['id'])
         audit['accepted']+=1
     try:
-        if pending and report['requests']<4:
-            mid=next_pending(sorted(pending),at)
+        # When a whole day is absent and there was no enrichment queue,
+        # alternate one existing detail slot with a two-day schedule read.
+        # The untouched detail turns still rotate across all pending IDs.
+        alternate=not empty and not all(days.values()) and upcoming is None
+        # A new archive can have neither a pending detail nor a rank queue.
+        # In that case use an idle slot only after a single fixture read.
+        idle = not pending and live_page is None and report['requests']==1
+        if (pending or idle) and alternate and report['requests']<4 and at.astimezone(TZ).hour%2==0:
+            upcoming=call('/matches',priority_slate('upcoming',at),'upcoming',reserve=FIXTURE_RESERVE)
+            if upcoming is None:
+                audit['state']='quota_reserved'
+                return
+            audit['detailSlot']='priority_slate'
+            for match in upcoming.get('data',[]):
+                if ident(obj(match).get('id')):
+                    native_ids[match['id']]+=1
+                    native_pairs[native_pair(match)]+=1
+        elif pending and report['requests']<4:
+            mid=next_pending(sorted(pending),at,interval_hours=2 if alternate else 1)
             match=call('/matches/'+str(mid),{},'detail',reserve=FIXTURE_RESERVE)
             if match is None:
                 audit['state']='quota_reserved'
@@ -520,10 +587,7 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
                 slate,seen=live_page
             if slate is None:
                 if not empty or report['requests']>=4:continue
-                first=at.astimezone(TZ).replace(hour=0,minute=0,second=0,microsecond=0)
-                last=first+dt.timedelta(days=2,seconds=-1)
-                params={'status':status,'limit':LIMIT,'offset':0,'from':first.astimezone(dt.timezone.utc).isoformat(),
-                        'to':last.astimezone(dt.timezone.utc).isoformat()}
+                params=priority_slate(status,at)
                 slate=call('/matches',params,status,reserve=FIXTURE_RESERVE)
                 if slate is None:
                     audit['state']='quota_reserved'
@@ -611,7 +675,9 @@ def upcoming_fields(batch,rows,slate,seen):
             fixture.get('gender') not in ('men','women') or not named(fixture.get('tournament')) or
             not missing_singles_rank(row) or not instant(row.get('start')) or instant(row['start'])<=seen):
             continue
-        proof=matched_daily_fields(fixture,matches[mid],seen)
+        aligned=upcoming_sides(fixture,matches[mid])
+        if not aligned:continue
+        proof=matched_daily_fields(fixture,aligned,seen)
         if proof and merge_match_fields(row,proof):
             added+=1
     return added
@@ -1254,9 +1320,9 @@ def future_summary(data,params,at):
             'allReportedFutureRowsObserved':complete,
             'scope':'one future listing page; no annual completeness claim'}
 
-def next_pending(pending, at):
-    # Hourly triggers advance one slot even when the queue length is even.
-    return pending[int(at.timestamp() // 3600) % len(pending)]
+def next_pending(pending, at, interval_hours=1):
+    # Advance one slot per detail turn even when the queue length is even.
+    return pending[int(at.timestamp() // (3600*interval_hours)) % len(pending)]
 
 
 def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,daily_only=False,live_extra=False):
@@ -1357,7 +1423,12 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                 check={'candidates':len(queue),'published':0,'state':'fixture_quota_reserved'}
                 report['upcomingFields']=check
                 try:
-                    slate=call('/matches',{'status':'upcoming','limit':LIMIT,'offset':0},'upcoming',reserve=FIXTURE_RESERVE)
+                    params=priority_slate('upcoming',at)
+                    if forward and report['dailyMatches'] and report['dailyNextMatches']:
+                        # Continue reusing one unbounded slate for days 2–7
+                        # when both priority dates already have fixtures.
+                        params={'status':'upcoming','limit':LIMIT,'offset':0}
+                    slate=call('/matches',params,'upcoming',reserve=FIXTURE_RESERVE)
                     if slate is not None:
                         seen=dt.datetime.now(dt.timezone.utc)
                         check.update(state='first_page',published=upcoming_fields(batch,queue,slate,seen))
@@ -1566,6 +1637,24 @@ def self_test():
     # A disappearing /fixtures row still has a stable, free match-detail ID.
     players={'p1':dict(ranked['players']['p1'],name='Anna One'),
              'p2':dict(ranked['players']['p2'],name='Beth Two',ranking_status='ranked')}
+    nxt=dict(pre,players=players)
+    rev=dict(nxt,players={'p1':players['p2'],'p2':players['p1']})
+    day_batch={'data':[dict(future,player1_name='A. One',player2_name='B. Two')]}
+    ordered=daily_projection(day_batch,t,1)
+    assert upcoming_fields(day_batch,ordered,{'data':[rev]},t)==1
+    assert [v['rank'] for v in ordered[0]['matchFields']['ranks']]==[17,234]
+    assert ordered[0]['a']=='A. One' and rev['players']['p1']['id']==32
+    again=match_projection(rev,t,t,match_projection(nxt,t,t))
+    assert again['a']=='Anna One' and [v['rank'] for v in again['matchFields']['ranks']]==[17,234]
+    for bad in ({'id':33},{'name':'Alex Two'},{'name':'Beth One'},{'name':None},{'is_doubles_team':True}):
+        changed=dict(rev,players={**rev['players'],'p1':dict(rev['players']['p1'],**bad)})
+        assert not upcoming_fields(day_batch,daily_projection(day_batch,t,1),{'data':[changed]},t)
+    wrong=dict(nxt,players={'p1':dict(players['p1'],name='Alex Wrong'),'p2':players['p2']})
+    assert not upcoming_fields(day_batch,daily_projection(day_batch,t,1),{'data':[wrong]},t)
+    assert not match_projection(wrong,t,t,again)
+    assert not match_projection(dict(nxt,outcome='cancelled'),t,t)
+    assert not match_projection(dict(rev,players={'p1':dict(players['p2'],id=33),'p2':players['p1']}),t,t,again)
+    print('PASS reversed upcoming ranks, retained A/B, mismatched identities and side-specific metadata')
     direct={**results,'players':players,'tier':'wta_125'}
     prior=dict(daily_projection(f,t)[0],a='A. One',b='B. Two')
     native=match_projection(direct,t,t,prior)
@@ -1696,6 +1785,43 @@ def self_test():
     class FixedTime(dt.datetime):
         @classmethod
         def now(cls,tz=None):return t.astimezone(tz)
+    bounds=priority_slate('upcoming',t)
+    assert bounds['from']=='2026-11-30T17:00:00+00:00' and bounds['to']=='2026-12-02T16:59:59+00:00'
+    assert len({next_pending([1,2,3,4],t+dt.timedelta(hours=h),2) for h in (0,2,4,6)})==4
+    # A partial /fixtures response containing only today can otherwise
+    # consume every discretionary slot on old detail checks.
+    def priority_replay(remaining, *, backlog=True):
+        at=t+dt.timedelta(hours=1)
+        class ReplayTime(dt.datetime):
+            @classmethod
+            def now(cls,tz=None):return at.astimezone(tz)
+        existing=dict(prior,id='lta-tennis-900')
+        attempts=[]
+        def limited(path,params,key,**kwargs):
+            if path=='/usage':return dict(u,today=dict(calls=100-remaining,errors=0,remaining_day=remaining))
+            attempts.append(path)
+            if path=='/fixtures':
+                return {'data':[dict(future,id=505,match_id=505,status='cancelled',start_time=t.isoformat())]}
+            assert path=='/matches' and params==bounds
+            return {'data':[nxt,dict(nxt,id=902,scheduled_time='2026-12-02T17:00:00Z')]}
+        with patch.object(dt,'datetime',ReplayTime),patch(__name__+'.get',side_effect=limited),patch(__name__+'.retained_board',return_value=[existing] if backlog else []):
+            res=collect('mock',at=at,daily_only=True,live_extra=True)
+        assert res['requests']==len(attempts)<=2
+        validator=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['validate_document']
+        for day,entries in ((res['dailyDate'],res['dailyMatches']),(res['dailyNextDate'],res['dailyNextMatches'])):
+            if entries:
+                validator(dict(schema=1,sport='tennis',provider='LiveTennisAPI',date=day,matches=entries,
+                               scope=res['dailyScope'],checkedAt=res['dailyCheckedAt']),day)
+        return res
+    picked=priority_replay(100)
+    assert picked['matchRecovery']['detailSlot']=='priority_slate'
+    assert len(picked['dailyNextMatches'])==1 and picked['dailyNextMatches'][0]['date']=='2026-12-02'
+    assert [v['rank'] for v in picked['dailyNextMatches'][0]['matchFields']['ranks']]==[17,234]
+    idle=priority_replay(100,backlog=False)
+    assert idle['requests']==2 and idle['dailyNextMatches']==picked['dailyNextMatches']
+    reserved=priority_replay(82)
+    assert reserved['requests']==1 and reserved['matchRecovery']['state']=='quota_reserved'
+    print('PASS partial priority day, bounded Bangkok window, shared detail slot and quota reserve')
     challenger=dict(live,id=920,gender='men',tournament='Example Challenger',tier='challenger_75',
                     players={side:dict(value,id=value['id']+10) for side,value in players.items()})
     def reuse_page(page,extra=(),saved=()):

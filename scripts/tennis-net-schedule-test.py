@@ -8,6 +8,12 @@ from urllib.parse import parse_qs, urlsplit
 net = runpy.run_path(str(Path(__file__).with_name('tennis-net.py')))
 
 
+codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
+assert all(net['compatible_country'](label,'US',codes) for label in ('US','USA','United States'))
+assert not net['compatible_country']('Canada','US',codes)
+print('PASS equivalent country labels and conflicting ATP flags')
+
+
 def refresh_at(now):
     requests = []
     state = {key: now.isoformat() for key in ('profiles', 'singles', 'doubles')}
@@ -105,6 +111,16 @@ def daily_priority_cases():
             return f'<div id="center"><span class="tab">{day:%d. %m. %Y}</span></div>'.encode()
         saved=net['refresh'](read,at,get,lambda _:None)
         return sent,json.loads(saved[net['STATE']]) if saved else state,saved
+
+    # Never spend the Monday ranking budget on Sunday's European board.
+    for month,day,hour in ((12,28,6),(7,6,5)):
+        first=dt.datetime(2026,month,day,hour,tzinfo=th)
+        early,state,_=execute(first-dt.timedelta(seconds=1))
+        assert 'ranking' not in early and not {'singles','doubles'}.intersection(state)
+        issued,state,_=execute(first,state)
+        assert issued.count('ranking')==2
+        later=first+dt.timedelta(hours=23)
+        assert 'ranking' not in execute(later,dict(state,profiles=later.isoformat()))[0]
 
     calls,clocks,boards=execute(t,with_board=True,rank_denied=True)
     assert calls[:3]==[t.date(),t.date()-dt.timedelta(days=1),target]

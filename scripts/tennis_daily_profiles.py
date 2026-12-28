@@ -807,8 +807,19 @@ def edition_team_proof(row, raw, earlier, entry, odds, offset, partner, labels, 
         return ids,proof
 
 
+def profile_initial_matches(short, heading):
+    """Exact provider URL required by caller. Match the whole family and first initial."""
+    brief, full = tokens(short), tokens(heading)
+    return (len(brief) >= 2 and len(brief[-1]) == 1 and len(full) >= len(brief)
+            and full[:len(brief)-1] == brief[:-1] and full[len(brief)-1][0] == brief[-1]
+            and bool(name_key(heading)))
+
+
 def expand_profile_names(people, by_id, by_name, wanted, labels, short_labels, births, flags, today):
     """Only index full names verified at the exact URL behind a short label."""
+    codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
+    def country(value):
+        return codes.get(str(value).lower(), value)
     for slug, p in people.items():
         if slug not in by_id or not isinstance(p,dict) or not isinstance(p.get('displayName'),str):
             continue
@@ -819,16 +830,14 @@ def expand_profile_names(people, by_id, by_name, wanted, labels, short_labels, b
         except (ValueError, TypeError, KeyError):
             continue
         short=tokens(p.get('name') or '')
-        full=tokens(p['displayName'])
         tour=p.get('gender')
         key=name_key(p['displayName'])
-        if (not key or len(full)!=2 or len(short)!=2 or len(short[1])!=1
+        if (not key or not profile_initial_matches(p.get('name') or '', p['displayName'])
                 or tuple(sorted(short)) not in short_labels[slug]
-                or full[0]!=short[0] or full[1][0]!=short[1]
                 or p.get('source')!='https://tennisexplorer.net/player/'+slug+'/'
                 or tour not in TOURS or by_id[slug] not in ('',tour)
                 or p.get('countryConflict') or len(births[slug])>1
-                or (flags.get(slug) and p.get('country') and flags[slug]!=p['country'])
+                or (flags.get(slug) and p.get('country') and country(flags[slug])!=country(p['country']))
                 or (births[slug] and p.get('birthDate') not in births[slug])
                 or (labels[slug] and key not in labels[slug])):
             continue
@@ -958,29 +967,41 @@ def source_member_links(boards, bindings, by_id, by_name, team_sources):
 
 
 
-def profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people):
-    """Private lookup candidates. A probe cannot create a player binding."""
-    target={}
-    tomorrow=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
-    # Today and tomorrow keep precedence. Use only spare probes for the
-    # archive and never treat a provider's spelling as a verified alias.
+def profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people,links=None):
+    """Probe existing profile URLs. A search result alone cannot create a local ID."""
+    target = {}
+    tomorrow = (dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
     days = [today,tomorrow]+sorted((d for d in boards if d<today),reverse=True)
     for day in days:
-        for match in boards.get(day,{}).get('moviodds-daily',{}).get('matches',[]):
-            if (match.get('provider')!='MoviOdds' or match.get('date')!=day
-                    or not match.get('supplemental') or match.get('source')!='https://moviodds.com/odds?sport=tennis'):
-                continue
-            for side in 'ab':
-                full=tokens(match.get(side) or '')
-                if len(full)==2 and name_key(match[side]) and name_key(match[side]) not in by_name:
-                    target.setdefault((full[1],full[0][0]),day)
-    result={}
+        for source, provider in (('live-tennis-daily','LiveTennisAPI'), ('moviodds-daily','MoviOdds')):
+            for match in boards.get(day,{}).get(source,{}).get('matches',[]):
+                if match.get('provider') != provider or match.get('date') != day or match.get('contestKind') == 'team':
+                    continue
+                if provider == 'MoviOdds' and (not match.get('supplemental')
+                        or match.get('source') != 'https://moviodds.com/odds?sport=tennis'):
+                    continue
+                for side in 'ab':
+                    for label in (match.get(side) or '').split('/'):
+                        key = name_key(label)
+                        if not key or key in by_name:
+                            continue
+                        full = tokens(label)
+                        for cut in range(1,len(full)):
+                            target.setdefault(full[cut:]+(full[0][0],),{}).setdefault(key,day)
+    result = {}
     for slug,name in short_names.items():
-        if (tokens(name) in target and not labels[slug] and by_id.get(slug) in TOURS
-                and slug not in people and len(births[slug])<=1):
-            result[slug]=dict(name=name,country=flags.get(slug),birthDate=next(iter(births[slug]),None))
-            if target[tokens(name)]<today:
-                result[slug]['archiveDay']=target[tokens(name)]
+        candidates = target.get(tokens(name))
+        tour = by_id.get(slug)
+        if (not candidates or labels[slug] or tour not in TOURS or slug in people
+                or len(births[slug]) > 1):
+            continue
+        first = next(iter(candidates.values()))
+        record = dict(name=name,country=flags.get(slug),birthDate=next(iter(births[slug]),None))
+        if first < today:
+            record['archiveDay'] = first
+        if any((links or {}).get(tour+'|'+key) == slug for key in candidates):
+            record['exactPath'] = True
+        result[slug] = record
     return result
 
 
@@ -1076,7 +1097,31 @@ def valid_anchor(public, boards, bindings, rule, player, person):
     return False
 
 
-def reviewed_profile_links(public, boards, directory, verified, today, rules):
+def reviewed_carryover(boards, moves, original, original_ids, side, end):
+    """Only the same unfinished singles fixture can cross the edition boundary."""
+    move = moves.get((original['date'], original['id']))
+    if (not move or move['date'] != end or original['draw'] != 'singles'
+            or (dt.date.fromisoformat(end)-dt.date.fromisoformat(original['date'])).days != 1):
+        return
+    # rescheduled_matches checked the ordered profile slugs, tournament, clock
+    # and newer observation. Also require unchanged numeric participant IDs and
+    # reject a second appearance in this draw on the new day.
+    matches = boards[end]['tennis-net']['matches']
+    player = original['ab'[side]]
+    def appearance(match):
+        if match.get('tournament') != original['tournament']:
+            return False
+        receipt = draw_receipt(match)
+        return (match.get('id') == original['id'] or player in (match.get('a'), match.get('b'))
+                or receipt and original_ids[side] in receipt[2])
+    candidate = only(m for m in matches if appearance(m))
+    receipt = candidate and draw_receipt(candidate)
+    if (receipt and receipt[2] == original_ids and candidate['id'] == original['id']
+            and candidate['source'] == move['source'] and candidate['title'] == original['title']):
+        return candidate
+
+
+def reviewed_profile_links(public, boards, directory, verified, today, rules, *, moves=None):
     """Revalidate event-scoped aliases. Output has no authority to bind results or prices."""
     reviewed, reverse = {}, defaultdict(list)
     entry = optional(public/'daily/entries.json.gz').get('snapshots',{}).get('men',{})
@@ -1088,6 +1133,8 @@ def reviewed_profile_links(public, boards, directory, verified, today, rules):
             return reviewed, {}
     except (KeyError, ValueError, TypeError):
         return reviewed, {}
+    if moves is None:
+        moves = rescheduled_matches(boards)
     scopes = Counter((r['week'],r['tournament'],r['participant']) for r in rules)
     for rule in rules:
         if scopes[rule['week'],rule['tournament'],rule['participant']]!=1:
@@ -1132,12 +1179,18 @@ def reviewed_profile_links(public, boards, directory, verified, today, rules):
                     if roster!=live_label and not (proof and proof[2][i]==rule['participant']):
                         continue
                     if (not proof or proof[2][i]!=rule['participant'] or roster!=live_label
-                            or raw['date']!=day or raw.get('notice')
+                            or raw['date']!=day or raw.get('notice') not in (None,'postponed')
                             or parse_qs(urlsplit(raw['tournament']).query).get('key')!=[rule['tournament']]
                             or draw=='singles' and raw['playerIds'][i] not in (None,ids[0])):
                         conflict=True
                         continue
-                    trail.append((day,raw,i))
+                    moved = reviewed_carryover(boards,moves,raw,proof[2],i,end)
+                    if moved:
+                        trail.append((end,moved,i))
+                    elif raw.get('notice'):
+                        conflict=True
+                    else:
+                        trail.append((day,raw,i))
         if (conflict or len({d for d,_,_ in trail})!=len(trail)
                 or len({raw['id'] for _,raw,_ in trail})!=len(trail)):
             continue
@@ -1160,6 +1213,10 @@ def reviewed_profile_links(public, boards, directory, verified, today, rules):
                        and m.get(side,'').replace('/ ','/')==market_label
                        and opponent_matches(m.get(other,'')))
             supported = (offer and listing_identity(offer,day) and offer.get('discipline') in (None,'',draw))
+            if day == end and (not supported or schedule.get('roundCode') != 'F'
+                               or schedule.get('status') in ('cancelled','postponed')
+                               or schedule.get('start') != raw['start'] or offer['start'] != raw['start']):
+                continue
             if (len(wins)>=3 and len(opponents)>=3 and supported and raw[other] not in opponents
                     and schedule.get('roundCode') in ('SF','F') and schedule.get('isQualifying') is False):
                 # An unambiguous ordered opponent is required on both boards.
@@ -1170,6 +1227,7 @@ def reviewed_profile_links(public, boards, directory, verified, today, rules):
                 live = directory['fixtures'].get(day+'|'+schedule['id'])
                 market = directory['sourceMembers'].get(day+'|'+offer['id'])
                 if (not live or not market or live['ids'][opposing]!=market['ids'][opposing]
+                        or day == end and live['ids'][opposing] != raw['playerIds'][opposing]
                         or not all(live['ids'][opposing])
                         or any(existing and existing!=ids[j] for receipt in (live,market)
                                for j,existing in enumerate(receipt['ids'][offset:offset+width]))):
@@ -1187,6 +1245,8 @@ def reviewed_profile_links(public, boards, directory, verified, today, rules):
                     reviewed[key]={k:base[k] for k in ('date','start','title','a','b','gender')}
                     reviewed[key].update(ids=slots,draw=draw,provider=src['provider'],sourceId=raw['id'],
                                          priorRounds=list(wins),entryDate=entry['sourceDate'])
+                    if day == end:
+                        reviewed[key]['rescheduledFrom'] = (dt.date.fromisoformat(end)-dt.timedelta(days=1)).isoformat()
                     for j,slug in enumerate(ids):
                         reverse[slug].append(dict(id=src['id'],date=day,time=src.get('time'),event=src['competition'],
                             a=src['a'],b=src['b'],side=i+1,member=j,draw=draw,gender='men',
@@ -1445,12 +1505,27 @@ def daily_profile_check(rows, directory):
     return report
 
 
-def explorer_candidates(rows, report, by_name):
+def explorer_tour(row, listing):
+    """Scope quote-only searches without assigning a tour to the underlying fixture."""
+    if row.get('provider') != 'MoviOdds':
+        return row.get('gender')
+    title = row.get('competition') or ''
+    if not row.get('supplemental') or row.get('source') != 'https://moviodds.com/odds?sport=tennis':
+        return None
+    tours = {x for x in (row.get('gender'), listing.get('gender')) if x}
+    if re.search(r'^W[1-9]\d* |\bWomen$| W[DS]$',title):
+        tours.add('women')
+    if re.search(r'^M[1-9]\d* |\bMen$| M[DS]$',title):
+        tours.add('men')
+    return next(iter(tours)) if len(tours)==1 else None
+
+
+def explorer_candidates(rows, report, by_name, listings=None):
     """Only unbound full names, never a team, an ambiguous roster entry or an initial."""
     matches = {r['id']: r for r in rows if r.get('id')}
     for mid, side, member in report['missing']:
         row = matches[mid]
-        gender = row.get('gender')
+        gender = explorer_tour(row, (listings or {}).get(row.get('date','')+'|'+mid,{}))
         label = row[side].split('/')[member].strip()
         key = name_key(label)
         if (gender not in TOURS or not key or key in by_name or len(label) > 100
@@ -1756,7 +1831,14 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
         checks.update((d,[]) for d in sorted(boards,reverse=True) if d<today)
     people=profile_snapshot(public, stage or check_profiles)
     expand_profile_names(people,by_id,by_name,wanted,labels,short_labels,births,flags,today)
+    # A profile reached by its archived player ID and verified by the full
+    # provider heading may also back a fixture. A search hit alone never can.
+    # Keep collisions unresolved even when a tour filter would hide one.
     for slug, person in people.items():
+        if isinstance(person,dict) and isinstance(person.get('displayName'),str):
+            key = name_key(person['displayName'])
+            if key and by_name.get(key) == slug and by_id.get(slug) in TOURS:
+                names[key].add(slug)
         try:
             checked = dt.datetime.fromisoformat(person['checkedAt'])
             if (not checked.tzinfo or checked.astimezone(dt.timezone(dt.timedelta(hours=7))).date().isoformat() > today
@@ -2063,14 +2145,12 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
             canonical=short_names.get(slug)
         cards[slug] = dict(name=verified.get(slug,{}).get('displayName') or canonical, country=flags.get(slug),
                            birthDate=born, ranks=ranks.get(slug, {}), net=verified.get(slug))
-    if check_profiles:
-        result['probes']=profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people)
     result['sourceMembers'],listings=source_member_links(boards,bindings,by_id,by_name,team_sources)
     result['sources'] = {day:dict(odds='moviodds-daily' in docs,live='live-tennis-daily' in docs)
                          for day,docs in boards.items()}
     result.update(outlookDays=90, cards=cards, fixtures=bindings, liveDays=days, events=extra.get('events', []))
     rules = json.loads(Path(__file__).with_name('tennis-reviewed-names.json').read_text())
-    result['reviewedMembers'], reviews = reviewed_profile_links(public,boards,result,verified,today,rules)
+    result['reviewedMembers'], reviews = reviewed_profile_links(public,boards,result,verified,today,rules,moves=moves)
     # Add only verified, routable registry records. WTA-only players keep
     # their original URL and do not enter legacy ranking or provider lookups.
     for key,team in list(draw_players.items()):
@@ -2087,10 +2167,11 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
     result['explorerLinks'] = {key:slug for key,slug in links.items()
                                if key.split('|')[1] in wanted and key.split('|')[1] not in by_name}
     if check_profiles:
+        result['probes'] = profile_probes(boards,today,by_id,by_name,short_names,labels,births,flags,people,links)
         result['profileChecks'] = {day:daily_profile_check(rows,result) for day,rows in checks.items()}
         # Interleave both days so a large draw today cannot starve tomorrow.
         days = (today, (current+dt.timedelta(days=1)).isoformat())
-        candidates = [explorer_candidates(checks[d],result['profileChecks'][d],by_name) for d in days]
+        candidates = [explorer_candidates(checks[d],result['profileChecks'][d],by_name,result['sourceMembers']) for d in days]
         queue = {}
         for pair in zip_longest(*candidates):
             for item in pair:
@@ -2101,7 +2182,7 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
         for offset in range(1, 8):
             date = (current-dt.timedelta(days=offset)).isoformat()
             if date in checks:
-                for key, label in explorer_candidates(checks[date],result['profileChecks'][date],by_name):
+                for key, label in explorer_candidates(checks[date],result['profileChecks'][date],by_name,result['sourceMembers']):
                     if key not in links:
                         queue.setdefault(key, label)
         result['explorerQueue'] = queue
