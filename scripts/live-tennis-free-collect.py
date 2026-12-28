@@ -537,7 +537,17 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
              and provider_match_key(r) not in source_ids and provider_match_key(r) not in native_ids
              and r.get('contestKind')!='team' and instant(r.get('start')) and instant(r['start'])<=at
              and r['status'] in ('live','scheduled','unconfirmed','completed') and not r.get('finalResult')}
-    audit=report['matchRecovery']={'pending':len(pending),'accepted':0,'state':'checked'}
+    # /fixtures can be complete as a schedule feed but omit whole native
+    # qualifying draws. Saved IDs prompt a check, never a status change.
+    missing=sum(1 for r in retained.values() if r['date'] in days
+                and r.get('matchEndpoint')=='upcoming' and r['status'] in ('scheduled','unconfirmed')
+                and r['id'] not in existing and provider_match_key(r)
+                and provider_match_key(r) not in source_ids and instant(r.get('start'))
+                and instant(r['start'])>at)
+    recent=sum(1 for r in pending.values() if r['status']!='completed'
+               and at-instant(r['start'])<=dt.timedelta(hours=3))
+    audit=report['matchRecovery']={'pending':len(pending),'missingUpcoming':missing,
+                                  'recentStarts':recent,'accepted':0,'state':'checked'}
     def insert(row):
         if not row or row['id'] in existing:return
         prior=retained.get(row['id'])
@@ -549,25 +559,44 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
         existing.add(row['id'])
         audit['accepted']+=1
     try:
-        # When a whole day is absent and there was no enrichment queue,
-        # alternate one existing detail slot with a two-day schedule read.
-        # The untouched detail turns still rotate across all pending IDs.
-        alternate=not empty and not all(days.values()) and upcoming is None
-        # A new archive can have neither a pending detail nor a rank queue.
-        # In that case use an idle slot only after a single fixture read.
-        idle = not pending and live_page is None and report['requests']==1
-        if (pending or idle) and alternate and report['requests']<4 and at.astimezone(TZ).hour%2==0:
-            upcoming=call('/matches',priority_slate('upcoming',at),'upcoming',reserve=FIXTURE_RESERVE)
-            if upcoming is None:
+        # Reuse the existing detail slot for a whole missing draw. During
+        # play, give live scores a turn as the number of recent starts grows.
+        # Never spend a second request on a page we already have.
+        hour=at.astimezone(TZ).hour
+        idle=not pending and live_page is None and report['requests']==1 and hour%2==0
+        discover=not all(days.values()) and (bool(pending) or idle)
+        bulk=missing>1
+        turns=[]
+        if not empty and upcoming is None and (bulk or discover):
+            turns.append('upcoming')
+        if not empty and live_page is None and recent>1:
+            turns.insert(0 if recent>=missing else len(turns),'live')
+        elif bulk and pending and turns:
+            # While most of a draw is still ahead, recheck it twice per
+            # rotation. Keep the third turn for individual settlements.
+            turns.append('upcoming')
+        if pending:
+            turns.append('detail')
+        preferred=turns[hour%len(turns)] if turns else None
+        if preferred:
+            audit['plannedTurn']=preferred
+        if preferred in ('upcoming','live') and report['requests']<4:
+            page=call('/matches',priority_slate(preferred,at),preferred,reserve=FIXTURE_RESERVE)
+            if page is None:
                 audit['state']='quota_reserved'
                 return
-            audit['detailSlot']='priority_slate'
-            for match in upcoming.get('data',[]):
+            if preferred=='live':
+                live_page=page,dt.datetime.now(dt.timezone.utc)
+                audit['detailSlot']='recent_starts'
+            else:
+                upcoming=page
+                audit['detailSlot']='priority_slate'
+            for match in page.get('data',[]):
                 if ident(obj(match).get('id')):
                     native_ids[match['id']]+=1
                     native_pairs[native_pair(match)]+=1
         elif pending and report['requests']<4:
-            mid=next_pending(sorted(pending),at,interval_hours=2 if alternate else 1)
+            mid=next_pending(sorted(pending),at,interval_hours=len(turns))
             match=call('/matches/'+str(mid),{},'detail',reserve=FIXTURE_RESERVE)
             if match is None:
                 audit['state']='quota_reserved'
@@ -1822,6 +1851,79 @@ def self_test():
     reserved=priority_replay(82)
     assert reserved['requests']==1 and reserved['matchRecovery']['state']=='quota_reserved'
     print('PASS partial priority day, bounded Bangkok window, shared detail slot and quota reserve')
+    # A complete fixture response can omit a whole native draw. Recheck
+    # upcoming matches even on an odd hour, then test the live turn.
+    def missing_draw(in_play=False, *, refuse=False, offline=False, automatic=True):
+        now=t+dt.timedelta(hours=int(in_play))
+        previous=now-dt.timedelta(hours=1)
+        class ReplayClock(dt.datetime):
+            @classmethod
+            def now(cls,tz=None):return now.astimezone(tz)
+        checked=now.isoformat()
+        rows,archive,attempts=[],[],[]
+        for i in range(3):
+            competitors={k:dict(p,id=p['id']+i*2,name=p['name']+chr(65+i),
+                                ranking_checked_at=previous.isoformat()) for k,p in players.items()}
+            start=now+dt.timedelta(minutes=-20 if in_play else 10+i)
+            before=dict(nxt,id=990+i,players=competitors,scheduled_time=start.isoformat())
+            archive.append(match_projection(before,previous,previous))
+            rows.append(dict(before,status='live',score=dict(live['score'],timestamp=checked)) if in_play else before)
+        rows[-1]=dict(rows[-1],gender='men')  # conflicting evidence
+        def read(path,params,key,**kwargs):
+            if path=='/usage':
+                n=18 if refuse and attempts else len(attempts)
+                return dict(u,today=dict(calls=n,errors=0,remaining_day=100-n))
+            attempts.append(path)
+            if path=='/fixtures':
+                return {'data':[dict(future,id=500,match_id=500,player1_id=1,player2_id=2,
+                                     player1_name='Other One',player2_name='Other Two',
+                                     status='cancelled',start_time=checked)]}
+            assert path=='/matches' and params==priority_slate('live' if in_play else 'upcoming',now)
+            if offline:raise OSError('offline')
+            return {'data':rows}
+        def prior_rows(day):
+            return archive if day==archive[0]['date'] else []
+        with patch.object(dt,'datetime',ReplayClock),patch(__name__+'.get',side_effect=read),patch(__name__+'.retained_board',side_effect=prior_rows):
+            replay=collect('mock',at=now,daily_only=True,live_extra=automatic)
+        assert replay['requests']==len(attempts)==(1 if refuse or not automatic else 2)
+        assert replay['status']=='observed' and len(replay['dailyMatches'])==4
+        doc=dict(schema=1,sport='tennis',provider='LiveTennisAPI',date=replay['dailyDate'],
+                 matches=replay['dailyMatches'],scope=replay['dailyScope'],checkedAt=replay['dailyCheckedAt'])
+        runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['validate_document'](doc,doc['date'])
+        matched={row['id']:row for row in replay['dailyMatches']}
+        for i,old in enumerate(archive):
+            row=matched[old['id']]
+            if refuse or offline or not automatic or i==2:
+                assert row['retained'] and row['status']=='unconfirmed' and row['checkedAt']==previous.isoformat()
+            else:
+                assert row['status']==('live' if in_play else 'scheduled')
+                assert row['checkedAt']==checked and row['matchFields']['binding']==old['matchFields']['binding']
+                assert ('liveSnapshot' in row)==in_play
+        return replay.get('matchRecovery')
+    assert missing_draw()['missingUpcoming']==3
+    assert missing_draw(True)['recentStarts']==3
+    assert missing_draw(refuse=True)['state']=='quota_reserved'
+    assert missing_draw(offline=True)['state']=='unavailable'
+    assert missing_draw(automatic=False) is None
+    # A busy day must still leave a turn for final settlement, even if
+    # both native pages keep reporting gaps. No requests at the run cap.
+    missing={}
+    for i in range(6):
+        when=t+dt.timedelta(hours=5 if i<3 else -1)
+        row=dict(prior,id='lta-tennis-'+str(800+i),start=when.isoformat(),
+                 status='unconfirmed',matchEndpoint='upcoming',date='2026-12-01')
+        missing[row['id']]=row
+    plan=[]
+    for hour in (0,1,2):
+        report=dict(dailyDate='2026-12-01',dailyNextDate='2026-12-02',dailyMatches=[prior],
+                    dailyNextMatches=[],requests=4)
+        def blocked(*a,**kwargs):
+            raise AssertionError('Excess request')
+        recover_match_rows(report,{'data':[]},t+dt.timedelta(hours=hour),blocked,missing)
+        plan.append(report['matchRecovery']['plannedTurn'])
+    assert sorted(plan)==['detail','live','upcoming']
+    print('PASS missing upcoming and live draws, conflicts, manual dispatch, failure and quota retention')
+
     challenger=dict(live,id=920,gender='men',tournament='Example Challenger',tier='challenger_75',
                     players={side:dict(value,id=value['id']+10) for side,value in players.items()})
     def reuse_page(page,extra=(),saved=()):
