@@ -175,17 +175,31 @@ def fiba(group):
 
 
 def tennis(public):
-    archive={}
+    archive={};wta={}
     for folder in ('daily/rankings','tennis-net','official-ranking-history'):
         for path in sorted((public/folder).glob('????-??-??-*-*.json.gz')):
             try:
                 doc=json.loads(gzip.decompress(path.read_bytes()))
                 key={'men':'M','women':'W'}[doc['gender']]+{'singles':'S','doubles':'D'}[doc['discipline']]
+                if key=='WS':
+                    wta.update({'wta-'+str(r['officialId']):pid for pid,r in doc['players'].items() if r.get('officialId')})
                 # Include a whole tied cohort when the 500th spot is shared.
                 rows=[[r['rank'],pid,r['name'],r.get('points'),r.get('country') or '']
                       for pid,r in doc['players'].items() if isinstance(r.get('rank'),int) and 0<r['rank']<=500 and r.get('name')]
                 insert(archive,[release('TN-'+key,doc['date'],doc['source'],rows,'tour')])
             except (KeyError,ValueError,TypeError,AttributeError,OSError):continue
+    file=ROOT/'data/racket-ranks/TN.json.gz'
+    if file.exists():
+        for gender,doc in json.loads(gzip.decompress(file.read_bytes())).items():
+            group='TN-MS' if gender=='men' else 'TN-WS'
+            day=doc['date']
+            if day in archive.get(group,{}) or day>str(TODAY):continue
+            source=('https://tennisexplorer.net/ranking/atp-men/?date='+day+'&t=singles' if gender=='men'
+                    else 'https://www.wtatennis.com/rankings/singles')
+            rows=[[rank,wta.get(pid,pid),name,other[0] if other else None,other[1] if len(other)>1 else '']
+                  for pid,(rank,name,*other) in doc['players'].items() if 0<rank<=500]
+            if len(rows)>=300 and len({r[1] for r in rows})==len(rows):
+                insert(archive,[release(group,day,source,rows,'tour')])
     return archive
 
 def stage(public):

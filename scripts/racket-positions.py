@@ -17,7 +17,7 @@ def put(d,k,value):
     if k:d[k]=value if k not in d or d[k]==value else None
 def editions(root,code,today):
     if code=='TN':
-        best={}
+        best={};wta={}
         supplement=read(ARCHIVE/'TN.json.gz') if (ARCHIVE/'TN.json.gz').exists() else {}
         for folder in ('daily/rankings','tennis-net','official-ranking-history'):
             for path in sorted((root/folder).glob('????-??-??-*-singles.json.gz'),reverse=True):
@@ -31,18 +31,32 @@ def editions(root,code,today):
                 for pid,r in d.get('players',{}).items():
                     if not pid.startswith(PREFIX) or not r.get('name') or provider=='WTA' and not (gender=='women' and r.get('officialId')):continue
                     entries.append((r.get('rank'),pid,r['name']))
+                if provider=='WTA':
+                    wta={'wta-'+str(r['officialId']):pid for pid,r in d['players'].items() if r.get('officialId')}
                 supplement_doc=supplement.get(gender,{})
                 if stamp==supplement_doc.get('date') and provider==('WTA' if gender=='women' else 'TennisExplorer.net'):
                     # The same official WTA ID or the exact TennisExplorer slug
                     # can have an existing player URL, which takes precedence.
                     canonical={'wta-'+str(r['officialId']):pid for pid,r in d['players'].items() if r.get('officialId')}
                     known={k:n for n,k,_ in entries}
-                    for short,(rank,name) in supplement_doc['players'].items():
+                    for short,(rank,name,*_) in supplement_doc['players'].items():
                         pid=canonical.get(short,short)
                         if pid in known and known[pid]!=rank:continue
                         if pid not in known or provider=='TennisExplorer.net':
                             entries.append((rank,pid,name))
                 if entries:best[gender]=stamp,provider,entries
+        # A fresh verified ranking can arrive before the corresponding bio file.
+        # Never carry the older ranks into a newer edition. Reuse stable IDs only.
+        for gender,provider in (('men','TennisExplorer.net'),('women','WTA')):
+            doc=supplement.get(gender,{})
+            stamp=doc.get('date','')
+            if not best.get(gender,('',))[0]<stamp<=today:continue
+            entries=[]
+            for short,(rank,name,*_) in doc.get('players',{}).items():
+                if gender=='men' and not short.startswith(PREFIX):continue
+                if gender=='women' and not re.fullmatch(r'wta-\d+',short):continue
+                if type(rank)==int and rank>0 and name:entries.append((rank,wta.get(short,short),name))
+            if len(entries)>=750 and min(t[0] for t in entries)==1:best[gender]=stamp,provider,entries
         for gender,(stamp,provider,entries) in best.items():
             yield 'TN-'+('MS' if gender=='men' else 'WS'),stamp,provider,entries
     file=root/'center/data/world'/(code+'.json.gz')

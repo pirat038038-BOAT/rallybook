@@ -53,7 +53,7 @@ def tennis(day,rows,gender):
     for rank,slug,name,country,points,*stamp in rows:
         if not slug or not name or type(rank)!=int or not 0<rank<=10000 or stamp and stamp[0]!=day:continue
         pid=slug if gender=='women' else 'https://www.tennisexplorer.com/player/'+slug+'/'
-        value=[rank,name]
+        value=[rank,name,points if type(points) in (int,float) else None,country or '']
         if pid in players and players[pid]!=value:players[pid]=None
         else:players[pid]=value
     players={k:v for k,v in players.items() if v}
