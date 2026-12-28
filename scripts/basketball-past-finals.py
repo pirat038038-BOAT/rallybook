@@ -100,6 +100,50 @@ def result_only(prior, final):
     return result
 
 
+def repeated_espn_final(prior, board, detail, final, row, api):
+    """A new, independently bound final can repair a stale direct detail only."""
+    if (row['provider'] != 'ESPN' or prior.get('status') != 'completed'
+            or row.get('discipline') != 'teams' or row.get('kickoffConfirmed') is not True
+            or prior.get('kickoffConfirmed') is False or prior.get('source') != row['source']
+            or prior.get('sport', 'basketball') != 'basketball' or type(prior.get('winner')) is not int
+            or prior.get('statusDetail') != row.get('statusDetail')
+            or not api['instant'](prior.get('checkedAt'))
+            or not api['instant'](row['start']) < api['instant'](prior['checkedAt']) < api['instant'](row['checkedAt'])
+            or any(r.get(k) != row.get(k) for r in (prior, board) for k in ('score', 'winner', 'status'))
+            or board.get('checkedAt') != row['checkedAt']
+            or detail.get('periodScores') not in (None, [], [[], []]) or detail.get('halfScores')):
+        return None
+    # A changed quarter split is a conflict even if the total stayed the same.
+    parts = api['periods']('basketball', row)
+    halves = prior.get('halfScores')
+    if (not parts or not halves or row.get('halfScores') not in (None, halves)
+            or any(api['periods']('basketball', r) != parts for r in (prior, board))):
+        return None
+    if api['periods']('basketball', final) == parts and final.get('halfScores') == halves:
+        return result_only(detail, final)
+    # The collector can retain the original proof when unchanged quarters
+    # reappear. Preserve its clock, never present these fields as newly sourced.
+    evidence = prior.get('fieldEvidence') or {}
+    native = (row.get('fieldEvidence') or {}).get('periodScores')
+    if (not isinstance(native, dict) or native != evidence.get('periodScores')
+            or native.get('basis') != 'native_periods_reconciled_to_final'
+            or final.get('periodScores') not in (None, [], [[], []]) or final.get('halfScores')):
+        return None
+    checked = api['instant'](native.get('checkedAt'))
+    if (not checked or not api['instant'](row['start']) < checked <= api['instant'](prior['checkedAt'])
+            or native.get('sourceMatchId') != row['id'] or native.get('provider') != 'ESPN'
+            or native.get('sourceTeamIds') != [row['aId'], row['bId']] or native.get('source') != row['source']):
+        return None
+    feed, = [c['feed'] for c in row['sourceContexts'] if c.get('provider') == 'ESPN']
+    size = 2 if feed == 'basketball/mens-college-basketball' else 4
+    basis = 'reported_halves' if size == 2 else 'verified_quarter_sum'
+    if (len(parts) < size or any(sum(a-b for a,b in parts[:i]) for i in range(size,len(parts)))
+            or halves != [list(map(sum, zip(*parts[i:i+size//2]))) for i in (0,size//2)]
+            or prior.get('halfScoreBasis') != basis or evidence.get('halfScores') != dict(native,basis=basis,feed=feed)):
+        return None
+    return result_only(detail, dict(prior, checkedAt=final['checkedAt']))
+
+
 def recover(day, now, old, new, meta, history, api):
     """Apply normal hourly validation, then project only direct, proven final transitions."""
     if (now.astimezone(api['TZ']).date() - dt.date.fromisoformat(day)).days not in (1, 2):
@@ -122,13 +166,18 @@ def recover(day, now, old, new, meta, history, api):
                 or details[mid].get('aliasIds', [mid]) != [mid]):
             continue
         row = incoming[mid]
-        if (not eligible(prev, board[mid], row, api) or not eligible(details[mid], finals[mid], row, api)
+        if (not eligible(details[mid], finals[mid], row, api)
                 or not bound(row, reports, stamp, api)):
             continue
-        updates[mid] = result_only(prev, board[mid])
-        prior_updates[mid] = result_only(details[mid], finals[mid])
-        counts[row['provider']] += 1
-    if not updates:
+        if eligible(prev, board[mid], row, api):
+            updates[mid] = result_only(prev, board[mid])
+            counts[row['provider']] += 1
+            prior_updates[mid] = result_only(details[mid], finals[mid])
+        else:
+            repair = repeated_espn_final(prev, board[mid], details[mid], finals[mid], row, api)
+            if repair:
+                prior_updates[mid] = repair
+    if not prior_updates:
         raise ValueError('no_verified_basketball_past_final')
     for r in reports:
         provider = r.get('provider')
@@ -157,11 +206,18 @@ def recover(day, now, old, new, meta, history, api):
     fields = Counter(k for r in old['matches'] if r['id'] in updates for k in ('winner', 'periodScores', 'halfScores')
                      if updates[r['id']].get(k) != r.get(k))
     outcome = dict(state='recovered', observedAt=stamp, matches=len(rows), updated=len(updates),
-                   retained=len(rows) - len(updates), added=0, updatedDetails=len(updates),
-                   withheld=len(new['matches']) - len(updates), recoveredFields=dict(fields), pastFinals=dict(counts))
+                   retained=len(rows) - len(updates), added=0, updatedDetails=len(prior_updates),
+                   withheld=len(new['matches']) - len(prior_updates), recoveredFields=dict(fields), pastFinals=dict(counts))
+    archive = dict(history, matches=detail, coverage=coverage)
+    if len(prior_updates) > len(updates):
+        outcome['espnDetailOnly'] = len(prior_updates) - len(updates)
+    if not updates:
+        # bundle retains the prior Daily index, sources, and exact board bytes.
+        outcome['state'] = 'detail_only'
+        return old, None, archive, [], outcome
     doc = dict(old, matches=rows, attemptedAt=stamp, connectionStatus='partial', hourlyRecovery=outcome,
                sourceHealth=merged['sourceHealth'], errors=merged['errors'],
                coverage='Only verified finals for retained basketball fixtures from the prior two Bangkok days')
     entry = dict(entry, matches=len(rows), connectionStatus='partial',
                  tournaments=api['BASKETBALL_WINDOW']['tournament_count'](rows))
-    return doc, entry, dict(history, matches=detail, coverage=coverage), reports, outcome
+    return doc, entry, archive, reports, outcome
