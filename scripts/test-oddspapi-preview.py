@@ -53,6 +53,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(run([row,dict(row,statusId=3)])[1]['displayed'],0)
         reverse=dict(row,fixtureId='rev',participant1Name='Team B',participant2Name='Team A')
         self.assertEqual(run([row,reverse])[1]['displayed'],1)
+    def test_simulated_leagues_do_not_consume_preview_slots(self):
+        synthetic=[dict(row,fixtureId=f'sim{i}',sportId=27,**{k:v}) for i,(k,v) in enumerate([
+            ('tournamentName','Caribbean Premier League SRL'),('participant1Name','Alpha (srl)'),
+            ('categoryName','Simulated Reality League'),('sportName','Virtual Cricket'),
+            ('tournamentSlug','indian-premier-league-srl'),('participant2Name','CyberCup'),
+            ('categorySlug','esports'),('tournamentName','E-Cricket League')])]
+        real=dict(row,sportId=27,tournamentName='D3 Trophy T20')
+        html,report=run(synthetic+[real])
+        self.assertEqual(report['upcoming'],{'2026-12-31':{'CR':1}})
+        self.assertIn('D3 Trophy T20',html)
+        self.assertNotIn('SRL',html)
+
     def test_caps_and_sports(self):
         rows=[dict(row,sportId=s,participant2Name=f'Player {i}',fixtureId=f'e{s}p{i}') for s in m['SPORTS'] for i in range(10)]
         html,r=run(rows)

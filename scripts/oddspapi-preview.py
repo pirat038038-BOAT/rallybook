@@ -33,6 +33,10 @@ def label(name):
     return name
 
 
+SIMULATED = re.compile(
+    r'\b(?:srl|simulated|simulation|virtual|cyber\w*|e[- ]?sports?|e[- ]?cricket|e[- ]?boxing)\b', re.I)
+
+
 def window(now):
     start = now.astimezone(BKK).replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=2)
@@ -60,6 +64,12 @@ def previews(rows, now, key):
         if not all(type(n) is int and 0 < n < 2**53 for n in numbers) or numbers[0] == numbers[1]:
             continue
         a,b,league = (label(r.get(k)) for k in ('participant1Name','participant2Name','tournamentName'))
+        # Sports IDs include simulated competitions. Filter before the
+        # daily count and shortlist so simulations cannot displace real games.
+        if any(SIMULATED.search(str(r.get(k,''))) for k in (
+                'participant1Name','participant2Name','tournamentName','categoryName',
+                'tournamentSlug','categorySlug','sportName')):
+            continue
         if not (API['clean'](a) and API['clean'](b) and league) or API['clean'](a) == API['clean'](b):
             continue
         try:

@@ -101,6 +101,7 @@ function upcoming(root,c,day,list,{p,sports,iso,time,stamp}){
  for(const row of template.content.querySelectorAll('p[data-sport]')){
   const code=row.dataset.sport,start=instant(row.querySelector('time')?.dateTime)
   if(!Object.hasOwn(sports,code)||c&&c!==code||!Number.isFinite(start)||iso(start)!==day)continue
+  if(/\b(?:srl|simulated|simulation|virtual|cyber\w*|e[- ]?sports?|e[- ]?cricket|e[- ]?boxing)\b/i.test(row.textContent))continue
   const sides=row.querySelector('b')?.textContent.trim().split(' – ')
   if(sides?.length!==2||!name(sides[0])||!name(sides[1])||name(sides[0])===name(sides[1]))continue
   if(start<=now){seen.add(key(code,...sides));continue}
