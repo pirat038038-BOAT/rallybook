@@ -657,7 +657,12 @@ function supplementalTennisRow(m,date,provider='MoviOdds',scope){
   signature?.league===m.competition&&signature.home===m.a&&signature.away===m.b&&signature.kickoffUtc===m.start;
  const qualifierTier=proof?.draw==='singles'&&m.isQualifying===true&&/^Qualifying: round of (?:8|16|32|64|128)$/i.test(m.roundLabel||'')?
   /^itf_([mw]\d+)$/i.exec(proof.tier||'')?.[1].toUpperCase():null;
- return {id:m.id,date,time:m.time,start:m.start,qualifying:live&&m.isQualifying===true,qualifierTier,verifiedListing,dateBasis:live&&m.dateBasis==='provider_event_date'?m.dateBasis:null,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:nextLevel}),gender:gender||'',surface:m.surface||(['hard','clay','grass'].includes(proof?.surface)?proof.surface:''),venue:typeof proof?.indoor==='boolean'?(proof.indoor?'I':'O'):null,country:live?supplementEdition(m.competition).code||'':''},
+ // A partial fixtures page can omit an entire qualifying draw. Keep
+ // the native, time-bound receipt solely for replay of pre-start prices.
+ const seen=Date.parse(proof?.observedAt),checked=Date.parse(m.checkedAt);
+ const observedDraw=qualifierTier&&m.matchEndpoint==='upcoming'&&!m.originalStart&&
+  /^[a-f0-9]{64}$/.test(proof.binding)&&checked<=seen&&seen-checked<=600000&&seen<rawStart?seen:null;
+ return {id:m.id,date,time:m.time,start:m.start,qualifying:live&&m.isQualifying===true,qualifierTier,verifiedListing,observedDraw,priorWinner:verifiedListing?m.priorWinner:null,dateBasis:live&&m.dateBasis==='provider_event_date'?m.dateBasis:null,event:{title:m.competition,url:source+'#'+encodeURIComponent(m.competition),level:dailyLevel({title:m.competition,level:nextLevel}),gender:gender||'',surface:m.surface||(['hard','clay','grass'].includes(proof?.surface)?proof.surface:''),venue:typeof proof?.indoor==='boolean'?(proof.indoor?'I':'O'):null,country:live?supplementEdition(m.competition).code||'':''},
   a:{name:m.a,providerRank:providerRank(0)},b:{name:m.b,providerRank:providerRank(1)},prices:live?[null,null]:m.prices||[null,null],ranks:[],ages:[],teamTie,discipline:teamTie?'':proof?.draw||moviDraw||(live&&(supplementGender.includes(m.gender)||m.gender==='mixed'&&lengths.every(n=>n===2))&&!/\bteams?\b/i.test(m.competition||'')?(typeof m.a==='string'&&typeof m.b==='string'&&[m.a,m.b].every(x=>x.split('/').length===2)?'doubles':typeof m.a==='string'&&typeof m.b==='string'&&![m.a,m.b].some(x=>x.includes('/'))?'singles':''):''),round,score:'',winner:null,status,supplemental:true,source,
   provider,finalResult:live?supplementalFinalResult(m):null,liveSnapshot:live?supplementalLiveScore(m):null,verification:{checkedAt:m.checkedAt,timeChange:live?verifiedTimeChange(m,date):null,retained:live&&m.retained===true,matchEndpoint:live&&m.matchEndpoint,pagesRead:live&&scope?.pagesRead===2?2:1,overlapRowsSkipped:live&&Number.isSafeInteger(scope?.overlapRowsSkipped)&&scope.overlapRowsSkipped>0?scope.overlapRowsSkipped:0},priceInfo:live?null:m.priceInfo};
 }
@@ -862,15 +867,24 @@ function bindTennisWinnerPrices(rows,now=Date.now(),dir=index?.tennisProfiles){
      !(Date.parse(r.verification.checkedAt)<=now)||bangkokDay(Date.parse(r.start))!==r.date||
      r.time!==thaiStartClock.format(Date.parse(r.start))||r.time!==o.time||r.sourceCheck?.result==='conflict'||
      (o.event.country&&country(o.event.country)!==country(sh.country))))continue;
-  if(r.verification?.retained||['cancelled','postponed','walkover','retired'].includes(r.status))continue;
+  if(['cancelled','postponed','walkover','retired'].includes(r.status))continue;
+  const replay=!!r.verification?.retained;
+  if(replay&&!(sh.qualifyingDraw&&os.unmarked&&r.status==='unconfirmed'&&r.observedDraw&&
+     r.observedDraw<=now&&!r.net&&!r.finalResult&&!r.liveSnapshot))continue;
   if(r.verification?.timeChange&&(Date.parse(o.start)!==Date.parse(r.start)||
      !(Date.parse(o.priceInfo?.checkedAt)>=Date.parse(r.verification.checkedAt))))continue;
-  const p=o.priceInfo,stamp=Date.parse(p?.checkedAt),board=Date.parse(o.verification?.checkedAt);
+  const archive=sh.qualifyingDraw&&os.unmarked&&o.priorWinner&&
+    (!o.priceInfo||Date.parse(o.priceInfo.checkedAt)>=Date.parse(o.start));
+  const p=archive?o.priorWinner:o.priceInfo,stamp=Date.parse(p?.checkedAt),board=Date.parse(o.verification?.checkedAt);
+  // A later quote cannot be attached to a fixture that has disappeared.
+  if(replay&&stamp>Date.parse(r.verification.checkedAt))continue;
+  if(archive&&!(Date.parse(p.quotedAt)<=stamp&&stamp<=Date.parse(p.downloadedAt)&&
+     Date.parse(p.downloadedAt)<Date.parse(o.start)&&Date.parse(p.downloadedAt)<=now))continue;
   if(p?.provider!=='MoviOdds'||p.source!==source||p.market!=='match_winner'||p.phase!=='source_display'||p.sameBookmaker!==true||
    !Number.isFinite(stamp)||!Number.isFinite(board)||stamp>now||stamp>board||stamp>=Math.min(Date.parse(r.start),Date.parse(o.start))||
-   !Array.isArray(p.sides)||p.sides.length!==2||!p.sides.every((v,i)=>v?.bookmaker==='bet365'&&typeof v.price==='number'&&v.price>1&&v.price<1e5&&v.price===o.prices?.[i]))continue;
+   !Array.isArray(p.sides)||p.sides.length!==2||!p.sides.every((v,i)=>v?.bookmaker==='bet365'&&typeof v.price==='number'&&v.price>1&&v.price<1e5&&(archive||v.price===o.prices?.[i])))continue;
   const sides=sh.keys[0]===os.keys[0]?p.sides:[...p.sides].reverse();
-  applied.set(r,{...r,prices:sides.map(v=>v.price),priceInfo:{...p,sides,fixtureSourceId:o.id,origin:{a:o.a.name,b:o.b.name,start:o.start,reversed:sh.keys[0]!==os.keys[0]}}});
+  applied.set(r,{...r,prices:sides.map(v=>v.price),priceInfo:{...p,sides,retainedDraw:replay,archivedPrice:!!archive,fixtureSourceId:o.id,origin:{a:o.a.name,b:o.b.name,start:o.start,reversed:sh.keys[0]!==os.keys[0]}}});
   merged.add(o);
  }
  return rows.filter(r=>!merged.has(r)).map(r=>applied.get(r)||r);
@@ -1546,7 +1560,7 @@ function supplementalTennisCells(r){
  const body=[prizeCourtHTML(prize,esc(court)+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+metadata),...sideCells(r.a),...sideCells(r.b)].map(cell).join('');
  const linked=r.priceInfo?.fixtureSourceId||provider==='MoviOdds'&&r.priceInfo?.provider==='MoviOdds'&&r.priceInfo.sameBookmaker===true&&Number.isFinite(Date.parse(r.priceInfo.checkedAt))&&r.prices?.every(n=>typeof n==='number'&&n>1);
  const netQuote=r.net?.prices?.length===2&&r.net.prices.every(v=>Number.isFinite(v)&&v>1);
- const phase=Date.parse(r.priceInfo?.checkedAt)<Date.parse(r.start)?'ราคาเก็บก่อนแข่ง':'ราคาที่บันทึก · ยังไม่ยืนยันช่วง';
+ const phase=r.priceInfo?.archivedPrice?'ราคาเก็บก่อนแข่ง · คลังราคา':r.priceInfo?.retainedDraw?'ราคาเก็บก่อนแข่ง · ข้อมูลเดิม':Date.parse(r.priceInfo?.checkedAt)<Date.parse(r.start)?'ราคาเก็บก่อนแข่ง':'ราคาที่บันทึก · ยังไม่ยืนยันช่วง';
  const prices=linked?r.prices.map(n=>'<td class="odds"><strong>'+dailyPriceFormat.format(n)+'</strong><small>'+phase+' · bet365 / MoviOdds · '+esc(dailyEvidenceDate.format(new Date(r.priceInfo.checkedAt)))+' เวลาไทย</small></td>').join(''):netQuote?
   r.net.prices.map(n=>'<td class="odds"><strong>'+dailyPriceFormat.format(n)+'</strong><small>TennisExplorer.net · ไม่ระบุเจ้ามือ · '+esc(dailyEvidenceDate.format(new Date(r.net.priceAt||r.net.checkedAt)))+'</small></td>').join(''):partialOdds(r.prices,null,esc(r.source));
  const snapshot=provider!=='MoviOdds'&&r.status==='live'?r.liveSnapshot:null;
