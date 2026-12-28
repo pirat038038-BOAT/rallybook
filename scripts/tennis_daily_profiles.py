@@ -141,7 +141,63 @@ def rescheduled_matches(boards):
     return moves
 
 
-def net_merge(rows, board, day, moves=None):
+def completed_singles_aliases(live, net, by_name, by_id, verified):
+    """Match one completed, abbreviated listing to one full-name fixture.
+
+    The board may use a bare legacy path for a disambiguated player. Keep
+    that path only in the source receipt. It cannot identify a player.
+    """
+    slots = defaultdict(list)
+    for key, rows in live.items():
+        if key and key[1].tzinfo:
+            slots[key[:4]].extend(rows)
+    matches = {}
+    used = Counter()
+    for key, records in net.items():
+        if len(records) != 1 or key in live or key[3] not in TOURS:
+            continue
+        record = records[0]
+        if (record['draw'] != 'singles' or not record.get('final') or record.get('notice')
+                or not all(initials(record[k]) for k in 'ab')):
+            continue
+        pairs = [(r, order) for r in slots.get(key[:4], ()) for order in ('ab', 'ba')
+                 if r.get('competition') == record['title'] and
+                 all(names_fit(record[a], r[b]) for a, b in zip('ab', order))]
+        if len(pairs) != 1:
+            continue
+        row, order = pairs[0]
+        used[row['id']] += 1
+        full_sides = tuple(sorted(((row['a'],), (row['b'],))))
+        if (row.get('provider') != 'LiveTennisAPI' or row.get('status') != 'completed'
+                or row.get('isQualifying') is not False or row.get('dateBasis')
+                or (row.get('matchFields') or {}).get('draw') != 'singles'
+                or key[:4] + (full_sides,) in net):
+            continue
+        ids = [by_name.get(name_key(row[k])) for k in order]
+        raw = record.get('playerIds')
+        if (not isinstance(raw, list) or len(raw) != 2 or ids[0] == ids[1]
+                or any(not slug or by_id.get(slug) != key[3] or slug not in verified
+                       or verified[slug].get('countryConflict')
+                       or name_key(verified[slug].get('name')) != name_key(row[k])
+                       for k, slug in zip(order, ids))
+                or not any(a == b for a, b in zip(raw, ids))
+                or any(a != b and (not isinstance(a, str) or a in by_id
+                                   or not re.fullmatch(re.escape(a) + '-[a-f0-9]{5}', b))
+                       for a, b in zip(raw, ids))):
+            continue
+        # Reject conflicting results, never use the score to select a player.
+        a, b = record['final'], row.get('finalResult') or {}
+        if (b.get('winnerSide') not in (1, 2) or any(
+                not b.get(k) or a.get(k) != (b[k] if order == 'ab' else b[k][::-1])
+                for k in ('sets', 'games'))):
+            continue
+        if a.get('winnerSide') != (b['winnerSide'] if order == 'ab' else 3 - b['winnerSide']):
+            continue
+        matches[record['id']] = row, order
+    return {mid: pair for mid, pair in matches.items() if used[pair[0]['id']] == 1}
+
+
+def net_merge(rows, board, day, moves=None, *, directory=None):
     """Bind a receipt once, keeping side order and exact fixture time."""
     def team(label):
         # Keep both partners on their original side. No fuzzy name joining.
@@ -181,6 +237,7 @@ def net_merge(rows, board, day, moves=None):
             unique_live[grouping(k)].extend(group)
     for k,group in net.items():
         unique_net[grouping(k)].extend(group)
+    aliases = completed_singles_aliases(live, net, *directory) if directory else {}
     receipts = []
     for k, records in net.items():
         if len(records) != 1 or len(live[k]) > 1:
@@ -191,6 +248,9 @@ def net_merge(rows, board, day, moves=None):
             candidate=unique_live[grouping(k)][0]
             if ('/' in candidate['a'])==(record['draw']=='doubles') and not candidate.get('isQualifying'):
                 row=candidate
+        alias = aliases.get(record['id']) if row is None else None
+        if alias:
+            row = alias[0]
         original_start = row.get('start') if row else None
         if row and (row.get('dateBasis') or row['a']==row['b']
                     or (row.get('matchFields') or {}).get('draw',record['draw']) != record['draw']):
@@ -214,8 +274,8 @@ def net_merge(rows, board, day, moves=None):
             row.update(status=notice,checkedAt=record.get('movedTo',record)['checkedAt'],resultSource='TennisExplorer.net')
         if record.get('firstStart'):
             row['firstStart']=record['firstStart']
-        rev = team(record['a']) != team(row['a'])
-        raw = record.get('playerIds') or []
+        rev = alias[1] == 'ba' if alias else team(record['a']) != team(row['a'])
+        raw = [] if alias else record.get('playerIds') or []
         width = len(team(record['a']))
         ordered = []
         if (isinstance(raw, list) and len(raw) == width*2
@@ -2158,7 +2218,7 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
         retained = optional(public/'tennis-net'/(day+'-edition-teams.json.gz'))
         saved_teams = (retained['receipts'] if isinstance(retained,dict) and retained.get('date')==day
                        and retained.get('schema')==1 and isinstance(retained.get('receipts'),dict) else {})
-        receipts = net_merge(rows,board,day,moves)
+        receipts = net_merge(rows,board,day,moves,directory=(by_name,by_id,verified))
         # Never apply a raw p1/p2 team identifier to a flipped or delayed fixture.
         net_by_id = {}
         for x in board.get('matches',[]):
