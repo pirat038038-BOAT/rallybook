@@ -305,3 +305,65 @@ const ifa={...movedTeam,league:'League B - South A',currentLeague:alef.row.compe
  source:'https://www.football.org.il/en/Components.asmx/LeagueTable?league_id=73&season_id=27&box=20&round_id=23&componentTitle='};
 assert.equal(reserveView(alef,{previous:[ifa,null]}).form.previous[0],ifa);
 assert.equal(reserveView(alef,{previous:[{...ifa,source:ifa.source.slice(0,-1)},null]}).form.previous[0],null);
+
+function womenSample(country,competition,provider,article,names,ids){
+ const row={...fixture,country,competition,provider,gender:'women',a:names[0],b:names[1],supplemental:provider==='MoviOdds'};
+ const side=(i,old)=>{
+  const season=(old?'2025–26 ':'2026–27 ')+article;
+  const source='https://en.wikipedia.org/wiki/'+encodeURIComponent(season.replaceAll(' ','_')).replaceAll("'","%27");
+  return {...sampleStanding(i,old),league:competition,gender:'women',teamId:ids[i],sourceTeamId:ids[i],
+   name:names[i].replace(/ \(W(?:omen)?\)$/,''),season,source,asOf:old?null:observation.asOf};
+ };
+ const standings=[side(0,false),side(1,false)];
+ return {row,record:{...observation,binding:{...observation.binding,country,competition,provider,gender:'women',
+  a:names[0],b:names[1]},standings,previous:[side(0,true),side(1,true)],source:standings[0].source,sourceTeamIds:ids}};
+}
+const leagueWomen=[
+ womenSample('India','India Championship. Women','Betapilive',"Indian Women's League",
+   ['East Bengal (Women)','Kickstart (Women)'],['East_Bengal_FC_(women)','Kickstart_FC_(women)']),
+ womenSample('India','India League Women','MoviOdds',"Indian Women's League",
+   ['East Bengal Club (W)','Kickstart Karnataka FC (W)'],['East_Bengal_FC_(women)','Kickstart_FC_(women)']),
+ womenSample('Morocco','Morocco League Women','MoviOdds',"Moroccan Women's Championship D1",
+   ['UTS Touarga (W)','FAR Rabat (W)'],['Union_Touarga_Sportif_(women)','AS_FAR_(women)']),
+ womenSample('Jordan','Jordan League Women','MoviOdds',"Jordan Women's Pro League",
+   ['Al Orthodoxi (W)','Al Naser (W)'],["Orthodox_Club_(women's_football)",'Al-Nasser_SC_(women)'])
+];
+const jordanWomen=leagueWomen[3].record;
+jordanWomen.standings[1].name='Al-Nasser';
+jordanWomen.previous[1]={...jordanWomen.standings[1],basis:'documented_wikipedia_promotion',
+ country:'Jordan',league:"Jordan Women's First Division League",season:"2025 Jordan Women's First Division League",
+ currentLeague:'Jordan League Women',currentTier:1,priorTier:2,scope:'Teams',seasonYear:2025,rank:1,asOf:null};
+for(const {row,record} of leagueWomen){
+ const rendered=project(row,record);
+ assert.equal(S.footballRecordCoverage([rendered]).flat().join(''),'1111111111');
+ assert.equal(S.rowCells(rendered,'football').length,25);
+ assert.match(S.rowCells(rendered,'football')[7],/%27/);
+ const change={...record,binding:{...record.binding,gender:'men'}};
+ const men={...row,gender:'men'};
+ assert.equal(project(men,change),men);
+ assert.equal(project(row,{...record,standings:record.standings.map(t=>({...t,gender:'men'}))}),row);
+ const wrong={...record.standings[0],teamId:'Other'};
+ assert.equal(project(row,{...record,standings:[wrong,record.standings[1]],sourceTeamIds:['Other',record.sourceTeamIds[1]]}),row);
+}
+for(const patch of [{rank:2},{name:'Another'},{source:observation.source},{seasonYear:2024}]){
+ const altered={...jordanWomen,previous:[jordanWomen.previous[0],{...jordanWomen.previous[1],...patch}]};
+ assert.equal(project(leagueWomen[3].row,altered).form.previous[1],null);
+}
+console.log('PASS women’s club identity, four source rows, 40 verified fields and Jordanian promotion');
+{
+ const postponed=reserveSample('Libya','Libya. Premier League','AiScore',
+   'https://www.aiscore.com/tournament-libyan-premier-league/0ndkz6izrltgq3z/standings');
+ Object.assign(postponed.row,{status:'postponed',provider:'Betapilive'});
+ Object.assign(postponed.record.binding,{provider:'Betapilive'});
+ Object.assign(postponed.record,{postponed:true,predictionEligible:false});
+ for(const t of postponed.record.standings)t.scope='อันดับรวม 28 ทีมตาม AiScore';
+ for(const t of postponed.record.previous)Object.assign(t,{source:'https://www.rsssf.org/tablesl/lib2026.html',scope:'รอบสุดท้าย กลุ่ม 1'});
+ const shown=reserveView(postponed);
+ assert.equal(shown.predictionEligible,false);
+ assert.equal(shown.status,'postponed');
+ assert.match(S.rowCells(shown,'football').join(' '),/เลื่อนแข่ง · สถิติฤดูกาล/);
+ assert.equal(shown.form.previous[1].rank,4);
+ assert.ok(!reserveView(postponed,{predictionEligible:true}).standings?.some(Boolean));
+ postponed.row.status='scheduled';
+ assert.ok(!reserveView(postponed).standings?.some(Boolean));
+}

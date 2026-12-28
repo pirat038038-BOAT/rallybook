@@ -114,6 +114,30 @@ class Reserve(unittest.TestCase):
         _, jobs = R['plan']({DAY:{'matches':[israel]}},NOW)
         self.assertEqual(set(jobs.values()),{(127,2026,False),(127,2026,True),(128,2026,True)})
 
+    def test_postponement_only_allows_identified_clubs_as_display_only(self):
+        row=mali(country='Libya',competition='Libya. Premier League',status='postponed',
+                 statusDetail='postponed',a='Olympic Azzaweya',b='Al-Madina',
+                 aId='5ab51508494765f3ca52d89c',bId='6765a4b50d8c0bfbf1c47fe8')
+        self.assertEqual(R['candidate'](row,DAY,NOW),('lib',2026))
+        for change in (dict(statusDetail='scheduled'),dict(aId=row['bId']),dict(source='https://example.org'),
+                       dict(provider='MoviOdds'),dict(a='Al-Madina SC'),dict(competition='Libya Cup')):
+            self.assertIsNone(R['candidate'](dict(row,**change),DAY,NOW))
+        self.assertIsNone(R['candidate'](mali(status='postponed',statusDetail='postponed'),DAY,NOW))
+
+    def test_source_date_and_repeated_tables(self):
+        block = ARCHIVE['rows'](10,6).replace('Final Table:', 'Table:')
+        page = ARCHIVE['page']('antig',block+'\n\n'+block).replace(b'2025/26',b'2026/27')
+        page = page.replace(b'5 Jul 2026',b'12 Dec 2026')
+        parse = R['DOM']['antigua']
+        self.assertEqual(parse(page,2026,NOW)[0],'2026-12-12')
+        for other in (page.replace(b'12 Dec',b'11 Dec'),page.replace(b'12 Dec',b'27 Dec'),
+                      page.replace(b'Club 2',b'Club X',1),page.replace(b'Premier Division',b'FA Cup')):
+            with self.assertRaises(ValueError):
+                parse(other,2026,NOW)
+        archive = ARCHIVE['page']('lib', '<a name="fin">Final Stage</a><a name="qgp1">Group 1</a>\n'
+            +ARCHIVE['rows'](6,5)+'\n<a name="qgp2">Group 2</a>\n'+ARCHIVE['rows'](6,5,names={1:'Other'}))
+        self.assertNotIn('Other',ARCHIVE['archive'](archive,'lib',2026)[1])
+
     def test_iraq_league_table_binds_both_native_ids_and_standings_ids(self):
         dom = R['DOM']
         row = mali(country='Iraq',competition='Iraq. Stars League',a='Ghaz Al-Shamal',b='Diyala',

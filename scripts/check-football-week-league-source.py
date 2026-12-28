@@ -159,5 +159,85 @@ class LeagueSource(unittest.TestCase):
         self.assertEqual(errors,{TITLE:'TimeoutError'})
 
 
+class WomenLeagueSource(unittest.TestCase):
+    def game(self, country, league):
+        slug, provider, aliases = S['WOMEN'][country,league]
+        a,b = aliases
+        row = dict(beta() if provider=='Betapilive' else overlay(), country=country,
+                   competition=league, gender='women', a=a, b=b)
+        if provider=='Betapilive':
+            row.update(aId=S['WOMEN_BETA'][a],bId=S['WOMEN_BETA'][b])
+        else:
+            identity = dict(home=a,away=b,league=league,kickoffUtc=row['start'])
+            data = json.dumps(identity,sort_keys=True,ensure_ascii=False).encode()
+            row.update(sourceSignature=identity,id='mo-football-98765-'+hashlib.sha256(data).hexdigest()[:16])
+        return row
+
+    def page(self, slug, previous=False):
+        title = S['season_title'](slug,2025 if previous else 2026)
+        size, articles = S['WOMEN_ARTICLES'][slug]
+        clubs = list(articles.items())
+        if previous and slug==S['JORDAN_W']:
+            clubs.pop()
+        if not previous and slug==S['MOROCCO_W']:
+            clubs.extend([('HA Nador','Hilal_Athletic_Nador_FF?action=edit&redlink=1'),
+                          ('USS Berkane','USS_Berkane?action=edit&redlink=1')])
+        clubs.extend(('Team '+str(i),'Other_'+str(i)) for i in range(len(clubs),size))
+        body = article(PRIOR if previous else TITLE).decode()
+        body = body.replace(S['source_url'](PRIOR if previous else TITLE),S['source_url'](title))
+        body = body.replace('2025–26 National League' if previous else '2026–27 National League', title.replace('_',' '))
+        body = body[:body.index('<h2>')]+'<h2>League table</h2>'+body[body.index('<table'):]
+        rows = []
+        n = 2*(size-1) if previous else 1
+        for rank,(name,ident) in enumerate(clubs,1):
+            cells = ''.join('<td>'+str(v)+'</td>' for v in [n,0,n,0,0,0,0,n])
+            rows.append(f'<tr><td>{rank}</td><th><a href="/wiki/{ident}">{name}</a></th>{cells}</tr>')
+        body = body[:body.index('</tr>')+5]+''.join(rows)+body[body.index('</table>'):]
+        if slug==S['JORDAN_W'] and not previous:
+            body += """<p>6 teams contested the 2026–27 Jordan Women's Pro League season. 5 from the previous season
+              participated, as well as the <a href="https://en.wikipedia.org/wiki/2025_Jordan_Women's_First_Division_League">2025 Jordan Women's First Division League</a>
+              champions <a href="https://en.wikipedia.org/wiki/Al-Nasser_SC_(women)">Al-Nasser</a>, who replace Al-Hussein, who withdrew from the previous season.</p>"""
+        return body.encode()
+
+    def tables(self,slug,transform=lambda body: body):
+        result = {}
+        for previous in (False, True):
+            title = S['season_title'](slug,2025 if previous else 2026)
+            body = self.page(slug,previous)
+            result[title] = S['parse'](body if previous else transform(body),title,NOW.isoformat(),NOW,previous=previous)
+        return result
+
+    def test_reviewed_women_competitions_only(self):
+        for country,league in S['WOMEN']:
+            row = self.game(country,league)
+            slug = S['WOMEN'][country,league][0]
+            tables = self.tables(slug)
+            for change in (dict(gender='men'),dict(gender=''),dict(a='East Bengal'),dict(competition='League'),
+                           dict(sourceConflicts=True),dict(aId='0'*24),dict(source='https://wrong.example')):
+                self.assertIsNone(S['candidate'](dict(row,**change),DAY,NOW))
+            self.assertEqual(S['apply']([row],tables,DAY,NOW)['fixtures'],1)
+            self.assertTrue(all(t['gender']=='women' and '%27' in t['source'] for t in row['standings']))
+            previous = S['previous_pair'](row,tables,DAY,NOW)
+            self.assertTrue(all(previous))
+            if slug==S['JORDAN_W']:
+                self.assertEqual(previous[1]['basis'],'documented_wikipedia_promotion')
+                self.assertEqual(previous[1]['rank'],1)
+                self.assertEqual(previous[1]['source'],row['standings'][1]['source'])
+
+    def test_promotion_requires_exact_statement_and_article(self):
+        for change in (lambda s:s.replace(b' champions ',b' participants '),
+                       lambda s:s.replace(b'wiki/2025_Jordan', b'wiki/2024_Jordan')):
+            row = self.game('Jordan','Jordan League Women')
+            tables = self.tables(S['JORDAN_W'],change)
+            self.assertEqual(S['apply']([row],tables,DAY,NOW)['fixtures'],1)
+            self.assertIsNone(S['previous_pair'](row,tables,DAY,NOW)[1])
+
+    def test_reject_unreviewed_redlink_and_wrong_team_article(self):
+        for slug,change in ((S['MOROCCO_W'],lambda s:s.replace(b'USS_Berkane?',b'Unknown?')),
+                            (S['INDIA_W'],lambda s:s.replace(b'East_Bengal_FC_(women)',b'East_Bengal_FC'))):
+            row = self.game(*next(k for k,v in S['WOMEN'].items() if v[0]==slug))
+            self.assertEqual(S['apply']([row],self.tables(slug,change),DAY,NOW)['fixtures'],0)
+
+
 if __name__=='__main__':
     unittest.main()

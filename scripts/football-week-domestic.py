@@ -11,6 +11,9 @@ HERE = Path(__file__).parent
 TZ = ZoneInfo('Asia/Bangkok')
 AI = runpy.run_path(str(HERE/'aiscore-context.py'))
 LEAGUES = {
+    ('Libya','Libya. Premier League'): 'lib',
+    ('Sudan','Sudan. Premier League'): 'soed',
+    ('Antigua and Barbuda','Antigua and Barbuda. Premier League'): 'antig',
     ('Iraq','Iraq. Stars League'): 'iraq',
     ('Jordan','Jordan League'): 'jord',
     ('Gambia','Gambian Championship. 1st Division'): 'gamb',
@@ -41,6 +44,8 @@ FOOT = {
     'south': ('israel/liga-alef-south','Israel Liga Alef South','Liga Alef South',18),
 }
 AISCORE = {
+    'lib': ('libyan-premier-league','0ndkz6izrltgq3z','Libyan Premier League',28),
+    'soed': ('sudanese-premier-league','w34kgminn9s1ko9','Sudanese Premier League',10),
     'iraq': ('iraq-stars-league','1edq09im0ofyqxg','Iraq Stars League',20),
     'jam': ('jamaica-premier-league','w34kgmiy96h1ko9','Jamaica Premier League',14),
     'sene': ('senegal-premier-league','w34kgmiyrob1ko9','Senegal Premier League',16),
@@ -54,6 +59,13 @@ OFFICIAL = {
 }
 # Exact native fixture names -> current table name -> archived name, per league.
 CLUBS = {
+    'antig': [('Garden Stars','Garden Stars','Garden Stars'),('Grenades','Grenades','Grenades')],
+    'lib': [('Olympic Azzaweya','Olympic Azzaweya','Al-Olympique SC (Azzaweya)'),
+            ('Al-Madina','Al-Madina SC','Al-Madina SC (Tripoli)'),
+            ('Al-Ittihad Misurata','Al Ittihad Misurata','Al-Ittihad SC (Misrata)'),
+            ('Al-Ahly Tripoli','Al-Ahli tripoli','Al-Ahli (Tripoli)')],
+    'soed': [('Al Mirghani','Al Mirghani Club Kassala','Al-Merghani (Kassala)'),
+             ('Al-Gash Kassala','Al Gash SC Kassala',None)],
     'jord': [('Al-Arabi Irbid','العربي',None),('Al-Hussein SC','الحسين','Al-Hussein'),
              ('Al-Wehdat','الوحدات','Al-Wahdat'),('Al-Jazeera','الجزيرة','Al-Jazeera'),
              ("Al-Baqa'a",'البقعة',"Al-Buq'aa"),('Shabab Al Ordon','شباب الأردن','Shabab Al-Ordon Al-Qadisiya'),
@@ -122,6 +134,19 @@ IRAQ = {
     'Al-Kahrabaa': ('5abb9523494765f3caa4b7b5','jr7owil6l6c3q0e','Al-Kahraba Club','Kahrabaa (Baghdad)'),
 }
 CLUBS['iraq'] = [(a,b,c) for a,(_,_,b,c) in IRAQ.items()]
+GROUP_IDS = {
+    'lib': {
+        'Al-Ahly Tripoli': ('5ab13149494765f3ca253063','ezk96inzgxuwkn5'),
+        'Al-Madina': ('6765a4b50d8c0bfbf1c47fe8','ndkz6izxr4aeq3z'),
+        'Olympic Azzaweya': ('5ab51508494765f3ca52d89c','o17pjiro29c27jw'),
+        'Al-Ittihad Misurata': ('653794fa94fca712b4051c3b','vmqy9ipj5mt4k9r')},
+    'soed': {
+        'Al Mirghani': ('5abc9ce8494765f3cac89ce5','34kgmixr5ou8ko9'),
+        'Al-Gash Kassala': ('6b082d6dcdd963bcfc3c03b1','vmqy9ir216h4k9r')},
+    'antig': {
+        'Garden Stars': ('655e187c94fca712b4bc9e46','Garden Stars'),
+        'Grenades': ('5ae01118494765f3ca3678d1','Grenades')},
+}
 METRICS = ('rank','played','wins','draws','losses','goalsFor','goalsAgainst','goalDifference','points')
 
 def require(ok):
@@ -155,7 +180,7 @@ def current_table(raw, key, year, source, checked):
         require(table['leagueName']==title)
         data = []
         for item in table['rows']:
-            require(item['season']==f'{year%100:02d}-{(year+1)%100:02d}' and item['scope']=='League')
+            require(item['season']==f'{year%100:02d}-{(year+1)%100:02d}' and item['scope']==('East' if key=='soed' else 'League'))
             values = item['views']['overall']
             data.append((item['teamId'],item['name'],[values[k] for k in
                          ('rank','played','wins','draws','losses','for','against','difference','points')]))
@@ -193,7 +218,9 @@ ARCHIVE = runpy.run_path(str(HERE/'football-week-archive.py'))
 
 def urls(key, year):
     current = recent = None
-    if key in FOOT:
+    if key=='antig':
+        current = f'https://www.rsssf.org/tablesa/antig{year+1}.html'
+    elif key in FOOT:
         current = 'https://footystats.org/'+FOOT[key][0]
     elif key in AISCORE:
         slug, lid, _, _ = AISCORE[key]
@@ -205,6 +232,27 @@ def urls(key, year):
     elif key in ARCHIVE['IFA']:
         recent = ARCHIVE['israel_url'](key,year)
     return current, recent
+
+
+def antigua(raw,year,checked):
+    text = raw.decode('latin-1').replace('\r\n','\n')
+    title = f'Antigua and Barbuda {year}/{(year+1)%100:02d}'
+    require(text.count('<TITLE>'+title+'</TITLE>')==text.count('<H2>'+title+'</H2>')==1)
+    section = ARCHIVE['section'](text,'premier','Premier Division')
+    credit = ARCHIVE['between'](text,'About this document')
+    require(re.findall(r'(?m)^Authors?: ([^<\n]+)',credit)==['Karel Stokkermans'] and 'and RSSSF' in credit)
+    stamp, = re.findall(r'Last updated: (\d{1,2} [A-Z][a-z]{2} \d{4})<BR>',credit)
+    updated = dt.datetime.strptime(stamp,'%d %b %Y').date()
+    require(dt.timedelta()<=checked.date()-updated<=dt.timedelta(days=14))
+    copies = [part.strip().split('\n\n',1)[0] for part in re.split('(?m)^Table: *$',section)[1:]]
+    require(len(copies)==2 and copies[0].split()==copies[1].split())
+    data = []
+    for line in copies[-1].splitlines():
+        match = ARCHIVE['ROW'].fullmatch(line)
+        require(match)
+        rank, name, games, w, d, l, gf, ga, pts, _ = match.groups()
+        data.append((name,name,list(map(int,(rank,games,w,d,l,gf,ga,int(gf)-int(ga),pts)))))
+    return updated.isoformat(),validate(data,10)
 
 
 def parse(raw,key,year,checked,now,previous=False):
@@ -221,6 +269,10 @@ def parse(raw,key,year,checked,now,previous=False):
         return dict(source=source,provider='RSSSF',attribution=credit,rows=rows,checkedAt=checked,
                     previous=True,seasonYear=year-1,leagueId=key)
     require(stamp.astimezone(TZ).date()==now.astimezone(TZ).date())
+    if key=='antig':
+        updated, rows = antigua(raw,year,stamp.astimezone(TZ))
+        return dict(source=source,provider='RSSSF',attribution='Karel Stokkermans / RSSSF',rows=rows,
+                    checkedAt=checked,asOf=updated,previous=False,seasonYear=year,leagueId=key)
     provider, rows = current_table(raw,key,year,source,checked)
     return dict(source=source,provider=provider,attribution=provider,rows=rows,checkedAt=checked,
                 previous=False,seasonYear=year,leagueId=key)
@@ -295,12 +347,22 @@ def lookup(row,day,now,tables,existing=None):
             if key=='iraq' and (row.get('provider')!='Betapilive'
                     or IRAQ.get(row[side],())[:2]!=(row.get(side+'Id'),t['teamId'])):
                 return
+            if key in GROUP_IDS and (row.get('provider')!='Betapilive'
+                    or GROUP_IDS[key].get(row[side])!=(row.get(side+'Id'),t['teamId'])):
+                return
             archives[t['teamId']] = prior_name
             values = {k:t[k] for k in ('rank','played','wins','draws','losses','points')}
             values.update({'for':t['goalsFor'],'against':t['goalsAgainst'],'difference':t['goalDifference']})
             pair.append(dict(t,provider=table['provider'],source=url,attribution=table['attribution'],
                              seasonYear=year,season=f'{year}/{year+1}',league=row['competition'],scope=row['competition'],
                              checkedAt=table['checkedAt'],basis='published_league_table',views={'overall':values}))
+    for team in pair:
+        if key=='lib':
+            team['scope']='อันดับรวม 28 ทีมตาม AiScore'
+        elif key=='soed':
+            team['scope']='กลุ่มตะวันออก'
+        elif key=='antig':
+            team.update(scope='Premier Division · ข้อมูลถึง '+table['asOf'],asOf=table['asOf'])
     ids = [s['teamId'] for s in pair]
     if len(set(ids))!=2:
         return
@@ -318,6 +380,10 @@ def lookup(row,day,now,tables,existing=None):
                       seasonYear=year-1,season=f'{year-1}/{year}',league=row['competition'],rank=old['rank'],
                       scope='ตารางลีกก่อนเพลย์ออฟ' if key=='jam' else '',teamId=s['teamId'],sourceTeamId=s['teamId'],
                       name=name,basis='closed_same_league_verified_team')
+        if key=='lib':
+            target.update(scope='รอบสุดท้าย กลุ่ม 1')
+        elif key=='soed':
+            target.update(scope='ฤดูกาล 2026 กลุ่มตะวันออก',season='2026')
         if old.get('division'):
             target.update(league=old['division'],currentLeague=row['competition'],priorTier=2,currentTier=1,
                           country=row['country'],scope='',basis='closed_adjacent_league_verified_team')

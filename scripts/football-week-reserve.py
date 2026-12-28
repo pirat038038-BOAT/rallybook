@@ -4,6 +4,7 @@ from collections import Counter
 import datetime as dt
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import time
@@ -91,10 +92,25 @@ def promoted_prior(row, code, entry, tables):
 
 
 
+def postponed_group(row, code):
+    """Only league records for identified clubs. This date is not a new kickoff."""
+    event = row['id'].removeprefix('betapilive-football-')
+    clubs = DOM['GROUP_IDS'].get(code,{})
+    others = row.get('alsoReportedBy',[])
+    return (row.get('provider')=='Betapilive' and row.get('statusDetail')=='postponed'
+            and row.get('countryBasis')=='league' and row.get('discipline')=='teams'
+            and not row.get('supplemental') and event!=row['id'] and re.fullmatch('[0-9a-f]{24}',event)
+            and isinstance(row.get('source'),str) and re.fullmatch(
+                r'https://stats\.betapilive\.com/football/match/[A-Za-z0-9_-]+-'+event,row['source'])
+            and row.get('start')==f"{row['date']}T{row['time']}:00+07:00"
+            and all(row[k] in clubs and clubs[row[k]][0]==row.get(k+'Id') for k in ('a','b'))
+            and isinstance(others,list) and all(isinstance(o,dict) and not o.get('mappingConflict') for o in others))
+
+
 def candidate(row, day, now):
     if (not isinstance(row,dict) or row.get('date')!=day or row.get('sport','football')!='football'
             or not all(isinstance(row.get(k), str) and row[k] for k in ('country','competition','id'))
-            or row.get('status') not in ('scheduled','live','completed','unconfirmed')
+            or row.get('status') not in ('scheduled','live','completed','unconfirmed','postponed')
             or row.get('gender') not in ('men','',None) or row.get('identityVerified') is False
             or row.get('kickoffConfirmed') is False or any(row.get(k) for k in ROUNDS['CONFLICTS'] if k!='supplemental')
             or not ROUNDS['names'](row.get('a'),row.get('b'))):
@@ -113,7 +129,10 @@ def candidate(row, day, now):
             or start.astimezone(TZ).date().isoformat()!=day
             or start.astimezone(TZ).strftime('%H:%M')!=row.get('time')):
         return
-    if row.get('provider')=='MoviOdds':
+    if row.get('status')=='postponed':
+        if not postponed_group(row,code):
+            return
+    elif row.get('provider')=='MoviOdds':
         if (row.get('countryBasis')!='league' or row.get('discipline')!='teams'
                 or row.get('aId') or row.get('bId') or OVERLAY['REVIEWED'].get(key[1])!=key[0]
                 or not OVERLAY['recover'](dict(row,discipline=None,fieldEvidence={}),day,now)):
@@ -281,12 +300,14 @@ def resolve(row, code, form, tables, now):
     start, observed = instant(row['start']), instant(entry['checkedAt'])
     if observed>now or any(s and instant(s['checkedAt'])>now for s in entry['previous']):
         return
-    entry.update(binding=link,afterKickoff=observed>=start)
+    if row.get('status')=='postponed':
+        entry.update(postponed=True,predictionEligible=False)
+    entry.update(binding=link,afterKickoff=observed>=start and not entry.get('postponed'))
     old = form.get('footballReserve',{}).get(mid,{})
-    if old.get('binding')==link:
+    if old.get('binding')==link and old.get('postponed')==entry.get('postponed'):
         # Keep the original pre-match observation once the fixture has started.
         if (old.get('sourceTeamIds')!=entry['sourceTeamIds'] or old.get('source')!=entry['source']
-                or instant(old['checkedAt'])>observed or (observed>=start and not old.get('afterKickoff'))
+                or instant(old['checkedAt'])>observed or (entry['afterKickoff'] and not old.get('afterKickoff'))
                 or any(a['played']>b['played'] for a,b in zip(old['standings'],entry['standings']))):
             return
         for i, prior in enumerate(old['previous']):

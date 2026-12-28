@@ -1546,7 +1546,13 @@ function footballReserveSource(s,country,year,previous=false){
      url==='https://www.football.org.il/en/Components.asmx/LeagueTable?league_id='+id+'&season_id=27&box=20&round_id='+round+'&componentTitle=');
  }
  if(s.provider==='RSSSF'){
-  const archives={Iraq:'iraq',Morocco:'maro',Nigeria:'nig','United Arab Emirates':'uae',
+  if(country==='Antigua and Barbuda'){
+   return url==='https://www.rsssf.org/tablesa/antig'+(year+Number(!previous))+'.html'&&
+    s.attribution==='Karel Stokkermans / RSSSF'&&(previous||validBoardDay(s.asOf)&&
+     s.scope==='Premier Division · ข้อมูลถึง '+s.asOf&&Date.parse(s.checkedAt)-Date.parse(s.asOf+'T00:00:00+07:00')<15*86400000);
+  }
+  if(country==='Libya'&&s.scope!=='รอบสุดท้าย กลุ่ม 1'||country==='Sudan'&&(year!==2026||s.scope!=='ฤดูกาล 2026 กลุ่มตะวันออก'))return false;
+  const archives={Libya:'lib',Sudan:'soed',Iraq:'iraq',Morocco:'maro',Nigeria:'nig','United Arab Emirates':'uae',
    Gambia:'gamb',Senegal:'sene',Jamaica:'jam','Trinidad and Tobago':'trin',Ethiopia:'ethi',Mali:'mali',
    'Ivory Coast':'ivo',Uganda:'oeg',Rwanda:'rwan',Tanzania:'tanz',Jordan:'jord'};
   const code=archives[country],credit=['ivo','oeg','rwan','uae'].includes(code)?'Hans Schöggl and ':'';
@@ -1567,7 +1573,9 @@ function footballReserveSource(s,country,year,previous=false){
   return pages[country]?.some(page=>url==='https://footystats.org/'+page);
  }
  if(s.provider==='AiScore'){
-  const pages={Iraq:'iraq-stars-league/1edq09im0ofyqxg',Jamaica:'jamaica-premier-league/w34kgmiy96h1ko9',Senegal:'senegal-premier-league/w34kgmiyrob1ko9'};
+  if(country==='Libya'&&s.scope!=='อันดับรวม 28 ทีมตาม AiScore'||country==='Sudan'&&s.scope!=='กลุ่มตะวันออก')return false;
+  const pages={Libya:'libyan-premier-league/0ndkz6izrltgq3z',Sudan:'sudanese-premier-league/w34kgminn9s1ko9',
+   Iraq:'iraq-stars-league/1edq09im0ofyqxg',Jamaica:'jamaica-premier-league/w34kgmiy96h1ko9',Senegal:'senegal-premier-league/w34kgmiyrob1ko9'};
   return !!pages[country]&&url==='https://www.aiscore.com/tournament-'+pages[country]+'/standings';
  }
  const official={
@@ -1586,8 +1594,10 @@ function footballReserve(row,r,keys,now,year,rank){
     !Array.isArray(r.previous)||r.previous.length!==2)return row;
  const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)?Date.parse(v):NaN;
  const pair=r.standings,checked=stamp(r.checkedAt),start=Date.parse(row.start),late=r.afterKickoff===true;
- const only=r.priorOnly===true;
- if(!Number.isFinite(checked)||checked>now||late!==(checked>=start)||
+ const only=r.priorOnly===true,postponed=r.postponed===true;
+ if(postponed!==(row.status==='postponed')||postponed&&(r.predictionEligible!==false||row.provider!=='Betapilive'||
+    !['Sudan','Libya','Antigua and Barbuda'].includes(row.country)))return row;
+ if(!Number.isFinite(checked)||checked>now||late!==(!postponed&&checked>=start)||
     Math.min(start,now)-checked>=15*86400000||pair[0]?.teamId===pair[1]?.teamId||
     pair[0]?.rank===pair[1]?.rank||pair[0]?.provider!==pair[1]?.provider)return row;
  const day=new Date(checked+7*3600000).toISOString().slice(0,10);
@@ -1613,9 +1623,10 @@ function footballReserve(row,r,keys,now,year,rank){
  let changed=usePair;
  for(let i=0;i<2;i++){
   const p=r.previous[i],at=stamp(p?.checkedAt);
-  if(prior[i]||!p||!rank(p.rank)||p.seasonYear!==year-1||p.season!==(year-1)+'/'+year||
+  if(prior[i]||!p||!rank(p.rank)||p.seasonYear!==year-1||
+     p.season!==(row.country==='Sudan'&&year===2026?'2026':(year-1)+'/'+year)||
      p.teamId!==r.sourceTeamIds[i]||p.sourceTeamId!==p.teamId||!Number.isFinite(at)||at>now||
-     (at>=start&&!late)||!footballReserveSource(p,row.country,year,true)||
+     (at>=start&&!late&&!postponed)||!footballReserveSource(p,row.country,year,true)||
      only&&(row.country==='United Arab Emirates'?p.provider!=='RSSSF':p.basis!=='closed_prior_group_verified_team'))continue;
   const same=p.basis==='closed_same_league_verified_team'&&p.league===row.competition;
   const moved=p.basis==='closed_adjacent_league_verified_team'&&p.currentLeague===row.competition&&p.country===row.country&&
@@ -1624,18 +1635,36 @@ function footballReserve(row,r,keys,now,year,rank){
   const group=only&&p.provider==='Wikipedia'&&p.basis==='closed_prior_group_verified_team'&&
    p.currentLeague===row.competition&&p.country===row.country;
   if(same||moved||group){
-   prior[i]=at>=start?{...p,afterKickoff:true}:p;
+   prior[i]=at>=start&&!postponed?{...p,afterKickoff:true}:p;
    changed=true;
   }
  }
  if(!changed)return row;
- const standings=usePair?(late?pair.map(s=>({...s,afterKickoff:true,predictionEligible:false})):pair):row.standings;
- return {...row,standings,form:{...row.form,previous:prior},...(late?{predictionEligible:false}:{})};
+ const standings=usePair?(late||postponed?pair.map(s=>({...s,afterKickoff:late,postponed,predictionEligible:false})):pair):row.standings;
+ return {...row,standings,form:{...row.form,previous:prior},...(late||postponed?{predictionEligible:false}:{})};
 }
 function footballLateLabel(s){
+ if(s?.postponed===true)return '<small><strong>เลื่อนแข่ง · สถิติฤดูกาล</strong></small>';
  return s?.afterKickoff===true?'<small><strong>ข้อมูลหลังเริ่มแข่ง</strong></small>':'';
 }
 // The stored forms are a second source. Never join them by team name alone.
+const footballWomenTables=new Map([
+ ['India Championship. Women',['India','Betapilive',"Indian Women's League",{
+  'East Bengal (Women)':'East_Bengal_FC_(women)','Kickstart (Women)':'Kickstart_FC_(women)'}]],
+ ['India League Women',['India','MoviOdds',"Indian Women's League",{
+  'East Bengal Club (W)':'East_Bengal_FC_(women)','Kickstart Karnataka FC (W)':'Kickstart_FC_(women)'}]],
+ ['Jordan League Women',['Jordan','MoviOdds',"Jordan Women's Pro League",{
+  'Al Orthodoxi (W)':"Orthodox_Club_(women's_football)",'Al Naser (W)':'Al-Nasser_SC_(women)'}]],
+ ['Morocco League Women',['Morocco','MoviOdds',"Moroccan Women's Championship D1",{
+  'UTS Touarga (W)':'Union_Touarga_Sportif_(women)','FAR Rabat (W)':'AS_FAR_(women)'}]]
+]);
+function footballWikiCompetition(row,team,side){
+ const rule=footballWomenTables.get(row.competition);
+ if(!rule)return row.gender!=='women'&&team.gender!=='women';
+ const [country,provider,title,ids]=rule;
+ return row.gender==='women'&&team.gender==='women'&&row.country===country&&row.provider===provider&&
+  team.season===team.seasonYear+'–'+String(team.seasonYear+1).slice(-2)+' '+title&&ids[row[side?'b':'a']]===team.teamId;
+}
 function footballTeamSeasons(row,doc,now=Date.now()){
  const start=Date.parse(row.start),id=row.id;
  if(!id||!Number.isFinite(start)||row.kickoffConfirmed===false||row.sourceConflicts?.length||row.sourceConflicts===true||
@@ -1672,7 +1701,7 @@ function footballTeamSeasons(row,doc,now=Date.now()){
       row.supplemental===true&&row.provider==='MoviOdds'&&['Egypt','Portugal'].includes(row.country)&&
       Date.parse(s.checkedAt)>=start&&Date.parse(s.checkedAt)<=now)&&
     s.license==='https://creativecommons.org/licenses/by-sa/4.0/'&&typeof s.season==='string'&&s.season.startsWith(y+'–'+String(y+1).slice(-2)+' ')&&
-    s.source==='https://en.wikipedia.org/wiki/'+encodeURIComponent(s.season.replaceAll(' ','_')).replaceAll('(','%28').replaceAll(')','%29');
+    s.source==='https://en.wikipedia.org/wiki/'+encodeURIComponent(s.season.replaceAll(' ','_')).replaceAll('(','%28').replaceAll(')','%29').replaceAll("'","%27");
  const list=rec?.standings;
  if(rec&&rec.binding&&keys.every(k=>(row[k]??null)===rec.binding[k])&&
     Array.isArray(list)&&list.length===2&&Array.isArray(rec.sourceTeamIds)&&rec.sourceTeamIds.length===2&&
@@ -1680,7 +1709,7 @@ function footballTeamSeasons(row,doc,now=Date.now()){
     validBoardDay(rec.asOf)&&rec.asOf<=row.date&&before(rec.checkedAt)&&
     rec.asOf<=new Date(Date.parse(rec.checkedAt)+7*3600000).toISOString().slice(0,10)&&
     Math.min(start,now)-Date.parse(rec.asOf+'T00:00:00+07:00')<15*86400000&&
-    list.every((s,i)=>validWiki(s,year)&&s.teamId&&s.teamId===rec.sourceTeamIds[i]&&s.league===row.competition&&
+    list.every((s,i)=>validWiki(s,year)&&footballWikiCompetition(row,s,i)&&s.teamId&&s.teamId===rec.sourceTeamIds[i]&&s.league===row.competition&&
      s.source===rec.source&&s.checkedAt===rec.checkedAt&&s.asOf===rec.asOf&&s.basis==='reviewed_league_ordered_club_articles'&&
      ['played','wins','draws','losses','rank'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0&&s.views?.overall?.[k]===s[k])&&
      s.played>0&&s.played===s.wins+s.draws+s.losses)){
@@ -1691,9 +1720,18 @@ function footballTeamSeasons(row,doc,now=Date.now()){
   for(let side=0;side<2;side++){
    const old=rec.previous?.[side];
    if(prior[side]||!old||old.teamId!==list[side].teamId||old.sourceTeamId!==old.teamId)continue;
-   // This article documents the exact top three finishers in the previous division.
+   // Only the reviewed current-season articles document these prior ranks.
    if(old.basis==='documented_wikipedia_promotion'){
     const team=list[side],clubs=['El_Qanah_FC','Asyut_Petroleum_SC','Abou_Qir_Fertilizers_SC'];
+    if(year===2026&&row.country==='Jordan'&&row.competition==='Jordan League Women'&&row.gender==='women'&&
+       old.country===row.country&&old.currentLeague===row.competition&&old.currentTier===1&&old.priorTier===2&&
+       old.provider==='Wikipedia'&&old.license===team.license&&old.checkedAt===rec.checkedAt&&old.source===rec.source&&
+       old.league==="Jordan Women's First Division League"&&old.season==='2025 '+old.league&&old.seasonYear===2025&&
+       old.asOf===null&&old.scope==='Teams'&&old.rank===1&&team.teamId==='Al-Nasser_SC_(women)'&&
+       team.name==='Al-Nasser'&&old.name===team.name){
+     prior[side]=old;
+     changed=true;
+    }
     if(year===2026&&old.country==='Egypt'&&row.country===old.country&&old.currentLeague===row.competition&&
        ['Egypt Division 1','Egypt. Premier League'].includes(row.competition)&&old.currentTier===1&&old.priorTier===2&&
        old.provider==='Wikipedia'&&old.license===team.license&&old.checkedAt===rec.checkedAt&&old.source===rec.source&&
@@ -1706,6 +1744,8 @@ function footballTeamSeasons(row,doc,now=Date.now()){
     continue;
    }
    if(!validWiki(old,year-1))continue;
+   if(row.gender==='women'&&(old.basis!=='closed_same_league_verified_club_article'||
+      old.season!==(year-1)+'–'+String(year).slice(-2)+' '+footballWomenTables.get(row.competition)?.[2]))continue;
    const same=old.basis==='closed_same_league_verified_club_article'&&old.league===row.competition;
    const adjacent=old.basis==='closed_adjacent_wikipedia_division'&&old.currentLeague===row.competition&&
      typeof old.league==='string'&&old.league.trim()&&old.league!==row.competition&&old.country===row.country&&
