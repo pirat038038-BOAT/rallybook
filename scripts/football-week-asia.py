@@ -30,7 +30,8 @@ DL = 'https://theawayend.co/delhi-dsa-senior-division-league/'
 RF = 'https://footballin.in/rfdl-reliance-foundation-development-league/'
 RF1 = RF + 'rfdl-reliance-foundation-development-league-2025-26/'
 HK = 'https://www.aiscore.com/tournament-hk-u22l/2ezk96ixxgb2kn5/standings'
-PREVIOUS = {BD1, BD2, IQ1, IQ2, MM1, MB1, RF1, DL1}
+HK1 = HK+'/zrkn6imr4yfgqle'
+PREVIOUS = {HK1, BD1, BD2, IQ1, IQ2, MM1, MB1, RF1, DL1}
 STANDARD = {BD: 13, BD1: 10, BD2: 10, IQ: 20, IQ1: 20, IQ2: 20}
 BETA = {
     'City Club Dhaka': '6aaaa17b7762417de85524f3',
@@ -62,9 +63,9 @@ BOARDS = {
     },
     ('MoviOdds', 'Hong Kong', '', 'Hong Kong U22 League'): {
         'Shatin U22': ((HK, '63kv9i0yy2up7ez'), None),
-        'Eastern Football Team U22': ((HK, '69759i8804cnk23'), None),
-        'North District U22': ((HK, 'm2q15i99n2im76x'), None),
-        'Tai Po U22': ((HK, 'vrqwni660vhdqn2'), None),
+        'Eastern Football Team U22': ((HK, '69759i8804cnk23'), (HK1, '69759i8804cnk23')),
+        'North District U22': ((HK, 'm2q15i99n2im76x'), (HK1, 'm2q15i99n2im76x')),
+        'Tai Po U22': ((HK, 'vrqwni660vhdqn2'), (HK1, 'vrqwni660vhdqn2')),
     },
     ('MoviOdds', '', '', 'India U21 Development League'): {
         'United SC U21': ((RF, 'United Sports Club'), (RF1, 'United Sports Club')),
@@ -149,7 +150,7 @@ def record(url, checked, year, league, scope, club, name, values, stamp=None):
     if url.startswith(L['DOMAIN']):
         result.update(provider='Wikipedia', attribution=L['ATTRIBUTION'], license=L['LICENSE'])
     else:
-        provider = 'AiScore' if url == HK else 'Footballin' if url in (RF, RF1) else 'The Away End'
+        provider = 'AiScore' if url in (HK, HK1) else 'Footballin' if url in (RF, RF1) else 'The Away End'
         result.update(provider=provider, attribution=provider+' · '+league)
     return result
 
@@ -194,6 +195,46 @@ def standard(raw, url, checked, now):
 
 HK_NAMES = {'63kv9i0yy2up7ez': 'Sha Tin U22', '69759i8804cnk23': 'Eastern U22',
             'm2q15i99n2im76x': 'North District U22', 'vrqwni660vhdqn2': 'Tai Po U22'}
+
+
+def hk_closed(data, checked, visible):
+    meta = data['compDetail']
+    comp = meta['competition']
+    require(comp['sportId'] == 1 and comp['id'] == '2ezk96ixxgb2kn5' and comp['name'] == 'HK U22L'
+            and comp['country']['name'] == 'Hong Kong, China'
+            and [s['id'] for s in meta['seasons'] if s['year'] == '25-26'] == ['zrkn6imr4yfgqle'])
+    table = one(data['tables']['tables'])
+    require(table['sportId'] == 1 and table['season']['id'] == 'zrkn6imr4yfgqle'
+            and table['stage'] == {'id':'234303', 'name':'League'})
+    names = {t['id']:t['name'] for t in data['teams']}
+    require(len(names) == len(data['teams']))
+    keys = 'position total won draw loss goals goalsAgainst goalDiff points'.split()
+    result, values = [], []
+    for row in table['rows']:
+        club, stats = row['team']['id'], row['fbDetail']
+        name = names[club]
+        require(name in visible and HK_NAMES.get(club, name) == name)
+        require(all(re.fullmatch(r'-?[0-9]+',stats[k]) for k in keys))
+        for k in keys[1:]:
+            suffix = k[0].upper()+k[1:]
+            require(int(stats['home'+suffix])+int(stats['away'+suffix]) == int(stats[k]))
+        require(stats['homeTotal'] == stats['awayTotal'] == '9')
+        values.append([int(stats[k]) for k in keys])
+        result.append(record(HK1, checked, 2025, 'HK U22L', 'League', club, name, values[-1]))
+    balanced(values, 10)
+    require(len({v['teamId'] for v in result}) == 10)
+    return result
+
+
+def hong_kong_previous(raw, checked):
+    from lxml import html
+    root = html.fromstring(raw, parser=html.HTMLParser(encoding='utf-8', no_network=True))
+    require(root.xpath('//link[@rel="canonical"]/@href') == [HK1]
+            and root.xpath('//title/text()') == ['HK U22L Standings, 25-26 Table - AiScore'])
+    script = one(root.xpath('//script[contains(text(),"window.__NUXT__")]'))
+    data = A['N']['decode'](script.text)['state']['football']['comp']['data']
+    visible = ' '.join(root.xpath('//body//text()[not(parent::script) and not(parent::style)]'))
+    return hk_closed(data, checked, visible)
 
 
 def hong_kong(raw, checked):
@@ -460,6 +501,8 @@ def parse(raw, url, checked, now):
             items = standard(raw, url, checked, now)
             if url == IQ and not items:
                 return dict(checkedAt=checked, rows=[])
+        elif url == HK1:
+            items = hong_kong_previous(raw, checked)
         elif url == HK:
             items = hong_kong(raw, checked)
         else:

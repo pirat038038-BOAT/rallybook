@@ -1653,7 +1653,7 @@ const footballContextSources=new Map([
  ['Baller League UK',/^https:\/\/ballerleague\.uk\/en\/(?:table|ajax\/table\/6)$/],
  ['RSSSF',/^https:\/\/www\.rsssf\.org\/tables[a-z]\/[a-z]+\d{4}\.html$/],
  ['RSSSF Brazil',/^https:\/\/www\.rsssfbrasil\.com\/tables[a-z]+\/[a-z]+\d{4}(?:l2)?\.htm$/],
- ['AiScore',/^https:\/\/www\.aiscore\.com\/tournament-[a-z0-9-]+\/[a-z0-9]+\/standings$/],
+ ['AiScore',/^https:\/\/www\.aiscore\.com\/tournament-[a-z0-9-]+\/[a-z0-9]+\/standings(?:\/zrkn6imr4yfgqle)?$/],
  ['The Away End',/^https:\/\/theawayend\.co\/(?:mfa-elite-division|delhi-dsa-senior-division-league)\/$/],
  ['LiveScore',/^https:\/\/www\.livescores\.com\/football\/niger\/super-league\/$/],
  ['Footballin',/^https:\/\/footballin\.in\/rfdl-reliance-foundation-development-league\/(?:rfdl-reliance-foundation-development-league-\d{4}-\d{2}\/)?$/],

@@ -124,7 +124,43 @@ def test_empty_league():
     rejected(raw.replace(b'Club_3"', b'Club_2"'), url)
 
 
+def test_hong_kong_previous():
+    raw = b'<link rel="canonical" href="https://www.aiscore.com"><title>Wrong year</title>'
+    rejected(raw, M['HK1'])
+    names = {k:v for k,v in list(M['HK_NAMES'].items())[1:]}
+    names.update({str(i):'Team '+str(i) for i in range(7)})
+    rows = []
+    for pos, club in enumerate(names, 1):
+        stats = dict(position=str(pos))
+        for k in 'total won draw loss goals goalsAgainst goalDiff points'.split():
+            value = 9 if k in ('total','draw','points') else 0
+            stats[k] = str(value*2)
+            for area in ('home','away'):
+                stats[area+k[0].upper()+k[1:]] = str(value)
+        rows.append(dict(team=dict(id=club),fbDetail=stats))
+    table = dict(sportId=1, season=dict(id='zrkn6imr4yfgqle'), stage=dict(id='234303',name='League'), rows=rows)
+    comp = dict(sportId=1, id='2ezk96ixxgb2kn5', name='HK U22L', country=dict(name='Hong Kong, China'))
+    data = dict(compDetail=dict(competition=comp,seasons=[dict(year='25-26',id='zrkn6imr4yfgqle')]),
+                tables=dict(tables=[table]),teams=[dict(id=k,name=v) for k,v in names.items()])
+    def read():
+        return M['hk_closed'](data, checked, ' '.join(names.values()))
+    result = read()
+    assert len(result)==10 and result[0]['provider']=='AiScore' and result[0]['seasonYear']==2025
+    for target,key,value in [(table['season'],'id','current'), (rows[0]['fbDetail'],'homeTotal','8'),
+                             (rows[0]['fbDetail'],'points','19'),(comp,'name','Hong Kong Premier League')]:
+        original = target[key]
+        target[key] = value
+        try:
+            read()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(key)
+        target[key] = original
+
+
 if __name__ == '__main__':
+    test_hong_kong_previous()
     test_native()
     test_rfdl()
     test_myanmar()
