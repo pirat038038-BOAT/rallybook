@@ -50,7 +50,7 @@ class FreeFixtureTests(unittest.TestCase):
         for i in range(7):
             for _,_,keys in auto.plan(dt.date(2026,1,1)+dt.timedelta(days=i)):
                 due.update(keys)
-        self.assertEqual(len(due),26)
+        self.assertEqual(len(due),27)
         self.assertEqual(len(set(k.split('-')[-1] for k in due)),19)
         self.assertEqual(len(list(auto.plan(dt.date(2026,1,1),'quick'))),1)
 

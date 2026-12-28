@@ -16,6 +16,7 @@
 - [VigArchive](https://www.kaggle.com/datasets/archangel0x01/football-odds-movements-2018-2026) ใช้ช่องเปิดและปิดที่ระบุชัด แยกคลังตามภูมิภาค ส่วน [ชุดอียิปต์](https://www.kaggle.com/datasets/archangel0x01/football-odds-africa-sample) ใช้ราคาแรกและสุดท้ายที่บันทึกได้ก่อนการแข่งขัน
 - [Club Football](https://www.kaggle.com/datasets/adamgbor/club-football-match-data-2000-2025) เก็บสถิติการยิง เตะมุม ใบลงโทษ และราคาเดี่ยวตามที่มีในต้นทาง ตรวจใบอนุญาตใน metadata ของ Kaggle ก่อนนำเข้า
 - [Cricsheet](https://cricsheet.org/downloads/) เผยแพร่ข้อมูลภายใต้ [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/) เลือกเกมจำกัดโอเวอร์และสรุปสถิติผู้ตีและผู้ขว้างจากข้อมูลรายลูก ใช้รหัสทะเบียนนักกีฬาเมื่อมี เลือกผู้เล่นในมุมเฉพาะกีฬาและส่งออก CSV ได้
+- [รักบี้ยูเนียนและรักบี้ลีก](RESEARCH-FREE-RUGBY-TH.md) มีสถิติทีมและรายบุคคล เลือกทีมในคลัง VigArchive แล้วเปิดรายชื่อผู้เล่นในมุมเฉพาะกีฬา เลือกดูสถิติและส่งออก CSV รายคนหรือทั้งทีม รองรับลิงก์ที่เก็บผู้เล่นที่เลือกไว้ด้วยเช่นเดียวกับคริกเก็ต ผลจบอาจรวมต่อเวลาจึงงดตัดสินได้เสียจากตลาด 80 นาที ระบบตรวจคลังนี้ทุกวันพุธ
 - อ่านเพิ่มได้จาก [กีฬาอเมริกาเหนือ](RESEARCH-FREE-AMERICA-TH.md) · [เทนนิสและกีฬาต่อสู้](RESEARCH-FREE-FIGHTS-TH.md) · [กีฬาอื่นอีก 9 ชนิด](RESEARCH-FREE-WORLD-TH.md)
 
 ## การดูแลข้อมูล

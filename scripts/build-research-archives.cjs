@@ -16,7 +16,27 @@ function load(s,pack,fingerprints){
   if(fingerprints)fingerprints[f]=digest(source);
   return JSON.parse(z.gunzipSync(source));
  };
- if(pack!=='main')return Q.normalize(read('research-data/'+pack+'-'+s),s);
+ if(pack!=='main'){
+  const d=Q.normalize(read('research-data/'+pack+'-'+s),s);
+  if(s==='rugby'&&pack==='vig'){
+   const squads=read('research-rugby-players'),rows=squads.rows;
+   let linked=0;
+   for(const game of d.rows){
+    const pair=rows[game.id];if(!pair)continue;
+    const people=new Set();
+    if(pair.length!==2||!pair.every(Array.isArray))throw Error('Invalid rugby lineup');
+    for(const person of pair.flat()){
+     if(person.length!==9||typeof person[0]!=='string'||!person[0]||!person[1]||people.has(person[0])||
+       !person.slice(2).every(n=>n===null||Number.isFinite(n)))throw Error('Invalid rugby statistics');
+     people.add(person[0]);
+    }
+    if(!people.size)throw Error('Empty rugby lineup');
+    linked++;
+   }
+   if(squads.schema!==1||!linked||linked!==Object.keys(rows).length)throw Error('Unmatched rugby game or player');
+  }
+  return d;
+ }
  const extra=E.sports.includes(s),raw=read(extra?'center-feeds/EX-'+s:'research-data/deep-'+s);
  let d=extra?Q.enrich(E.adapt(raw,s),raw):C.normalize(raw,s);
  if(!extra)d.rows.forEach(r=>P.baseRow(r,s));
@@ -138,7 +158,7 @@ function build(quality={},fingerprints={},evidence=[]){
  const out={};
  for(const s of P.sports){
   const inventory=out[s]=[],tracker=identityTracker(s),packs=[];
-  for(const pack of ['main','extended','consensus','center','free','europe','americas','asia','clubuk','clubeu','league','egypt']){
+  for(const pack of ['main','extended','consensus','center','free','europe','americas','asia','clubuk','clubeu','league','egypt','vig']){
    if(pack!=='main'&&!fs.existsSync(path.join(root,'research-data',pack+'-'+s+'.json.gz')))continue;
    const d=load(s,pack,fingerprints),stats=summary(d,s,pack);
    if(!['main','extended','consensus','center'].includes(pack)&&[d.invalid,d.duplicates,d.badQuotes,d.badPeriods].some(Boolean))

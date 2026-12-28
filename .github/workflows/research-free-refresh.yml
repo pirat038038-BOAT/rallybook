@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git add -- dist/research-free-status.js dist/research-archive-index.js dist/research-quality-evidence.json.gz
+          git add -- dist/research-rugby-players.json.gz dist/research-free-status.js dist/research-archive-index.js dist/research-quality-evidence.json.gz
           python - <<'PY'
           from pathlib import Path
           import json, re, subprocess

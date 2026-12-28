@@ -70,6 +70,7 @@ class Catalog(unittest.TestCase):
             'consensus': 'tennis badminton tabletennis mma boxing basketball volleyball baseball hockey americanfootball',
             'center': 'tabletennis beachvolleyball'
         }
+        history['vig']='rugby'
         history['free']='football tennis badminton tabletennis chess snooker mma boxing muaythai basketball baseball hockey americanfootball volleyball beachvolleyball handball futsal rugby cricket'
         for pack in ('europe','americas','asia','clubuk','clubeu','league','egypt'):
             history[pack]='football'

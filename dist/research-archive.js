@@ -123,6 +123,7 @@ function select(e,s,o){
  if(!range(price,o.minPrice,o.maxPrice)||o.role&&o.role!==role)return null;
  const score=C.sports.includes(s)?C.value(e.x,s,o.period,o.unit):e.sc;
  let grade=null;
+ if(q.ungraded===true)return {price,q,role,score,grade};
  // Cricket chases and combat decisions cannot be settled by comparing runs or rounds.
  if(!line(q.market)){
   const index={w:0,d:1,l:2}[e.result];

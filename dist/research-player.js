@@ -700,7 +700,7 @@ function bindSupplement(init,signal){
 }
 const Q=window.ResearchArchive,index=window.ResearchArchiveIndex;
 let pack='main',prematch=null;
-const packName={free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'ฐานหลัก',extended:'ประวัติเพิ่มเติม',center:'Sports Center',consensus:'TVEvents 2026'};
+const packName={vig:'VigArchive รักบี้',free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'ฐานหลัก',extended:'ประวัติเพิ่มเติม',center:'Sports Center',consensus:'TVEvents 2026'};
 function catalog(){
  const entries=index[sport],links=$('packLinks');
  links.replaceChildren();
@@ -793,6 +793,7 @@ async function load(init){
  try{
   const [raw,supplement,ranks]=await Promise.all([
    get(!primary?baseUrl+pack+'-'+s+'.json.gz':extra?E.url(s):baseUrl+'deep-'+s+'.json.gz',active.signal),
+   s==='rugby'&&pack==='vig'?get('/api/data/research-rugby-players.json.gz',active.signal).catch(()=>null):
    primary&&['tennis','badminton','chess','football'].includes(s)?get(baseUrl+'player-'+s+'.json.gz',active.signal).catch(()=>null):null,
    window.ResearchPrematch.load(s,pack,active.signal)
   ]);
@@ -823,6 +824,14 @@ async function load(init){
     if(!internationals.rows.length||internationals.invalid||!internationals.rows.every(r=>r.provider.startsWith('martj42 · ')))throw Error();
     doc={...doc,rows:doc.rows.concat(internationals.rows),sources:doc.sources.concat(internationals.sources)};
    }catch{warning='โหลดคลังทีมชาติไม่ได้ แสดงเฉพาะแหล่งฟุตบอลเดิม'}
+  }
+  if(s==='rugby'&&pack==='vig'){
+   if(supplement?.schema===1&&supplement.rows){
+    for(const r of doc.rows){
+     const sides=supplement.rows[r.id];
+     if(Array.isArray(sides)&&sides.length===2&&sides.every(Array.isArray))r.players=sides;
+    }
+   }else warning='เปิดสถิติรายบุคคลไม่ได้ ยังดูผลจบและสถิติทีมได้';
   }
   archive=doc;catalog();
   banks=P.build(doc.rows,s);

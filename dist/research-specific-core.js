@@ -317,7 +317,12 @@ function analyze(s,items,getExtra=()=>null,db){
  if(s==='baseball')ratio('ERA · รันเสียแบบ Earned ต่อ 9 อินนิง',(_,x)=>[x.earnedRuns,x.outs],27,'รัน','ฐานนับเอาต์');
  if(s==='hockey')pair('ทำประตูเมื่อได้เปรียบผู้เล่น','powerGoals','powerOpportunities');
  if(s==='americanfootball')pair('ทัชดาวน์จากเรดโซน','redZoneTD','redZoneTrips');
- if(s==='rugby')perGame({'Tries':'ทรัย','Conversions':'เตะเปลี่ยน','Penalty goals':'ลูกโทษ','Drop goals':'ดรอปโกล'},true);
+ if(s==='rugby')perGame({'Tries':'ทรัย','Conversions':'เตะเปลี่ยน','Penalty goals':'ลูกโทษ','Drop goals':'ดรอปโกล',
+  'Tackles':'แท็กเกิล','Missed tackles':'พลาดแท็กเกิล','Metres':'ระยะ (เมตร)','Passes':'ส่งบอล',
+  'Yellow cards':'ใบเหลือง','Red cards':'ใบแดง','Scrums won':'ชนะสกรัม','Lineouts won':'ชนะไลน์เอาต์','Penalties conceded':'เสียลูกโทษ'},true);
+ if(s==='rugby')for(const [key,label]of [['Possession (%)','ครองบอล'],['Possession H1 (%)','ครองบอลครึ่งแรก'],['Possession H2 (%)','ครองบอลครึ่งหลัง']]){
+  if(input.some(({e})=>side(e,key)))for(const i of [0,1])avg(label+(i?' · คู่แข่ง':''),e=>side(e,key)?.[i],'%','เฉลี่ยเฉพาะนัดที่มีข้อมูล');
+ }
  if(s==='rugby')ratio('แต้มจากการเข้าเขต 22 เมตร',(_,x)=>[x.points22,x.entries22],1,'แต้ม/ครั้ง');
  if(s==='cricket'){
   share('ลูกที่ไม่ได้รัน','dotBalls','legalBalls');

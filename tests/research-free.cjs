@@ -55,3 +55,15 @@ test('away measurements use the correct side, missing values stay unreported',()
  assert.equal(R.lookup(null,x,'tennis',{}).hand,'left');
  assert.deepEqual(R.lookup(null,x,'tennis',{local:true}),{});
 });
+
+test('rugby regulation markets retain movement without settling against possible extra time',()=>{
+ const quotes=[q('archiveFirst','08',[1.8,3.1,3.9]),q('archiveLast','11',[1.7,3.2,4.2])].map(v=>({...v,ungraded:true}));
+ for(const team of ['a','b']){
+  const e=P.orient({...game,quotes},team,'rugby');
+  const opts={market:'1x2',period:'ft',phase:'archiveFirst',index:0};
+  e.quote=A.select(e,'rugby',opts);
+  assert.equal(e.quote.grade,null);
+  assert.deepEqual(A.movement(e,'rugby',opts),team==='a'?[1.8,1.7]:[3.9,4.2]);
+  assert.equal(P.stats([e]).graded,0);
+ }
+});

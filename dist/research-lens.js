@@ -16,7 +16,7 @@ const choices={prevDay:['mon','tue','wed','thu','fri','sat','sun'],relative:['st
 function fieldName(key){return detail[key]||describe[key.replace(/(Min|Max)$/,'')]+(key.endsWith('Min')?' ตั้งแต่':' ถึง')}
 const display=(k,v)=>k==='rankEvidence'?({any:'ต้องมีอันดับ',weekly:'ประกาศก่อนวันแข่ง',estimated:'ประมาณการจากผลลีก',source:'ตามบันทึกการแข่งขัน',csv:'CSV'})[v]||v:L.label(v);
 const extras=new Set([...Object.keys(L.filters),...L.exact]);
-const isOption=k=>/^co[A-Z][A-Za-z0-9]{0,24}$/.test(k)||['axisX','axisY','heat','group','windowN','floor','rankBy','variation','priceBy','momentBy','loadBy','compareBy'].includes(k);
+const isOption=k=>/^co[A-Z][A-Za-z0-9]{0,24}$/.test(k)||['axisX','axisY','heat','group','windowN','floor','rankBy','variation','priceBy','momentBy','loadBy','compareBy','squadId'].includes(k);
 const savedKey='rallybook.profile.saved.v1';
 let ctx,origin,view='smart',visible=false,options=Object.create(null),filters={},uploaded=new Map(),preview=null,badInput='',fileRun=0,initial=true;
 const version=()=>root.ResearchArchiveVersion||root.ResearchArchiveDate;

@@ -21,7 +21,7 @@ let evidence=null,matching=[],page=0;
 const perPage=12,excluded=new Set();
 const proofState=r=>r.review?'review':excluded.has(r.key)?'excluded':'linked';
 const stateNames={review:'รอตรวจ',excluded:'ยกเลิกการรวม',linked:'รวมแล้ว'};
-const packNames={free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'หลัก',extended:'เพิ่มเติม',consensus:'TVEvents',center:'ศูนย์กีฬา'};
+const packNames={vig:'VigArchive รักบี้',free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'หลัก',extended:'เพิ่มเติม',consensus:'TVEvents',center:'ศูนย์กีฬา'};
 const sourceScope=()=>Object.keys(quality).filter(s=>!$('sportFilter').value||s===$('sportFilter').value);
 function saveCsv(name,csv){
  const safe=v=>'"'+String(v).replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"';
@@ -160,6 +160,7 @@ for(const [id,key] of [['sportFilter','sport'],['need','need']]){
 }
 draw();
 const links=[
+ ['VigArchive · Rugby','https://www.kaggle.com/datasets/archangel0x01/rugby-results-closing-odds-and-match-stats','รักบี้ · ราคาปิด สถิติตามทีมและผู้เล่น รวมทั้งประวัติราคาบางนัด'],
  ['VigArchive · MIT','https://www.kaggle.com/datasets/archangel0x01/football-odds-movements-2018-2026','ฟุตบอล 1X2, A/H และ O/U · ราคาเปิดและปิดแยกเจ้ามือ'],
  ['Club Football · MIT','https://www.kaggle.com/datasets/adamgbor/club-football-match-data-2000-2025','สกอร์รายครึ่ง การยิง ฟาวล์ ใบเหลือง ใบแดง และราคาย้อนหลัง'],
  ['OpenFootball · CC0','https://github.com/openfootball/football.json','ฟุตบอลลีกหลายประเทศและถ้วยย้อนหลัง'],

@@ -32,34 +32,40 @@ function attribution(p,s){
  }
 }
 function squad(host,c){
+ const rugby=c.sport==='rugby',prefix=c.sport;
  const players=new Map();
  for(const e of c.series)for(const [id,name,...v]of e.r.players?.[+e.x.flip]||[]){
-  if(v.length!==7||!v.every(Number.isFinite)||!id)continue;
-  if(!players.has(id))players.set(id,{name,id,rows:[],total:v.map(()=>0)});
+  if(v.length!==7||!id||!v.some(Number.isFinite)||v.some(x=>!Number.isFinite(x)&&!(rugby&&x==null)))continue;
+  if(!players.has(id))players.set(id,{name,id,rows:[],total:v.map(()=>null),counts:v.map(()=>0)});
   const p=players.get(id);
-  p.rows.push([e.r.date,e.other,...v,e.r.id]);v.forEach((val,i)=>p.total[i]+=val)
+  p.rows.push([e.r.date,e.other,...v,e.r.id]);v.forEach((val,i)=>{if(Number.isFinite(val)){p.total[i]=(p.total[i]??0)+val;p.counts[i]++}})
  }
  if(!players.size)return;
  const list=[...players.values()].sort((a,b)=>b.rows.length-a.rows.length||b.total[0]-a.total[0]);
- const h=add(host,'details');h.id='cricketPlayers';
- add(h,'summary','ผู้ตีและผู้ขว้างของทีม · '+fmt(list.length)+' คน');
- add(h,'p','เฉพาะลูกที่ระบุรหัสผู้เล่นได้ ไม่รวมซูเปอร์โอเวอร์ นับเฉพาะนัดที่มีสถิติตีหรือขว้าง','hint');
+ const h=add(host,'details');h.id=prefix+'Players';
+ add(h,'summary',(rugby?'นักรักบี้รายคน · ':'ผู้ตีและผู้ขว้างของทีม · ')+fmt(list.length)+' คน');
+ add(h,'p',rugby?'เฉพาะนัดที่ระบุรหัสได้ ใช้จำนวนนัดที่มีข้อมูลแต่ละค่าเป็นตัวหาร ขีดหมายถึงไม่มีข้อมูล':'เฉพาะลูกที่ระบุรหัสผู้เล่นได้ ไม่รวมซูเปอร์โอเวอร์ นับเฉพาะนัดที่มีสถิติตีหรือขว้าง','hint');
  const selector=add(add(h,'label','เลือกผู้เล่น'),'select');
- selector.id='cricketPerson';
+ selector.id=prefix+'Person';
  for(const p of list)selector.append(new Option(p.name+' · '+p.rows.length+' นัด · '+p.id,p.id));
- const box=add(h,'div'),head=['วันที่','คู่แข่ง','รัน','ลูกที่ตี','4 รัน','6 รัน','ลูกขว้างถูกกติกา','รันที่เสีย','วิกเก็ต','รหัสนัด'];
+ if(players.has(c.options.squadId)){selector.value=c.options.squadId;h.open=true}
+ const box=add(h,'div'),head=rugby?['วันที่','คู่แข่ง','ทรัย','แต้ม','แท็กเกิล','วิ่งพาบอล','ระยะ (เมตร)','ส่งให้ทำทรัย','พลาดแท็กเกิล','รหัสนัด']:['วันที่','คู่แข่ง','รัน','ลูกที่ตี','4 รัน','6 รัน','ลูกขว้างถูกกติกา','รันที่เสีย','วิกเก็ต','รหัสนัด'];
  const calc=(n,d)=>d?fmt(n/d):'—';
  function show(){
   const p=players.get(selector.value),v=p.total;
   box.replaceChildren();
-  add(box,'p',p.name+' · '+p.rows.length+' นัด · '+v[0]+' รันจาก '+v[1]+' ลูก · Strike rate '+calc(v[0]*100,v[1])+' · '+v[6]+' วิกเก็ต · รันเสียต่อหกลูก '+calc(6*v[5],v[4]));
-  add(box,'div').id='cricketProof';
-  c.table('cricketProof',head,p.rows,row=>row,8);
-  action(box,'CSV รายบุคคล',()=>c.csv('cricket-person',['รหัสผู้เล่น','ชื่อ',...head],p.rows.map(row=>[p.id,p.name,...row])));
+  if(rugby){
+   add(box,'p',p.name+' · มีข้อมูล '+fmt(p.rows.length)+' นัด');
+   add(box,'div').id='rugbyTotals';
+   c.table('rugbyTotals',['สถิติ','นัดที่มีข้อมูล','รวม','เฉลี่ยต่อนัด'],head.slice(2,-1).map((label,i)=>[label,fmt(p.counts[i]),fmt(v[i]),calc(v[i],p.counts[i])]),row=>row,7)
+  }else add(box,'p',p.name+' · '+p.rows.length+' นัด · '+v[0]+' รันจาก '+v[1]+' ลูก · Strike rate '+calc(v[0]*100,v[1])+' · '+v[6]+' วิกเก็ต · รันเสียต่อหกลูก '+calc(6*v[5],v[4]));
+  add(box,'div').id=prefix+'Proof';
+  c.table(prefix+'Proof',head,p.rows,row=>row.map(x=>x??'—'),8);
+  action(box,'CSV รายบุคคล',()=>c.csv(prefix+'-person',['รหัสผู้เล่น','ชื่อ',...head],p.rows.map(row=>[p.id,p.name,...row])));
  }
- selector.onchange=show;show();
- action(h,'CSV ทั้งทีม',()=>c.csv('cricket-players',['รหัสผู้เล่น','ชื่อ','นัด',...head.slice(2,-1)],list.map(p=>[p.id,p.name,p.rows.length,...p.total])));
- c.report.cricketPlayers=list.map(({id,name,total,rows})=>({id,name,total,games:rows.length,columns:head.slice(2,-1)}))
+ selector.onchange=()=>{c.options.squadId=selector.value;show();c.sync()};show();
+ action(h,'CSV ทั้งทีม',()=>c.csv(prefix+'-players',['รหัสผู้เล่น','ชื่อ','นัด',...head.slice(2,-1),...head.slice(2,-1).map(k=>'นัดที่มีข้อมูล '+k)],list.map(p=>[p.id,p.name,p.rows.length,...p.total,...p.counts])));
+ c.report[prefix+'Players']=list.map(({id,name,total,counts,rows})=>({id,name,total,counts,games:rows.length,columns:head.slice(2,-1)}))
 }
 
 function display(host,c,db,warn){
@@ -72,7 +78,7 @@ function display(host,c,db,warn){
  const columns=['ตัวชี้วัด','นัดที่ใช้','ตัวตั้ง','ตัวหาร','ค่า','หน่วย','ฐานคำนวณ'];
  action(h,'CSV ตัวชี้วัด',()=>csv('specific-metrics',columns,a.metrics.map(m=>[m.label,m.count,m.count?m.n:null,m.d,m.value,m.unit,m.note])));
  add(host,'p','ผลจบของ '+fmt(a.total)+' นัดที่ผ่านตัวกรองหลัก · ใช้ผลจบและช่วงของนัดเหล่านี้แม้เลือกวิเคราะห์บางช่วง · ขีดหมายถึงข้อมูลไม่พอหรือไม่มีเหตุการณ์เข้าเกณฑ์','hint');
- if(sport==='cricket')squad(host,c);
+ if(sport==='cricket'||sport==='rugby')squad(host,c);
  if(warn){
   const error=add(host,'div','ยังโหลดข้อมูลเสริมไม่ได้ แสดงเฉพาะข้อมูลที่ตรวจได้ · '+warn+' ','hint');
   action(error,'ลองใหม่',()=>render(host.parentElement,c));

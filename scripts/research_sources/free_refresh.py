@@ -40,6 +40,8 @@ def plan(day, scope='daily'):
                 # Regular updates append newer releases for archives with a moving end date.
                 flags=['--recent'] if sport in WORLD[:4] else []
                 yield 'world',['--download','--sport',sport,*flags],['free-'+sport]
+        if all_jobs or scope=='history' or dow==2:
+            yield 'rugby',['--download'],['vig-rugby']
         for k in ['all','3','5','16']:
             if all_jobs or scope=='history' or (dow in (0,3,6) if k=='all' else dow=={'3':4,'5':5,'16':1}[k]):
                 yield 'field',['--download','--only',k],FIELD[k]
@@ -98,6 +100,26 @@ def stage(out,dest,key):
     return 'updated'
 
 
+SQUADS='research-rugby-players.json.gz'
+
+
+def compare_squads(out, public):
+    def parse(file):
+        if file.stat().st_size>18_000_000:raise ValueError('oversized player file')
+        with gzip.open(file,'rb') as stream:
+            data=stream.read(160_000_001)
+        if len(data)>160_000_000:raise ValueError('oversized player data')
+        doc=json.loads(data)
+        if doc.get('schema')!=1 or not doc.get('rows'):raise ValueError('no player data')
+        return doc
+    a=parse(public/SQUADS)
+    b=parse(out/SQUADS)
+    if a['columns']!=b['columns']:raise ValueError('player fields changed')
+    if any(b['rows'].get(k)!=v for k,v in a['rows'].items()):
+        raise ValueError('existing player stats changed')
+    return b!=a
+
+
 def refresh(public,scope,today):
     file=public/'research-free-status.js'
     data=json.loads(file.read_text().strip().removeprefix(PREFIX).removesuffix(';'))
@@ -117,8 +139,12 @@ def refresh(public,scope,today):
                 partial=script=='america' and check.returncode==3
                 if not partial:check.check_returncode()
                 for k in keys:result[k]=stage(out,dest,k)
+                squads=script=='rugby' and compare_squads(out,public)
                 for k,state in result.items():
                     if state=='updated':(out/(k+'.json.gz')).replace(dest/(k+'.json.gz'))
+                if squads:
+                    (out/SQUADS).replace(public/SQUADS)
+                    result['vig-rugby']='updated'
                 if partial:
                     result={k:'partial' for k in keys}
                     print('::warning::Only some upstream feeds responded for '+','.join(keys),flush=True)

@@ -102,7 +102,7 @@ function newFeeds(){
   const link=(title,q)=>{const a=node(buttons,'a',title,'action ghost');a.href=profile(e,q);a.setAttribute('aria-label',title+' · '+e.provider)};
   link('เจาะ '+e.name,{lens:'specific'});
   if(e.pairedExample)link('เปิด–ปิด',{...e.pairedExample,lens:'odds'});
-  if(e.observations)link('ราคาที่พบ',{lens:'odds',market:s==='football'?'1x2':'ml',phase:'archiveFirst',priced:'1',...(e.observedTeam?{team:e.observedTeam}:{})});
+  if(e.observations)link('ราคาที่พบ',{lens:'odds',market:['football','rugby'].includes(s)?'1x2':'ml',phase:'archiveFirst',priced:'1',...(e.observedTeam?{team:e.observedTeam}:{})});
   else if(e.priced&&!e.pairedExample)link('ดูราคา',{...Object.values(e.examples)[0],lens:'odds',priced:'1'});
  }
 }

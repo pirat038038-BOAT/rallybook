@@ -148,6 +148,7 @@ function odds(h,c){
   hint(h,'ไม่พบราคาตรงเงื่อนไข · เปลี่ยนตลาดและช่วงเวลาที่ตัวกรองหลัก หรือเลือกคลังที่มีราคาตรงกัน');
   add(h,'a','ดูแหล่งที่มีคู่ราคา').href='research-coverage.html?sport='+c.sport+'&need=paired';return
  }
+ if(c.sport==='rugby'&&all.some(e=>e.quote.q.ungraded))hint(h,'ตลาดรักบี้อาจตัดสินใน 80 นาที แต่สกอร์รวมอาจมีการต่อเวลา จึงแสดงราคาและผลจบแยกกัน โดยงดคำนวณได้เสียตามราคา');
  const option=id=>document.getElementById(id).selectedOptions[0]?.textContent;
  hint(h,[option('market'),option('pick'),option('phase'),option('book')].join(' · ')+' · ผลตามราคาคิดเฉพาะที่ตัดสินได้ แยกจากผลชนะจริงของทีม/ผู้เล่น');
  const k=selectDim(h,c,'priceBy','price move line oddsRole rank role surface year');
