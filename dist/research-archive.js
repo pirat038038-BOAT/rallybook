@@ -5,7 +5,8 @@ const node=typeof module!=='undefined'&&module.exports;
 const C=node?require('./research-deep-core'):root.ResearchDeep;
 const M=node?require('./research-markets'):root.ResearchMarkets;
 const O=node?require('./research-team-odds'):root.ResearchTeamOdds;
-const archived={archiveOpen:'ราคาเปิดตามแหล่ง',archive:'ชุดแรกในไฟล์',archiveClose:'ราคาปิดตามแหล่ง',archiveSnapshot:'ย้อนหลัง · ไม่ระบุช่วง'};
+const observed=p=>p==='archiveFirst'||p==='archiveLast';
+const archived={archiveFirst:'ครั้งแรกที่พบก่อนแข่ง',archiveLast:'ครั้งสุดท้ายที่พบก่อนแข่ง',archiveOpen:'ราคาเปิดตามแหล่ง',archive:'ชุดแรกในไฟล์',archiveClose:'ราคาปิดตามแหล่ง',archiveSnapshot:'ย้อนหลัง · ไม่ระบุช่วง'};
 const times={open:'ราคาเปิด',snapshot:'ขณะเก็บข้อมูล',close:'ราคาปิด'};
 const lengths={'1x2':3,ml:2,ah:2,ou:2,dc:3};
 const isFight=s=>['mma','boxing','muaythai'].includes(s);
@@ -15,7 +16,7 @@ const line=m=>m==='ah'||m==='ou';
 const range=(n,a,b)=>(a==null||Number.isFinite(a)&&n>=a)&&(b==null||Number.isFinite(b)&&n<=b);
 const cmp=(a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time)||a.id.localeCompare(b.id);
 function validQuote(q){
- return q&&Object.hasOwn(lengths,q.market)&&q.at===null&&Object.hasOwn(archived,q.phase)&&clean(q.book)&&
+ return q&&Object.hasOwn(lengths,q.market)&&q.at===null&&Object.hasOwn(archived,q.phase)&&(!observed(q.phase)||Number.isFinite(Date.parse(q.observedAt)))&&clean(q.book)&&
   /^(ft|h[12]|p[1-9]\d?|f5|l4)$/.test(q.period)&&[null,'SETS','GAMES','POINTS'].includes(q.unit??null)&&
   (line(q.market)?Number.isFinite(q.line)&&Number.isSafeInteger(q.line*4)&&(q.market!=='ou'||q.line>=0):q.line==null)&&
   Array.isArray(q.prices)&&q.prices.length===lengths[q.market]&&q.prices.every(n=>Number.isFinite(n)&&n>1&&n<100000);
@@ -94,7 +95,8 @@ function normalize(raw,s){
   const p=validPeriods(s,r);
   if(!p.length&&r.periods?.length)badPeriods++;
   r.periods=p;
-  const list=unambiguous(Array.isArray(r.quotes)?r.quotes:[]);
+  const cutoff=Number.isFinite(Date.parse(r.start))?Date.parse(r.start):Date.parse(r.date+'T00:00:00+14:00');
+  const list=unambiguous(Array.isArray(r.quotes)?r.quotes:[]).filter(q=>!observed(q.phase)||Date.parse(q.observedAt)<cutoff);
   badQuotes+=(r.quotes?.length||0)-list.length;
   r.quotes=list;r.historical=true;
   r.time=r.time||'';r.country=r.country||'';r.home=['a','b','neutral'].includes(r.home)?r.home:'unknown';
@@ -139,10 +141,14 @@ function movement(e,s,options){
   if(archive)return e.r.localArchive?O.selectLocal(e.x,s,o):select(e,s,o);
   return O.describe(e.x,s,o);
  };
+ if(observed(q.phase)){
+  const a=pick('archiveFirst'),b=pick('archiveLast');
+  return a&&b&&Date.parse(a.q.observedAt)<Date.parse(b.q.observedAt)?[a.price,b.price]:null;
+ }
  const first=archive?(pick('archiveOpen')||pick('archive')):pick('open'),last=pick(archive?'archiveClose':'close');
  if(!first||!last||!archive&&Date.parse(first.q.at)>=Date.parse(last.q.at))return null;
  return [first.price,last.price];
 }
-const api={normalize,scoreOK,validPeriods,validQuote,enrich,select,movement,archived,times,lengths,unambiguous};
+const api={observed,normalize,scoreOK,validPeriods,validQuote,enrich,select,movement,archived,times,lengths,unambiguous};
 if(node)module.exports=api;else root.ResearchArchive=api;
 })(globalThis);

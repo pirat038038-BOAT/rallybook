@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ศูนย์วิจัย 19 กีฬา · Rallybook Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
-<link rel="stylesheet" href="research-hub.css?v=1">
+<link rel="stylesheet" href="research-hub.css?v=2">
 <script defer src="/api/data/research-markets.js?v=1"></script>
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
 <script defer src="/api/data/research-team-odds.js?v=3"></script>
-<script defer src="/api/data/research-archive.js?v=2"></script>
-<script defer src="/api/data/research-archive-index.js?v=2"></script>
+<script defer src="/api/data/research-archive.js?v=3"></script>
+<script defer src="/api/data/research-archive-index.js?v=3"></script>
 <script defer src="/api/data/research-player-core.js?v=4"></script>
 <script defer src="/api/data/research-player-extra.js?v=2"></script>
 <script defer src="/api/data/research-tennis-meta.js?v=1"></script>
 <script defer src="/api/data/research-watch.js?v=1"></script>
-<script defer src="/api/data/research-hub.js?v=2"></script></head>
+<script defer src="/api/data/research-free-status.js?v=1"></script>
+<script defer src="/api/data/research-hub.js?v=3"></script></head>
 <body>
 <header><div class="shell"><div class="brand">
 <div class="flex"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>Rallybook <span>Sport Research</span></b></div>
@@ -35,6 +36,12 @@
 <p class="note">นับแยกตามแหล่ง อาจมีคู่เดียวกันหลายแหล่ง ตรวจฐานข้อมูลเฉพาะรายก่อนวิเคราะห์</p>
 <button class="action ghost" data-view="data">เลือกตลาดและดูราคาที่มี</button></div></div>
 <div class="card" id="lensStart"><div class="title"><h2>โปรไฟล์เชิงลึก · 12 มุมวิเคราะห์</h2><a id="lensOpen">เปิดโปรไฟล์ →</a></div><p class="note">เลือกทีม หรือนักกีฬาเดี่ยว แล้วเทียบคู่แข่งเดิม ทดสอบเงื่อนไข และเปิดดูหลักฐานรายนัด</p><div class="flex" id="lensExamples"></div><div id="lensBookmarks"></div></div>
+<section class="card" id="freeFeeds">
+<div class="title"><h2 id="freeTitle"></h2><button class="action ghost" id="freeCsv">CSV ทั้ง 19 กีฬา</button></div>
+<div id="freeCounts"></div><p id="freeNote" class="note"></p>
+<div id="freeList"></div>
+<p class="note">ตรวจแหล่งตามรอบอัตโนมัติ · วันตรวจใช้ UTC · วันสิ้นสุดคือวันแข่งขันล่าสุดที่มีในชุดนั้น คลังย้อนหลังบางชุดหยุดที่ฤดูกาลเก่า · กดชื่อผู้แข่งขันเพื่อเปลี่ยนทีมในหน้าโปรไฟล์</p>
+</section>
 <h2>เลือกคำถาม</h2><div id="quick" class="quick"></div>
 </section>
 <section id="data" hidden>

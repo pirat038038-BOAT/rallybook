@@ -15,7 +15,7 @@ const fight={knockdownsFor:'จำนวนการทำให้คู่ช�
  roundsWon:'ยกชนะคะแนน',roundsScored:'ยกที่มีผลคะแนน',firstDown:'โดนนับก่อน (SELF/OPP/NONE)',stance:'การยืนมวย',oppStance:'การยืนมวยคู่ชก',weapon:'อาวุธหลัก'};
 const schema={
  football:{firstGoal:'ฝ่ายที่ยิงลูกแรก (SELF/OPP/NONE)',goalsFor:'นาทีที่ยิงได้ 1–90 คั่นด้วย | หรือ - เมื่อไม่มี',goalsAgainst:'นาทีที่เสีย 1–90 คั่นด้วย | หรือ - เมื่อไม่มี',
- xG:'xG ของทีม',xGA:'xG ของคู่แข่ง',xgSource:'ชื่อโมเดล xG',shots:'ยิงทั้งหมด',onTarget:'ยิงตรงกรอบ'},
+ xG:'xG ของทีม',xGA:'xG ของคู่แข่ง',xgSource:'ชื่อโมเดล xG',shots:'ยิงทั้งหมด',onTarget:'ยิงตรงกรอบเฉลี่ยต่อนัด'},
  tennis:court,
  badminton:{...serve,lateWon:'แต้มที่ชนะตั้งแต่ 18–18',latePoints:'แต้มที่เล่นตั้งแต่ 18–18'},
  tabletennis:{...serve,deuceWon:'แต้มที่ชนะตั้งแต่ 10–10',deucePoints:'แต้มที่เล่นตั้งแต่ 10–10'},
@@ -176,7 +176,16 @@ function analyze(s,items,getExtra=()=>null,db){
   });
   if(map.size)groups.push({label,bins:[...map.values()].sort((a,b)=>b.n-a.n||a.title.localeCompare(b.title))});
  };
+ const perGame=(map,opp=false)=>{
+  for(const [key,title] of Object.entries(map)){
+   if(!input.some(({e})=>side(e,key)))continue;
+   avg(title,e=>side(e,key)?.[0]);
+   if(opp)avg(title+' · คู่แข่ง',e=>side(e,key)?.[1])
+  }
+ };
+ const share=(label,k,total)=>ratio(label,e=>[side(e,k)?.[0],side(e,total)?.[0]]);
  if(s==='football'){
+  perGame({Shots:'ยิง',Target:'ยิงตรงกรอบเฉลี่ยต่อนัด',Corners:'เตะมุม',Fouls:'ฟาวล์',Yellow:'ใบเหลือง',Red:'ใบแดง'},true);
   rate('ไม่เสียประตู',e=>e.sc&&e.sc[1]===0);
   rate('ทั้งสองทีมทำประตูได้ · BTTS',e=>e.sc&&Math.min(...e.sc)>0);
   rate('ยิงได้ก่อน',(_,x)=>x.firstGoal?x.firstGoal==='SELF':null,'รวม 0–0 และนัดที่ระบุฝ่ายยิงก่อนได้');
@@ -278,6 +287,9 @@ function analyze(s,items,getExtra=()=>null,db){
   }
  }
  if(s==='basketball'){
+  perGame({possessions:'ครองบอล',tov:'เสียการครองบอล'},true);
+  share('ยิงลงจากการเล่น','fgm','fga');
+  share('ยิงสามคะแนนลง','fg3_fgm','fg3_fga');
   ratio('เกมรุกต่อ 100 การครองบอล',(e,x)=>[e.sc?.[0],x.possessions],100,'แต้ม','ใช้แต้มและการครองบอลรวม');
   ratio('เกมรับต่อ 100 การครองบอลคู่แข่ง',(e,x)=>[e.sc?.[1],x.oppPossessions],100,'แต้ม','ใช้แต้มเสียและการครองบอลคู่แข่งรวม');
  }
@@ -286,14 +298,30 @@ function analyze(s,items,getExtra=()=>null,db){
   ratio('ประตูเสียขณะใช้ผู้รักษาประตูบิน',(_,x)=>[x.flyConceded,x.flyMinutes],10,'ต่อ 10 นาที');
  }
  if(s==='handball'){
+  perGame({'2min penalties':'ถูกพัก 2 นาที','Yellow cards':'ใบเหลือง','Red cards':'ใบแดง'},true);
   ratio('ประตูได้ขณะถูกพักผู้เล่น',(_,x)=>[x.suspensionGoals,x.suspensionMinutes],2,'ต่อ 2 นาที');
   ratio('ประตูเสียขณะถูกพักผู้เล่น',(_,x)=>[x.suspensionAgainst,x.suspensionMinutes],2,'ต่อ 2 นาที');
+ }
+ if(s==='baseball'){
+  perGame({hits:'ฮิต',homeRuns:'โฮมรัน',walks:'วอล์ก',strikeouts:'สไตรก์เอาต์'},true);
+  ratio('ค่าเฉลี่ยการตี',e=>[side(e,'hits')?.[0],side(e,'atBats')?.[0]],1,'ฮิต/ครั้ง');
+ }
+ if(s==='hockey'){
+  perGame({shotsOnGoal:'ยิงเข้ากรอบ',saves:'เซฟ',hits:'ปะทะ',blockedShots:'บล็อก',powerGoals:'ประตูเพาเวอร์เพลย์'},true);
+  ratio('เซฟต่อการยิงตรงกรอบของคู่แข่ง',e=>[side(e,'saves')?.[0],side(e,'shotsOnGoal')?.[1]]);
+ }
+ if(s==='americanfootball'){
+  perGame({passingYards:'ระยะขว้าง (หลา)',rushingYards:'ระยะวิ่ง (หลา)',passingTD:'ทัชดาวน์จากการขว้าง',rushingTD:'ทัชดาวน์จากการวิ่ง',interceptions:'ขว้างถูกตัด'},true);
+  share('ขว้างสำเร็จ','completions','attempts');
  }
  if(s==='baseball')ratio('ERA · รันเสียแบบ Earned ต่อ 9 อินนิง',(_,x)=>[x.earnedRuns,x.outs],27,'รัน','ฐานนับเอาต์');
  if(s==='hockey')pair('ทำประตูเมื่อได้เปรียบผู้เล่น','powerGoals','powerOpportunities');
  if(s==='americanfootball')pair('ทัชดาวน์จากเรดโซน','redZoneTD','redZoneTrips');
+ if(s==='rugby')perGame({'Tries':'ทรัย','Conversions':'เตะเปลี่ยน','Penalty goals':'ลูกโทษ','Drop goals':'ดรอปโกล'},true);
  if(s==='rugby')ratio('แต้มจากการเข้าเขต 22 เมตร',(_,x)=>[x.points22,x.entries22],1,'แต้ม/ครั้ง');
  if(s==='cricket'){
+  share('ลูกที่ไม่ได้รัน','dotBalls','legalBalls');
+  ratio('รันต่อหกลูกในหกโอเวอร์แรก',e=>[side(e,'firstSixRuns')?.[0],side(e,'firstSixBalls')?.[0]],6,'รัน');
   ratio('รันต่อหกลูกช่วงท้าย',(_,x)=>[x.deathRuns,x.deathBalls],6,'รัน','จำนวนลูกถูกกติกา');
   avg('เสียวิกเก็ตช่วงท้าย','deathWickets');
   for(const [key,label]of [['Fours','สี่รัน'],['Sixes','หกรัน'],['Wickets lost','เสียวิกเก็ต']])avg('จำนวนครั้ง · '+label,e=>side(e,key)?.[0]);

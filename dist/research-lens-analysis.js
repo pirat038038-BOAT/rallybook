@@ -141,8 +141,9 @@ function consistency(h,c){
 function odds(h,c){
  const {fmt,add,hint,pct,rate,btn}=ui();
  const all=c.series.filter(e=>e.quote),s=L.priceStats(all);
+ const tracked=root.ResearchArchive.observed(c.q.odds?.phase);
  const linked=all.filter(e=>L.direction(e,c.sport,c.q));
- tilebox(h,[['มีราคาฝั่งที่เลือก',all.length+'/'+c.series.length],['ตัดสินได้',s.graded],['จับคู่เปิด–ปิด',linked.length],['ราคาเฉลี่ย',fmt(s.average)]]);
+ tilebox(h,[['มีราคาฝั่งที่เลือก',all.length+'/'+c.series.length],['ตัดสินได้',s.graded],[tracked?'คู่ที่สังเกตได้':'จับคู่เปิด–ปิด',linked.length],['ราคาเฉลี่ย',fmt(s.average)]]);
  if(!all.length){
   hint(h,'ไม่พบราคาตรงเงื่อนไข · เปลี่ยนตลาดและช่วงเวลาที่ตัวกรองหลัก หรือเลือกคลังที่มีราคาตรงกัน');
   add(h,'a','ดูแหล่งที่มีคู่ราคา').href='research-coverage.html?sport='+c.sport+'&need=paired';return
@@ -158,9 +159,9 @@ function odds(h,c){
  hint(h,'อัตราได้ถ่วงครึ่งนับได้ครึ่งและเสียครึ่งเป็นครึ่งหน่วย ไม่นับคืนทุนและราคาที่ตัดสินไม่ได้');
  c.report.odds.grades=totals.map(g=>({key:g.key,...g.t}));
  if(linked.length){
-  hint(h,'ราคาเปิดหรือชุดแรกกับปิดต้องเป็นเจ้ามือ ตลาด ฝั่ง ช่วง หน่วย และเส้นเดียวกัน · ไฟล์ย้อนหลังบางชุดไม่มีเวลาเก็บราคา');
+  hint(h,tracked?'ใช้เฉพาะเวลาครั้งแรกและสุดท้ายที่พบก่อนเริ่มแข่ง แยกตามเจ้ามือ ตลาดและเส้น ไม่ระบุเป็นราคาเปิดหรือปิด':'ราคาเปิดหรือชุดแรกกับปิดต้องเป็นเจ้ามือ ตลาด ฝั่ง ช่วง หน่วย และเส้นเดียวกัน · ไฟล์ย้อนหลังบางชุดไม่มีเวลาเก็บราคา');
   summary(h,c,c.group('move',linked),'lxPrices','ทิศทางราคา');
-  btn(h,'ดูคู่ราคาและรายนัด',()=>c.evidence(linked,'คู่ราคาเปิดและปิด'))
+  btn(h,'ดูคู่ราคาและรายนัด',()=>c.evidence(linked,tracked?'ราคาครั้งแรกและสุดท้ายที่พบ':'คู่ราคาเปิดและปิด'))
  }
 }
 function matrix(h,c){

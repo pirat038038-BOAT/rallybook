@@ -96,25 +96,31 @@ function summary(doc,s,pack){
  const result=[];
  for(const b of P.build(doc.rows,s)){
   const markets=new Set(),stages=new Set(),examples={},pairs=new Map(),types=new Map();
-  let both=0,n=0;
+  let observedTeam='',both=0,n=0,observations=0,reported=0,details=0; const links=new Set();
   for(const r of b.rows){
    if(r.periods.length)n++;
+   if(r.stats&&Object.keys(r.stats).length||r.profileStats?.some(x=>x&&Object.keys(x).length))details++;
    if(!r.quotes.length)continue;
-   let paired=false;
+   let paired=false,observed=false,explicit=false;
    for(const q of r.quotes){
     markets.add(q.market);stages.add(q.phase);
     if(!examples[q.market])examples[q.market]={team:r.ak,period:q.period,market:q.market+(q.unit?'-'+q.unit:''),phase:q.phase};
+    if(q.phase==='archiveLast'){
+     observed ||= r.quotes.some(x=>x.phase==='archiveFirst'&&x.book===q.book&&x.market===q.market&&x.period===q.period&&
+      (x.line??null)===(q.line??null)&&(x.unit??null)===(q.unit??null)&&Date.parse(x.observedAt)<Date.parse(q.observedAt));
+    }
     if(!['archiveClose','close'].includes(q.phase))continue;
     const opening=r.quotes.find(x=>x.book===q.book&&x.market===q.market&&x.period===q.period&&
      (x.unit??null)===(q.unit??null)&&(x.line??null)===(q.line??null)&&
      x.prices.some((p,i)=>Number.isFinite(p)&&Number.isFinite(q.prices[i]))&&
      (q.phase==='close'?x.phase==='open'&&Date.parse(x.at)<Date.parse(q.at):['archiveOpen','archive'].includes(x.phase)));
     if(opening){
-     paired=true;
+     paired=true;explicit ||= opening.phase!=='archive';links.add(q.market);
      const type={market:q.market,unit:q.unit??null,period:q.period,phase:opening.phase};
      types.set(JSON.stringify(type),type);
     }
    }
+   if(observed){observations++;observedTeam||=r.ak}if(explicit)reported++;
    if(paired){
     both++;
     for(const id of [r.ak,r.bk])pairs.set(id,1+(pairs.get(id)||0));
@@ -123,7 +129,7 @@ function summary(doc,s,pack){
   const candidate=b.players.get([...pairs].sort((a,b)=>b[1]-a[1])[0]?.[0])||b.list.filter(p=>p.priced).sort((a,b)=>b.priced-a.priced)[0]||b.list[0];
   const pairedLink=both?pairedExample(b,s,pairs,types):null;
   if(both&&!pairedLink)throw Error('No valid direct price pair for '+s+' '+b.name);
-  result.push({pack,examples,provider:b.name,n:b.rows.length,priced:b.amount,periods:n,paired:both,markets:[...markets].sort(),stages:[...stages].sort(),
+  result.push({pack,examples,provider:b.name,n:b.rows.length,priced:b.amount,periods:n,paired:both,observations,observedTeam,reported,details,pairMarkets:[...links].sort(),markets:[...markets].sort(),stages:[...stages].sort(),
    ...calendar(b.rows),sample:candidate.id,name:candidate.name,...(pairedLink?{pairedExample:pairedLink.query,pairedCount:pairedLink.n,pairedName:pairedLink.name}:{})});
  }
  return result;
@@ -132,9 +138,11 @@ function build(quality={},fingerprints={},evidence=[]){
  const out={};
  for(const s of P.sports){
   const inventory=out[s]=[],tracker=identityTracker(s),packs=[];
-  for(const pack of ['main','extended','consensus','center']){
+  for(const pack of ['main','extended','consensus','center','free','europe','americas','asia','clubuk','clubeu','league','egypt']){
    if(pack!=='main'&&!fs.existsSync(path.join(root,'research-data',pack+'-'+s+'.json.gz')))continue;
    const d=load(s,pack,fingerprints),stats=summary(d,s,pack);
+   if(!['main','extended','consensus','center'].includes(pack)&&[d.invalid,d.duplicates,d.badQuotes,d.badPeriods].some(Boolean))
+    throw Error('Rejected archive entries '+pack+' '+s+' '+[d.invalid,d.duplicates,d.badQuotes,d.badPeriods].join('/'));
    if(!stats.length||stats.reduce((n,r)=>n+r.n,0)!==d.rows.length)throw Error(pack+' '+s+' rows do not reconcile');
    for(const r of d.rows)tracker.add(r,pack);
    inventory.push(...stats);

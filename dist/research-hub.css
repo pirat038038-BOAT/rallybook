@@ -26,3 +26,14 @@ header a{color:#b4f6d1;text-decoration:none;font-size:15px}.quick{display:grid;g
 @media(max-width:400px){.quick{gap:7px}.stat{display:flex;flex-wrap:wrap}}
 .intro .twins{grid-template-columns:minmax(0,1fr) 108px}
 @media(max-width:520px){.intro .twins{grid-template-columns:1fr}}
+
+#freeCounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 10px}
+#freeCounts div{background:#edf5f2;border-radius:10px;padding:13px;font-size:14px}
+#freeCounts strong{display:block;font-size:24px;color:#07534a;line-height:1.5}
+#freeCounts small,.free-small,.free-stamp{color:#496469;font-size:14px}
+.free-stamp{font-size:12px}
+.free-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:15px 0;overflow-wrap:anywhere}
+.free-links{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.free-links .action{font-size:14px;white-space:normal}
+#freeList{margin-top:12px}
+@media(max-width:740px){#freeCounts{grid-template-columns:1fr 1fr}#freeCounts div{padding:10px}#freeCounts strong{font-size:21px}}

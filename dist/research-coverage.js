@@ -21,7 +21,7 @@ let evidence=null,matching=[],page=0;
 const perPage=12,excluded=new Set();
 const proofState=r=>r.review?'review':excluded.has(r.key)?'excluded':'linked';
 const stateNames={review:'รอตรวจ',excluded:'ยกเลิกการรวม',linked:'รวมแล้ว'};
-const packNames={main:'หลัก',extended:'เพิ่มเติม',consensus:'TVEvents',center:'ศูนย์กีฬา'};
+const packNames={free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'หลัก',extended:'เพิ่มเติม',consensus:'TVEvents',center:'ศูนย์กีฬา'};
 const sourceScope=()=>Object.keys(quality).filter(s=>!$('sportFilter').value||s===$('sportFilter').value);
 function saveCsv(name,csv){
  const safe=v=>'"'+String(v).replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"';
@@ -160,6 +160,15 @@ for(const [id,key] of [['sportFilter','sport'],['need','need']]){
 }
 draw();
 const links=[
+ ['VigArchive · MIT','https://www.kaggle.com/datasets/archangel0x01/football-odds-movements-2018-2026','ฟุตบอล 1X2, A/H และ O/U · ราคาเปิดและปิดแยกเจ้ามือ'],
+ ['Club Football · MIT','https://www.kaggle.com/datasets/adamgbor/club-football-match-data-2000-2025','สกอร์รายครึ่ง การยิง ฟาวล์ ใบเหลือง ใบแดง และราคาย้อนหลัง'],
+ ['OpenFootball · CC0','https://github.com/openfootball/football.json','ฟุตบอลลีกหลายประเทศและถ้วยย้อนหลัง'],
+ ['Cito API · CC BY 4.0','https://www.kaggle.com/datasets/citoapi/atp-wta-historical-tennis-odds-clv-dataset','ราคาเปิดและปิดเทนนิส Pinnacle ตามชุดที่แหล่งเปิดให้ใช้'],
+ ['Min Maxer · CC BY 4.0','https://www.kaggle.com/datasets/minmaxer/atp-wta-matches-with-odds','เทนนิส ATP และ WTA · สถิติการเสิร์ฟ'],
+ ['UFC Stats · CC0','https://www.kaggle.com/datasets/neelagiriaditya/ufc-datasets-1994-2025','สถิติรายไฟต์เมื่อจับคู่นักกีฬาและรวมยกได้'],
+ ['Retrosheet','https://www.retrosheet.org/gamelogs/index.html','เบสบอล MLB · เกมล็อกและสถิติทีม'],
+ ['VigArchive MLB · MIT','https://www.kaggle.com/datasets/archangel0x01/mlb-sportsbook-odds-and-results','ราคาย้อนหลังเบสบอลที่จับคู่ผลแข่งได้'],
+ ['VigArchive NFL · MIT','https://www.kaggle.com/datasets/archangel0x01/nfl-sportsbook-odds-and-results','ราคาย้อนหลังอเมริกันฟุตบอลที่จับคู่ผลแข่งได้'],
  ['TVEvents / Live2Sport · CC BY 4.0','https://www.kaggle.com/datasets/nazarini/2026-global-multi-sport-results-odds-and-tv-rights','ผลจบและราคาตลาดรวมปี 2026 · คัดแถวและปรับรูปแบบจากชุดสาธารณะ'],
  ['dissfya · ATP','https://www.kaggle.com/datasets/dissfya/atp-tennis-2000-2023daily','เทนนิสชาย · ราคาที่ไม่ระบุช่วงบันทึก'],
  ['nflverse','https://github.com/nflverse/nflverse-data/releases/tag/schedules','ผล NFL เส้นต่อรองและราคาสองฝั่งจากตารางฤดูกาล'],
