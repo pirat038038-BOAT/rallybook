@@ -728,6 +728,15 @@ jobs:
           python scripts/check-football-week-archive.py
           python scripts/check-football-week-federations.py
           python scripts/check-football-week-reserve.py
+          python scripts/check-football-week-clubs.py
+          python scripts/check-football-week-asia.py
+          python scripts/check-football-week-africa.py
+          python scripts/check-football-week-brazil.py
+          python scripts/check-football-week-uae.py
+          python scripts/check-football-week-egypt.py
+          python scripts/check-football-week-ethiopia.py
+          python scripts/check-football-week-vietnam.py
+          python scripts/check-football-week-context.py
       - name: Refresh team records and ranks for Bangkok today and the next seven days
         id: records
         run: |
@@ -737,12 +746,13 @@ jobs:
           python scripts/football-week-overlay.py --write
           python scripts/football-week-team-records.py --fetch --write
           python scripts/football-week-reserve.py --fetch --write
+          python scripts/football-week-context.py --fetch --write
           if [[ "$day" != "$(TZ=Asia/Bangkok date +%F)" ]]; then
             echo 'Bangkok date changed during enrichment. Retain the previous publication.'
             exit 1
           fi
           git add -- dist/sports-daily/football dist/moviodds-daily/football dist/sports-detail/football/form data/sports-source-backoff.json
-          for path in data/football-week-team-attempts.json data/football-week-table-cache.json.gz data/football-week-reserve.json.gz; do
+          for path in data/football-week-team-attempts.json data/football-week-table-cache.json.gz data/football-week-reserve.json.gz data/football-week-context.json.gz; do
             if [[ -f "$path" ]]; then git add -- "$path"; fi
           done
           if git diff --cached --quiet; then exit 0; fi

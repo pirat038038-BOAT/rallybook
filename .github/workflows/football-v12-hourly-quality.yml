@@ -75,6 +75,15 @@ jobs:
       - run: python3 scripts/check-football-week-archive.py
       - run: python3 scripts/check-football-week-federations.py
       - run: python3 scripts/check-football-week-reserve.py
+      - run: python3 scripts/check-football-week-clubs.py
+      - run: python3 scripts/check-football-week-asia.py
+      - run: python3 scripts/check-football-week-africa.py
+      - run: python3 scripts/check-football-week-brazil.py
+      - run: python3 scripts/check-football-week-uae.py
+      - run: python3 scripts/check-football-week-egypt.py
+      - run: python3 scripts/check-football-week-ethiopia.py
+      - run: python3 scripts/check-football-week-vietnam.py
+      - run: python3 scripts/check-football-week-context.py
       - run: python3 scripts/check-football-week-rounds.py
       - run: python3 scripts/check-enrich-football-week.py
       - run: python3 scripts/check-football-week-overlay.py

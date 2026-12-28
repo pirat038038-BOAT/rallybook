@@ -947,7 +947,7 @@ function basketballDivisionNote(m,side,which,now=Date.now()){
   return '<span class="sports-unknown">นอกดิวิชัน 1</span><small>ไม่มีอันดับในตาราง NCAA ดิวิชัน 1 · '+season+'</small>'+
     sourceLink(proof.source,'รายชื่อทีมจาก ESPN');
 }
-function standingCell(m,side){const alt=m.footballDataStandings?.[side],s=m.standings?.[side]||alt;if(!s)return basketballDivisionNote(m,side,'current')||'<span class="sports-unknown">'+esc(footballTableNote(m)||m.standingsNote||'ยังไม่ยืนยันอันดับ / คะแนนลีก')+'</span>'+checkEvidence(m.rankChecks?.[side],'rank');const record=s.wins!=null&&s.losses!=null?'ชนะ '+s.wins+' · แพ้ '+s.losses+' (ฤดูกาล)':'';return '<b class="sports-rank">'+(s.rank!=null?'#'+esc(s.rank):'อันดับยังไม่ยืนยัน')+'</b><small>'+(s.points!=null?'<strong>'+esc(s.points)+' คะแนนลีก</strong>':esc(record||'ต้นทางไม่มีคะแนนสะสมลีก'))+'</small><small>'+esc(s.scope||s.league||'')+'</small><small>'+esc(s.season||'')+'</small><small><a target="_blank" rel="noopener" href="'+esc(s.source)+'">ตารางล่าสุดที่ตรวจ '+esc(new Date(s.checkedAt).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'}))+' ↗</a></small>'+footballLateLabel(s)+footballLeagueCredit(s)+(s.provider==='Football-Data.org'?footballDataCredit(s):alt&&(s.rank==null||s.points==null)?'<small>ข้อมูลเสริม (ตารางแยก): '+(s.rank==null?'#'+esc(alt.rank)+' ':'')+(s.points==null?esc(alt.points)+' คะแนนลีก':'')+'</small>'+footballDataCredit(alt):'')}
+function standingCell(m,side){const alt=m.footballDataStandings?.[side],s=m.standings?.[side]||alt;if(!s)return basketballDivisionNote(m,side,'current')||'<span class="sports-unknown">'+esc(footballTableNote(m)||m.standingsNote||'ยังไม่ยืนยันอันดับ / คะแนนลีก')+'</span>'+checkEvidence(m.rankChecks?.[side],'rank');const record=s.wins!=null&&s.losses!=null?'ชนะ '+s.wins+' · แพ้ '+s.losses+' (ฤดูกาล)':'';return '<b class="sports-rank">'+(s.rank!=null?'#'+esc(s.rank):'อันดับยังไม่ยืนยัน')+'</b><small>'+(s.points!=null?'<strong>'+esc(s.points)+' คะแนนลีก</strong>':esc(record||'ต้นทางไม่มีคะแนนสะสมลีก'))+'</small>'+(s.basis==='verified_team_context'?'':'<small>'+esc(s.scope||s.league||'')+'</small><small>'+esc(s.season||'')+'</small>')+'<small><a target="_blank" rel="noopener" href="'+esc(s.source)+'">ตารางล่าสุดที่ตรวจ '+esc(new Date(s.checkedAt).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'}))+' ↗</a></small>'+footballLateLabel(s)+footballLeagueCredit(s)+(s.provider==='Football-Data.org'?footballDataCredit(s):alt&&(s.rank==null||s.points==null)?'<small>ข้อมูลเสริม (ตารางแยก): '+(s.rank==null?'#'+esc(alt.rank)+' ':'')+(s.points==null?esc(alt.points)+' คะแนนลีก':'')+'</small>'+footballDataCredit(alt):'')}
 function volleyballPriceNotice(m,sport){if((sport!=='volleyball'&&!String(m.id||'').includes('volleyball'))||!m.priceInfo)return '';const q=m.priceInfo,age=Date.now()-Date.parse(q.checkedAt),phase=String(q.phase||'').toLowerCase();const live=['live','inplay','in_play'].includes(phase)||q.inPlay===true;const pre=['prematch','pre_match','pregame'].includes(phase)||q.inPlay===false;const historical=['open','opening','previous','close','closing','final'].includes(phase);const label=historical?'ราคาประวัติ ไม่ใช่ราคาปัจจุบัน':!Number.isFinite(age)||age<0||age>3600000?'ราคาเดิม / เกิน 60 นาทีหรือเวลาไม่ยืนยัน':live&&pre?'ข้อมูลช่วงราคาไม่ตรงกัน':m.status==='live'&&!live?'ยังไม่ยืนยันราคา In-Play':m.status==='scheduled'&&live?'ราคา Live ไม่ตรงสถานะรอแข่งขัน':live?'ราคา In-Play ณ เวลาที่ตรวจ':pre?'ราคาก่อนแข่งขัน ณ เวลาที่ตรวจ':'ไม่ยืนยันช่วงก่อนแข่งหรือ Live';return '<small class="sports-price-note">'+label+'</small>';}
 function dailyPriceAge(info,now=Date.now()){
  const t=Date.parse(info?.checkedAt);if(!Number.isFinite(t)||t>now)return 'unknown';
@@ -1253,13 +1253,13 @@ function seasonRecord(m, sport, side, which) {
   const count = counts[which];
   if (sport==='football' && count!=null && (!Number.isSafeInteger(count)||count<0||
       (complete&&(overall.played??standing.played)!=null&&(overall.played??standing.played)!==totalCount(counts)))) {
-    return '<small>ยอดชนะ เสมอ แพ้ ไม่ตรงกับจำนวนนัด · รอตรวจสอบ</small>'+sourceLink(standing.source,'ดูตารางลีก');
+    return '<small>ยอดชนะ เสมอ แพ้ ไม่ตรงกับจำนวนนัด · รอตรวจสอบ</small>'+sourceLink(standing.recordSource||standing.source,standing.recordSource?'ผลทีมชาติ · '+standing.recordAsOf:'ดูตารางลีก');
   }
   if (count != null) {
     const played = overall.played ?? standing.played ?? (complete ? totalCount(counts) : null);
     const rate = played >= count && (!complete || played === totalCount(counts)) ? percentage(count,played) : null;
     return '<b>' + esc(count) + (rate ? ' (' + rate + ')' : '') + '</b><small>' + esc(standing.season || 'ตารางฤดูกาล') +
-      (played != null ? ' · แข่ง ' + esc(played) + ' นัด' : ' · ไม่พบยอดแข่ง') + '</small>' + footballLateLabel(standing) + sourceLink(standing.source,'ดูตารางลีก');
+      (played != null ? ' · แข่ง ' + esc(played) + ' นัด' : ' · ไม่พบยอดแข่ง') + '</small>' + footballLateLabel(standing) + sourceLink(standing.recordSource||standing.source,standing.recordSource?'ผลทีมชาติ · '+standing.recordAsOf:'ดูตารางลีก');
   }
   const alt=m.footballDataStandings?.[side];
   if(sport==='football'&&alt){const v=[alt.wins,alt.draws,alt.losses][which];return '<b>'+esc(v)+(alt.played?' ('+percentage(v,alt.played)+')':'')+'</b>'+footballDataCredit(alt);}
@@ -1379,7 +1379,7 @@ function previousRank(m, side) {
   const r = m.form?.previous?.[side] || m.volleyballPrevious?.[side];
   if (!r) return basketballDivisionNote(m,side,'previous')||'<span class="sports-unknown">'+esc(footballTableNote(m)||'ยังไม่พบตารางฤดูกาลก่อนที่ยืนยันทีมได้')+'</span>';
   const division=['closed_adjacent_espn_division','closed_adjacent_wikipedia_division','closed_adjacent_league_verified_team','closed_prior_group_verified_team','documented_wikipedia_promotion'].includes(r.basis)?'<small><strong>ต่างดิวิชัน · '+esc(r.league)+'</strong></small>':'';
-  return '<b>#' + esc(r.rank) + '</b>'+division+footballLateLabel(r)+'<small>' + esc(r.season) + (r.scope && r.scope!==r.season?' · '+esc(r.scope):'') + '</small>' + sourceLink(r.source,r.basis==='documented_wikipedia_promotion'?'ดูผลเลื่อนชั้น':'ดูตารางฤดูกาลก่อน')+footballLeagueCredit(r);
+  return '<b>#' + esc(r.rank) + '</b>'+division+footballLateLabel(r)+(r.basis==='verified_team_context'?'':'<small>' + esc(r.season) + (r.scope && r.scope!==r.season?' · '+esc(r.scope):'') + '</small>') + sourceLink(r.source,r.basis==='documented_wikipedia_promotion'?'ดูผลเลื่อนชั้น':'ดูตารางฤดูกาลก่อน')+footballLeagueCredit(r);
 }
 function sourceEvidence(m,now=Date.now()){
   const sources=[m,...(m.alsoReportedBy||[])],seen=new Set(),entries=[];
@@ -1643,9 +1643,70 @@ function footballReserve(row,r,keys,now,year,rank){
  const standings=usePair?(late||postponed?pair.map(s=>({...s,afterKickoff:late,postponed,predictionEligible:false})):pair):row.standings;
  return {...row,standings,form:{...row.form,previous:prior},...(late||postponed?{predictionEligible:false}:{})};
 }
+// A club may be playing in a cup or a different division. Keep each side's
+// exact competition, season and evidence. Never use this fallback to predict.
+const footballContextSources=new Map([
+ ['Wikipedia',/^https:\/\/(?:en|pt)\.wikipedia\.org\/wiki\/[^/?#]+$/],
+ ['ESPN',/^https:\/\/site\.api\.espn\.com\/apis\/v2\/sports\/soccer\/[a-z]+\.\d+\/standings\?season=\d{4}(?:&seasontype=1)?&groups=50&limit=1000$/],
+ ['FotMob',/^https:\/\/www\.fotmob\.com\/leagues\/127\/overview\/ligat-haal(?:\?season=\d{4}%2F\d{4})?$/],
+ ['Qatar Stars League',/^https:\/\/www\.qsl\.qa\/en\/(?:doha-bank-stars-league|qsl2)-standings$/],
+ ['Baller League UK',/^https:\/\/ballerleague\.uk\/en\/(?:table|ajax\/table\/6)$/],
+ ['RSSSF',/^https:\/\/www\.rsssf\.org\/tables[a-z]\/[a-z]+\d{4}\.html$/],
+ ['RSSSF Brazil',/^https:\/\/www\.rsssfbrasil\.com\/tables[a-z]+\/[a-z]+\d{4}(?:l2)?\.htm$/],
+ ['AiScore',/^https:\/\/www\.aiscore\.com\/tournament-[a-z0-9-]+\/[a-z0-9]+\/standings$/],
+ ['The Away End',/^https:\/\/theawayend\.co\/(?:mfa-elite-division|delhi-dsa-senior-division-league)\/$/],
+ ['LiveScore',/^https:\/\/www\.livescores\.com\/football\/niger\/super-league\/$/],
+ ['Footballin',/^https:\/\/footballin\.in\/rfdl-reliance-foundation-development-league\/(?:rfdl-reliance-foundation-development-league-\d{4}-\d{2}\/)?$/],
+ ['UAEFA',/^https:\/\/www\.uaefa\.ae\/api\/standings\?lang=en&competition_id=258[23]$/],
+ ['FilGoal',/^https:\/\/www\.filgoal\.com\/championships\/(?:1684|1517)\/standings\/[%A-F0-9-]+$/],
+ ['Soccer Ethiopia',/^https:\/\/soccer\.et\/table\/ethiopian-(?:higher-league-2025-26-group-b|womens-premier-league-2025-26)\/$/],
+ ['VFF',/^https:\/\/en\.vff\.org\.vn\/wp-content\/uploads\/2026\/01\/BXH-VLU19QG2526-Luot10\.png$/],
+ ['Nation Online',/^https:\/\/mwnation\.com\/silver-start-nbm-womens-league-defence-in-style\/$/],
+ ['FIFA',/^https:\/\/inside\.fifa\.com\/fifa-world-ranking\/(?:KSA|JOR)\?gender=men$/]
+]);
+function footballContext(row,entry,keys,now,year,rank){
+ if(!entry?.binding||entry.predictionEligible!==false||!keys.every(k=>(row[k]??null)===entry.binding[k])||
+    entry.postponed!==(row.status==='postponed')||
+    ![entry.standings,entry.previous].every(pair=>Array.isArray(pair)&&pair.length===2))return row;
+ const start=Date.parse(row.start),standings=[row.standings?.[0]||null,row.standings?.[1]||null];
+ const previous=[row.form?.previous?.[0]||null,row.form?.previous?.[1]||null];
+ const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)?Date.parse(v):NaN;
+ function verified(s,i,prior){
+  if(!s||s.basis!=='verified_team_context'||s.fixtureTeam!==row[i?'b':'a']||s.seasonYear!==year-Number(prior)||
+     s.predictionEligible!==false||s.postponed!==entry.postponed||!rank(s.rank)||
+     !['teamId','name','league','scope','season','attribution','source'].every(k=>typeof s[k]==='string'&&s[k].trim())||
+     !footballContextSources.get(s.provider)?.test(s.source)||
+     s.provider==='Wikipedia'&&s.license!=='https://creativecommons.org/licenses/by-sa/4.0/')return false;
+  const national=s.provider==='FIFA',checked=stamp(s.checkedAt);
+  if(national){
+   const country=s.teamId==='KSA'?'161/'+year+'/Saudi_Arabia':s.teamId==='JOR'?'95/'+year+'/Jordan':null;
+   if(!country||s.source!=='https://inside.fifa.com/fifa-world-ranking/'+s.teamId+'?gender=men'||
+      !prior&&s.recordSource!=='https://www.national-football-teams.com/country/'+country+'.html')return false;
+  }
+  if((!national||prior)&&(s.recordSource||s.recordCheckedAt))return false;
+  const observed=s.recordSource?stamp(s.recordCheckedAt):checked;
+  if(!(checked<=now&&observed<=now)||Math.min(now,start)-Math.min(checked,observed)>15*86400000||
+     s.afterKickoff!==(!entry.postponed&&Math.max(checked,observed)>=start))return false;
+  return prior||(['rank','played','wins','draws','losses'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0&&s[k]===s.views?.overall?.[k])&&
+    s.played>0&&s.played<=200&&s.played===s.wins+s.draws+s.losses);
+ }
+ let added=false;
+ for(const [pair,out,prior] of [[entry.standings,standings,false],[entry.previous,previous,true]]){
+  if(pair[0]&&pair[1]&&pair[0].teamId===pair[1].teamId&&pair[0].source===pair[1].source)continue;
+  for(let i=0;i<2;i++){
+   if(out[i]||!prior&&row.footballDataStandings?.[i]||!verified(pair[i],i,prior))continue;
+   out[i]=pair[i];
+   added=true;
+  }
+ }
+ return added?{...row,standings,form:{...row.form,previous},footballContextOnly:true,predictionEligible:false}:row;
+}
 function footballLateLabel(s){
- if(s?.postponed===true)return '<small><strong>เลื่อนแข่ง · สถิติฤดูกาล</strong></small>';
- return s?.afterKickoff===true?'<small><strong>ข้อมูลหลังเริ่มแข่ง</strong></small>':'';
+ const title=s?.season?.includes?.(s.league)?s.season:s?.league;
+ const context=s?.basis==='verified_team_context'?
+  '<small><strong>'+esc([...new Set([title,s.scope,...(title===s.season?[]:[s.season])])].join(' · '))+'</strong></small>':'';
+ if(s?.postponed===true)return context+'<small><strong>เลื่อนแข่ง · สถิติฤดูกาล</strong></small>';
+ return context+(s?.afterKickoff===true?'<small><strong>ข้อมูลหลังเริ่มแข่ง</strong></small>':'');
 }
 // The stored forms are a second source. Never join them by team name alone.
 const footballWomenTables=new Map([
@@ -1760,9 +1821,12 @@ function footballTeamSeasons(row,doc,now=Date.now()){
  }
  const projected=changed?{...row,standings,form:{...f,previous:prior},
   ...(prior.some(v=>v?.afterKickoff)?{predictionEligible:false}:{})}:row;
- return footballReserve(projected,doc?.footballReserve?.[id],keys,now,year,rank);
+ const primary=footballReserve(projected,doc?.footballReserve?.[id],keys,now,year,rank);
+ return footballContext(primary,doc?.footballContext?.[id],keys,now,year,rank);
 }
 function footballLeagueCredit(s){
+ if(s?.basis==='verified_team_context'&&s.provider!=='Wikipedia')
+  return '<small>'+sourceLink(s.source,s.attribution)+(s.asOf?' · ข้อมูลถึง '+esc(s.asOf):'')+'</small>';
  if(s?.provider==='RSSSF')return '<small>'+sourceLink(s.source,s.attribution)+'</small>';
  if(s?.provider!=='Wikipedia'&&(s?.basis==='published_league_table'||s?.basis==='closed_same_league_verified_team'||s?.basis==='closed_adjacent_league_verified_team')){
   return '<small>'+esc(s.provider)+(s.asOf?' · ข้อมูลถึง '+esc(s.asOf):'')+'</small>';
@@ -1804,7 +1868,8 @@ function footballRecordReport(rows){
   '<div><span>'+labels[k]+'</span><b>'+n+' / '+rows.length+'</b></div>').join('')+'</section>';
  return '<details class="football-record-report"><summary>ตรวจข้อมูลอันดับและผลงานทั้ง 10 ช่อง · ครบ '+complete+' / '+rows.length+' คู่</summary>'+
   '<p>ขาดเฉพาะอันดับฤดูกาลก่อน <strong>'+previousOnly+' คู่</strong><br>ข้อมูลฤดูกาลปัจจุบันยังไม่ครบ <strong>'+missingCurrent+' คู่</strong></p>'+
-  '<div>'+counts.map(group).join('')+'</div><p>นับเฉพาะสถิติฤดูกาลที่ยืนยันได้จากรายการทั้งหมดของวันที่เลือก รวมรายการเสริม หากทีมย้ายลีกจะแสดงชื่อดิวิชันเดิม ส่วนฟอร์มย้อนหลังมีป้ายกำกับแยกต่างหาก</p></details>';
+  '<div>'+counts.map(group).join('')+'</div><p>นับเฉพาะสถิติฤดูกาลที่ยืนยันได้จากรายการทั้งหมดของวันที่เลือก รวมรายการเสริม หากทีมย้ายลีกจะแสดงชื่อดิวิชันเดิม ส่วนฟอร์มย้อนหลังมีป้ายกำกับแยกต่างหาก</p>'+
+  (rows.some(r=>r.footballContextOnly)?'<p>คู่บอลถ้วยและกระชับมิตรอาจอ้างอิงลีกต่างกัน ตรวจชื่อลีก รอบ และฤดูกาลในแต่ละช่อง สถิติอ้างอิงเหล่านี้ไม่นำไปวิเคราะห์ก่อนแข่ง</p>':'')+'</details>';
 }
 function footballBoardView(rows,now=Date.now()){
  const groups=new Map();
@@ -2089,7 +2154,7 @@ function rowCells(m,sport,showDraw=sport==='football') {
   const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side)+(sport==='football'?footballGoalCell(m,side):''),previousRank(m,side),...[0,1,2].map(k=>sport==='basketball'&&k===1?basketballWinRateCell(m,side):seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a,'a')+(sport==='volleyball'?volleyballFormLine(m,0):''),team(m.b,'b')+(sport==='volleyball'?volleyballFormLine(m,1):''),state,total+halfDetail,
     ...sides, priceCell(m,0,sport), ...(showDraw&&sport!=='basketball'?[sport==='football'?footballDrawPrice(m):Number.isFinite(m.priceInfo?.draw)&&m.priceInfo.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport), ...(sport==='football'?['doubleChance','handicap','totals'].map(market=>footballMarketCell(m,market)):[]),
-    sport==='football'&&m.predictionEligible===false?'<small>ไม่ใช้ข้อมูลหลังเริ่มแข่งในการวิเคราะห์</small>':window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
+    sport==='football'&&m.predictionEligible===false?(m.footballContextOnly?'<small>สถิติอ้างอิงเท่านั้น ไม่ใช้วิเคราะห์ก่อนแข่ง</small>':'<small>ไม่ใช้ข้อมูลหลังเริ่มแข่งในการวิเคราะห์</small>'):window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
 }
 function table(rows,sport) {
   const showDraw=sport==='football';
