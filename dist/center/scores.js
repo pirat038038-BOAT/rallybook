@@ -139,6 +139,23 @@ function details(id){
 function showGame(m,l){
  window.rbMatch.open(m,l)
 }
+// The Thai league is sourced independently from the official VTL calendar.
+function showThaiSchedule(vtl){
+ if(sport!=='VB')return
+ const host=$('#daily .days')
+ if(!host)return
+ const block=$('#vtlNext')||document.createElement('div')
+ if(!block.id){block.id='vtlNext';host.append(block)}
+ const dates=Object.keys(vtl?.dates||{}).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=now()).sort().slice(0,3)
+ block.hidden=!vtl||(!dates.length&&!vtl.rows?.length)
+ if(block.hidden){block.innerHTML='';return}
+ const name=d=>d===now()?'วันนี้':fmt(d,{day:'numeric',month:'short'})
+ const buttons=dates.map(d=>btn('day',d,name(d)+' · '+Number(vtl.dates[d])+' คู่',day===d)).join('')
+ block.innerHTML='<strong>ไทยแลนด์ลีก</strong>'+buttons+
+  '<a target="_blank" rel="noopener noreferrer" href="https://vtl.in.th/">ตารางทางการ ↗</a>'+
+  (vtl.stale?'<small>แสดงข้อมูลที่บันทึกไว้ '+esc(fmt(vtl.checkedAt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+' น.</small>':'')
+ if(/^https:\/\/vtl\.in\.th\/vtl\d{4}\/match-schedule$/.test(vtl.source))block.querySelector('a').href=vtl.source
+}
 let loadedBoardDay=''
 async function load(refresh=false){
  if(followDay===day&&!modal?.open&&!pending&&day!==now()){
@@ -149,6 +166,7 @@ async function load(refresh=false){
  if(automaticDaySport&&loadedBoardDay!==day){
   // Keep yesterday's fixtures out of filters and downloads during rollover.
   loadedBoardDay=day
+  if(sport==='VB'&&$('#vtlNext'))$('#vtlNext').hidden=true
   rows=[];filteredGames=[];leagues={};todayBook=null
   $('#reviewDaily').hidden=true
   refresh=false
@@ -162,6 +180,7 @@ async function load(refresh=false){
   Object.assign(country,cat?.countryLabels)
   if($('#positionsGuide'))$('#positionsGuide').textContent=window.rbPositions?.legend||''
   todayBook=cat;rows=data.rows;leagues=data.leagues;render()
+  showThaiSchedule(data.vtl)
   $('#sync').textContent=(data.checked?'ตรวจล่าสุด ':'ชุดข้อมูล ')+fmt(data.checked||data.asOf,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+' น.'
   if(data.feedReport?.received)$('#sync').textContent+=' · ได้รับข้อมูลจากแหล่งสด '+time(data.feedReport.at)+' น.'
   else if(data.feedReport?.status==='feed_unavailable'||data.feedReport?.status==='archive_unavailable')$('#sync').textContent+=' · ใช้ข้อมูลที่บันทึกล่าสุด'

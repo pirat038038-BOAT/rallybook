@@ -83,13 +83,27 @@
   }
   return map.get(k)
  }
- const catalog=s=>cached(indexes,s,()=>read('data/catalog/'+s),8)
+ async function thaiJSON(path){
+  const res=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(6000)})
+  if(!res.ok)throw Error('VTL unavailable')
+  return res.json()
+ }
+ const catalog=s=>cached(indexes,s,async()=>{
+  if(s==='VB'){
+   try{
+    const current=await thaiJSON('/api/catalog/VB')
+    if(current?.leagues&&Array.isArray(current.registry))return current
+   }catch{}
+  }
+  return read('data/catalog/'+s)
+ },8)
  const valid=(code,y)=>/^[A-Z0-9]{1,12}$/.test(code)&&/^\d{4}$/.test(y)
  async function dataset(kind,k,y,s){
   const cat=await catalog(s)
   ;[k,y]=resolveSeason(cat,k,y)
   const l=cat.leagues[k]
   if(!valid(k,y)||!l?.seasons?.[y])throw Error('Invalid season')
+  if(s==='VB'&&['VBTM','VBTW'].includes(k))return thaiJSON('/api/'+kind+'/'+k+'/'+y)
   const pack=l.seasons[y].pack||l.pack
   if(!pack)return read('data/'+kind+'/'+k+'/'+y)
   if(extensions.includes(s)?pack!==k+'Y'+y:!/^(FB|BB|VB)[a-f0-9]$/.test(pack)||!pack.startsWith(s))throw Error('Invalid sport')
@@ -193,7 +207,14 @@
   if(window.hourly?.day){
    try{data=await window.hourly.day(s,d,structuredClone(data))||data}catch{/* offline */}
   }
-  return profiles(s,await overlay(s,data,await update))
+  const state=await update
+  if(s==='VB'&&Array.isArray(state?.vtl?.rows)){
+   const vtl=state.vtl
+   const ids=new Set(data.rows.map(m=>m.id))
+   const domestic=vtl.rows.filter(m=>m.date===d&&['VBTM','VBTW'].includes(m.code)&&vtl.leagues[m.code]&&!ids.has(m.id))
+   data={...data,rows:[...data.rows,...domestic],leagues:{...data.leagues,...vtl.leagues},vtl}
+  }
+  return profiles(s,await overlay(s,data,state))
  }
  const pictures=async(name,pack)=>{
   if(!/^m\d{3,5}$/.test(pack))throw Error('Unknown logo')
@@ -210,6 +231,11 @@
  }
  async function resolveGame(s,id){
   if(!/^(FB|BB|VB|BS|IH|AF|TT|BV)$/.test(s)||!id)return
+  if(s==='VB'&&/^VBT[MW]\/\d{4}\/\d+$/.test(id)){
+   const [code,y]=id.split('/')
+   const match=(await dataset('league',code,y,s)).rows.find(m=>m.id===id)
+   return match?[match.date,match.id]:null
+  }
   const refs=await cached(bundles,'refs/'+s,()=>read('data/refs/'+s),20)
   return Object.hasOwn(refs,id)?refs[id]:null
  }

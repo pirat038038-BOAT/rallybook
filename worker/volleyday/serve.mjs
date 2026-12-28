@@ -1,271 +1,1009 @@
-// worker/device.ts
-var day = 864e5;
-var duration = 30 * day;
-var key = /^[a-f0-9]{64}$/;
-var DeviceStore = class {
-  sql;
-  constructor(sql) {
-    this.sql = sql;
-    sql.exec("CREATE TABLE IF NOT EXISTS volley_access (digest TEXT PRIMARY KEY, kind TEXT NOT NULL, expires INTEGER NOT NULL)");
-  }
-  add(hash, kind, ms, ttl) {
-    if (!key.test(hash)) throw Error("Invalid device digest");
-    this.sql.exec("DELETE FROM volley_access WHERE expires<=?", ms);
-    this.sql.exec("INSERT INTO volley_access(digest,kind,expires) VALUES(?,?,?)", hash, kind, ms + ttl);
-    return ms + ttl;
-  }
-  issue(hash, ms) {
-    return this.add(hash, "link", ms, day);
-  }
-  remember(hash, ms) {
-    return this.add(hash, "device", ms, duration);
-  }
-  activate(link4, device, ms) {
-    if (!key.test(link4) || !key.test(device) || link4 === device) return null;
-    const used = this.sql.exec("DELETE FROM volley_access WHERE digest=? AND kind='link' AND expires>? RETURNING expires", link4, ms).toArray();
-    return used.length ? this.remember(device, ms) : null;
-  }
-  valid(hash, ms) {
-    return key.test(hash) && this.sql.exec("SELECT 1 FROM volley_access WHERE digest=? AND kind='device' AND expires>?", hash, ms).toArray().length === 1;
-  }
-  forget(hash) {
-    this.sql.exec("DELETE FROM volley_access WHERE digest=? AND kind='device'", hash);
-  }
-};
-var encoder = new TextEncoder();
-var hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-var random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-var digest = async (v) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(v))));
-var cookieName = "__Secure-VolleyDay";
-var cookieHeader = (token) => cookieName + "=" + token + "; Max-Age=" + (token ? duration / 1e3 : 0) + "; Path=/api/volleyday/; Secure; HttpOnly; SameSite=Lax";
-var privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow, noarchive" };
-var json = (body, status2 = 200, cookie) => Response.json(body, { status: status2, headers: { ...privateHeaders, ...cookie === void 0 ? {} : { "Set-Cookie": cookieHeader(cookie) } } });
-function deviceAccess(req, env, ownerKey, check2) {
-  const incoming = (req.headers.get("cookie") || "").split(";").map((x) => x.trim()).find((x) => x.startsWith(cookieName + "="))?.slice(cookieName.length + 1) || "";
-  const hash = (kind, raw) => digest("VolleyDay/" + kind + "/" + ownerKey + "/" + raw);
-  const call = async (action, device = "", link4 = "") => {
-    const response = await env.SCHEDULE.getByName("volleyday").fetch("https://internal/__device", {
-      method: "POST",
-      body: JSON.stringify({ action, device: device ? await hash("device", device) : "", link: link4 ? await hash("link", link4) : "" })
-    });
-    if (!response.ok) throw Error("Device service unavailable");
-    return (await response.json()).result;
-  };
-  async function active() {
-    return key.test(incoming) && await call("valid", incoming) === true;
-  }
-  async function handle(path, owner) {
-    if (path === "/api/session" && req.method === "GET") return json({ active: await active() });
-    const deny = () => json({ error: "access_denied" }, 403);
-    if (req.headers.get("origin") !== new URL(req.url).origin || req.headers.get("X-Volley-Request") !== "update") return deny();
-    if (path === "/api/invite") {
-      if (!owner || req.method !== "POST") return deny();
-      const token2 = random();
-      const expires2 = await call("issue", "", token2);
-      return json({ token: token2, expires: expires2 });
-    }
-    if (req.method === "DELETE") {
-      if (key.test(incoming)) await call("forget", incoming);
-      return json({ active: false }, 200, "");
-    }
-    if (req.method !== "POST" || req.headers.get("content-type")?.split(";")[0] !== "application/json") return deny();
-    const len = Number(req.headers.get("content-length"));
-    if (!len || !Number.isInteger(len) || len > 1024) return deny();
-    let data;
-    try {
-      data = await req.json();
-    } catch {
-      return deny();
-    }
-    const token = random();
-    let expires = 0;
-    if (typeof data?.token === "string" && key.test(data.token)) {
-      expires = await call("activate", token, data.token);
-    } else if (typeof data?.password === "string" && /^[\x21-\x7e]{1,200}$/.test(data.password)) {
-      if (await check2("Basic " + btoa("volleyday:" + data.password))) expires = await call("remember", token);
-    }
-    if (!expires) return deny();
-    if (key.test(incoming)) await call("forget", incoming);
-    return json({ active: true, expires }, 200, token);
-  }
-  return { active, handle };
+// worker/asia.ts
+import { load } from "./slim.mjs";
+var jp = "https://www.svleague.jp";
+var kr = "https://user-api.kovo.co.kr";
+var krPage = "https://kovo.co.kr/games/v-leagues/schedules";
+var sides = ["home", "away"];
+var title = (g) => g === "F" ? "Women" : "Men";
+var pad = (n) => String(n).padStart(2, "0");
+var clean = (s) => s?.trim().replace(/\s+/g, " ") || null;
+var link = (s) => s ? new URL(s, jp).href : null;
+function day(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || new Date(value).toISOString().slice(0, 10) !== value) throw Error("Invalid schedule day");
+  return value;
 }
-
-// worker/accessPage.ts
-var accessHtml = `<!doctype html>
-<html lang="th">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex,nofollow">
-<title>เข้าสู่ VolleyDay</title>
-<script src="/api/volleyday/access.js"><\/script>
-<link rel="icon" href="/api/volleyday/mark.svg">
-<link rel="stylesheet" href="/api/volleyday/access.css">
-</head>
-<body>
-<main>
-  <header>
-    <div class="brand" lang="en">Volley<span>Day</span></div>
-    <div>ตารางและผลวอลเลย์บอล</div>
-  </header>
-  <section aria-labelledby="title">
-    <h1 id="title">เข้าสู่ VolleyDay</h1>
-    <p id="intro">เปิดลิงก์ส่วนตัวในเบราว์เซอร์ที่ต้องการใช้ดูตารางการแข่งขัน ลิงก์นี้ใช้ได้ครั้งเดียว</p>
-    <div class="remember">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-        <rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>
-      </svg>
-      <div><strong>จำเบราว์เซอร์นี้ไว้ 30 วัน</strong><br>ใช้เฉพาะบนอุปกรณ์ส่วนตัวของคุณ</div>
-    </div>
-    <button type="button" id="activate" hidden>เปิด VolleyDay</button>
-    <p id="notice" role="status" aria-live="polite" aria-atomic="true"></p>
-    <noscript>กรุณาเปิด JavaScript เพื่อเข้าสู่ระบบ</noscript>
-    <details id="fallback" hidden>
-      <summary>เข้าสู่ระบบด้วยรหัสผ่าน</summary>
-      <form method="post">
-        <label for="password">รหัสผ่าน</label>
-        <input id="password" type="password" autocomplete="current-password" required>
-        <button type="submit" id="submit">เข้าสู่ระบบ</button>
-      </form>
-    </details>
-  </section>
-</main>
-</body>
-</html>`;
-var accessScript = String.raw`(() => {
-  'use strict'
-  const base = '/api/volleyday/'
-  const session = base + 'api/session'
-  let token = location.pathname === base + 'activate' && /^#open=[0-9a-f]{64}$/.test(location.hash)
-    ? location.hash.slice(6) : ''
-  const invalidLink = location.pathname === base + 'activate' && !token
-  const query = new URLSearchParams(location.search)
-  const safe = new URLSearchParams()
-  for (const [key, pattern] of Object.entries({
-    category: /^(all|league_th|national_th)$/,
-    date: /^\d{4}-\d{2}-\d{2}$/,
-    period: /^(-[123]|[012])$/,
-    audit: /^[01]$/
-  })) {
-    const value = query.get(key)
-    if (value && pattern.test(value)) safe.set(key, value)
-  }
-  const suffix = safe.toString() ? '?' + safe.toString() : ''
-  history.replaceState(null, '', location.pathname + suffix)
-
-  document.addEventListener('DOMContentLoaded', () => {
-    const byId = id => document.getElementById(id)
-    const title = byId('title')
-    const intro = byId('intro')
-    const open = byId('activate')
-    const submit = byId('submit')
-    const input = byId('password')
-    const notice = byId('notice')
-    const fallback = byId('fallback')
-    let busy = false
-    const explain = () => {
-      open.hidden = true
-      title.textContent = 'เข้าสู่ VolleyDay'
-      intro.textContent = 'เปิดลิงก์ส่วนตัวที่ยังไม่ได้ใช้ในเบราว์เซอร์นี้ หรือเข้าสู่ระบบด้วยรหัสผ่าน'
+function tomorrow(date) {
+  return new Date(Date.parse(day(date)) + 864e5).toISOString().slice(0, 10);
+}
+function bangkok(stamp3) {
+  if (stamp3.length === 10) return stamp3;
+  return new Date(Date.parse(stamp3) + 7 * 36e5).toISOString().slice(0, 10);
+}
+function localTime(date, note) {
+  const m = note?.match(/\b(\d{1,2}):([0-5]\d)(?::([0-5]\d))?\b/);
+  if (!m) return date;
+  if (+m[1] > 23) throw Error("Invalid match time");
+  return date + "T" + pad(+m[1]) + ":" + m[2] + ":" + (m[3] || "00") + "+09:00";
+}
+function jpDay($, date, season2, gender) {
+  const list = $("dl#match-list");
+  const headers2 = list.length ? list.children("dt") : $.root().children("dt");
+  const games = list.length ? list.children("dd") : $.root().children("dd");
+  if (!headers2.length || games.length !== headers2.length) throw Error("Invalid SV.LEAGUE rows on " + date);
+  return games.toArray().map((node, i) => {
+    const header = headers2.eq(i);
+    const game = $(node);
+    const href = (name) => game.find("a").filter((_, el) => clean($(el).text()) === name).first().attr("href");
+    const detail2 = href("Detail");
+    const id2 = detail2?.match(/^\/en\/match\/detail\/(\d+)\/?$/)?.[1];
+    const teams = game.children("ul").children("li");
+    if (!id2 || teams.length !== 2) throw Error("Invalid SV.LEAGUE fixture on " + date);
+    const channels = header.children("ul").children("li");
+    const broadcasts = channels.find("ul > li").toArray().map((el) => ({
+      name: clean($(el).text()),
+      logo: null,
+      url: null
+    }));
+    for (const el of channels.children("a[href]").toArray()) {
+      const a = $(el);
+      const img = a.children("img");
+      const logo2 = link(img.attr("src"));
+      const name = clean(img.attr("alt")) || clean(a.text()) || logo2?.split("/").pop()?.split(".")[0] || null;
+      broadcasts.push({ name, logo: logo2, url: link(a.attr("href")) });
     }
-    if (token) {
-      title.textContent = 'เปิดใช้งานบนอุปกรณ์นี้'
-      intro.textContent = 'แตะปุ่มด้านล่างเพื่อใช้ลิงก์ส่วนตัวของคุณ เมื่อเปิดแล้วจะใช้ลิงก์นี้ซ้ำไม่ได้'
-      open.hidden = false
-    } else if (invalidLink) {
-      explain()
-      notice.textContent = 'ไม่พบรหัสเปิดใช้งาน กรุณาเปิดลิงก์ต้นฉบับให้ครบถ้วน'
+    const note = clean(game.children("div.time").text());
+    const raw = {
+      conference: clean(header.find("div > b > em").text()),
+      broadcasts,
+      ticket_url: link(href("Ticket")),
+      live_url: link(game.find("div.live > a").attr("href")),
+      schedule_note: note
+    };
+    const row = {
+      id: id2,
+      url: jp + detail2,
+      country: "Japan",
+      league: "SV.LEAGUE " + title(gender),
+      gender,
+      season: season2,
+      round: clean(header.children("div").children("b").text()),
+      venue: clean(header.children("div").children("p").text()),
+      raw,
+      start: localTime(date, note)
+    };
+    sides.forEach((side, index) => {
+      const team2 = teams.eq(index);
+      const label2 = clean(team2.children("b").text());
+      const cells = team2.children("div.game").children("span");
+      if (!label2 || cells.length !== 6 || clean(team2.children("em").text()) !== side.toUpperCase()) {
+        throw Error("Invalid SV.LEAGUE score columns for " + id2);
+      }
+      row[side] = label2;
+      row[side + "_logo"] = link(team2.children("img").attr("src"));
+      cells.each((n, el) => {
+        const value = clean($(el).text());
+        if (value && !/^\d+$/.test(value)) throw Error("Invalid SV.LEAGUE points");
+        row[side + (n === 5 ? "_score" : "_set" + (n + 1))] = value ? Number(value) : null;
+      });
+    });
+    if (/postpon/i.test(note || "")) row.status = "postponed";
+    else if (/cancel/i.test(note || "")) row.status = "cancelled";
+    else if (row.home_score === 3 || row.away_score === 3) row.status = "finished";
+    else if (raw.live_url) row.status = "live";
+    else if (row.home_score === null && row.away_score === null) row.status = "scheduled";
+    else row.status = "unknown";
+    return row;
+  });
+}
+function japan(gender) {
+  const base2 = jp + "/en/match/sv/" + title(gender).toLowerCase() + "/";
+  return async (get, first, last, previous) => {
+    const end = tomorrow(last);
+    const rows = [];
+    for (let month = first.slice(0, 7); month <= end.slice(0, 7); ) {
+      const [y, m] = month.split("-").map(Number);
+      const year = m >= 7 ? y : y - 1;
+      const season2 = year + "-" + String(year + 1).slice(-2);
+      const monthly = base2 + "?s=" + year + "&y=" + y + "&m=" + m;
+      const $ = load(await get(monthly));
+      if (!$("select#select-ym").length || !$("dl#match-list").length) throw Error("Missing SV.LEAGUE calendar");
+      const option = $('#select-ym > option[value="' + y + ":" + m + '"]');
+      if (option.length) {
+        if (!option.is("[selected]")) throw Error("Incorrect SV.LEAGUE month");
+        const days = $('div[id^="div_day_"]');
+        if (!days.length) throw Error("Missing SV.LEAGUE dates");
+        const active = $("#select-d").attr("value");
+        for (const el of days.toArray()) {
+          const d = Number($(el).attr("id").slice("div_day_".length));
+          const date = day(month + "-" + pad(d));
+          if (date < first || date > end) continue;
+          const page = String(d) === active ? $ : load(await get(monthly + "&d=" + d + "&mode=ajax"));
+          rows.push(...jpDay(page, date, season2, gender));
+        }
+      }
+      month = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
     }
-    fallback.hidden = false
-
-    async function signIn(useLink) {
-      if (busy || (useLink ? !token : !input.value)) return
-      busy = true
-      submit.disabled = open.disabled = true
-      notice.classList.add('pending')
-      notice.textContent = 'กำลังเข้าสู่ระบบ…'
-      try {
-        const body = JSON.stringify(useLink ? {token} : {password: input.value})
-        input.value = ''
-        const response = await fetch(session, {
-          method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-          headers: {'X-Volley-Request': 'update', 'Content-Type': 'application/json'}, body
-        })
-        if (response.status === 403) {
-          if (useLink) {
-            token = ''
-            explain()
-            notice.textContent = 'ลิงก์นี้ไม่ถูกต้อง หมดอายุ หรือถูกใช้แล้ว กรุณาใช้ลิงก์ใหม่'
-          } else {
-            notice.textContent = 'รหัสผ่านไม่ถูกต้อง กรุณาลองอีกครั้ง'
-            input.focus()
-          }
-          return
+    if (!rows.length) return [];
+    const prior = new Map(previous.map((row) => [String(row.id), row]));
+    const teams = /* @__PURE__ */ new Map();
+    for (const item of previous) {
+      for (const side of sides) {
+        const logo2 = item[side + "_logo"];
+        if (logo2 && item[side] && item.raw?.[side + "_url"]) {
+          teams.set(logo2, { name: item[side], url: item.raw[side + "_url"], short: item.raw[side + "_short"] });
         }
-        if (response.status === 429) {
-          notice.textContent = 'ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่'
-          return
-        }
-        if (response.status !== 200) {
-          notice.textContent = 'ยังเข้าสู่ระบบไม่ได้ กรุณาลองใหม่อีกครั้งในภายหลัง'
-          return
-        }
-        token = ''
-        explain()
-        const check = await fetch(session, {method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error'})
-        if (!check.ok) throw Error()
-        const state = await check.json()
-        if (state.active !== true) {
-          notice.textContent = 'เบราว์เซอร์ไม่ได้บันทึกการเข้าสู่ระบบ กรุณาอนุญาตคุกกี้ของเว็บไซต์นี้ แล้วใช้ลิงก์ใหม่หรือรหัสผ่าน'
-          return
-        }
-        location.replace(base + suffix)
-      } catch {
-        notice.textContent = 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง'
-      } finally {
-        busy = false
-        submit.disabled = open.disabled = false
-        notice.classList.remove('pending')
       }
     }
-    open.addEventListener('click', () => signIn(true))
-    document.querySelector('form').addEventListener('submit', event => {
-      event.preventDefault()
-      signIn(false)
-    })
-  }, { once: true })
-})()`;
-var accessStyle = `@font-face{font-family:Thai;src:url('/api/volleyday/fonts/Thai.ttf') format('truetype');font-weight:100 900;font-display:swap}
-*{box-sizing:border-box}
-:root{color-scheme:light;--ink:#161a32;--violet:#593cea;--sub:#595e76}
-body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 16px;background:#f5f6fb;color:var(--ink);font:16px/1.6 Thai,system-ui,sans-serif}
-main{width:min(100%,460px);border-radius:23px;background:white;overflow:hidden;box-shadow:0 14px 50px #26175e12,0 0 0 1px #e6e6f1}
-header{padding:0 7%;height:136px;display:flex;flex-direction:column;justify-content:center;color:#eae5ff;background:#28195f url('/api/volleyday/court.svg') right -87px center / auto 100% no-repeat;font-size:14px}
-.brand{font:italic 850 36px/1.2 system-ui,sans-serif;letter-spacing:-2px;color:white}
-.brand span{color:#d9ceff}
-section{padding:28px 7% 22px}
-h1{margin:0;font-size:clamp(22px,5vw,26px);line-height:1.4}
-p{margin:9px 0 0;color:var(--sub)}
-.remember{display:flex;align-items:flex-start;margin:20px 0 0;padding:14px 16px;gap:11px;background:#f4f2ff;border-radius:13px;font-size:14px;color:var(--sub)}
-.remember svg{width:21px;height:21px;flex:none;color:var(--violet)}
-strong{font-size:15px;color:var(--ink);font-weight:650}
-button,input{display:block;width:100%;font:inherit;border-radius:11px;min-height:48px;padding:10px 14px}
-button{cursor:pointer;color:white;background:var(--violet);font-weight:650;border:0;margin-top:16px}
-button:hover{background:#4329c6}
-button:disabled{cursor:wait;opacity:.66}
-input{border:1px solid #c8c9db;margin-top:5px;color:var(--ink)}
-:focus-visible{outline:3px solid #a49aff;outline-offset:3px}
-details{margin-top:20px;border-top:1px solid #e7e8ef}
-summary{cursor:pointer;padding:16px 0 2px;font-size:15px;color:#5036ce;font-weight:600}
-form{padding-top:12px}
-#notice,noscript{color:#ac253b;font-size:15px}
-#notice.pending{color:var(--sub)}
-#notice:empty,[hidden]{display:none}
-@media(max-width:410px){header{height:112px;background-position:right -85px center;font-size:13px}.brand{font-size:30px}section{padding:23px 6% 18px}.remember{padding:12px;gap:8px}}
-@media(max-width:340px){header{height:98px;background-position:right -80px center}.brand{font-size:26px}header{font-size:12px}}
-`;
+    if (rows.some((row) => sides.some((side) => teams.get(row[side + "_logo"])?.short !== row[side]))) {
+      const $ = load(await get(base2.replace("/match/", "/team/")));
+      for (const el of $("li > div img[src]").toArray()) {
+        const logo2 = link($(el).attr("src"));
+        const team2 = $(el).closest("li");
+        const name = clean(team2.children("b").text());
+        if (name && logo2) teams.set(logo2, { name, url: link(team2.find("ul > li > a").first().attr("href")) });
+      }
+    }
+    for (const row of rows) {
+      const old = prior.get(row.id);
+      const same = old?.raw && old.url === row.url && old.start?.slice(0, 10) === row.start.slice(0, 10) && sides.every((side) => old.raw[side + "_short"] === row[side] && old[side + "_logo"] === row[side + "_logo"]);
+      if (same) {
+        row.venue ||= old.venue;
+        if (old.raw.detail_checked_at) row.raw.detail_checked_at = old.raw.detail_checked_at;
+        if (row.status === "finished" && old.status === row.status && sides.every((side) => old[side + "_score"] === row[side + "_score"])) {
+          const keys = Array.from({ length: row.home_score + row.away_score }, (_, n) => sides.map((side) => side + "_set" + (n + 1))).flat();
+          if (keys.every((k) => Number.isInteger(old[k]) && (row[k] == null || row[k] === old[k]))) {
+            for (const key3 of keys) row[key3] ??= old[key3];
+          }
+        }
+      }
+      if (row.start.length === 10 && ["live", "finished"].includes(row.status)) {
+        const age = Date.now() - Date.parse(row.raw.detail_checked_at);
+        if (same && old.start.endsWith("+09:00")) {
+          row.start = old.start;
+        } else if (last >= bangkok((/* @__PURE__ */ new Date()).toISOString()) && (row.status === "live" || !(age >= 0 && age < 24 * 36e5))) {
+          row.raw.detail_checked_at = (/* @__PURE__ */ new Date()).toISOString();
+          try {
+            const $ = load(await get(row.url + "?tab=info"));
+            const stamp3 = $("div.date").first();
+            if (clean(stamp3.children("em").first().text()) !== row.start.replace(/-/g, ".")) {
+              throw Error("Incorrect SV.LEAGUE detail day for " + row.id);
+            }
+            const heading = $(".heading").first();
+            row.venue ||= clean(heading.find(".venue").first().text()) || null;
+            const score3 = heading.find(".score").first();
+            const wins = score3.children("strong").toArray().map((el) => clean($(el).text()));
+            const sets = score3.find("ul > li").toArray().map((el) => clean($(el).text())?.match(/^(\d+)-(\d+)$/));
+            if (wins.length === 2 && wins[0] === String(row.home_score) && wins[1] === String(row.away_score) && sets.length <= 5 && sets.every((set, i) => set && sides.every((side, j) => {
+              const value = row[side + "_set" + (i + 1)];
+              return value == null || value === Number(set[j + 1]);
+            }))) {
+              sets.forEach((set, i) => sides.forEach((side, j) => {
+                row[side + "_set" + (i + 1)] ??= Number(set[j + 1]);
+              }));
+            }
+            row.start = localTime(row.start, stamp3.children("em").eq(1).text() || stamp3.nextAll("b").first().text());
+          } catch {
+            row.raw.detail_unavailable = true;
+          }
+        }
+      }
+      if (row.start.length === 10) row.raw.time_note = "Time not published (Japan local date)";
+      for (const side of sides) {
+        const team2 = teams.get(row[side + "_logo"]);
+        row.raw[side + "_short"] = row[side];
+        row[side] = team2?.name || row[side];
+        row.raw[side + "_url"] = team2?.url || null;
+      }
+    }
+    return rows.filter((row) => bangkok(row.start) >= first && bangkok(row.start) <= last);
+  };
+}
+async function payload(get, path) {
+  const result = JSON.parse(await get(kr + path));
+  if (result?.result?.status !== 200 || result.payload == null) throw Error("Missing KOVO schedule data");
+  return result.payload;
+}
+function krGame(game, start, gender, season2) {
+  const raw = { ...game };
+  raw.broadcasts = Array.from(new Set((game.gtv || "").split(",").map(clean).filter(Boolean))).map((name) => ({ name, logo: null, url: null }));
+  raw.referees = [game.referee, game.subreferee].filter(Boolean).join(", ") || null;
+  if (!game.gstime) raw.time_note = "Time not published (Korea local date)";
+  const { gnum, seasonCode, leagueCode, round, hspoint, aspoint } = game;
+  if (gnum == null || leagueCode == null || !("round" in game) || !("hspoint" in game) || !("aspoint" in game)) throw Error("Invalid KOVO game columns");
+  const query = new URLSearchParams({ gcode: "001", seasonCode, leagueCode, round: String(round) });
+  const row = {
+    id: [seasonCode, leagueCode, gnum].join("-"),
+    url: krPage + "/" + gnum + "?" + query,
+    country: "South Korea",
+    league: "KOVO V-League " + title(gender),
+    gender,
+    season: season2,
+    round: [game.leagueName, game.roundName || (Number(round) > 0 ? String(round) : null)].filter(Boolean).join(" · ") || null,
+    start,
+    venue: game.place || null,
+    raw,
+    home: game.hsname || game.hname,
+    away: game.asname || game.aname,
+    home_logo: game.homeEmblemUrl ?? null,
+    away_logo: game.awayEmblemUrl ?? null
+  };
+  if (!row.home || !row.away) throw Error("Missing KOVO team");
+  let started = Boolean(game.score || hspoint || aspoint);
+  for (let i = 1; i <= 5; i++) {
+    const h = game["hs" + i + "point"], a = game["as" + i + "point"];
+    if (h === void 0 || a === void 0) throw Error("Invalid KOVO set columns");
+    const played2 = Boolean(h || a);
+    started ||= played2;
+    row["home_set" + i] = played2 ? h : null;
+    row["away_set" + i] = played2 ? a : null;
+  }
+  row.home_score = started ? hspoint : null;
+  row.away_score = started ? aspoint : null;
+  row.status = game.getime || hspoint === 3 || aspoint === 3 ? "finished" : started ? "live" : "scheduled";
+  return row;
+}
+function korea(gender) {
+  const division3 = gender === "F" ? "2" : "1";
+  return async (get, first, last) => {
+    const seasons = await payload(get, "/matches/001/seasons");
+    if (!Array.isArray(seasons) || !seasons.length) throw Error("Missing KOVO seasons");
+    const end = tomorrow(last);
+    const rows = [];
+    for (const season2 of seasons) {
+      const opened = day(season2.openedAt), closed = day(season2.closedAt);
+      if (opened > end || closed < first) continue;
+      if (!season2.season) throw Error("Missing KOVO season code");
+      for (let n = 0; ; n++) {
+        const query = new URLSearchParams({
+          gcode: "001",
+          seasonCode: season2.season,
+          gender: division3,
+          page: String(n),
+          size: "500"
+        });
+        const { page, content } = await payload(get, "/stat/game-schedule?" + query);
+        if (page?.number !== n || !Number.isInteger(page.totalPages) || !Array.isArray(content)) {
+          throw Error("Invalid KOVO schedule page");
+        }
+        for (const game of content) {
+          if (game.gender !== division3 || game.seasonCode !== season2.season || !("gstime" in game)) {
+            throw Error("Incorrect KOVO division, season or time");
+          }
+          const date = day(game.gdate);
+          if (date < first || date > end) continue;
+          const stamp3 = localTime(date, game.gstime);
+          if (game.gstime && stamp3 === date) throw Error("Incorrect KOVO time");
+          const local3 = bangkok(stamp3);
+          if (first <= local3 && local3 <= last) {
+            rows.push(krGame(game, stamp3, gender, opened.slice(0, 4) + "/" + closed.slice(0, 4)));
+          }
+        }
+        if (n + 1 >= page.totalPages) break;
+      }
+    }
+    return rows;
+  };
+}
+var asia = {
+  jp_w: japan("F"),
+  jp_m: japan("M"),
+  kr_w: korea("F"),
+  kr_m: korea("M")
+};
+
+// worker/europe.ts
+import { load as load2 } from "./slim.mjs";
+var womenURL = "https://www.legavolleyfemminile.it/calendario/";
+var resultsURL = "https://www.legavolleyfemminile.it/risultati/";
+var menURL = "https://www.legavolley.it/calendario/";
+var plusURL = "https://www.plusliga.pl/games.html";
+var host = "https://www.tauronliga.pl";
+var cupURL = host + "/ppcup/nocookies/1.html";
+var sides2 = ["home", "away"];
+var pad2 = (n) => String(n).padStart(2, "0");
+var bangkok2 = (ms) => new Date(ms + 7 * 36e5).toISOString().slice(0, 10);
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+function text(node) {
+  return node.text().replace(/\s+/g, " ").trim();
+}
+function clean2(value) {
+  return value && value !== "-" && value !== "—" ? value : null;
+}
+function num(value) {
+  return /^\d+$/.test(value) ? Number(value) : null;
+}
+function attr(node, name) {
+  const value = node.attr(name);
+  check(value, "Missing calendar attribute " + name);
+  return value;
+}
+function image(node, base2) {
+  const path = node.find("img[src]").first().attr("src");
+  return path && !path.includes("empty_logo_") ? new URL(path, base2).href : null;
+}
+function dayISO(day3, month, year) {
+  const iso = year + "-" + pad2(month) + "-" + pad2(day3);
+  check(new Date(iso).toISOString().slice(0, 10) === iso, "Invalid calendar day");
+  return iso;
+}
+var zones = {
+  Italy: new Intl.DateTimeFormat("en", { timeZone: "Europe/Rome", timeZoneName: "longOffset" }),
+  Poland: new Intl.DateTimeFormat("en", { timeZone: "Europe/Warsaw", timeZoneName: "longOffset" })
+};
+function match(id2, day3, clock, year, country, gender) {
+  check(/^\d+$/.test(id2) && Number.isInteger(year), "Invalid calendar match or season");
+  const row = {
+    id: id2,
+    country,
+    gender,
+    start: day3,
+    season: year + "/" + (year + 1),
+    raw: { broadcasts: [] },
+    status: "scheduled",
+    venue: null,
+    home_score: null,
+    away_score: null
+  };
+  if (/^\d{1,2}:\d\d$/.test(clock)) {
+    const local3 = day3 + "T" + clock.padStart(5, "0") + ":00";
+    const parts = zones[country].formatToParts(/* @__PURE__ */ new Date(local3 + "+01:00"));
+    const offset = parts.find((p) => p.type === "timeZoneName")?.value.slice(3);
+    check(offset && /^\+0[12]:00$/.test(offset), "Invalid European offset");
+    row.start = local3 + offset;
+  } else row.raw.time_note = clock || (country === "Italy" ? "Time not provided" : "ยังไม่ระบุเวลาแข่งขัน");
+  for (const side of sides2) for (let i = 1; i <= 5; i++) row[side + "_set" + i] = null;
+  return row;
+}
+function inRange(row, first, last) {
+  const day3 = row.start.length === 10 ? row.start : bangkok2(Date.parse(row.start));
+  return first <= day3 && day3 <= last;
+}
+function italianTeams(row, teams, base2) {
+  check(teams.length === 2, "Expected two Italian teams");
+  sides2.forEach((side, i) => {
+    const team2 = teams.eq(i);
+    const link4 = team2.find("a");
+    check(link4.length === 1 && text(link4), "Italian team missing");
+    row[side] = text(link4);
+    row[side + "_logo"] = image(team2, base2);
+    row.raw[side + "_url"] = new URL(attr(link4, "href"), base2).href;
+  });
+}
+function italianTV(node) {
+  const links = node.find("a[href]");
+  return Array.from({ length: links.length }, (_, i) => {
+    const a = links.eq(i);
+    const logo2 = a.children("img").attr("src") ?? null;
+    const name = a.attr("title") || clean2(text(a)) || logo2?.split("/").pop()?.split(".")[0] || null;
+    return { name, logo: logo2, url: attr(a, "href") };
+  });
+}
+async function details(get, rows, country, previous) {
+  const prior = new Map(previous.map((row) => [String(row.id), row]));
+  const now2 = Date.now();
+  const list = rows.filter((row) => {
+    const old = prior.get(row.id);
+    const near = country === "Poland" || row.status === "finished" || row.start.slice(0, 10) <= bangkok2(now2 + 2 * 864e5);
+    if (!old || !old.raw || !["url", "home", "away", "season"].every((k) => old[k] === row[k])) return near;
+    if (old.start !== row.start) {
+      const age2 = now2 - Date.parse(old.raw.detail_checked_at);
+      if (row.league !== "PlusLiga" || row.start.length !== 10 || !old.start?.startsWith(row.start + "T") || old.raw.time_source !== host + "/games/action/show/id/" + row.id + "/nocookies/1.html" || old.status !== row.status || !(age2 >= 0 && age2 < 6 * 36e5)) return near;
+      row.start = old.start;
+      row.raw.time_source = old.raw.time_source;
+      delete row.raw.time_note;
+    }
+    row.venue ||= old.venue;
+    for (const k of ["referees", "ticket_url", "city", "match_number", "spectators", "detail_url", "detail_checked_at"]) {
+      if (old.raw[k] != null) row.raw[k] ??= old.raw[k];
+    }
+    if (row.status === "live" || row.status !== old.status) return near;
+    const age = now2 - Date.parse(old.raw.detail_checked_at);
+    if (row.status === "finished") {
+      if (old.home_score !== row.home_score || old.away_score !== row.away_score) return near;
+      const pairs = Array.from({ length: row.home_score + row.away_score }, (_, j) => [old["home_set" + (j + 1)], old["away_set" + (j + 1)]]);
+      if (pairs.every((pair2) => pair2.every(Number.isInteger))) applyFinal(row, pairs, [row.home_score, row.away_score]);
+      if (row.venue && row.raw.referees && row.home_set1 != null) return false;
+    }
+    const ttl = (row.status === "finished" || Date.parse(row.start) > now2 + 864e5 ? 24 : 6) * 36e5;
+    return near && !(age >= 0 && age < ttl);
+  }).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 30);
+  for (let i = 0; i < list.length; i += 3) {
+    await Promise.all(list.slice(i, i + 3).map(async (row) => {
+      try {
+        row.raw.detail_checked_at = new Date(now2).toISOString();
+        if (country === "Italy") {
+          if (row.url !== "https://www.legavolleyfemminile.it/match-center/" + row.id + "/") return;
+          const html2 = await get(row.url);
+          const $2 = load2(html2);
+          const board = $2(".tabellone-alto-match-center").first();
+          if (text(board.find(".casa .nome-squadra")) !== row.home || text(board.find(".fuori .nome-squadra")) !== row.away) return;
+          const officials = text(board.find(".riga-arbitri")).split("|").map((v) => v.trim().match(/^ARBITRO [12]:\s*(.+)$/i)?.[1]?.trim()).filter((v) => v && clean2(v));
+          if (officials.length) row.raw.referees = officials.join(" | ");
+          const tickets = board.find("a.link-bigl-mc").attr("href");
+          if (tickets?.startsWith("https://")) row.raw.ticket_url = tickets;
+          const score3 = board.find(".info-sq .punto-b");
+          const wins = score3.children("span").toArray().map((el) => num(text($2(el))));
+          if (wins.length !== 2 || !wins.includes(3)) return;
+          const pairs = Array.from(
+            text(score3.clone().children("span").remove().end()).matchAll(/(\d+)\s*[-–:]\s*(\d+)/g),
+            (m) => [Number(m[1]), Number(m[2])]
+          );
+          applyFinal(row, pairs, wins);
+          return;
+        }
+        const cup2 = row.url.startsWith(host + "/ppcup/gid/" + row.id + "/");
+        if (!cup2 && !row.url.startsWith(host + "/games/action/show/id/" + row.id + ".") && !row.url.startsWith(host + "/games/action/show/id/" + row.id + "/")) return;
+        const url = cup2 ? row.url : host + "/games/action/show/id/" + row.id + "/nocookies/1.html";
+        const html = await get(url);
+        const main2 = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0];
+        if (!main2) return;
+        const $ = load2(main2);
+        if (!$(cup2 ? '[data-game-source="e"][data-game-id="' + row.id + '"]' : 'h2.subtitle[data-game-id="' + row.id + '"]').length) return;
+        if (!cup2 && row.start.length === 10) {
+          const heading = $('h2.subtitle[data-game-source="g"][data-game-id="' + row.id + '"]');
+          const teams = heading.contents().filter((_, node) => node.type === "text").toArray().map((node) => text($(node))).filter(Boolean);
+          const cell = $(".game-result-date > .game-date");
+          const when = text(cell);
+          if (heading.length === 1 && teams.length === 2 && teams[0] === row.home && teams[1] === row.away && cell.length === 1 && !cell.find("[title],.tooltip-icon").length && /^\d\d\.\d\d\.\d{4}, (?!00:00)(?:[01]\d|2[0-3]):[0-5]\d$/.test(when)) {
+            const exact = polishMatch(when, row.id, row.league);
+            if (exact.start.startsWith(row.start + "T")) {
+              row.start = exact.start;
+              row.raw.time_source = url;
+              delete row.raw.time_note;
+            }
+          }
+        }
+        const fields2 = /* @__PURE__ */ new Map();
+        $(cup2 ? ".specs .row > .text-right" : "tr > th").each((_, el) => {
+          const label2 = text($(el)).toLowerCase();
+          const value = clean2(text($(el).next()));
+          if (label2.endsWith(":") && value) fields2.set(label2, value);
+        });
+        row.venue = fields2.get(cup2 ? "hala:" : "nazwa:") || row.venue;
+        const refs = ["sędzia pierwszy:", "sędzia drugi:"].map((key3) => fields2.get(key3)).filter(Boolean);
+        if (refs.length) row.raw.referees = refs.join(" | ");
+        if (!cup2 && fields2.has("miasto:")) row.raw.city = fields2.get("miasto:");
+        if (fields2.has("numer meczu:")) row.raw.match_number = fields2.get("numer meczu:");
+        if (fields2.has("liczba widzów:")) row.raw.spectators = num(fields2.get("liczba widzów:"));
+        row.raw.detail_url = url;
+        for (const table of $("table").toArray()) {
+          const tr = $(table).find("tr");
+          if (text(tr.eq(0)).replace(/\s/g, "") !== "SetCzasPunktyWynik") continue;
+          const pairs = [];
+          for (const el of tr.slice(1).toArray()) {
+            const cells = $(el).children();
+            if (num(text(cells.first())) !== pairs.length + 1) break;
+            const pair2 = text(cells.eq(2)).match(/^(\d+)\s*:\s*(\d+)$/);
+            if (!pair2) break;
+            pairs.push([Number(pair2[1]), Number(pair2[2])]);
+          }
+          applyFinal(row, pairs, [row.home_score, row.away_score]);
+        }
+      } catch {
+        row.raw.detail_unavailable = true;
+      }
+    }));
+  }
+}
+function applyFinal(row, pairs, wins) {
+  if (!wins.includes(3) || pairs.length < 3 || pairs.length > 5) return;
+  if (!pairs.every(([a, b], i) => Math.max(a, b) >= (i === 4 ? 15 : 25) && Math.abs(a - b) >= 2)) return;
+  const home = pairs.filter(([a, b]) => a > b).length;
+  if (wins[0] !== home || wins[1] !== pairs.length - home) return;
+  if (row.status === "finished" && (row.home_score !== wins[0] || row.away_score !== wins[1])) return;
+  if (pairs.some((pair2, i) => sides2.some((side, j) => {
+    const value = row[side + "_set" + (i + 1)];
+    return value != null && value !== pair2[j];
+  }))) return;
+  row.home_score = wins[0];
+  row.away_score = wins[1];
+  row.status = "finished";
+  pairs.forEach(([a, b], index) => {
+    row["home_set" + (index + 1)] = a;
+    row["away_set" + (index + 1)] = b;
+  });
+}
+var women = async (get, first, last, previous = []) => {
+  const page = load2(await get(womenURL));
+  const href = attr(page('ul[aria-labelledby="filtroSerie"] a.active'), "href");
+  const season2 = /[?&]stagione=(\d{4})\b/.exec(href);
+  check(season2, "LVF season missing");
+  const year = Number(season2[1]);
+  const rows = /* @__PURE__ */ new Map();
+  function parse($, results) {
+    const tables = $("table.risultati");
+    check(tables.length || $("#filtroGiornata").length, "LVF calendar or results missing");
+    tables.each((_, el) => {
+      const card = $(el);
+      const cells = card.find("thead > tr > th");
+      check(cells.length === 7, "LVF columns changed");
+      const [d, m, y] = text(cells.eq(1)).split("/").map(Number);
+      const day3 = dayISO(d, m, y);
+      const url = new URL(attr(cells.eq(6).find('a[href*="/match-center/"]'), "href"), womenURL).href;
+      const id2 = /\/match-center\/(\d+)\/?$/.exec(url)?.[1];
+      check(id2, "LVF match ID missing");
+      const row = match(id2, day3, text(cells.eq(2)), year, "Italy", "F");
+      if (!inRange(row, first, last)) return;
+      row.url = url;
+      row.raw.match_number = clean2(text(cells.eq(0)));
+      row.raw.broadcasts = italianTV(cells.eq(5));
+      italianTeams(row, card.find("tbody > tr > td"), womenURL);
+      if (results) {
+        row.league = text($("#filtroCompetizione"));
+        row.round = text($("#filtroGiornata")).replace(/ - [^-]+$/, "");
+        const scores2 = card.find("tbody > tr > th");
+        check(scores2.length === 2, "LVF results columns changed");
+        const home = num(text(scores2.eq(0))), away = num(text(scores2.eq(1)));
+        if (home !== null && away !== null) {
+          row.home_score = home;
+          row.away_score = away;
+        }
+        row.status = [row.home_score, row.away_score].includes(3) ? "finished" : "unknown";
+        row.venue = clean2(text(cells.eq(3)));
+        row.raw.note = clean2(text(cells.eq(4)));
+      } else {
+        const competition = cells.eq(3);
+        check(competition.children("br").length === 1, "LVF competition missing");
+        row.league = text(competition.contents().first());
+        row.round = text(competition).slice(row.league.length).trim();
+        row.venue = clean2(text(cells.eq(4)));
+      }
+      check(row.league && row.round, "LVF competition or round missing");
+      rows.set(id2, row);
+    });
+  }
+  parse(page, false);
+  if (first <= bangkok2(Date.now())) {
+    for (const url of [resultsURL, resultsURL + "?serie=2&stagione=" + year]) {
+      parse(load2(await get(url)), true);
+    }
+  }
+  const matches2 = Array.from(rows.values());
+  await details(get, matches2, "Italy", previous);
+  return matches2;
+};
+var months = "gen feb mar apr mag giu lug ago set ott nov dic".split(" ");
+function italianDates(label2, year) {
+  const dates = Array.from(label2.toLowerCase().matchAll(/(\d{1,2})\s+([a-z]{3})\b/g), (m) => {
+    const month = months.indexOf(m[2]) + 1;
+    return dayISO(Number(m[1]), month, month < 7 ? year + 1 : year);
+  });
+  check(dates.length, "SuperLega dates missing");
+  return dates.sort();
+}
+function menRow($, card, year, league3, period, url) {
+  const foot = card.find(".match-foot");
+  const stamp3 = text(foot.children("span").first());
+  const dates = italianDates(stamp3, year);
+  check(dates.length === 1, "Ambiguous SuperLega match date");
+  const id2 = attr(card, "data-match-id");
+  const row = match(id2, dates[0], stamp3.match(/\b\d{1,2}:\d\d\b/)?.[0] || stamp3, year, "Italy", "M");
+  const meta = card.find(".match-meta");
+  check(meta.length && meta.children("b").length, "SuperLega match information missing");
+  const info = /* @__PURE__ */ Object.create(null);
+  meta.children("i").each((_, element) => {
+    const [key3, ...parts] = text($(element)).split(":");
+    info[key3.trim().toLowerCase()] = clean2(parts.join(":").trim());
+  });
+  const { impianto, arbitri, note, ...extra2 } = info;
+  Object.assign(row, {
+    league: league3,
+    round: period,
+    venue: impianto || null,
+    url: "https://www.legavolley.it/dettaglio-partita/?gara=" + id2
+  });
+  const links = Object.fromEntries(card.find(".match-actions a[href]").toArray().map((a) => [text($(a)), attr($(a), "href")]));
+  Object.assign(row.raw, {
+    round_url: url,
+    phase: clean2(text(meta.children("b"))),
+    referees: arbitri || null,
+    note: note || null,
+    broadcasts: italianTV(foot),
+    links,
+    ...extra2
+  });
+  const teams = card.find("div.match-team");
+  italianTeams(row, teams, menURL);
+  sides2.forEach((side, i) => {
+    const team2 = teams.eq(i);
+    const sets = team2.children("span").slice(1);
+    check(sets.length === 5 && team2.children("strong").length === 1, "SuperLega score columns changed");
+    row[side + "_score"] = num(text(team2.children("strong")));
+    for (let n = 1; n <= 5; n++) row[side + "_set" + n] = num(text(sets.eq(n - 1)));
+  });
+  const state2 = [card.attr("class"), stamp3, note].join(" ").toLowerCase();
+  if (/rinviat|posticipat/.test(state2)) row.status = "postponed";
+  else if (state2.includes("annullat")) row.status = "cancelled";
+  else if ([row.home_score, row.away_score].includes(3)) row.status = "finished";
+  else if (state2.includes("live") || row.home_set1 !== null) row.status = "live";
+  if (!["finished", "live"].includes(row.status)) row.home_score = row.away_score = null;
+  return row;
+}
+var men = async (get, first, last) => {
+  const page = load2(await get(menURL));
+  const year = Number(attr(page('select[data-lvsa-param="stagione"] option[selected]'), "value"));
+  const league3 = text(page('select[data-lvsa-param="campionato"] option[selected]'));
+  const buttons = page("button[data-round]");
+  check(buttons.length && league3, "SuperLega competition or rounds missing");
+  const rows = [];
+  const earliest = new Date(Date.parse(first) - 864e5).toISOString().slice(0, 10);
+  for (const button of buttons.toArray()) {
+    const tab = page(button);
+    const dates = italianDates(text(tab.children("small")), year);
+    if (dates[dates.length - 1] < earliest || dates[0] > last) continue;
+    const source2 = attr(tab, "data-lvsa-url");
+    check(source2.startsWith(menURL + "?"), "Unexpected SuperLega calendar URL");
+    const $ = tab.attr("aria-current") === "true" ? page : load2(await get(source2));
+    const active = $('button[data-round][aria-current="true"]');
+    check(active.attr("data-round") === tab.attr("data-round"), "SuperLega round mismatch");
+    const period = text(tab.contents().first());
+    const cards = $("#calendar-list > article[data-match-id]");
+    check(period && cards.length, "SuperLega match list missing");
+    cards.each((_, card) => {
+      const row = menRow($, $(card), year, league3, period, source2);
+      if (inRange(row, first, last)) rows.push(row);
+    });
+  }
+  return rows;
+};
+function polishMatch(stamp3, id2, league3) {
+  const parts = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:, (\d{1,2}:\d\d))?$/.exec(stamp3);
+  check(parts, "Missing Polish calendar date");
+  const month = Number(parts[2]), year = Number(parts[3]);
+  const day3 = dayISO(Number(parts[1]), month, year);
+  const row = match(id2, day3, /^0?0:00$/.test(parts[4] || "") ? "" : parts[4] || "", month < 7 ? year - 1 : year, "Poland", "M");
+  row.league = league3;
+  return row;
+}
+function polishTV($, imgs, label2) {
+  return imgs.toArray().map((img) => ({
+    name: $(img).attr(label2) ?? null,
+    url: null,
+    logo: new URL(attr($(img), "src"), host).href
+  }));
+}
+function polishTiles($, source2) {
+  const tiles = /* @__PURE__ */ new Map();
+  $("div[data-game-id][data-game-source=" + source2 + "]").each((_, tile) => {
+    tiles.set(attr($(tile), "data-game-id"), $(tile).children("div").first());
+  });
+  return tiles;
+}
+var states = new Map(Object.entries({
+  planned: "scheduled",
+  live: "live",
+  complete: "finished",
+  postponed: "postponed",
+  cancelled: "cancelled"
+}));
+function polishScores($, row, cells, tile) {
+  check(cells.length === 2, "Polish score columns changed");
+  const values = /* @__PURE__ */ new Map();
+  if (tile) {
+    for (const status2 of (tile.attr("class") || "").split(/\s+/)) {
+      if (states.has(status2)) {
+        row.status = states.get(status2);
+        row.raw.status = status2;
+      }
+    }
+    tile.find("[data-synced-games-content]").each((_, el) => {
+      const value = num(text($(el)));
+      if (value !== null) values.set(attr($(el), "data-synced-games-content"), value);
+    });
+    const links = /* @__PURE__ */ new Map();
+    tile.find("a.btn[href]").each((_, link4) => {
+      const name = text($(link4)), href = attr($(link4), "href");
+      if (name && !href.startsWith("#")) {
+        const absolute = /^https?:/.test(href) ? href : new URL(href, host).href;
+        links.set(name, absolute.replace(/#$/, ""));
+      }
+    });
+    row.raw.links = Object.fromEntries(links);
+    if (!row.raw.broadcasts.length) row.raw.broadcasts = polishTV($, tile.find(".gamesbox-header img[src]"), "alt");
+  }
+  const home = values.get("setsTeamA") ?? num(text(cells.eq(0)));
+  const away = values.get("setsTeamB") ?? num(text(cells.eq(1)));
+  if ([home, away].includes(3)) row.status = "finished";
+  else if ((home || away) && row.status === "scheduled") row.status = "unknown";
+  if (!["scheduled", "cancelled", "postponed"].includes(row.status)) {
+    row.home_score = home;
+    row.away_score = away;
+  }
+  for (let i = 1; i <= 5; i++) {
+    const a = values.get("set" + i + "pointsTeamA"), b = values.get("set" + i + "pointsTeamB");
+    if (a === 0 && b === 0) continue;
+    row["home_set" + i] = a ?? null;
+    row["away_set" + i] = b ?? null;
+  }
+}
+function polishTeams(row, teams, logos) {
+  check(teams.length === 2 && logos.length === 2, "Missing Polish teams");
+  sides2.forEach((side, i) => {
+    row[side] = text(teams.eq(i));
+    row[side + "_logo"] = image(logos.eq(i), host);
+  });
+}
+var league = async (get, first, last, previous = []) => {
+  const $ = load2(await get(plusURL));
+  const tiles = polishTiles($, "g");
+  const cards = $("section[data-game-id]");
+  check(cards.length, "PlusLiga schedule missing");
+  const rows = [];
+  cards.each((_, el) => {
+    const card = $(el);
+    const box = card.find("div.game-date");
+    const row = polishMatch(text(box.children("span").first()), attr(card, "data-game-id"), "PlusLiga");
+    if (!inRange(row, first, last)) return;
+    polishTeams(row, card.find("div.game-team"), card.find("div.game-logo"));
+    const period = card.closest("section[data-term]");
+    row.round = attr(period, "data-term");
+    row.url = new URL(attr(card.find(".game-more > a"), "href"), host).href;
+    Object.assign(row.raw, {
+      phase: period.attr("data-phase") ?? null,
+      stage: text(box.find(".game-stage")),
+      phase_round: period.attr("data-round") ?? null,
+      team_ids: card.attr("data-team") ?? null,
+      broadcasts: polishTV($, card.find(".game-tv img[src]"), "title")
+    });
+    const note = box.find("span[title]").toArray().map((s) => $(s).attr("title")).join(" ");
+    if (note) row.raw.time_note = note;
+    polishScores($, row, card.find("span.game-score"), tiles.get(row.id));
+    rows.push(row);
+  });
+  await details(get, rows, "Poland", previous);
+  return rows.filter((row) => inRange(row, first, last));
+};
+var cup = async (get, first, last, previous = []) => {
+  const home = load2(await get(cupURL));
+  const path = attr(home('a:contains("Terminarz i wyniki")'), "href");
+  check(/^\/ppcup\/id\/\d+\/pagesId\/\d+\.html$/.test(path), "Unexpected Polish Cup schedule path");
+  const source2 = host + path.replace(/\.html$/, "/nocookies/1.html");
+  const $ = load2(await get(source2));
+  const tiles = polishTiles($, "e");
+  const games = $("table.pp_games_list tr:has(> td)");
+  check(games.length, "Polish Cup schedule missing");
+  const rows = [];
+  games.each((_, el) => {
+    const game = $(el);
+    const href = attr(game.find(".pp_games_buttons > span > a"), "href");
+    const id2 = /\/gid\/(\d+)\//.exec(href)?.[1];
+    check(id2, "Polish Cup match ID missing");
+    const row = polishMatch(text(game.children("td").first()), id2, "TAURON Puchar Polski Mężczyzn");
+    if (!inRange(row, first, last)) return;
+    row.url = new URL(href, host).href;
+    row.raw.match_number = text(game.children("td.pp_games_number"));
+    row.round = "Mecz nr " + row.raw.match_number;
+    row.raw.calendar_url = source2;
+    polishTeams(row, game.children("td.pp_games_team"), game.children("td.pp_games_logo"));
+    for (const side of sides2) {
+      const seed = /^(\d+)\s*dr\.\s*FZ$/i.exec(row[side]), winner = /^W(\d+)$/i.exec(row[side]);
+      if (seed) row.raw[side + "_note"] = "ทีมอันดับ " + seed[1] + " ตามเกณฑ์รอบปกติ (FZ)";
+      if (winner) row.raw[side + "_note"] = "ผู้ชนะการแข่งขันหมายเลข " + winner[1];
+    }
+    polishScores($, row, game.find("td.pp_games_results > div"), tiles.get(row.id));
+    rows.push(row);
+  });
+  await details(get, rows, "Poland", previous);
+  return rows;
+};
+var europe = { it_m: men, it_w: women, pl_m: league, pl_cup: cup };
+
+// worker/national.ts
+import { load as load3 } from "./slim.mjs";
+var endpoint = "https://www.fivb.org/Vis2009/XmlRequest.asmx?Request=";
+var matchFields = [
+  "No NoTournament NoInTournament NoPool NoPoolRound DateLocal TimeLocal DateTimeLocal DateTimeUtc",
+  "BeginDateTimeUtc EndDateTimeUtc City CountryCode CountryName Hall Format ScheduleInfo",
+  "Status StatusText MatchPointsA MatchPointsB MatchResultText SetsResultsText NbSets ResultType ResultTypeText",
+  "NoTeamA TeamACode TeamAName TeamAText TeamACalculatedCode TeamACalculatedName TeamAShirtColor TeamALiberoUniformColor",
+  "NoTeamB TeamBCode TeamBName TeamBText TeamBCalculatedCode TeamBCalculatedName TeamBShirtColor TeamBLiberoUniformColor",
+  ...Array.from({ length: 7 }, (_, index) => ["PointsTeamASet", "PointsTeamBSet", "DurationSet"].map((field) => field + (index + 1)).join(" ")),
+  "NoReferee1 NoReferee2 NoRefereeChallenge NoRefereeDelegate Referee1Name Referee2Name Referee1FederationCode Referee2FederationCode",
+  "DurationTotal FullDuration NbSpectators NoDocumentP2 NoDocumentScoresheet WinnerRank LoserRank",
+  "IsFreeEntrance BuyTicketsUrl HasLiveData LiveScoreFromScoresheet LiveStreamUri DeletedDT Version"
+].join(" ");
+var tournamentFields = "No Code Name ShortName Gender Type TeamType Season Status OrganizerType OrganizerCode CountryCode City StartDate EndDate WebSite";
+function dateShift(date, offset) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Error("Invalid VIS calendar day");
+  return new Date(Date.parse(date) + offset * 864e5).toISOString().slice(0, 10);
+}
+function matchUrl(number2) {
+  const fields2 = "No DateTimeLocal DateTimeUtc TeamACalculatedName TeamBCalculatedName StatusText MatchResultText SetsResultsText City Hall";
+  return endpoint + encodeURIComponent('<Request Type="GetVolleyMatch" No="' + number2 + '" Fields="' + fields2 + '"/>');
+}
+function scheduledTime(m) {
+  if (!m.DateTimeUtc && m.BeginDateTimeUtc && /Z$/i.test(m.BeginDateTimeUtc) && Number.isFinite(Date.parse(m.BeginDateTimeUtc))) return new Date(m.BeginDateTimeUtc).toISOString();
+  if (!m.DateTimeUtc) return m.DateLocal || m.DateTimeLocal?.slice(0, 10) || null;
+  const utc = Date.parse(m.DateTimeUtc);
+  if (!Number.isFinite(utc)) throw Error("Invalid VIS match timestamp");
+  if (!m.DateTimeLocal) return new Date(utc).toISOString();
+  const delta = (Date.parse(m.DateTimeLocal + "Z") - utc) / 6e4;
+  if (!Number.isInteger(delta) || Math.abs(delta) > 840) return new Date(utc).toISOString();
+  const minutes = Math.abs(delta);
+  const pad3 = (n) => String(n).padStart(2, "0");
+  return m.DateTimeLocal + (delta < 0 ? "-" : "+") + pad3(Math.floor(minutes / 60)) + ":" + pad3(minutes % 60);
+}
+function isNational(t) {
+  return ["1", "3"].includes(t.TeamType) && !["7", "8", "9", "14", "18"].includes(t.Type);
+}
+function isThailand(m) {
+  return ["A", "B"].some((side) => {
+    const key3 = "Team" + side;
+    return ["", "Calculated"].some((prefix2) => /^THA$/i.test((m[key3 + prefix2 + "Code"] || "").trim()) || /^Thailand(?:$|\s+U[- ]?\d+\b)/i.test((m[key3 + prefix2 + "Name"] || "").trim()));
+  });
+}
+function coveredElsewhere(t) {
+  return /^(?:[MW]JPN|[MW]ITA|MCOPIT|MPOL|[MW]KOR)\d{2,4}$/i.test(t.Code) || t.Gender === "0" && /\b(?:PlusLiga|Puchar Polski)\b/i.test(t.Name);
+}
+function state(status2, eventStatus) {
+  if (eventStatus === "5") return "cancelled";
+  if (status2 >= 24 && status2 <= 27) return "finished";
+  if (status2 >= 5 && status2 <= 23) return "live";
+  if (status2 >= 1 && status2 <= 4) return "scheduled";
+  return "unknown";
+}
+function points(value) {
+  if (value == null || value === "") return null;
+  if (!/^\d+$/.test(value)) throw Error("Invalid VIS score");
+  return Number(value);
+}
+function toRow(m, t, pool, start) {
+  const international = isNational(t);
+  const status2 = state(Number(m.Status), t.Status);
+  const raw = {
+    ...m,
+    Tournament: t,
+    Pool: pool,
+    national_team: international,
+    thai_national: international && isThailand(m),
+    referees: [m.Referee1Name, m.Referee2Name].filter(Boolean).join(", ") || null,
+    ticket_url: m.BuyTicketsUrl || null,
+    broadcasts: m.LiveStreamUri ? [{ name: "Live", url: m.LiveStreamUri, logo: null }] : []
+  };
+  if (!m.DateTimeUtc && start.length > 10) raw.time_source = "BeginDateTimeUtc";
+  if (start.length === 10) raw.time_note = "Time or UTC offset not published (venue local date)";
+  const row = {
+    id: m.No,
+    url: matchUrl(m.No),
+    start,
+    country: m.CountryName || t.CountryCode || "International",
+    league: t.Name,
+    season: t.Season || null,
+    gender: t.Gender === "1" ? "F" : "M",
+    round: [pool.RoundName || pool.RoundCode, pool.Name || pool.Code].filter(Boolean).join(" · ") || null,
+    venue: m.Hall || null,
+    home_logo: null,
+    away_logo: null,
+    status: status2,
+    raw
+  };
+  for (const [side, code] of [["home", "A"], ["away", "B"]]) {
+    const key3 = "Team" + code;
+    row[side] = m[key3 + "Name"] || m[key3 + "CalculatedName"] || m[key3 + "CalculatedCode"] || m[key3 + "Code"] || m[key3 + "Text"] || "TBD";
+    const played2 = status2 === "finished" || status2 === "live";
+    row[side + "_score"] = played2 ? points(m["MatchPoints" + code]) : null;
+    for (let n = 1; n <= 5; n++) {
+      row[side + "_set" + n] = played2 ? points(m["Points" + key3 + "Set" + n]) : null;
+    }
+  }
+  if (status2 === "finished" && /^\(\d+-\d+(?:,\s*\d+-\d+){2,4}\)$/.test(m.SetsResultsText || "")) {
+    const sets = m.SetsResultsText.slice(1, -1).split(",").map((set) => set.split("-").map(Number));
+    const wins = (m.MatchResultText || "").match(/^([0-3])-([0-3])$/);
+    const home = sets.filter(([a, b]) => a > b).length;
+    const away = sets.length - home;
+    const fits = (key3, n) => row[key3] == null || row[key3] === n;
+    if (wins && Math.max(home, away) === 3 && home === Number(wins[1]) && away === Number(wins[2]) && fits("home_score", home) && fits("away_score", away) && sets.every(([a, b], i) => a !== b && fits("home_set" + (i + 1), a) && fits("away_set" + (i + 1), b))) {
+      row.home_score ??= home;
+      row.away_score ??= away;
+      sets.forEach(([a, b], i) => {
+        row["home_set" + (i + 1)] ??= a;
+        row["away_set" + (i + 1)] ??= b;
+      });
+    }
+  }
+  return row;
+}
+var fivb = async (get, first, last) => {
+  const filter = '<Filter FirstDate="' + dateShift(first, -1) + '" LastDate="' + dateShift(last, 1) + '"/>';
+  const request = '<Request Type="GetVolleyMatchList" Fields="' + matchFields + '">' + filter + '<Relation Name="Tournament" Fields="' + tournamentFields + '"/><Relation Name="Pool" Fields="No Code Name Location RoundCode RoundName"/></Request>';
+  const xml = await get(endpoint + encodeURIComponent(request));
+  const $ = load3(xml, { xml: true });
+  const list = $("VolleyballMatches");
+  const records = list.children("VolleyballMatch");
+  if (list.length !== 1 || Number(list.attr("NbItems")) !== records.length) {
+    throw Error("Invalid or incomplete VIS match list");
+  }
+  const rows = [];
+  for (const el of records.toArray()) {
+    const m = el.attribs;
+    const t = $(el).children("Tournament").attr();
+    if (!t?.Name || !/^\d+$/.test(m.No) || !m.Status) throw Error("Missing VIS match or competition metadata");
+    if (m.DeletedDT || t.Type === "6" || !["0", "1"].includes(t.Gender) || coveredElsewhere(t)) continue;
+    const stamp3 = scheduledTime(m);
+    if (!stamp3) continue;
+    const date = stamp3.length === 10 ? stamp3 : new Date(Date.parse(stamp3) + 7 * 36e5).toISOString().slice(0, 10);
+    if (date < first || date > last) continue;
+    rows.push(toRow(m, t, $(el).children("Pool").attr() || {}, stamp3));
+  }
+  return rows;
+};
+var national = { fivb };
+
+// worker/seasonLabels.ts
+var positive = (n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+var key = (m) => m.raw.competitionId + "/" + m.raw.seasonNum;
+var valid = (s) => typeof s === "string" && s.trim().length <= 60 && /^(?:19|20)\d\d(?:[ /–-]+(?:\d\d|(?:19|20)\d\d))?$/.test(s.trim());
+async function completeSeasonLabels(rows, old, get, budget) {
+  const active = rows.filter((m) => !m.season && m.raw.sportId === 8 && positive(m.raw.competitionId) && positive(m.raw.seasonNum) && !m.raw.competition?.hasStandings && !m.raw.hasStandings);
+  if (!active.length) return;
+  const cache = /* @__PURE__ */ new Map(), stamp3 = Date.now();
+  for (const prior of old) {
+    const proof = prior.raw?.season_evidence;
+    if (prior.stale || !proof || proof.scope !== key(prior) || !valid(prior.season) || !prior.season_source?.startsWith("https://webws.365scores.com/web/competitions/?competitions=") || !Number.isFinite(proof.at) || proof.at > stamp3 || stamp3 - proof.at >= 864e5) continue;
+    cache.set(proof.scope, { proof, season: prior.season, url: prior.season_source });
+  }
+  const ids = [...new Set(active.filter((m) => !cache.has(key(m))).map((m) => m.raw.competitionId))].sort((a, b) => a - b);
+  for (let i = 0; i < ids.length && budget > 0; i += 24, budget--) {
+    const pack = ids.slice(i, i + 24);
+    const url = "https://webws.365scores.com/web/competitions/?competitions=" + pack.join(",") + "&withSeasons=true&langId=1&timezoneName=Asia%2FBangkok";
+    try {
+      const doc = JSON.parse(await get(url));
+      if (!Array.isArray(doc.competitions)) continue;
+      for (const id2 of pack) {
+        const matched = doc.competitions.filter((c2) => c2?.id === id2);
+        const c = matched[0];
+        if (matched.length !== 1 || c?.sportId !== 8 || !positive(c.currentSeasonNum) || !Array.isArray(c.seasons)) continue;
+        const seasons = c.seasons.filter((s2) => s2?.num === c.currentSeasonNum);
+        const s = seasons[0], scope = id2 + "/" + c.currentSeasonNum;
+        if (seasons.length !== 1 || ![0, id2].includes(s.competitionId) || !valid(s.name)) continue;
+        cache.set(scope, { proof: { scope, at: stamp3 }, season: s.name.trim(), url });
+      }
+    } catch (e) {
+      if (/HTTP (?:401|403|429|503)|budget exhausted/.test(String(e))) break;
+    }
+  }
+  for (const row of active) {
+    const hit = cache.get(key(row));
+    if (!hit) continue;
+    row.season = hit.season;
+    row.season_source = hit.url;
+    row.raw.season_evidence = hit.proof;
+  }
+}
+
+// worker/teamGender.ts
+var id = (v) => Number.isSafeInteger(v) && v > 0;
+var sides3 = ["homeCompetitor", "awayCompetitor"];
+function completeTeamGender(rows) {
+  const eligible = (m) => !m.stale && m.raw.sportId === 8 && id(m.raw.competitionId) && id(m.raw.seasonNum) && sides3.every((k) => id(m.raw[k + ".id"])) && m.raw["homeCompetitor.id"] !== m.raw["awayCompetitor.id"];
+  const key3 = (m, k) => [m.raw.competitionId, m.raw.seasonNum, m.raw[k + ".id"]].join("/");
+  const index = /* @__PURE__ */ new Map();
+  for (const m of rows) {
+    if (!eligible(m)) continue;
+    for (const side of sides3) {
+      const value = m.raw[side + ".gender"];
+      if (value == null || value === 0) continue;
+      const identifier = key3(m, side), seen = index.get(identifier);
+      if (!seen) index.set(identifier, { gender: value, game: m.id });
+      else if (seen.gender !== value) seen.gender = 0;
+    }
+  }
+  for (const m of rows) {
+    if (m.gender || !eligible(m) || !sides3.every((k) => [void 0, null, 0].includes(m.raw[k + ".gender"]))) continue;
+    const a = index.get(key3(m, sides3[0])), b = index.get(key3(m, sides3[1]));
+    if (!a || !b || ![1, 2].includes(a.gender) || a.gender !== b.gender || a.game === m.id || b.game === m.id) continue;
+    m.gender = a.gender === 1 ? "M" : "F";
+    m.raw.gender_evidence = {
+      source: "365Scores",
+      competitionId: m.raw.competitionId,
+      seasonNum: m.raw.seasonNum,
+      homeGame: a.game,
+      awayGame: b.game
+    };
+  }
+}
 
 // worker/stats.ts
 var norm = (s) => String(s || "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
@@ -281,11 +1019,11 @@ function team(m, side) {
 }
 var rankKey = (m, side) => [m.gender, m.league, norm(m[side]), m.raw?.competitionId || ""].join("|");
 var finished = (m) => m.status === "finished" && ["M", "F"].includes(m.gender) && [m.home_score, m.away_score].every((x) => Number.isInteger(x) && x >= 0 && x <= 3) && m.home_score !== m.away_score && Math.max(m.home_score, m.away_score) >= 2 && ![m.home, m.away].some((t) => !norm(t) || /^(?:TBD|TBA|Winner|Loser)\b/i.test(norm(t))) && team(m, "home") !== team(m, "away");
-var sides = ["home", "away"];
+var sides4 = ["home", "away"];
 function compact(m) {
   const r = {};
   for (const k of ["key", "id", "start", "date", "time", "league", "country", "source", "home", "away", "gender", "home_score", "away_score", "url", "status", "stale"]) r[k] = m[k];
-  for (const side of sides) for (let i = 1; i <= 5; i++) if (m[side + "_set" + i] != null) r[side + "_set" + i] = m[side + "_set" + i];
+  for (const side of sides4) for (let i = 1; i <= 5; i++) if (m[side + "_set" + i] != null) r[side + "_set" + i] = m[side + "_set" + i];
   if (m.source === "world") r.raw = Object.fromEntries(["homeCompetitor.id", "awayCompetitor.id", "competitionId"].map((k) => [k, m.raw?.[k]]));
   if (m.source === "fivb" && m.raw?.national_team) r.raw = {
     national_team: true,
@@ -308,16 +1046,16 @@ function completeSets(m) {
   const [lastA, lastB] = sets[sets.length - 1];
   return homeWins === m.home_score && lastA > lastB === m.home_score > m.away_score ? sets : [];
 }
-function indexRows(matches, ranks) {
+function indexRows(matches2, ranks) {
   const records = /* @__PURE__ */ new Map(), teams = /* @__PURE__ */ new Map(), table = /* @__PURE__ */ new Map();
-  for (const m of matches) if (finished(m)) {
+  for (const m of matches2) if (finished(m)) {
     const existing = records.get(m.key);
     if (!existing || existing.stale && !m.stale || !!existing.stale === !!m.stale && (completeSets(m).length || !completeSets(existing).length)) {
       records.set(m.key, m);
     }
   }
   for (const m of [...records.values()].sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")))) {
-    for (const side of sides) {
+    for (const side of sides4) {
       const k = team(m, side);
       if (!teams.has(k)) teams.set(k, []);
       teams.get(k).push(m);
@@ -397,11 +1135,11 @@ function analysis(m, idx, limit = 20) {
     return { name: m[side], rank: idx.rank(m, side), list, summary: summary(list, m.date) };
   };
   const foe = team(m, "away");
-  const h2h = idx.prior(m, "home").filter((r) => sides.some((side) => team(r, side) === foe)).slice(0, 20).map((r) => score(m, "home", r));
+  const h2h = idx.prior(m, "home").filter((r) => sides4.some((side) => team(r, side) === foe)).slice(0, 20).map((r) => score(m, "home", r));
   return { home: one("home"), away: one("away"), h2h, at: m.date };
 }
 var originalColumns = [
-  ...sides.flatMap((side) => ["current_rank", "rank_group", "rank_source", "form_5", "played_10", "win_pct_10", "sets_for_10", "sets_against_10", "points_per_set_10", "sets_with_points_10", "rest_days"].map((k) => side + "_" + k)),
+  ...sides4.flatMap((side) => ["current_rank", "rank_group", "rank_source", "form_5", "played_10", "win_pct_10", "sets_for_10", "sets_against_10", "points_per_set_10", "sets_with_points_10", "rest_days"].map((k) => side + "_" + k)),
   "h2h_count",
   "h2h_home_wins",
   "h2h_away_wins",
@@ -416,14 +1154,14 @@ var statColumns = [.../* @__PURE__ */ new Set([
   ...metadata,
   "metadata_sources",
   ...lastMeeting,
-  ...sides.flatMap((side) => windows.flatMap((n) => metrics.map((k) => side + "_" + k + "_" + n)))
+  ...sides4.flatMap((side) => windows.flatMap((n) => metrics.map((k) => side + "_" + k + "_" + n)))
 ])];
 function label(v) {
   if (typeof v !== "string") return null;
   const s = v.trim().replace(/\s+/g, " ");
   return s && !/^(?:[-–—]+|0|TBD|TBC|TBA|N\/A|null|unknown|pending)$/i.test(s) ? s : null;
 }
-function link(v) {
+function link2(v) {
   if (typeof v !== "string" || !/^https?:\/\//i.test(v.trim())) return null;
   try {
     const url = new URL(v.trim());
@@ -461,13 +1199,13 @@ function officialsAndTV(m) {
     names2.set(norm(text3), text3);
     paths.add("raw." + path);
   };
-  assign("broadcast_url", link(raw.LiveStreamUri), "LiveStreamUri");
-  assign("broadcast_url", link(raw.watch_url), "watch_url");
+  assign("broadcast_url", link2(raw.LiveStreamUri), "LiveStreamUri");
+  assign("broadcast_url", link2(raw.watch_url), "watch_url");
   if (typeof raw.gtv === "string") for (const v of raw.gtv.split(",")) name(v, "gtv");
   if (Array.isArray(raw.broadcasts)) for (const [i, b] of raw.broadcasts.entries()) {
     const path = "broadcasts[" + i + "]";
     name(typeof b === "string" ? b : b?.name, path + (typeof b === "string" ? "" : ".name"));
-    if (!m.broadcast_url) assign("broadcast_url", link(b?.url), path + ".url");
+    if (!m.broadcast_url) assign("broadcast_url", link2(b?.url), path + ".url");
   }
   if (names2.size) {
     m.broadcast = [...names2.values()].join(" / ");
@@ -480,7 +1218,7 @@ function enrich(row, idx) {
   officialsAndTV(m);
   for (const side of ["home", "away"]) {
     const { rank, list, summary: all } = stats[side];
-    const set = (key2, v) => m[side + "_" + key2] = v;
+    const set = (key3, v) => m[side + "_" + key3] = v;
     set("current_rank", rank?.rank ?? null);
     set("rank_group", rank?.group ?? null);
     set("rank_source", rank?.source ?? null);
@@ -518,7 +1256,7 @@ function core(m) {
     for (let n = 1; n <= Math.min(5, m.home_score + m.away_score); n++) keys.push("home_set" + n, "away_set" + n);
   return keys;
 }
-var optionalKeys = [...metadata, "home_logo", "away_logo", ...sides.flatMap((side) => [
+var optionalKeys = [...metadata, "home_logo", "away_logo", ...sides4.flatMap((side) => [
   side + "_rank_source",
   side + "_rest_days",
   ...windows.map((n) => side + "_points_per_set_" + n)
@@ -531,7 +1269,7 @@ function optional(m) {
   if (m.broadcast || declared("gtv") || Array.isArray(raw.broadcasts) && (!raw.broadcasts.length && !declared("LiveStreamUri") || raw.broadcasts.some((b) => typeof b === "string" || b && Object.hasOwn(b, "name") && norm(b.name) !== "live"))) keys.push("broadcast");
   if (m.broadcast_url || declared("watch_url") || declared("LiveStreamUri") || Array.isArray(raw.broadcasts) && raw.broadcasts.some((b) => b?.url)) keys.push("broadcast_url");
   if (m.home_logo || m.away_logo) keys.push("home_logo", "away_logo");
-  for (const side of sides) {
+  for (const side of sides4) {
     if (m[side + "_current_rank"] != null) keys.push(side + "_rank_source");
     if (m[side + "_played_20"] > 0) keys.push(side + "_rest_days");
     for (const n of windows) if (m[side + "_played_" + n] > 0) keys.push(side + "_points_per_set_" + n);
@@ -559,10 +1297,10 @@ var restricted = /* @__PURE__ */ new Set([
   "away_score",
   "home_rank_group",
   "away_rank_group",
-  ...sides.flatMap((side) => [1, 2, 3, 4, 5].map((n) => side + "_set" + n))
+  ...sides4.flatMap((side) => [1, 2, 3, 4, 5].map((n) => side + "_set" + n))
 ]);
 var prerequisites = /* @__PURE__ */ new Map([["h2h_home_wins", "h2h_count"], ["h2h_away_wins", "h2h_count"]]);
-for (const side of sides) for (const n of windows) for (const k of metrics) {
+for (const side of sides4) for (const n of windows) for (const k of metrics) {
   if (k !== "played" && k !== "sets_with_points") prerequisites.set(side + "_" + k + "_" + n, side + "_played_" + n);
 }
 function overview(data) {
@@ -632,8 +1370,8 @@ function overview(data) {
 }
 
 // worker/backgroundWorld.ts
-var positive = (n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
-var text = (v, max = 128) => {
+var positive2 = (n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+var text2 = (v, max = 128) => {
   if (typeof v !== "string" || v.length > max) return "";
   const s = v.trim().replace(/\s+/g, " ");
   return /^(?:-|–|—|tba|tbd|unknown|null|n\/a)$/i.test(s) ? "" : s;
@@ -677,29 +1415,57 @@ function validatedSets(game, m) {
 function names(value) {
   const unique = /* @__PURE__ */ new Set();
   for (const item of (Array.isArray(value) ? value : [value]).slice(0, 12)) {
-    const name = text(item?.name ?? item, 80);
+    const name = text2(item?.name ?? item, 80);
     if (name) unique.add(name);
   }
   return [...unique].slice(0, 6);
 }
+function detailGender(game, m) {
+  if (m.gender || m.stale || m.raw.gender_evidence || m.raw.sportId !== 8 || !positive2(game.seasonNum) || game.seasonNum !== m.raw.seasonNum) return;
+  const h = game.homeCompetitor, a = game.awayCompetitor, code = h.gender;
+  if (h.sportId !== 8 || a.sportId !== 8 || code !== 1 && code !== 2 || a.gender !== code) return;
+  for (const value of [m.raw["homeCompetitor.gender"], m.raw["awayCompetitor.gender"]]) {
+    if (value != null && value !== 0 && value !== code) return;
+  }
+  return {
+    gender: code === 1 ? "M" : "F",
+    evidence: {
+      source: "365Scores",
+      basis: "game_detail",
+      competitionId: game.competitionId,
+      seasonNum: game.seasonNum,
+      homeId: h.id,
+      awayId: a.id,
+      genderCode: code,
+      homeGame: String(game.id),
+      awayGame: String(game.id)
+    }
+  };
+}
 function metadata2(game, doc, m) {
   const fields2 = {}, raw = {};
-  const competition = array(doc.competitions).find((c) => c?.id === game.competitionId && c.sportId === 8);
-  const season2 = positive(game.seasonNum) ? array(competition?.seasons).find((s) => s?.num === game.seasonNum) : null;
-  const stage = positive(game.stageNum) ? array(season2?.stages).find((s) => s?.num === game.stageNum) : null;
-  const seasonName = text(game.seasonName, 64) || text(season2?.name, 64);
-  const roundName = text(game.roundName, 40);
+  const gender = detailGender(game, m);
+  if (gender) {
+    fields2.gender = gender.gender;
+    raw.gender_evidence = gender.evidence;
+  }
+  const competitions2 = array(doc.competitions).filter((c) => c?.id === game.competitionId && c.sportId === 8);
+  const seasons = competitions2.length === 1 && positive2(game.seasonNum) ? array(competitions2[0]?.seasons).filter((s) => s?.num === game.seasonNum && (s.competitionId == null || s.competitionId === game.competitionId)) : [];
+  const season2 = seasons.length === 1 ? seasons[0] : null;
+  const stage = positive2(game.stageNum) ? array(season2?.stages).find((s) => s?.num === game.stageNum) : null;
+  const seasonName = [text2(game.seasonName, 64), text2(season2?.name, 64)].find((name) => name && !/^default$/i.test(name));
+  const roundName = text2(game.roundName, 40);
   const round = [
-    text(game.stageName, 80) || text(stage?.name, 80),
-    text(game.groupName, 64),
-    positive(game.roundNum) ? [roundName, game.roundNum].filter(Boolean).join(" ") : /^round$/i.test(roundName) ? "" : roundName
+    text2(game.stageName, 80) || text2(stage?.name, 80),
+    text2(game.groupName, 64),
+    positive2(game.roundNum) ? [roundName, game.roundNum].filter(Boolean).join(" ") : /^round$/i.test(roundName) ? "" : roundName
   ].filter(Boolean).join(" · ");
-  const venue = text(game.venue?.name, 180);
+  const venue = text2(game.venue?.name, 180);
   if (seasonName && !m.season) fields2.season = seasonName;
   if (round && !m.round) fields2.round = round;
   if (venue && !m.venue) fields2.venue = venue;
   const { capacity, attendance } = game.venue || {};
-  if (positive(capacity) && capacity <= 1e6) raw.venue_capacity = capacity;
+  if (positive2(capacity) && capacity <= 1e6) raw.venue_capacity = capacity;
   if (m.status === "finished" && Number.isSafeInteger(attendance) && attendance >= 0 && attendance <= 1e6) {
     raw.attendance = attendance;
   }
@@ -707,14 +1473,14 @@ function metadata2(game, doc, m) {
   if (officials.length) raw.referees = officials.join(", ");
   const channels = names(game.tvNetworks ?? game.broadcasts);
   if (channels.length) raw.broadcasts = channels.map((name) => ({ name, url: null, logo: null }));
-  for (const key2 of ["hasLineups", "hasStats", "hasPointByPoint"]) {
-    if (typeof game[key2] === "boolean" && m.raw[key2] == null) raw[key2] = game[key2];
+  for (const key3 of ["hasLineups", "hasStats", "hasPointByPoint"]) {
+    if (typeof game[key3] === "boolean" && m.raw[key3] == null) raw[key3] = game[key3];
   }
   const members = array(game.members);
   if (members.length && members.length <= 100) {
     for (const side of ["home", "away"]) {
       const team2 = game[side + "Competitor"].id;
-      const players = new Set(members.filter((p) => p?.competitorId === team2 && positive(p.athleteId)).map((p) => p.athleteId));
+      const players = new Set(members.filter((p) => p?.competitorId === team2 && positive2(p.athleteId)).map((p) => p.athleteId));
       if (players.size) raw[side + "_roster_count"] = players.size;
     }
   }
@@ -726,9 +1492,9 @@ function metadata2(game, doc, m) {
   return detail2;
 }
 async function fetchWorldDetail(get, m) {
-  if (m?.source !== "world" || !["scheduled", "finished"].includes(m.status) || !["string", "number"].includes(typeof m.id) || !/^[1-9]\d*$/.test(String(m.id)) || !positive(Number(m.id))) return null;
+  if (m?.source !== "world" || !["scheduled", "finished"].includes(m.status) || !["string", "number"].includes(typeof m.id) || !/^[1-9]\d*$/.test(String(m.id)) || !positive2(Number(m.id))) return null;
   const c = m.raw?.competitionId, home = m.raw?.["homeCompetitor.id"], away = m.raw?.["awayCompetitor.id"];
-  if (![c, home, away].every(positive) || home === away || m.raw.sportId != null && m.raw.sportId !== 8) return null;
+  if (![c, home, away].every(positive2) || home === away || m.raw.sportId != null && m.raw.sportId !== 8) return null;
   const when = instant(m.start);
   if (!Number.isFinite(when) || m.raw.startTime != null && instant(m.raw.startTime) !== when) return null;
   const bangkok3 = new Date(when + 7 * 36e5).toISOString();
@@ -743,950 +1509,6 @@ async function fetchWorldDetail(get, m) {
     if (game.statusGroup !== 4 || game.homeCompetitor.score !== h || game.awayCompetitor.score !== a || ![h, a].every((v) => Number.isInteger(v) && v >= 0 && v <= 3) || h === a || Math.max(h, a) < 2) return null;
   } else if (game.statusGroup !== 2) return null;
   return metadata2(game, doc, m);
-}
-
-// worker/asia.ts
-import { load } from "./slim.mjs";
-var jp = "https://www.svleague.jp";
-var kr = "https://user-api.kovo.co.kr";
-var krPage = "https://kovo.co.kr/games/v-leagues/schedules";
-var sides2 = ["home", "away"];
-var title = (g) => g === "F" ? "Women" : "Men";
-var pad = (n) => String(n).padStart(2, "0");
-var clean = (s) => s?.trim().replace(/\s+/g, " ") || null;
-var link2 = (s) => s ? new URL(s, jp).href : null;
-function day2(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || new Date(value).toISOString().slice(0, 10) !== value) throw Error("Invalid schedule day");
-  return value;
-}
-function tomorrow(date) {
-  return new Date(Date.parse(day2(date)) + 864e5).toISOString().slice(0, 10);
-}
-function bangkok(stamp3) {
-  if (stamp3.length === 10) return stamp3;
-  return new Date(Date.parse(stamp3) + 7 * 36e5).toISOString().slice(0, 10);
-}
-function localTime(date, note) {
-  const m = note?.match(/\b(\d{1,2}):([0-5]\d)(?::([0-5]\d))?\b/);
-  if (!m) return date;
-  if (+m[1] > 23) throw Error("Invalid match time");
-  return date + "T" + pad(+m[1]) + ":" + m[2] + ":" + (m[3] || "00") + "+09:00";
-}
-function jpDay($, date, season2, gender) {
-  const list = $("dl#match-list");
-  const headers2 = list.length ? list.children("dt") : $.root().children("dt");
-  const games = list.length ? list.children("dd") : $.root().children("dd");
-  if (!headers2.length || games.length !== headers2.length) throw Error("Invalid SV.LEAGUE rows on " + date);
-  return games.toArray().map((node, i) => {
-    const header = headers2.eq(i);
-    const game = $(node);
-    const href = (name) => game.find("a").filter((_, el) => clean($(el).text()) === name).first().attr("href");
-    const detail2 = href("Detail");
-    const id2 = detail2?.match(/^\/en\/match\/detail\/(\d+)\/?$/)?.[1];
-    const teams = game.children("ul").children("li");
-    if (!id2 || teams.length !== 2) throw Error("Invalid SV.LEAGUE fixture on " + date);
-    const channels = header.children("ul").children("li");
-    const broadcasts = channels.find("ul > li").toArray().map((el) => ({
-      name: clean($(el).text()),
-      logo: null,
-      url: null
-    }));
-    for (const el of channels.children("a[href]").toArray()) {
-      const a = $(el);
-      const img = a.children("img");
-      const logo2 = link2(img.attr("src"));
-      const name = clean(img.attr("alt")) || clean(a.text()) || logo2?.split("/").pop()?.split(".")[0] || null;
-      broadcasts.push({ name, logo: logo2, url: link2(a.attr("href")) });
-    }
-    const note = clean(game.children("div.time").text());
-    const raw = {
-      conference: clean(header.find("div > b > em").text()),
-      broadcasts,
-      ticket_url: link2(href("Ticket")),
-      live_url: link2(game.find("div.live > a").attr("href")),
-      schedule_note: note
-    };
-    const row = {
-      id: id2,
-      url: jp + detail2,
-      country: "Japan",
-      league: "SV.LEAGUE " + title(gender),
-      gender,
-      season: season2,
-      round: clean(header.children("div").children("b").text()),
-      venue: clean(header.children("div").children("p").text()),
-      raw,
-      start: localTime(date, note)
-    };
-    sides2.forEach((side, index) => {
-      const team2 = teams.eq(index);
-      const label2 = clean(team2.children("b").text());
-      const cells = team2.children("div.game").children("span");
-      if (!label2 || cells.length !== 6 || clean(team2.children("em").text()) !== side.toUpperCase()) {
-        throw Error("Invalid SV.LEAGUE score columns for " + id2);
-      }
-      row[side] = label2;
-      row[side + "_logo"] = link2(team2.children("img").attr("src"));
-      cells.each((n, el) => {
-        const value = clean($(el).text());
-        if (value && !/^\d+$/.test(value)) throw Error("Invalid SV.LEAGUE points");
-        row[side + (n === 5 ? "_score" : "_set" + (n + 1))] = value ? Number(value) : null;
-      });
-    });
-    if (/postpon/i.test(note || "")) row.status = "postponed";
-    else if (/cancel/i.test(note || "")) row.status = "cancelled";
-    else if (row.home_score === 3 || row.away_score === 3) row.status = "finished";
-    else if (raw.live_url) row.status = "live";
-    else if (row.home_score === null && row.away_score === null) row.status = "scheduled";
-    else row.status = "unknown";
-    return row;
-  });
-}
-function japan(gender) {
-  const base2 = jp + "/en/match/sv/" + title(gender).toLowerCase() + "/";
-  return async (get, first, last, previous) => {
-    const end = tomorrow(last);
-    const rows = [];
-    for (let month = first.slice(0, 7); month <= end.slice(0, 7); ) {
-      const [y, m] = month.split("-").map(Number);
-      const year = m >= 7 ? y : y - 1;
-      const season2 = year + "-" + String(year + 1).slice(-2);
-      const monthly = base2 + "?s=" + year + "&y=" + y + "&m=" + m;
-      const $ = load(await get(monthly));
-      if (!$("select#select-ym").length || !$("dl#match-list").length) throw Error("Missing SV.LEAGUE calendar");
-      const option = $('#select-ym > option[value="' + y + ":" + m + '"]');
-      if (option.length) {
-        if (!option.is("[selected]")) throw Error("Incorrect SV.LEAGUE month");
-        const days = $('div[id^="div_day_"]');
-        if (!days.length) throw Error("Missing SV.LEAGUE dates");
-        const active = $("#select-d").attr("value");
-        for (const el of days.toArray()) {
-          const d = Number($(el).attr("id").slice("div_day_".length));
-          const date = day2(month + "-" + pad(d));
-          if (date < first || date > end) continue;
-          const page = String(d) === active ? $ : load(await get(monthly + "&d=" + d + "&mode=ajax"));
-          rows.push(...jpDay(page, date, season2, gender));
-        }
-      }
-      month = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
-    }
-    if (!rows.length) return [];
-    const prior = new Map(previous.map((row) => [String(row.id), row]));
-    const teams = /* @__PURE__ */ new Map();
-    for (const item of previous) {
-      for (const side of sides2) {
-        const logo2 = item[side + "_logo"];
-        if (logo2 && item[side] && item.raw?.[side + "_url"]) {
-          teams.set(logo2, { name: item[side], url: item.raw[side + "_url"], short: item.raw[side + "_short"] });
-        }
-      }
-    }
-    if (rows.some((row) => sides2.some((side) => teams.get(row[side + "_logo"])?.short !== row[side]))) {
-      const $ = load(await get(base2.replace("/match/", "/team/")));
-      for (const el of $("li > div img[src]").toArray()) {
-        const logo2 = link2($(el).attr("src"));
-        const team2 = $(el).closest("li");
-        const name = clean(team2.children("b").text());
-        if (name && logo2) teams.set(logo2, { name, url: link2(team2.find("ul > li > a").first().attr("href")) });
-      }
-    }
-    for (const row of rows) {
-      const old = prior.get(row.id);
-      const same = old?.raw && old.url === row.url && old.start?.slice(0, 10) === row.start.slice(0, 10) && sides2.every((side) => old.raw[side + "_short"] === row[side] && old[side + "_logo"] === row[side + "_logo"]);
-      if (same) {
-        row.venue ||= old.venue;
-        if (old.raw.detail_checked_at) row.raw.detail_checked_at = old.raw.detail_checked_at;
-        if (row.status === "finished" && old.status === row.status && sides2.every((side) => old[side + "_score"] === row[side + "_score"])) {
-          const keys = Array.from({ length: row.home_score + row.away_score }, (_, n) => sides2.map((side) => side + "_set" + (n + 1))).flat();
-          if (keys.every((k) => Number.isInteger(old[k]) && (row[k] == null || row[k] === old[k]))) {
-            for (const key2 of keys) row[key2] ??= old[key2];
-          }
-        }
-      }
-      if (row.start.length === 10 && ["live", "finished"].includes(row.status)) {
-        const age = Date.now() - Date.parse(row.raw.detail_checked_at);
-        if (same && old.start.endsWith("+09:00")) {
-          row.start = old.start;
-        } else if (last >= bangkok((/* @__PURE__ */ new Date()).toISOString()) && (row.status === "live" || !(age >= 0 && age < 24 * 36e5))) {
-          row.raw.detail_checked_at = (/* @__PURE__ */ new Date()).toISOString();
-          try {
-            const $ = load(await get(row.url + "?tab=info"));
-            const stamp3 = $("div.date").first();
-            if (clean(stamp3.children("em").first().text()) !== row.start.replace(/-/g, ".")) {
-              throw Error("Incorrect SV.LEAGUE detail day for " + row.id);
-            }
-            const heading = $(".heading").first();
-            row.venue ||= clean(heading.find(".venue").first().text()) || null;
-            const score3 = heading.find(".score").first();
-            const wins = score3.children("strong").toArray().map((el) => clean($(el).text()));
-            const sets = score3.find("ul > li").toArray().map((el) => clean($(el).text())?.match(/^(\d+)-(\d+)$/));
-            if (wins.length === 2 && wins[0] === String(row.home_score) && wins[1] === String(row.away_score) && sets.length <= 5 && sets.every((set, i) => set && sides2.every((side, j) => {
-              const value = row[side + "_set" + (i + 1)];
-              return value == null || value === Number(set[j + 1]);
-            }))) {
-              sets.forEach((set, i) => sides2.forEach((side, j) => {
-                row[side + "_set" + (i + 1)] ??= Number(set[j + 1]);
-              }));
-            }
-            row.start = localTime(row.start, stamp3.children("em").eq(1).text() || stamp3.nextAll("b").first().text());
-          } catch {
-            row.raw.detail_unavailable = true;
-          }
-        }
-      }
-      if (row.start.length === 10) row.raw.time_note = "Time not published (Japan local date)";
-      for (const side of sides2) {
-        const team2 = teams.get(row[side + "_logo"]);
-        row.raw[side + "_short"] = row[side];
-        row[side] = team2?.name || row[side];
-        row.raw[side + "_url"] = team2?.url || null;
-      }
-    }
-    return rows.filter((row) => bangkok(row.start) >= first && bangkok(row.start) <= last);
-  };
-}
-async function payload(get, path) {
-  const result = JSON.parse(await get(kr + path));
-  if (result?.result?.status !== 200 || result.payload == null) throw Error("Missing KOVO schedule data");
-  return result.payload;
-}
-function krGame(game, start, gender, season2) {
-  const raw = { ...game };
-  raw.broadcasts = Array.from(new Set((game.gtv || "").split(",").map(clean).filter(Boolean))).map((name) => ({ name, logo: null, url: null }));
-  raw.referees = [game.referee, game.subreferee].filter(Boolean).join(", ") || null;
-  if (!game.gstime) raw.time_note = "Time not published (Korea local date)";
-  const { gnum, seasonCode, leagueCode, round, hspoint, aspoint } = game;
-  if (gnum == null || leagueCode == null || !("round" in game) || !("hspoint" in game) || !("aspoint" in game)) throw Error("Invalid KOVO game columns");
-  const query = new URLSearchParams({ gcode: "001", seasonCode, leagueCode, round: String(round) });
-  const row = {
-    id: [seasonCode, leagueCode, gnum].join("-"),
-    url: krPage + "/" + gnum + "?" + query,
-    country: "South Korea",
-    league: "KOVO V-League " + title(gender),
-    gender,
-    season: season2,
-    round: [game.leagueName, game.roundName || (Number(round) > 0 ? String(round) : null)].filter(Boolean).join(" · ") || null,
-    start,
-    venue: game.place || null,
-    raw,
-    home: game.hsname || game.hname,
-    away: game.asname || game.aname,
-    home_logo: game.homeEmblemUrl ?? null,
-    away_logo: game.awayEmblemUrl ?? null
-  };
-  if (!row.home || !row.away) throw Error("Missing KOVO team");
-  let started = Boolean(game.score || hspoint || aspoint);
-  for (let i = 1; i <= 5; i++) {
-    const h = game["hs" + i + "point"], a = game["as" + i + "point"];
-    if (h === void 0 || a === void 0) throw Error("Invalid KOVO set columns");
-    const played2 = Boolean(h || a);
-    started ||= played2;
-    row["home_set" + i] = played2 ? h : null;
-    row["away_set" + i] = played2 ? a : null;
-  }
-  row.home_score = started ? hspoint : null;
-  row.away_score = started ? aspoint : null;
-  row.status = game.getime || hspoint === 3 || aspoint === 3 ? "finished" : started ? "live" : "scheduled";
-  return row;
-}
-function korea(gender) {
-  const division3 = gender === "F" ? "2" : "1";
-  return async (get, first, last) => {
-    const seasons = await payload(get, "/matches/001/seasons");
-    if (!Array.isArray(seasons) || !seasons.length) throw Error("Missing KOVO seasons");
-    const end = tomorrow(last);
-    const rows = [];
-    for (const season2 of seasons) {
-      const opened = day2(season2.openedAt), closed = day2(season2.closedAt);
-      if (opened > end || closed < first) continue;
-      if (!season2.season) throw Error("Missing KOVO season code");
-      for (let n = 0; ; n++) {
-        const query = new URLSearchParams({
-          gcode: "001",
-          seasonCode: season2.season,
-          gender: division3,
-          page: String(n),
-          size: "500"
-        });
-        const { page, content } = await payload(get, "/stat/game-schedule?" + query);
-        if (page?.number !== n || !Number.isInteger(page.totalPages) || !Array.isArray(content)) {
-          throw Error("Invalid KOVO schedule page");
-        }
-        for (const game of content) {
-          if (game.gender !== division3 || game.seasonCode !== season2.season || !("gstime" in game)) {
-            throw Error("Incorrect KOVO division, season or time");
-          }
-          const date = day2(game.gdate);
-          if (date < first || date > end) continue;
-          const stamp3 = localTime(date, game.gstime);
-          if (game.gstime && stamp3 === date) throw Error("Incorrect KOVO time");
-          const local3 = bangkok(stamp3);
-          if (first <= local3 && local3 <= last) {
-            rows.push(krGame(game, stamp3, gender, opened.slice(0, 4) + "/" + closed.slice(0, 4)));
-          }
-        }
-        if (n + 1 >= page.totalPages) break;
-      }
-    }
-    return rows;
-  };
-}
-var asia = {
-  jp_w: japan("F"),
-  jp_m: japan("M"),
-  kr_w: korea("F"),
-  kr_m: korea("M")
-};
-
-// worker/europe.ts
-import { load as load2 } from "./slim.mjs";
-var womenURL = "https://www.legavolleyfemminile.it/calendario/";
-var resultsURL = "https://www.legavolleyfemminile.it/risultati/";
-var menURL = "https://www.legavolley.it/calendario/";
-var plusURL = "https://www.plusliga.pl/games.html";
-var host = "https://www.tauronliga.pl";
-var cupURL = host + "/ppcup/nocookies/1.html";
-var sides3 = ["home", "away"];
-var pad2 = (n) => String(n).padStart(2, "0");
-var bangkok2 = (ms) => new Date(ms + 7 * 36e5).toISOString().slice(0, 10);
-function check(ok, message) {
-  if (!ok) throw new Error(message);
-}
-function text2(node) {
-  return node.text().replace(/\s+/g, " ").trim();
-}
-function clean2(value) {
-  return value && value !== "-" && value !== "—" ? value : null;
-}
-function num(value) {
-  return /^\d+$/.test(value) ? Number(value) : null;
-}
-function attr(node, name) {
-  const value = node.attr(name);
-  check(value, "Missing calendar attribute " + name);
-  return value;
-}
-function image(node, base2) {
-  const path = node.find("img[src]").first().attr("src");
-  return path && !path.includes("empty_logo_") ? new URL(path, base2).href : null;
-}
-function dayISO(day3, month, year) {
-  const iso = year + "-" + pad2(month) + "-" + pad2(day3);
-  check(new Date(iso).toISOString().slice(0, 10) === iso, "Invalid calendar day");
-  return iso;
-}
-var zones = {
-  Italy: new Intl.DateTimeFormat("en", { timeZone: "Europe/Rome", timeZoneName: "longOffset" }),
-  Poland: new Intl.DateTimeFormat("en", { timeZone: "Europe/Warsaw", timeZoneName: "longOffset" })
-};
-function match(id2, day3, clock, year, country, gender) {
-  check(/^\d+$/.test(id2) && Number.isInteger(year), "Invalid calendar match or season");
-  const row = {
-    id: id2,
-    country,
-    gender,
-    start: day3,
-    season: year + "/" + (year + 1),
-    raw: { broadcasts: [] },
-    status: "scheduled",
-    venue: null,
-    home_score: null,
-    away_score: null
-  };
-  if (/^\d{1,2}:\d\d$/.test(clock)) {
-    const local3 = day3 + "T" + clock.padStart(5, "0") + ":00";
-    const parts = zones[country].formatToParts(/* @__PURE__ */ new Date(local3 + "+01:00"));
-    const offset = parts.find((p) => p.type === "timeZoneName")?.value.slice(3);
-    check(offset && /^\+0[12]:00$/.test(offset), "Invalid European offset");
-    row.start = local3 + offset;
-  } else row.raw.time_note = clock || (country === "Italy" ? "Time not provided" : "ยังไม่ระบุเวลาแข่งขัน");
-  for (const side of sides3) for (let i = 1; i <= 5; i++) row[side + "_set" + i] = null;
-  return row;
-}
-function inRange(row, first, last) {
-  const day3 = row.start.length === 10 ? row.start : bangkok2(Date.parse(row.start));
-  return first <= day3 && day3 <= last;
-}
-function italianTeams(row, teams, base2) {
-  check(teams.length === 2, "Expected two Italian teams");
-  sides3.forEach((side, i) => {
-    const team2 = teams.eq(i);
-    const link4 = team2.find("a");
-    check(link4.length === 1 && text2(link4), "Italian team missing");
-    row[side] = text2(link4);
-    row[side + "_logo"] = image(team2, base2);
-    row.raw[side + "_url"] = new URL(attr(link4, "href"), base2).href;
-  });
-}
-function italianTV(node) {
-  const links = node.find("a[href]");
-  return Array.from({ length: links.length }, (_, i) => {
-    const a = links.eq(i);
-    const logo2 = a.children("img").attr("src") ?? null;
-    const name = a.attr("title") || clean2(text2(a)) || logo2?.split("/").pop()?.split(".")[0] || null;
-    return { name, logo: logo2, url: attr(a, "href") };
-  });
-}
-async function details(get, rows, country, previous) {
-  const prior = new Map(previous.map((row) => [String(row.id), row]));
-  const now2 = Date.now();
-  const list = rows.filter((row) => {
-    const old = prior.get(row.id);
-    const near = country === "Poland" || row.status === "finished" || row.start.slice(0, 10) <= bangkok2(now2 + 2 * 864e5);
-    if (!old || !old.raw || !["url", "start", "home", "away", "season"].every((k) => old[k] === row[k])) return near;
-    row.venue ||= old.venue;
-    for (const k of ["referees", "ticket_url", "city", "match_number", "spectators", "detail_url", "detail_checked_at"]) {
-      if (old.raw[k] != null) row.raw[k] ??= old.raw[k];
-    }
-    if (row.status === "live" || row.status !== old.status) return near;
-    const age = now2 - Date.parse(old.raw.detail_checked_at);
-    if (row.status === "finished") {
-      if (old.home_score !== row.home_score || old.away_score !== row.away_score) return near;
-      const pairs = Array.from({ length: row.home_score + row.away_score }, (_, j) => [old["home_set" + (j + 1)], old["away_set" + (j + 1)]]);
-      if (pairs.every((pair2) => pair2.every(Number.isInteger))) applyFinal(row, pairs, [row.home_score, row.away_score]);
-      if (row.venue && row.raw.referees && row.home_set1 != null) return false;
-    }
-    const ttl = (row.status === "finished" || Date.parse(row.start) > now2 + 864e5 ? 24 : 6) * 36e5;
-    return near && !(age >= 0 && age < ttl);
-  }).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 30);
-  for (let i = 0; i < list.length; i += 3) {
-    await Promise.all(list.slice(i, i + 3).map(async (row) => {
-      try {
-        row.raw.detail_checked_at = new Date(now2).toISOString();
-        if (country === "Italy") {
-          if (row.url !== "https://www.legavolleyfemminile.it/match-center/" + row.id + "/") return;
-          const html2 = await get(row.url);
-          const $2 = load2(html2);
-          const board = $2(".tabellone-alto-match-center").first();
-          if (text2(board.find(".casa .nome-squadra")) !== row.home || text2(board.find(".fuori .nome-squadra")) !== row.away) return;
-          const officials = text2(board.find(".riga-arbitri")).split("|").map((v) => v.trim().match(/^ARBITRO [12]:\s*(.+)$/i)?.[1]?.trim()).filter((v) => v && clean2(v));
-          if (officials.length) row.raw.referees = officials.join(" | ");
-          const tickets = board.find("a.link-bigl-mc").attr("href");
-          if (tickets?.startsWith("https://")) row.raw.ticket_url = tickets;
-          const score3 = board.find(".info-sq .punto-b");
-          const wins = score3.children("span").toArray().map((el) => num(text2($2(el))));
-          if (wins.length !== 2 || !wins.includes(3)) return;
-          const pairs = Array.from(
-            text2(score3.clone().children("span").remove().end()).matchAll(/(\d+)\s*[-–:]\s*(\d+)/g),
-            (m) => [Number(m[1]), Number(m[2])]
-          );
-          applyFinal(row, pairs, wins);
-          return;
-        }
-        const cup2 = row.url.startsWith(host + "/ppcup/gid/" + row.id + "/");
-        if (!cup2 && !row.url.startsWith(host + "/games/action/show/id/" + row.id + ".") && !row.url.startsWith(host + "/games/action/show/id/" + row.id + "/")) return;
-        const url = cup2 ? row.url : host + "/games/action/show/id/" + row.id + "/nocookies/1.html";
-        const html = await get(url);
-        const main2 = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/i)?.[0];
-        if (!main2) return;
-        const $ = load2(main2);
-        if (!$(cup2 ? '[data-game-source="e"][data-game-id="' + row.id + '"]' : 'h2.subtitle[data-game-id="' + row.id + '"]').length) return;
-        const fields2 = /* @__PURE__ */ new Map();
-        $(cup2 ? ".specs .row > .text-right" : "tr > th").each((_, el) => {
-          const label2 = text2($(el)).toLowerCase();
-          const value = clean2(text2($(el).next()));
-          if (label2.endsWith(":") && value) fields2.set(label2, value);
-        });
-        row.venue = fields2.get(cup2 ? "hala:" : "nazwa:") || row.venue;
-        const refs = ["sędzia pierwszy:", "sędzia drugi:"].map((key2) => fields2.get(key2)).filter(Boolean);
-        if (refs.length) row.raw.referees = refs.join(" | ");
-        if (!cup2 && fields2.has("miasto:")) row.raw.city = fields2.get("miasto:");
-        if (fields2.has("numer meczu:")) row.raw.match_number = fields2.get("numer meczu:");
-        if (fields2.has("liczba widzów:")) row.raw.spectators = num(fields2.get("liczba widzów:"));
-        row.raw.detail_url = url;
-        for (const table of $("table").toArray()) {
-          const tr = $(table).find("tr");
-          if (text2(tr.eq(0)).replace(/\s/g, "") !== "SetCzasPunktyWynik") continue;
-          const pairs = [];
-          for (const el of tr.slice(1).toArray()) {
-            const cells = $(el).children();
-            if (num(text2(cells.first())) !== pairs.length + 1) break;
-            const pair2 = text2(cells.eq(2)).match(/^(\d+)\s*:\s*(\d+)$/);
-            if (!pair2) break;
-            pairs.push([Number(pair2[1]), Number(pair2[2])]);
-          }
-          applyFinal(row, pairs, [row.home_score, row.away_score]);
-        }
-      } catch {
-        row.raw.detail_unavailable = true;
-      }
-    }));
-  }
-}
-function applyFinal(row, pairs, wins) {
-  if (!wins.includes(3) || pairs.length < 3 || pairs.length > 5) return;
-  if (!pairs.every(([a, b], i) => Math.max(a, b) >= (i === 4 ? 15 : 25) && Math.abs(a - b) >= 2)) return;
-  const home = pairs.filter(([a, b]) => a > b).length;
-  if (wins[0] !== home || wins[1] !== pairs.length - home) return;
-  if (row.status === "finished" && (row.home_score !== wins[0] || row.away_score !== wins[1])) return;
-  if (pairs.some((pair2, i) => sides3.some((side, j) => {
-    const value = row[side + "_set" + (i + 1)];
-    return value != null && value !== pair2[j];
-  }))) return;
-  row.home_score = wins[0];
-  row.away_score = wins[1];
-  row.status = "finished";
-  pairs.forEach(([a, b], index) => {
-    row["home_set" + (index + 1)] = a;
-    row["away_set" + (index + 1)] = b;
-  });
-}
-var women = async (get, first, last, previous = []) => {
-  const page = load2(await get(womenURL));
-  const href = attr(page('ul[aria-labelledby="filtroSerie"] a.active'), "href");
-  const season2 = /[?&]stagione=(\d{4})\b/.exec(href);
-  check(season2, "LVF season missing");
-  const year = Number(season2[1]);
-  const rows = /* @__PURE__ */ new Map();
-  function parse($, results) {
-    const tables = $("table.risultati");
-    check(tables.length || $("#filtroGiornata").length, "LVF calendar or results missing");
-    tables.each((_, el) => {
-      const card = $(el);
-      const cells = card.find("thead > tr > th");
-      check(cells.length === 7, "LVF columns changed");
-      const [d, m, y] = text2(cells.eq(1)).split("/").map(Number);
-      const day3 = dayISO(d, m, y);
-      const url = new URL(attr(cells.eq(6).find('a[href*="/match-center/"]'), "href"), womenURL).href;
-      const id2 = /\/match-center\/(\d+)\/?$/.exec(url)?.[1];
-      check(id2, "LVF match ID missing");
-      const row = match(id2, day3, text2(cells.eq(2)), year, "Italy", "F");
-      if (!inRange(row, first, last)) return;
-      row.url = url;
-      row.raw.match_number = clean2(text2(cells.eq(0)));
-      row.raw.broadcasts = italianTV(cells.eq(5));
-      italianTeams(row, card.find("tbody > tr > td"), womenURL);
-      if (results) {
-        row.league = text2($("#filtroCompetizione"));
-        row.round = text2($("#filtroGiornata")).replace(/ - [^-]+$/, "");
-        const scores2 = card.find("tbody > tr > th");
-        check(scores2.length === 2, "LVF results columns changed");
-        const home = num(text2(scores2.eq(0))), away = num(text2(scores2.eq(1)));
-        if (home !== null && away !== null) {
-          row.home_score = home;
-          row.away_score = away;
-        }
-        row.status = [row.home_score, row.away_score].includes(3) ? "finished" : "unknown";
-        row.venue = clean2(text2(cells.eq(3)));
-        row.raw.note = clean2(text2(cells.eq(4)));
-      } else {
-        const competition = cells.eq(3);
-        check(competition.children("br").length === 1, "LVF competition missing");
-        row.league = text2(competition.contents().first());
-        row.round = text2(competition).slice(row.league.length).trim();
-        row.venue = clean2(text2(cells.eq(4)));
-      }
-      check(row.league && row.round, "LVF competition or round missing");
-      rows.set(id2, row);
-    });
-  }
-  parse(page, false);
-  if (first <= bangkok2(Date.now())) {
-    for (const url of [resultsURL, resultsURL + "?serie=2&stagione=" + year]) {
-      parse(load2(await get(url)), true);
-    }
-  }
-  const matches = Array.from(rows.values());
-  await details(get, matches, "Italy", previous);
-  return matches;
-};
-var months = "gen feb mar apr mag giu lug ago set ott nov dic".split(" ");
-function italianDates(label2, year) {
-  const dates = Array.from(label2.toLowerCase().matchAll(/(\d{1,2})\s+([a-z]{3})\b/g), (m) => {
-    const month = months.indexOf(m[2]) + 1;
-    return dayISO(Number(m[1]), month, month < 7 ? year + 1 : year);
-  });
-  check(dates.length, "SuperLega dates missing");
-  return dates.sort();
-}
-function menRow($, card, year, league3, period, url) {
-  const foot = card.find(".match-foot");
-  const stamp3 = text2(foot.children("span").first());
-  const dates = italianDates(stamp3, year);
-  check(dates.length === 1, "Ambiguous SuperLega match date");
-  const id2 = attr(card, "data-match-id");
-  const row = match(id2, dates[0], stamp3.match(/\b\d{1,2}:\d\d\b/)?.[0] || stamp3, year, "Italy", "M");
-  const meta = card.find(".match-meta");
-  check(meta.length && meta.children("b").length, "SuperLega match information missing");
-  const info = /* @__PURE__ */ Object.create(null);
-  meta.children("i").each((_, element) => {
-    const [key2, ...parts] = text2($(element)).split(":");
-    info[key2.trim().toLowerCase()] = clean2(parts.join(":").trim());
-  });
-  const { impianto, arbitri, note, ...extra2 } = info;
-  Object.assign(row, {
-    league: league3,
-    round: period,
-    venue: impianto || null,
-    url: "https://www.legavolley.it/dettaglio-partita/?gara=" + id2
-  });
-  const links = Object.fromEntries(card.find(".match-actions a[href]").toArray().map((a) => [text2($(a)), attr($(a), "href")]));
-  Object.assign(row.raw, {
-    round_url: url,
-    phase: clean2(text2(meta.children("b"))),
-    referees: arbitri || null,
-    note: note || null,
-    broadcasts: italianTV(foot),
-    links,
-    ...extra2
-  });
-  const teams = card.find("div.match-team");
-  italianTeams(row, teams, menURL);
-  sides3.forEach((side, i) => {
-    const team2 = teams.eq(i);
-    const sets = team2.children("span").slice(1);
-    check(sets.length === 5 && team2.children("strong").length === 1, "SuperLega score columns changed");
-    row[side + "_score"] = num(text2(team2.children("strong")));
-    for (let n = 1; n <= 5; n++) row[side + "_set" + n] = num(text2(sets.eq(n - 1)));
-  });
-  const state2 = [card.attr("class"), stamp3, note].join(" ").toLowerCase();
-  if (/rinviat|posticipat/.test(state2)) row.status = "postponed";
-  else if (state2.includes("annullat")) row.status = "cancelled";
-  else if ([row.home_score, row.away_score].includes(3)) row.status = "finished";
-  else if (state2.includes("live") || row.home_set1 !== null) row.status = "live";
-  if (!["finished", "live"].includes(row.status)) row.home_score = row.away_score = null;
-  return row;
-}
-var men = async (get, first, last) => {
-  const page = load2(await get(menURL));
-  const year = Number(attr(page('select[data-lvsa-param="stagione"] option[selected]'), "value"));
-  const league3 = text2(page('select[data-lvsa-param="campionato"] option[selected]'));
-  const buttons = page("button[data-round]");
-  check(buttons.length && league3, "SuperLega competition or rounds missing");
-  const rows = [];
-  const earliest = new Date(Date.parse(first) - 864e5).toISOString().slice(0, 10);
-  for (const button of buttons.toArray()) {
-    const tab = page(button);
-    const dates = italianDates(text2(tab.children("small")), year);
-    if (dates[dates.length - 1] < earliest || dates[0] > last) continue;
-    const source = attr(tab, "data-lvsa-url");
-    check(source.startsWith(menURL + "?"), "Unexpected SuperLega calendar URL");
-    const $ = tab.attr("aria-current") === "true" ? page : load2(await get(source));
-    const active = $('button[data-round][aria-current="true"]');
-    check(active.attr("data-round") === tab.attr("data-round"), "SuperLega round mismatch");
-    const period = text2(tab.contents().first());
-    const cards = $("#calendar-list > article[data-match-id]");
-    check(period && cards.length, "SuperLega match list missing");
-    cards.each((_, card) => {
-      const row = menRow($, $(card), year, league3, period, source);
-      if (inRange(row, first, last)) rows.push(row);
-    });
-  }
-  return rows;
-};
-function polishMatch(stamp3, id2, league3) {
-  const parts = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:, (\d{1,2}:\d\d))?$/.exec(stamp3);
-  check(parts, "Missing Polish calendar date");
-  const month = Number(parts[2]), year = Number(parts[3]);
-  const day3 = dayISO(Number(parts[1]), month, year);
-  const row = match(id2, day3, parts[4] || "", month < 7 ? year - 1 : year, "Poland", "M");
-  row.league = league3;
-  return row;
-}
-function polishTV($, imgs, label2) {
-  return imgs.toArray().map((img) => ({
-    name: $(img).attr(label2) ?? null,
-    url: null,
-    logo: new URL(attr($(img), "src"), host).href
-  }));
-}
-function polishTiles($, source) {
-  const tiles = /* @__PURE__ */ new Map();
-  $("div[data-game-id][data-game-source=" + source + "]").each((_, tile) => {
-    tiles.set(attr($(tile), "data-game-id"), $(tile).children("div").first());
-  });
-  return tiles;
-}
-var states = new Map(Object.entries({
-  planned: "scheduled",
-  live: "live",
-  complete: "finished",
-  postponed: "postponed",
-  cancelled: "cancelled"
-}));
-function polishScores($, row, cells, tile) {
-  check(cells.length === 2, "Polish score columns changed");
-  const values = /* @__PURE__ */ new Map();
-  if (tile) {
-    for (const status2 of (tile.attr("class") || "").split(/\s+/)) {
-      if (states.has(status2)) {
-        row.status = states.get(status2);
-        row.raw.status = status2;
-      }
-    }
-    tile.find("[data-synced-games-content]").each((_, el) => {
-      const value = num(text2($(el)));
-      if (value !== null) values.set(attr($(el), "data-synced-games-content"), value);
-    });
-    const links = /* @__PURE__ */ new Map();
-    tile.find("a.btn[href]").each((_, link4) => {
-      const name = text2($(link4)), href = attr($(link4), "href");
-      if (name && !href.startsWith("#")) {
-        const absolute = /^https?:/.test(href) ? href : new URL(href, host).href;
-        links.set(name, absolute.replace(/#$/, ""));
-      }
-    });
-    row.raw.links = Object.fromEntries(links);
-    if (!row.raw.broadcasts.length) row.raw.broadcasts = polishTV($, tile.find(".gamesbox-header img[src]"), "alt");
-  }
-  const home = values.get("setsTeamA") ?? num(text2(cells.eq(0)));
-  const away = values.get("setsTeamB") ?? num(text2(cells.eq(1)));
-  if ([home, away].includes(3)) row.status = "finished";
-  else if ((home || away) && row.status === "scheduled") row.status = "unknown";
-  if (!["scheduled", "cancelled", "postponed"].includes(row.status)) {
-    row.home_score = home;
-    row.away_score = away;
-  }
-  for (let i = 1; i <= 5; i++) {
-    const a = values.get("set" + i + "pointsTeamA"), b = values.get("set" + i + "pointsTeamB");
-    if (a === 0 && b === 0) continue;
-    row["home_set" + i] = a ?? null;
-    row["away_set" + i] = b ?? null;
-  }
-}
-function polishTeams(row, teams, logos) {
-  check(teams.length === 2 && logos.length === 2, "Missing Polish teams");
-  sides3.forEach((side, i) => {
-    row[side] = text2(teams.eq(i));
-    row[side + "_logo"] = image(logos.eq(i), host);
-  });
-}
-var league = async (get, first, last, previous = []) => {
-  const $ = load2(await get(plusURL));
-  const tiles = polishTiles($, "g");
-  const cards = $("section[data-game-id]");
-  check(cards.length, "PlusLiga schedule missing");
-  const rows = [];
-  cards.each((_, el) => {
-    const card = $(el);
-    const box = card.find("div.game-date");
-    const row = polishMatch(text2(box.children("span").first()), attr(card, "data-game-id"), "PlusLiga");
-    if (!inRange(row, first, last)) return;
-    polishTeams(row, card.find("div.game-team"), card.find("div.game-logo"));
-    const period = card.closest("section[data-term]");
-    row.round = attr(period, "data-term");
-    row.url = new URL(attr(card.find(".game-more > a"), "href"), host).href;
-    Object.assign(row.raw, {
-      phase: period.attr("data-phase") ?? null,
-      stage: text2(box.find(".game-stage")),
-      phase_round: period.attr("data-round") ?? null,
-      team_ids: card.attr("data-team") ?? null,
-      broadcasts: polishTV($, card.find(".game-tv img[src]"), "title")
-    });
-    const note = box.find("span[title]").toArray().map((s) => $(s).attr("title")).join(" ");
-    if (note) row.raw.time_note = note;
-    polishScores($, row, card.find("span.game-score"), tiles.get(row.id));
-    rows.push(row);
-  });
-  await details(get, rows, "Poland", previous);
-  return rows;
-};
-var cup = async (get, first, last, previous = []) => {
-  const home = load2(await get(cupURL));
-  const path = attr(home('a:contains("Terminarz i wyniki")'), "href");
-  check(/^\/ppcup\/id\/\d+\/pagesId\/\d+\.html$/.test(path), "Unexpected Polish Cup schedule path");
-  const source = host + path.replace(/\.html$/, "/nocookies/1.html");
-  const $ = load2(await get(source));
-  const tiles = polishTiles($, "e");
-  const games = $("table.pp_games_list tr:has(> td)");
-  check(games.length, "Polish Cup schedule missing");
-  const rows = [];
-  games.each((_, el) => {
-    const game = $(el);
-    const href = attr(game.find(".pp_games_buttons > span > a"), "href");
-    const id2 = /\/gid\/(\d+)\//.exec(href)?.[1];
-    check(id2, "Polish Cup match ID missing");
-    const row = polishMatch(text2(game.children("td").first()), id2, "TAURON Puchar Polski Mężczyzn");
-    if (!inRange(row, first, last)) return;
-    row.url = new URL(href, host).href;
-    row.raw.match_number = text2(game.children("td.pp_games_number"));
-    row.round = "Mecz nr " + row.raw.match_number;
-    row.raw.calendar_url = source;
-    polishTeams(row, game.children("td.pp_games_team"), game.children("td.pp_games_logo"));
-    for (const side of sides3) {
-      const seed = /^(\d+)\s*dr\.\s*FZ$/i.exec(row[side]), winner = /^W(\d+)$/i.exec(row[side]);
-      if (seed) row.raw[side + "_note"] = "ทีมอันดับ " + seed[1] + " ตามเกณฑ์รอบปกติ (FZ)";
-      if (winner) row.raw[side + "_note"] = "ผู้ชนะการแข่งขันหมายเลข " + winner[1];
-    }
-    polishScores($, row, game.find("td.pp_games_results > div"), tiles.get(row.id));
-    rows.push(row);
-  });
-  await details(get, rows, "Poland", previous);
-  return rows;
-};
-var europe = { it_m: men, it_w: women, pl_m: league, pl_cup: cup };
-
-// worker/national.ts
-import { load as load3 } from "./slim.mjs";
-var endpoint = "https://www.fivb.org/Vis2009/XmlRequest.asmx?Request=";
-var matchFields = [
-  "No NoTournament NoInTournament NoPool NoPoolRound DateLocal TimeLocal DateTimeLocal DateTimeUtc",
-  "BeginDateTimeUtc EndDateTimeUtc City CountryCode CountryName Hall Format ScheduleInfo",
-  "Status StatusText MatchPointsA MatchPointsB MatchResultText SetsResultsText NbSets ResultType ResultTypeText",
-  "NoTeamA TeamACode TeamAName TeamAText TeamACalculatedCode TeamACalculatedName TeamAShirtColor TeamALiberoUniformColor",
-  "NoTeamB TeamBCode TeamBName TeamBText TeamBCalculatedCode TeamBCalculatedName TeamBShirtColor TeamBLiberoUniformColor",
-  ...Array.from({ length: 7 }, (_, index) => ["PointsTeamASet", "PointsTeamBSet", "DurationSet"].map((field) => field + (index + 1)).join(" ")),
-  "NoReferee1 NoReferee2 NoRefereeChallenge NoRefereeDelegate Referee1Name Referee2Name Referee1FederationCode Referee2FederationCode",
-  "DurationTotal FullDuration NbSpectators NoDocumentP2 NoDocumentScoresheet WinnerRank LoserRank",
-  "IsFreeEntrance BuyTicketsUrl HasLiveData LiveScoreFromScoresheet LiveStreamUri DeletedDT Version"
-].join(" ");
-var tournamentFields = "No Code Name ShortName Gender Type TeamType Season Status OrganizerType OrganizerCode CountryCode City StartDate EndDate WebSite";
-function dateShift(date, offset) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Error("Invalid VIS calendar day");
-  return new Date(Date.parse(date) + offset * 864e5).toISOString().slice(0, 10);
-}
-function matchUrl(number2) {
-  const fields2 = "No DateTimeLocal DateTimeUtc TeamACalculatedName TeamBCalculatedName StatusText MatchResultText SetsResultsText City Hall";
-  return endpoint + encodeURIComponent('<Request Type="GetVolleyMatch" No="' + number2 + '" Fields="' + fields2 + '"/>');
-}
-function scheduledTime(m) {
-  if (!m.DateTimeUtc && m.BeginDateTimeUtc && /Z$/i.test(m.BeginDateTimeUtc) && Number.isFinite(Date.parse(m.BeginDateTimeUtc))) return new Date(m.BeginDateTimeUtc).toISOString();
-  if (!m.DateTimeUtc) return m.DateLocal || m.DateTimeLocal?.slice(0, 10) || null;
-  const utc = Date.parse(m.DateTimeUtc);
-  if (!Number.isFinite(utc)) throw Error("Invalid VIS match timestamp");
-  if (!m.DateTimeLocal) return new Date(utc).toISOString();
-  const delta = (Date.parse(m.DateTimeLocal + "Z") - utc) / 6e4;
-  if (!Number.isInteger(delta) || Math.abs(delta) > 840) return new Date(utc).toISOString();
-  const minutes = Math.abs(delta);
-  const pad3 = (n) => String(n).padStart(2, "0");
-  return m.DateTimeLocal + (delta < 0 ? "-" : "+") + pad3(Math.floor(minutes / 60)) + ":" + pad3(minutes % 60);
-}
-function isNational(t) {
-  return ["1", "3"].includes(t.TeamType) && !["7", "8", "9", "14", "18"].includes(t.Type);
-}
-function isThailand(m) {
-  return ["A", "B"].some((side) => {
-    const key2 = "Team" + side;
-    return ["", "Calculated"].some((prefix2) => /^THA$/i.test((m[key2 + prefix2 + "Code"] || "").trim()) || /^Thailand(?:$|\s+U[- ]?\d+\b)/i.test((m[key2 + prefix2 + "Name"] || "").trim()));
-  });
-}
-function coveredElsewhere(t) {
-  return /^(?:[MW]JPN|[MW]ITA|MCOPIT|MPOL|[MW]KOR)\d{2,4}$/i.test(t.Code) || t.Gender === "0" && /\b(?:PlusLiga|Puchar Polski)\b/i.test(t.Name);
-}
-function state(status2, eventStatus) {
-  if (eventStatus === "5") return "cancelled";
-  if (status2 >= 24 && status2 <= 27) return "finished";
-  if (status2 >= 5 && status2 <= 23) return "live";
-  if (status2 >= 1 && status2 <= 4) return "scheduled";
-  return "unknown";
-}
-function points(value) {
-  if (value == null || value === "") return null;
-  if (!/^\d+$/.test(value)) throw Error("Invalid VIS score");
-  return Number(value);
-}
-function toRow(m, t, pool, start) {
-  const international = isNational(t);
-  const status2 = state(Number(m.Status), t.Status);
-  const raw = {
-    ...m,
-    Tournament: t,
-    Pool: pool,
-    national_team: international,
-    thai_national: international && isThailand(m),
-    referees: [m.Referee1Name, m.Referee2Name].filter(Boolean).join(", ") || null,
-    ticket_url: m.BuyTicketsUrl || null,
-    broadcasts: m.LiveStreamUri ? [{ name: "Live", url: m.LiveStreamUri, logo: null }] : []
-  };
-  if (!m.DateTimeUtc && start.length > 10) raw.time_source = "BeginDateTimeUtc";
-  if (start.length === 10) raw.time_note = "Time or UTC offset not published (venue local date)";
-  const row = {
-    id: m.No,
-    url: matchUrl(m.No),
-    start,
-    country: m.CountryName || t.CountryCode || "International",
-    league: t.Name,
-    season: t.Season || null,
-    gender: t.Gender === "1" ? "F" : "M",
-    round: [pool.RoundName || pool.RoundCode, pool.Name || pool.Code].filter(Boolean).join(" · ") || null,
-    venue: m.Hall || null,
-    home_logo: null,
-    away_logo: null,
-    status: status2,
-    raw
-  };
-  for (const [side, code] of [["home", "A"], ["away", "B"]]) {
-    const key2 = "Team" + code;
-    row[side] = m[key2 + "Name"] || m[key2 + "CalculatedName"] || m[key2 + "CalculatedCode"] || m[key2 + "Code"] || m[key2 + "Text"] || "TBD";
-    const played2 = status2 === "finished" || status2 === "live";
-    row[side + "_score"] = played2 ? points(m["MatchPoints" + code]) : null;
-    for (let n = 1; n <= 5; n++) {
-      row[side + "_set" + n] = played2 ? points(m["Points" + key2 + "Set" + n]) : null;
-    }
-  }
-  if (status2 === "finished" && /^\(\d+-\d+(?:,\s*\d+-\d+){2,4}\)$/.test(m.SetsResultsText || "")) {
-    const sets = m.SetsResultsText.slice(1, -1).split(",").map((set) => set.split("-").map(Number));
-    const wins = (m.MatchResultText || "").match(/^([0-3])-([0-3])$/);
-    const home = sets.filter(([a, b]) => a > b).length;
-    const away = sets.length - home;
-    const fits = (key2, n) => row[key2] == null || row[key2] === n;
-    if (wins && Math.max(home, away) === 3 && home === Number(wins[1]) && away === Number(wins[2]) && fits("home_score", home) && fits("away_score", away) && sets.every(([a, b], i) => a !== b && fits("home_set" + (i + 1), a) && fits("away_set" + (i + 1), b))) {
-      row.home_score ??= home;
-      row.away_score ??= away;
-      sets.forEach(([a, b], i) => {
-        row["home_set" + (i + 1)] ??= a;
-        row["away_set" + (i + 1)] ??= b;
-      });
-    }
-  }
-  return row;
-}
-var fivb = async (get, first, last) => {
-  const filter = '<Filter FirstDate="' + dateShift(first, -1) + '" LastDate="' + dateShift(last, 1) + '"/>';
-  const request = '<Request Type="GetVolleyMatchList" Fields="' + matchFields + '">' + filter + '<Relation Name="Tournament" Fields="' + tournamentFields + '"/><Relation Name="Pool" Fields="No Code Name Location RoundCode RoundName"/></Request>';
-  const xml = await get(endpoint + encodeURIComponent(request));
-  const $ = load3(xml, { xml: true });
-  const list = $("VolleyballMatches");
-  const records = list.children("VolleyballMatch");
-  if (list.length !== 1 || Number(list.attr("NbItems")) !== records.length) {
-    throw Error("Invalid or incomplete VIS match list");
-  }
-  const rows = [];
-  for (const el of records.toArray()) {
-    const m = el.attribs;
-    const t = $(el).children("Tournament").attr();
-    if (!t?.Name || !/^\d+$/.test(m.No) || !m.Status) throw Error("Missing VIS match or competition metadata");
-    if (m.DeletedDT || t.Type === "6" || !["0", "1"].includes(t.Gender) || coveredElsewhere(t)) continue;
-    const stamp3 = scheduledTime(m);
-    if (!stamp3) continue;
-    const date = stamp3.length === 10 ? stamp3 : new Date(Date.parse(stamp3) + 7 * 36e5).toISOString().slice(0, 10);
-    if (date < first || date > last) continue;
-    rows.push(toRow(m, t, $(el).children("Pool").attr() || {}, stamp3));
-  }
-  return rows;
-};
-var national = { fivb };
-
-// worker/teamGender.ts
-var id = (v) => Number.isSafeInteger(v) && v > 0;
-var sides4 = ["homeCompetitor", "awayCompetitor"];
-function completeTeamGender(rows) {
-  const eligible = (m) => !m.stale && m.raw.sportId === 8 && id(m.raw.competitionId) && id(m.raw.seasonNum) && sides4.every((k) => id(m.raw[k + ".id"])) && m.raw["homeCompetitor.id"] !== m.raw["awayCompetitor.id"];
-  const key2 = (m, k) => [m.raw.competitionId, m.raw.seasonNum, m.raw[k + ".id"]].join("/");
-  const index = /* @__PURE__ */ new Map();
-  for (const m of rows) {
-    if (!eligible(m)) continue;
-    for (const side of sides4) {
-      const value = m.raw[side + ".gender"];
-      if (value == null || value === 0) continue;
-      const identifier = key2(m, side), seen = index.get(identifier);
-      if (!seen) index.set(identifier, { gender: value, game: m.id });
-      else if (seen.gender !== value) seen.gender = 0;
-    }
-  }
-  for (const m of rows) {
-    if (m.gender || !eligible(m) || !sides4.every((k) => [void 0, null, 0].includes(m.raw[k + ".gender"]))) continue;
-    const a = index.get(key2(m, sides4[0])), b = index.get(key2(m, sides4[1]));
-    if (!a || !b || ![1, 2].includes(a.gender) || a.gender !== b.gender || a.game === m.id || b.game === m.id) continue;
-    m.gender = a.gender === 1 ? "M" : "F";
-    m.raw.gender_evidence = {
-      source: "365Scores",
-      competitionId: m.raw.competitionId,
-      seasonNum: m.raw.seasonNum,
-      homeGame: a.game,
-      awayGame: b.game
-    };
-  }
 }
 
 // worker/superlega.ts
@@ -1754,9 +1576,23 @@ function recoverSuperLega(league3, scores2) {
   league3.rows = league3.rows.map((old) => {
     if (!old.stale || !known(old)) return old;
     const nearby = candidates.filter((g) => worldPair(g) === pair(old) && (g.date === old.date || Math.abs(Date.parse(g.start) - Date.parse(old.start)) <= 36 * 36e5));
-    for (const game of nearby) hide.add(game);
+    for (const game2 of nearby) hide.add(game2);
     if (!fresh || nearby.length !== 1 || league3.rows.filter((r) => pair(r) === pair(old) && concurrent(old, r)).length !== 1) return old;
-    const row = recover(old, nearby[0]);
+    const game = nearby[0];
+    if (old.raw.time_conflict) {
+      old = { ...old, raw: { ...old.raw } };
+      delete old.raw.time_conflict;
+    }
+    if (!game.stale && game.gender === "M" && game.raw.sportId === 8 && game.fetched_at && game.time && old.time && game.status === "scheduled" && old.status === "scheduled" && (!season(game) || !season(old) || season(game) === season(old)) && !concurrent(old, game) && Number.isFinite(Date.parse(game.start))) {
+      return { ...old, raw: { ...old.raw, time_conflict: {
+        primary: old.start,
+        alternate: game.start,
+        checked: game.fetched_at,
+        url: game.url,
+        provider: "365Scores"
+      } } };
+    }
+    const row = recover(old, game);
     if (!row) return old;
     matched++;
     return row;
@@ -1799,10 +1635,10 @@ function match2(g, c, region) {
   const slug = [h.nameForURL, a.nameForURL, h.id, a.id, c.id].join("-");
   const link4 = "https://www.365scores.com/volleyball/match/" + c.nameForURL + "-" + c.id + "/" + slug + "#id=" + g.id;
   const raw = { competition: c, region, national_team: h.type === 2 || a.type === 2, thai_national: thai(h) || thai(a) };
-  for (const [key2, value] of Object.entries(g)) {
-    if (key2 === "homeCompetitor" || key2 === "awayCompetitor") {
-      for (const [k, v] of Object.entries(value)) raw[key2 + "." + k] = v;
-    } else raw[key2] = value;
+  for (const [key3, value] of Object.entries(g)) {
+    if (key3 === "homeCompetitor" || key3 === "awayCompetitor") {
+      for (const [k, v] of Object.entries(value)) raw[key3 + "." + k] = v;
+    } else raw[key3] = value;
   }
   const row = {
     id: String(g.id),
@@ -1895,7 +1731,7 @@ async function allScores(get, first, last, older) {
   for (let i = 0; i < limit && !throttle; i += 3) {
     await Promise.all(pending.slice(i, Math.min(limit, i + 3)).map(async (row) => {
       try {
-        const detail2 = JSON.parse(await get(api + "game/?gameId=" + row.id + "&" + local)).game;
+        const detail2 = JSON.parse(await calendar(api + "game/?gameId=" + row.id + "&" + local)).game;
         if (String(detail2.id) !== row.id || detail2.sportId !== 8 || detail2.competitionId !== row.raw.competitionId || detail2.homeCompetitor?.id !== row.raw["homeCompetitor.id"] || detail2.awayCompetitor?.id !== row.raw["awayCompetitor.id"] || Date.parse(detail2.startTime) !== Date.parse(row.start) || played(detail2) !== row.status || detail2.homeCompetitor?.score !== row.home_score || detail2.awayCompetitor?.score !== row.away_score || !Array.isArray(detail2.stages)) throw Error("Game mismatch");
         populate(row, detail2);
       } catch (e) {
@@ -1906,6 +1742,7 @@ async function allScores(get, first, last, older) {
   }
   const results = [...unique.values()];
   completeTeamGender(results);
+  if (!throttle) await completeSeasonLabels(results, older, calendar, Math.min(4, 47 - calls));
   return results;
 }
 function reconcile(parts) {
@@ -1919,14 +1756,14 @@ function reconcile(parts) {
   const teams = (m) => [norm2(m.home), norm2(m.away)].sort().join("/");
   score3.rows = score3.rows.filter((m) => {
     const id2 = Number(m.raw.competitionId);
-    const key2 = direct[id2];
-    const calendar = sources.get(key2);
+    const key3 = direct[id2];
+    const calendar = sources.get(key3);
     if (id2 === 5723 && overlaps) return !overlaps.has(m);
     if (calendar) {
       const covered = calendar.rows.some((r) => {
         if ((r.stale || calendar.source.error) && (!r.date || r.date !== m.date)) return false;
         if (id2 === 8093) return /tauron liga kobiet/i.test(r.league);
-        if (key2 === "it_w") return r.league.includes(id2 === 5729 ? "A1" : "A2");
+        if (key3 === "it_w") return r.league.includes(id2 === 5729 ? "A1" : "A2");
         return true;
       });
       if (covered) return false;
@@ -1980,8 +1817,8 @@ var domestic = async (get, first, last, previous = []) => {
     season2 = selected;
   }
   const base2 = host2 + "/vtl" + season2;
-  const source = base2 + "/match-schedule";
-  const $ = load4(await get(source));
+  const source2 = base2 + "/match-schedule";
+  const $ = load4(await get(source2));
   const fixtures = $("tr[data-schedule-row]");
   if (!fixtures.length || !$("[data-schedule-day]").length) throw Error("Missing VTL calendar");
   const rows = [];
@@ -2016,7 +1853,7 @@ var domestic = async (get, first, last, previous = []) => {
       start: hm ? date + "T" + hm[1].padStart(2, "0") + ":" + hm[2] + ":00+07:00" : date,
       status: "scheduled",
       raw: {
-        calendar_url: source,
+        calendar_url: source2,
         match_number: no,
         broadcasts,
         phase: phase.attr("data-phase") || null,
@@ -2096,8 +1933,8 @@ function competitions(body, first, last) {
   for (const el of entries.toArray()) {
     const url = $(el).attr("href") || "";
     if (!/^\/calendar\/[A-Z0-9]{26}\/current$/.test(url)) continue;
-    const [dates, title2, label2, category] = $(el).children("div").toArray().map((n) => clean4($(n).contents().filter((_, t) => t.type === "text").text()));
-    if (!title2 || !/^(Чемпионат России|Всероссийские соревнования) 20\d\d$/.test(title2)) continue;
+    const [dates, title3, label2, category] = $(el).children("div").toArray().map((n) => clean4($(n).contents().filter((_, t) => t.type === "text").text()));
+    if (!title3 || !/^(Чемпионат России|Всероссийские соревнования) 20\d\d$/.test(title3)) continue;
     const division3 = label2.match(/^Высшая лига ["«]([АБAB])["»]$/)?.[1];
     const league3 = division3 ? "Vysshaya Liga " + (/[АA]/.test(division3) ? "A" : "B") : /Молод[её]жная лига$/i.test(label2) ? "Youth League" : null;
     const gender = category === "Женщины" ? "F" : category === "Мужчины" ? "M" : null;
@@ -2106,14 +1943,14 @@ function competitions(body, first, last) {
     if (range?.length !== 2) throw Error("Missing dates for " + label2);
     if (range[0] > last || range[1] < first) continue;
     const season2 = range[0].slice(0, 4) + "-" + range[1].slice(0, 4);
-    calendars.set(url, { url: ruHost + url, season: season2, league: league3, gender, label: label2, title: title2 });
+    calendars.set(url, { url: ruHost + url, season: season2, league: league3, gender, label: label2, title: title3 });
   }
   if (calendars.size > 18) throw Error("Unexpected number of Russian federation calendars");
   return [...calendars.values()];
 }
 function ruPage(body, comp, earliest, first, last) {
   const $ = load5(body);
-  const matches = [];
+  const matches2 = [];
   let round = "", count = 0;
   for (const el of $("table.s-table--round tr").toArray()) {
     const cells = $(el).children("td");
@@ -2127,7 +1964,7 @@ function ruPage(body, comp, earliest, first, last) {
     const id2 = cells.eq(6).find("a").attr("href")?.match(/^\/games\/([A-Z0-9]{26})\/?$/)?.[1];
     const home = value(3), away = value(5);
     if (!id2 || !home || !away) throw Error("Incomplete Russian fixture on " + day3);
-    const clock = value(1).match(/^([0-2]\d:[0-5]\d)(?:\s*\(МСК\),.*)?$/)?.[1];
+    const clock = value(1).match(/^((?!00:00)(?:[01]\d|2[0-3]):[0-5]\d)(?:\s*\(МСК\),.*)?$/)?.[1];
     const start = clock ? day3 + "T" + clock + ":00+03:00" : day3;
     if (bkkDay(start) < first || bkkDay(start) > last) continue;
     const result = cells.eq(7);
@@ -2161,17 +1998,65 @@ function ruPage(body, comp, earliest, first, last) {
     };
     if (!clock) row.raw.time_note = "ยังไม่ระบุเวลา ใช้วันที่ตามปฏิทินรัสเซีย";
     points3(row, Array.from(sets.matchAll(/(\d+):(\d+)/g), (m) => [+m[1], +m[2]]));
-    matches.push(row);
+    matches2.push(row);
   }
   if (!count) throw Error("Missing Russian fixtures for " + comp.label);
-  return matches;
+  return matches2;
 }
-var ru_lower = async (get, first, last) => {
+async function ruClocks(get, comp, rows, prior) {
+  const pending = rows.filter((row) => row.start.length === 10);
+  if (!pending.length) return;
+  const source2 = comp.url.replace(/\/current$/, "/allgames");
+  const now2 = Date.now();
+  const ageLimit = 6 * 36e5;
+  if (pending.every((row) => {
+    const old = prior.get(row.id);
+    if (!old?.raw) return false;
+    const age = now2 - Date.parse(old.raw.time_checked_at);
+    return old.raw.calendar === comp.url && old.raw.local_day === row.start && old.home === row.home && old.away === row.away && age >= 0 && age < ageLimit;
+  })) {
+    for (const row of pending) {
+      const old = prior.get(row.id);
+      row.raw.time_checked_at = old.raw.time_checked_at;
+      row.raw.city ||= old.raw.city;
+      if (old.raw.time_source === source2 && old.start.startsWith(row.start + "T")) {
+        row.start = old.start;
+        row.raw.time_source = source2;
+        delete row.raw.time_note;
+      }
+    }
+    return;
+  }
+  for (const row of pending) row.raw.time_checked_at = new Date(now2).toISOString();
+  try {
+    const $ = load5(await get(source2));
+    const short = (name) => clean4(name.replace(/\s+\([^()]+\)$/, ""));
+    for (const row of pending) {
+      const card = $('a.ginfo-card[href="' + row.url + '"] > .ginfo[data-id="' + row.id + '"]');
+      if (card.length !== 1 || clean4(card.find(".ginfo-team--a .ginfo-team__title").text()) !== short(row.home) || clean4(card.find(".ginfo-team--b .ginfo-team__title").text()) !== short(row.away)) continue;
+      const stamp3 = clean4(card.find(".ginfo__datetime").text());
+      const parts = stamp3.match(/^(\d{2}\.\d{2}\.\d{4})(?: ((?:[01]\d|2[0-3]):[0-5]\d)(?: \(МСК\),? (?:[01]\d|2[0-3]):[0-5]\d)?)?(?:,? г\. (.+))?$/);
+      if (!parts || ruDay(parts[1]) !== row.start) continue;
+      row.raw.city ||= parts[3] || null;
+      if (!parts[2] || parts[2] === "00:00") continue;
+      row.start += "T" + parts[2] + ":00+03:00";
+      row.raw.time_source = source2;
+      delete row.raw.time_note;
+    }
+  } catch {
+  }
+}
+var ru_lower = async (get, first, last, previous = []) => {
   const earliest = previousDay(first);
   const calendars = competitions(await get(ruIndex), earliest, last);
+  const prior = new Map(previous.map((row) => [String(row.id), row]));
   const rows = [];
-  for (const comp of calendars) rows.push(...ruPage(await get(comp.url), comp, earliest, first, last));
-  return rows;
+  for (const comp of calendars) {
+    const group = ruPage(await get(comp.url), comp, earliest, first, last);
+    await ruClocks(get, comp, group, prior);
+    rows.push(...group);
+  }
+  return rows.filter((row) => bkkDay(row.start) >= first && bkkDay(row.start) <= last);
 };
 var engIndex = "https://competitions.volleyzone.co.uk/fixture-and-results/";
 var months2 = "January February March April May June July August September October November December".split(" ");
@@ -2197,7 +2082,7 @@ function engPage(body, url, earliest, first, last, prior) {
   const $ = load5(body.replace(/\s{2,}/g, " "));
   if (!$("#comp_fixture").length || !$("#select_results").length) throw Error("Missing VolleyZone calendar");
   const season2 = clean4($("#select_season_fixture option[selected]").first().text()) || null;
-  const matches = [];
+  const matches2 = [];
   for (const el of $("#comp_fixture > div[data-date], #select_results > div[data-date]").toArray()) {
     const card = $(el);
     const day3 = engDay(card.attr("data-date") || "");
@@ -2220,7 +2105,7 @@ function engPage(body, url, earliest, first, last, prior) {
     const clock = !result && schedule.match(/^([0-2]\d:[0-5]\d)/)?.[1];
     const old = prior.get(id2);
     let start = clock && clock !== "00:00" ? engStart(day3, clock) : day3;
-    if (result && old?.start?.startsWith(day3 + "T")) start = old.start;
+    if (result && old?.start?.startsWith(day3 + "T") && old.home === home && old.away === away && old.league === league3 && old.gender === gender && old.season === season2) start = old.start;
     if (bkkDay(start) < first || bkkDay(start) > last) continue;
     const pair2 = (el2) => {
       const values = el2.children("span").toArray().map((n) => clean4($(n).text()));
@@ -2262,9 +2147,9 @@ function engPage(body, url, earliest, first, last, prior) {
       const set = pair2($(n));
       return set[0] || set[1] ? set : [];
     }));
-    matches.push(row);
+    matches2.push(row);
   }
-  return matches;
+  return matches2;
 }
 var eng_nvl = async (get, first, last, previous) => {
   const prior = new Map(previous.map((row) => [String(row.id), row]));
@@ -2331,7 +2216,7 @@ function parseDay(body, day3, offset) {
   if (!list.children("a").length && !/no (games|matches|events)/i.test(list.text())) {
     throw Error("Missing Flashscore match rows on " + day3);
   }
-  const matches = [];
+  const matches2 = [];
   let heading = "", country = "", league3 = "";
   for (const el of list.children("h4,a").toArray()) {
     const a = $(el);
@@ -2377,9 +2262,9 @@ function parseDay(body, day3, offset) {
       raw: { league_label: heading, uk_day: day3, schedule_note: clock, result, status: classes }
     };
     for (let set = 1; set <= 5; set++) row["home_set" + set] = row["away_set" + set] = null;
-    matches.push(row);
+    matches2.push(row);
   }
-  return matches;
+  return matches2;
 }
 async function detail(get, row) {
   const $ = load6(await get(row.url));
@@ -2810,7 +2695,7 @@ var schema_default = {
 
 // worker/engine.ts
 var adapters = { ...asia, ...europe, ...thai2, ...national, ...world, ...flash, ...extra };
-var specs = schema_default.sources.map(({ key: key2, label: label2, url }) => ({ key: key2, label: label2, url }));
+var specs = schema_default.sources.map(({ key: key3, label: label2, url }) => ({ key: key3, label: label2, url }));
 specs.push(
   { key: "ru_lower", label: "รัสเซีย · ลีก A, B และเยาวชน", url: "https://volley.ru/calendar/" },
   { key: "eng_nvl", label: "อังกฤษ · NVL, ซูเปอร์ลีก, ถ้วยและเยาวชน", url: "https://competitions.volleyzone.co.uk/fixture-and-results/nvl/" }
@@ -2848,7 +2733,7 @@ async function requestCalendar(url) {
   if (body.length > 1e7) throw Error("Unexpected response size");
   return body;
 }
-function normalize(row, source, instant2) {
+function normalize(row, source2, instant2) {
   if (!row.id || !row.home || !row.away || !row.league || !row.url || !states2.has(row.status)) throw Error("Incomplete record");
   const hasClock = row.start?.length > 10;
   if (hasClock && !/(Z|[+-]\d\d:\d\d)$/.test(row.start)) throw Error("Missing timezone");
@@ -2858,8 +2743,8 @@ function normalize(row, source, instant2) {
   return {
     ...normalized,
     ...row,
-    source,
-    key: source + ":" + row.id,
+    source: source2,
+    key: source2 + ":" + row.id,
     id: String(row.id),
     raw: row.raw || {},
     fetched_at: instant2,
@@ -2915,27 +2800,27 @@ async function collect2(previous, days = 30, readSource = download, first = now(
     parts.push(...await Promise.all(activeSpecs.slice(i, i + 4).map(fetchPart)));
   }
   reconcile(parts);
-  const matches = parts.flatMap((p) => p.rows).sort((a, b) => [a.date, a.time || "99:99", a.league, a.key].join("|").localeCompare([b.date, b.time || "99:99", b.league, b.key].join("|")));
+  const matches2 = parts.flatMap((p) => p.rows).sort((a, b) => [a.date, a.time || "99:99", a.league, a.key].join("|").localeCompare([b.date, b.time || "99:99", b.league, b.key].join("|")));
   const columns = /* @__PURE__ */ new Set([...schema_default.columns, ...previous.columns]);
-  for (const m of matches) for (const k of Object.keys(m.raw)) columns.add("raw." + k);
-  return { today: first, end, days, updated: stamp2(), timezone: "Asia/Bangkok", sources: parts.map((v) => v.source), columns: [...columns], matches };
+  for (const m of matches2) for (const k of Object.keys(m.raw)) columns.add("raw." + k);
+  return { today: first, end, days, updated: stamp2(), timezone: "Asia/Bangkok", sources: parts.map((v) => v.source), columns: [...columns], matches: matches2 };
 }
 function subset(data, scope, q) {
   const days = Number(q.get("days") || data.days);
   if (!(days === data.days || [7, 14, 30].includes(days)) || days > data.days) return null;
   if (days !== data.days) {
     const end = lastDay(data.today, days);
-    const matches2 = data.matches.filter((m) => m.date <= end);
-    data = { ...data, end, days, matches: matches2, sources: data.sources.map((s) => ({ ...s, count: matches2.filter((m) => m.source === s.key).length })) };
+    const matches3 = data.matches.filter((m) => m.date <= end);
+    data = { ...data, end, days, matches: matches3, sources: data.sources.map((s) => ({ ...s, count: matches3.filter((m) => m.source === s.key).length })) };
   }
   const category = q.get("category") || "all", gender = q.get("gender"), country = q.get("country"), league3 = q.get("league");
   if (!["all", "league_th", "national_th"].includes(category) || gender && !["F", "M"].includes(gender)) return null;
   if (scope === "all" && category === "all" && !gender && !country && !league3) return data;
   const day3 = scope === "today" ? data.today : scope;
   if (scope !== "all" && scope !== "future" && (!/^\d{4}-\d{2}-\d{2}$/.test(day3) || day3 < data.today || day3 > data.end)) return null;
-  const matches = data.matches.filter((m) => (scope === "all" || (scope === "future" ? m.date > data.today : m.date === day3)) && (category === "all" || (category === "league_th" ? m.source === "th_domestic" : m.raw.thai_national === true)) && (!country || m.country === country) && (!gender || m.gender === gender) && (!league3 || [m.source, m.country, m.league, m.gender].join("|") === league3));
-  const sources = data.sources.map((s) => ({ ...s, count: matches.filter((m) => m.source === s.key).length }));
-  return { ...data, scope, sources, matches };
+  const matches2 = data.matches.filter((m) => (scope === "all" || (scope === "future" ? m.date > data.today : m.date === day3)) && (category === "all" || (category === "league_th" ? m.source === "th_domestic" : m.raw.thai_national === true)) && (!country || m.country === country) && (!gender || m.gender === gender) && (!league3 || [m.source, m.country, m.league, m.gender].join("|") === league3));
+  const sources = data.sources.map((s) => ({ ...s, count: matches2.filter((m) => m.source === s.key).length }));
+  return { ...data, scope, sources, matches: matches2 };
 }
 function csv(data) {
   const cell = (v) => {
@@ -2946,6 +2831,458 @@ function csv(data) {
   const lines = data.matches.map((m) => data.columns.map((k) => cell(k.startsWith("raw.") ? m.raw[k.slice(4)] : m[k])).join(","));
   return "\uFEFF" + [data.columns.map(cell).join(","), ...lines, ""].join("\r\n");
 }
+
+// worker/thaiPublic.ts
+var minute = 6e4;
+var teamCode = (m) => m.gender === "M" ? "VBTM" : "VBTW";
+var source = "https://vtl.in.th";
+var seasonUrl = (year) => source + "/vtl" + year + "/match-schedule";
+var title2 = (year) => String(Number(year) - 1) + "/" + year.slice(-2);
+var vtlCodes = ["VBTM", "VBTW"];
+var thaiDay = (ms) => new Date(ms + 252e5).toISOString().slice(0, 10);
+function publicMatch(m, year) {
+  const n = m.raw?.match_number, code = teamCode(m), date = m.start?.slice(0, 10);
+  if (!/^\d{4}$/.test(year) || m.season !== year || !/^[1-9]\d{0,4}$/.test(n) || m.id !== year + "-" + n || m.country !== "Thailand" || !["M", "F"].includes(m.gender) || !m.home || !m.away || m.home === m.away || !["scheduled", "live", "finished"].includes(m.status) || !/^\d{4}-\d\d-\d\d$/.test(date) || new Date(date).toISOString().slice(0, 10) !== date || !m.url?.startsWith(source + "/vtl" + year + "/match-centre/" + n + "-") || !/^[\w-]+$/.test(m.url.split("/").pop()) || ![m.home, m.away, m.venue || "", m.round || ""].every((v) => typeof v === "string" && v.length <= 300 && !/[<>]/.test(v))) throw Error("Invalid league fixture");
+  const utc = m.start.length === 10 ? null : new Date(m.start).toISOString();
+  if (utc && thaiDay(Date.parse(utc)) !== date) throw Error("VTL kickoff not on match date");
+  const final = m.status === "finished", live = m.status === "live";
+  const wins = [m.home_score, m.away_score];
+  if ((final || live) && (!wins.every((v) => Number.isInteger(v) && v >= 0 && v <= 3) || final && (Math.max(...wins) !== 3 || wins[0] === wins[1]))) throw Error("Invalid VTL score");
+  const periods = final ? completeSets(m) : [];
+  if (final && periods.length && periods.some(([x, y], i) => Math.max(x, y) !== Math.max(i === 4 ? 15 : 25, Math.min(x, y) + 2))) periods.length = 0;
+  return {
+    id: code + "/" + year + "/" + n,
+    code,
+    season: year,
+    eventRef: code + ":" + n,
+    date,
+    utc,
+    home: m.home,
+    away: m.away,
+    ft: final ? wins : null,
+    live: live ? wins : null,
+    ...periods.length ? { periods } : {},
+    stage: m.round || null,
+    stadium: m.venue || null,
+    source: m.url,
+    provider: "VTL"
+  };
+}
+function publicSeason(fixtures, checkedAt, previous) {
+  const year = fixtures[0]?.season;
+  if (!fixtures.length || fixtures.length > 600) throw Error("Invalid public calendar size");
+  const rows = fixtures.map((m) => publicMatch(m, year));
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (a.utc || "~").localeCompare(b.utc || "~"));
+  if (rows.length !== new Set(rows.map((m) => m.eventRef.split(":")[1])).size) throw Error("Duplicate league fixture");
+  for (const prior of previous?.rows || []) {
+    if (prior.season !== year || !prior.ft) continue;
+    const r = rows.find((m) => m.id === prior.id);
+    if (!r || !r.ft || r.home !== prior.home || r.away !== prior.away) throw Error("Incomplete season calendar");
+    if (!r.periods && prior.periods && r.ft.join() === prior.ft.join() && r.utc === prior.utc) r.periods = prior.periods;
+  }
+  const leagues = {};
+  for (const code of vtlCodes) {
+    const games = rows.filter((m) => m.code === code);
+    if (!games.length) continue;
+    const men2 = code === "VBTM";
+    const teams = [...new Set(games.flatMap((m) => [m.home, m.away]))].sort();
+    const season2 = {
+      label: title2(year),
+      first: games[0].date,
+      last: games.at(-1).date,
+      played: games.filter((m) => m.ft).length,
+      total: games.length,
+      teams,
+      timed: games.filter((m) => m.utc).length,
+      rosters: 0,
+      stats: 0,
+      ranked: 0,
+      priced: 0,
+      timelines: 0,
+      profiles: 0
+    };
+    leagues[code] = {
+      id: code,
+      sport: "VB",
+      country: "Thailand",
+      continent: "Asia",
+      kind: "League",
+      level: "1",
+      gender: men2 ? "Men" : "Women",
+      name: "ไทยแลนด์ลีก " + (men2 ? "ชาย" : "หญิง"),
+      seasons: { [year]: season2 },
+      partial: true
+    };
+  }
+  return { season: year, checkedAt, source: seasonUrl(year), leagues, rows };
+}
+var PublicThaiFeed = class {
+  ctx;
+  loading;
+  current;
+  constructor(ctx) {
+    this.ctx = ctx;
+  }
+  async update() {
+    const store = this.ctx.storage;
+    if (!this.current) {
+      const bytes = await store.get("vtl_public_v1");
+      if (bytes) this.current = await new Response(new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"))).json();
+    }
+    const stamp3 = Date.now();
+    if (this.current && stamp3 - Date.parse(this.current.checkedAt) < 9 * minute) return this.current;
+    if ((await store.get("vtl_retry") || 0) > stamp3) return this.current ? { ...this.current, stale: true } : null;
+    try {
+      const today = now();
+      const season2 = Number(today.slice(0, 4)) + Number(today.slice(5, 7) >= "07");
+      const first = season2 - 1 + "-07-01", last = season2 + "-06-30";
+      const fixtures = await download("th_domestic", first, last, []);
+      const data = publicSeason(fixtures, (/* @__PURE__ */ new Date()).toISOString(), this.current);
+      const stream = new Response(JSON.stringify(data)).body.pipeThrough(new CompressionStream("gzip"));
+      const compressed = await new Response(stream).arrayBuffer();
+      if (compressed.byteLength > 12e4) throw Error("Public season too large");
+      await store.put("vtl_public_v1", compressed);
+      this.current = data;
+    } catch {
+      await store.put("vtl_retry", Date.now() + 5 * minute);
+      if (this.current) this.current = { ...this.current, stale: true };
+    }
+    return this.current;
+  }
+  async read() {
+    this.loading ??= this.update().finally(() => {
+      this.loading = void 0;
+    });
+    const data = await this.loading;
+    if (!data) return send({ error: "thai_calendar_unavailable" }, 503);
+    const elapsed = Date.now() - Date.parse(data.checkedAt);
+    const rows = elapsed < 10 * minute ? data.rows : data.rows.map((r) => r.live ? { ...r, live: null } : r);
+    return send({ ...data, rows, stale: !!data.stale || elapsed > 20 * minute });
+  }
+};
+async function publicData(env) {
+  const res = await env.FEEDS.getByName("public-vtl-calendar").fetch("https://internal/public-vtl");
+  if (!res.ok) {
+    await res.body?.cancel();
+    return null;
+  }
+  return res.json();
+}
+async function refreshPublicThai(env) {
+  if (!await publicData(env)) throw Error("VTL schedule unavailable");
+}
+async function publicThaiApi(url, env, base2) {
+  const path = url.pathname;
+  const direct2 = path === "/api/volleyball/thailand";
+  const season2 = path.match(/^\/api\/(league|details)\/(VBTM|VBTW)\/(\d{4})$/);
+  const day3 = path.match(/^\/api\/(day|center-state)\/VB\/(\d{4}-\d\d-\d\d)$/);
+  const catalog = path === "/api/catalog/VB";
+  if (!direct2 && !season2 && !day3 && !catalog) return base2();
+  const [data, res] = await Promise.all([publicData(env).catch(() => null), direct2 || season2 ? null : base2()]);
+  if (!data) return res || send({ error: "thai_calendar_unavailable" }, 503);
+  if (direct2) return send(data);
+  if (season2) {
+    const [, kind, code, year] = season2;
+    if (!data.leagues[code]?.seasons[year]) return send({ error: "not_found" }, 404);
+    const rows = data.rows.filter((r) => r.code === code);
+    const info = { checked: data.checkedAt, stale: data.stale, source: data.source };
+    if (kind === "details") return send({ ...info, books: {}, games: Object.fromEntries(rows.map((m) => [m.id, m])) });
+    return send({ ...info, asOf: data.checkedAt, label: title2(year), season: year, code, rows, clubs: {} });
+  }
+  if (!res?.ok) return res;
+  const out = await res.json();
+  if (catalog) {
+    for (const [code, item] of Object.entries(data.leagues)) {
+      if (out.leagues[code]) continue;
+      out.leagues[code] = item;
+      const { seasons, ...meta } = item;
+      if (Array.isArray(out.registry)) out.registry.push({ ...meta, code });
+    }
+    out.countryLabels = { ...out.countryLabels, Thailand: "ไทย" };
+  } else if (day3) {
+    const selected = data.rows.filter((m) => m.date === day3[2]);
+    const leagues = Object.fromEntries([...new Set(selected.map((m) => m.code))].map((code) => [code, data.leagues[code]]));
+    const dates = {};
+    for (const m of data.rows) if (!m.ft) dates[m.date] = (dates[m.date] || 0) + 1;
+    out.vtl = { rows: selected, leagues, dates, stale: data.stale, checkedAt: data.checkedAt, source: data.source };
+    if (day3[1] === "day") {
+      out.leagues = { ...out.leagues, ...leagues };
+      const known2 = new Set(out.rows.map((m) => m.id));
+      out.rows.push(...selected.filter((m) => !known2.has(m.id)));
+      out.rows.sort((a, b) => Number(!!b.live) - Number(!!a.live) || (a.utc || "~").localeCompare(b.utc || "~"));
+    }
+  }
+  return send(out);
+}
+
+// worker/device.ts
+var day2 = 864e5;
+var duration = 30 * day2;
+var key2 = /^[a-f0-9]{64}$/;
+var DeviceStore = class {
+  sql;
+  constructor(sql) {
+    this.sql = sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS volley_access (digest TEXT PRIMARY KEY, kind TEXT NOT NULL, expires INTEGER NOT NULL)");
+  }
+  add(hash, kind, ms, ttl) {
+    if (!key2.test(hash)) throw Error("Invalid device digest");
+    this.sql.exec("DELETE FROM volley_access WHERE expires<=?", ms);
+    this.sql.exec("INSERT INTO volley_access(digest,kind,expires) VALUES(?,?,?)", hash, kind, ms + ttl);
+    return ms + ttl;
+  }
+  issue(hash, ms) {
+    return this.add(hash, "link", ms, day2);
+  }
+  remember(hash, ms) {
+    return this.add(hash, "device", ms, duration);
+  }
+  activate(link4, device, ms) {
+    if (!key2.test(link4) || !key2.test(device) || link4 === device) return null;
+    const used = this.sql.exec("DELETE FROM volley_access WHERE digest=? AND kind='link' AND expires>? RETURNING expires", link4, ms).toArray();
+    return used.length ? this.remember(device, ms) : null;
+  }
+  valid(hash, ms) {
+    return key2.test(hash) && this.sql.exec("SELECT 1 FROM volley_access WHERE digest=? AND kind='device' AND expires>?", hash, ms).toArray().length === 1;
+  }
+  forget(hash) {
+    this.sql.exec("DELETE FROM volley_access WHERE digest=? AND kind='device'", hash);
+  }
+};
+var encoder = new TextEncoder();
+var hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+var random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+var digest = async (v) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(v))));
+var cookieName = "__Secure-VolleyDay";
+var cookieHeader = (token) => cookieName + "=" + token + "; Max-Age=" + (token ? duration / 1e3 : 0) + "; Path=/api/volleyday/; Secure; HttpOnly; SameSite=Lax";
+var privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow, noarchive" };
+var json = (body, status2 = 200, cookie) => Response.json(body, { status: status2, headers: { ...privateHeaders, ...cookie === void 0 ? {} : { "Set-Cookie": cookieHeader(cookie) } } });
+function deviceAccess(req, env, ownerKey, check2) {
+  const incoming = (req.headers.get("cookie") || "").split(";").map((x) => x.trim()).find((x) => x.startsWith(cookieName + "="))?.slice(cookieName.length + 1) || "";
+  const hash = (kind, raw) => digest("VolleyDay/" + kind + "/" + ownerKey + "/" + raw);
+  const call = async (action, device = "", link4 = "") => {
+    const response = await env.SCHEDULE.getByName("volleyday").fetch("https://internal/__device", {
+      method: "POST",
+      body: JSON.stringify({ action, device: device ? await hash("device", device) : "", link: link4 ? await hash("link", link4) : "" })
+    });
+    if (!response.ok) throw Error("Device service unavailable");
+    return (await response.json()).result;
+  };
+  async function active() {
+    return key2.test(incoming) && await call("valid", incoming) === true;
+  }
+  async function handle(path, owner) {
+    if (path === "/api/session" && req.method === "GET") return json({ active: await active() });
+    const deny = () => json({ error: "access_denied" }, 403);
+    if (req.headers.get("origin") !== new URL(req.url).origin || req.headers.get("X-Volley-Request") !== "update") return deny();
+    if (path === "/api/invite") {
+      if (!owner || req.method !== "POST") return deny();
+      const token2 = random();
+      const expires2 = await call("issue", "", token2);
+      return json({ token: token2, expires: expires2 });
+    }
+    if (req.method === "DELETE") {
+      if (key2.test(incoming)) await call("forget", incoming);
+      return json({ active: false }, 200, "");
+    }
+    if (req.method !== "POST" || req.headers.get("content-type")?.split(";")[0] !== "application/json") return deny();
+    const len = Number(req.headers.get("content-length"));
+    if (!len || !Number.isInteger(len) || len > 1024) return deny();
+    let data;
+    try {
+      data = await req.json();
+    } catch {
+      return deny();
+    }
+    const token = random();
+    let expires = 0;
+    if (typeof data?.token === "string" && key2.test(data.token)) {
+      expires = await call("activate", token, data.token);
+    } else if (typeof data?.password === "string" && /^[\x21-\x7e]{1,200}$/.test(data.password)) {
+      if (await check2("Basic " + btoa("volleyday:" + data.password))) expires = await call("remember", token);
+    }
+    if (!expires) return deny();
+    if (key2.test(incoming)) await call("forget", incoming);
+    return json({ active: true, expires }, 200, token);
+  }
+  return { active, handle };
+}
+
+// worker/accessPage.ts
+var accessHtml = `<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>เข้าสู่ VolleyDay</title>
+<script src="/api/volleyday/access.js"><\/script>
+<link rel="icon" href="/api/volleyday/mark.svg">
+<link rel="stylesheet" href="/api/volleyday/access.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand" lang="en">Volley<span>Day</span></div>
+    <div>ตารางและผลวอลเลย์บอล</div>
+  </header>
+  <section aria-labelledby="title">
+    <h1 id="title">เข้าสู่ VolleyDay</h1>
+    <p id="intro">เปิดลิงก์ส่วนตัวในเบราว์เซอร์ที่ต้องการใช้ดูตารางการแข่งขัน ลิงก์นี้ใช้ได้ครั้งเดียว</p>
+    <div class="remember">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>
+      </svg>
+      <div><strong>จำเบราว์เซอร์นี้ไว้ 30 วัน</strong><br>ใช้เฉพาะบนอุปกรณ์ส่วนตัวของคุณ</div>
+    </div>
+    <button type="button" id="activate" hidden>เปิด VolleyDay</button>
+    <p id="notice" role="status" aria-live="polite" aria-atomic="true"></p>
+    <noscript>กรุณาเปิด JavaScript เพื่อเข้าสู่ระบบ</noscript>
+    <details id="fallback" hidden>
+      <summary>เข้าสู่ระบบด้วยรหัสผ่าน</summary>
+      <form method="post">
+        <label for="password">รหัสผ่าน</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit" id="submit">เข้าสู่ระบบ</button>
+      </form>
+    </details>
+  </section>
+</main>
+</body>
+</html>`;
+var accessScript = String.raw`(() => {
+  'use strict'
+  const base = '/api/volleyday/'
+  const session = base + 'api/session'
+  let token = location.pathname === base + 'activate' && /^#open=[0-9a-f]{64}$/.test(location.hash)
+    ? location.hash.slice(6) : ''
+  const invalidLink = location.pathname === base + 'activate' && !token
+  const query = new URLSearchParams(location.search)
+  const safe = new URLSearchParams()
+  for (const [key, pattern] of Object.entries({
+    category: /^(all|league_th|national_th)$/,
+    date: /^\d{4}-\d{2}-\d{2}$/,
+    period: /^(-[123]|[012])$/,
+    audit: /^[01]$/
+  })) {
+    const value = query.get(key)
+    if (value && pattern.test(value)) safe.set(key, value)
+  }
+  const suffix = safe.toString() ? '?' + safe.toString() : ''
+  history.replaceState(null, '', location.pathname + suffix)
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const byId = id => document.getElementById(id)
+    const title = byId('title')
+    const intro = byId('intro')
+    const open = byId('activate')
+    const submit = byId('submit')
+    const input = byId('password')
+    const notice = byId('notice')
+    const fallback = byId('fallback')
+    let busy = false
+    const explain = () => {
+      open.hidden = true
+      title.textContent = 'เข้าสู่ VolleyDay'
+      intro.textContent = 'เปิดลิงก์ส่วนตัวที่ยังไม่ได้ใช้ในเบราว์เซอร์นี้ หรือเข้าสู่ระบบด้วยรหัสผ่าน'
+    }
+    if (token) {
+      title.textContent = 'เปิดใช้งานบนอุปกรณ์นี้'
+      intro.textContent = 'แตะปุ่มด้านล่างเพื่อใช้ลิงก์ส่วนตัวของคุณ เมื่อเปิดแล้วจะใช้ลิงก์นี้ซ้ำไม่ได้'
+      open.hidden = false
+    } else if (invalidLink) {
+      explain()
+      notice.textContent = 'ไม่พบรหัสเปิดใช้งาน กรุณาเปิดลิงก์ต้นฉบับให้ครบถ้วน'
+    }
+    fallback.hidden = false
+
+    async function signIn(useLink) {
+      if (busy || (useLink ? !token : !input.value)) return
+      busy = true
+      submit.disabled = open.disabled = true
+      notice.classList.add('pending')
+      notice.textContent = 'กำลังเข้าสู่ระบบ…'
+      try {
+        const body = JSON.stringify(useLink ? {token} : {password: input.value})
+        input.value = ''
+        const response = await fetch(session, {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          headers: {'X-Volley-Request': 'update', 'Content-Type': 'application/json'}, body
+        })
+        if (response.status === 403) {
+          if (useLink) {
+            token = ''
+            explain()
+            notice.textContent = 'ลิงก์นี้ไม่ถูกต้อง หมดอายุ หรือถูกใช้แล้ว กรุณาใช้ลิงก์ใหม่'
+          } else {
+            notice.textContent = 'รหัสผ่านไม่ถูกต้อง กรุณาลองอีกครั้ง'
+            input.focus()
+          }
+          return
+        }
+        if (response.status === 429) {
+          notice.textContent = 'ลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่'
+          return
+        }
+        if (response.status !== 200) {
+          notice.textContent = 'ยังเข้าสู่ระบบไม่ได้ กรุณาลองใหม่อีกครั้งในภายหลัง'
+          return
+        }
+        token = ''
+        explain()
+        const check = await fetch(session, {method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error'})
+        if (!check.ok) throw Error()
+        const state = await check.json()
+        if (state.active !== true) {
+          notice.textContent = 'เบราว์เซอร์ไม่ได้บันทึกการเข้าสู่ระบบ กรุณาอนุญาตคุกกี้ของเว็บไซต์นี้ แล้วใช้ลิงก์ใหม่หรือรหัสผ่าน'
+          return
+        }
+        location.replace(base + suffix)
+      } catch {
+        notice.textContent = 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง'
+      } finally {
+        busy = false
+        submit.disabled = open.disabled = false
+        notice.classList.remove('pending')
+      }
+    }
+    open.addEventListener('click', () => signIn(true))
+    document.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault()
+      signIn(false)
+    })
+  }, { once: true })
+})()`;
+var accessStyle = `@font-face{font-family:Thai;src:url('/api/volleyday/fonts/Thai.ttf') format('truetype');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#161a32;--violet:#593cea;--sub:#595e76}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:24px 16px;background:#f5f6fb;color:var(--ink);font:16px/1.6 Thai,system-ui,sans-serif}
+main{width:min(100%,460px);border-radius:23px;background:white;overflow:hidden;box-shadow:0 14px 50px #26175e12,0 0 0 1px #e6e6f1}
+header{padding:0 7%;height:136px;display:flex;flex-direction:column;justify-content:center;color:#eae5ff;background:#28195f url('/api/volleyday/court.svg') right -87px center / auto 100% no-repeat;font-size:14px}
+.brand{font:italic 850 36px/1.2 system-ui,sans-serif;letter-spacing:-2px;color:white}
+.brand span{color:#d9ceff}
+section{padding:28px 7% 22px}
+h1{margin:0;font-size:clamp(22px,5vw,26px);line-height:1.4}
+p{margin:9px 0 0;color:var(--sub)}
+.remember{display:flex;align-items:flex-start;margin:20px 0 0;padding:14px 16px;gap:11px;background:#f4f2ff;border-radius:13px;font-size:14px;color:var(--sub)}
+.remember svg{width:21px;height:21px;flex:none;color:var(--violet)}
+strong{font-size:15px;color:var(--ink);font-weight:650}
+button,input{display:block;width:100%;font:inherit;border-radius:11px;min-height:48px;padding:10px 14px}
+button{cursor:pointer;color:white;background:var(--violet);font-weight:650;border:0;margin-top:16px}
+button:hover{background:#4329c6}
+button:disabled{cursor:wait;opacity:.66}
+input{border:1px solid #c8c9db;margin-top:5px;color:var(--ink)}
+:focus-visible{outline:3px solid #a49aff;outline-offset:3px}
+details{margin-top:20px;border-top:1px solid #e7e8ef}
+summary{cursor:pointer;padding:16px 0 2px;font-size:15px;color:#5036ce;font-weight:600}
+form{padding-top:12px}
+#notice,noscript{color:#ac253b;font-size:15px}
+#notice.pending{color:var(--sub)}
+#notice:empty,[hidden]{display:none}
+@media(max-width:410px){header{height:112px;background-position:right -85px center;font-size:13px}.brand{font-size:30px}section{padding:23px 6% 18px}.remember{padding:12px;gap:8px}}
+@media(max-width:340px){header{height:98px;background-position:right -80px center}.brand{font-size:26px}header{font-size:12px}}
+`;
 
 // worker/details.ts
 function signature(m) {
@@ -2987,13 +3324,14 @@ async function lookup(get, m) {
 }
 
 // worker/automation.ts
-var minute = 6e4;
-var hour = 60 * minute;
+var minute2 = 6e4;
+var hour = 60 * minute2;
 var dayMs3 = 24 * hour;
-var cadence = 10 * minute;
+var cadence = 10 * minute2;
 var batchSize = 16;
 var detailCadence = 55e3;
 var rawKeys = ["competitionId", "seasonNum", "homeCompetitor.id", "awayCompetitor.id", "sportId"];
+var genderKeys = ["homeCompetitor.gender", "awayCompetitor.gender"];
 var rawAllowed = ["venue_capacity", "attendance", "home_roster_count", "away_roster_count", "referees", "broadcasts", "hasLineups", "hasStats", "hasPointByPoint"];
 var jobColumns = [
   "detail_checked_at",
@@ -3002,12 +3340,16 @@ var jobColumns = [
   "auto_fields",
   "season_source",
   "round_source",
-  ...rawAllowed.map((k) => "raw." + k)
+  ...rawAllowed.map((k) => "raw." + k),
+  "raw.gender_evidence"
 ];
 var blank = (x) => x == null || x === "" || Array.isArray(x) && !x.length;
-var signature2 = (m) => [m.start, m.status, m.home_score, m.away_score, ...rawKeys.map((k) => m.raw?.[k])].join("|");
+var genderVersion = "|gender-v1";
+var identity = (m) => [m.start, m.status, m.home_score, m.away_score, ...rawKeys.map((k) => m.raw?.[k])].join("|");
+var signature2 = (m) => identity(m) + (blank(m.gender) || m.raw?.gender_evidence?.basis === "game_detail" ? genderVersion : "");
+var matches = (m, sig) => sig === signature2(m) || !blank(m.gender) && sig === identity(m) + genderVersion;
 function task(m) {
-  const raw = Object.fromEntries(rawKeys.map((k) => [k, m.raw[k]]));
+  const raw = Object.fromEntries([...rawKeys, ...genderKeys].map((k) => [k, m.raw[k]]));
   return {
     source: "world",
     id: m.id,
@@ -3023,6 +3365,13 @@ function task(m) {
     away: m.away,
     raw
   };
+}
+function withDetailGender(m, patch) {
+  if (m.source !== "world" || !blank(m.gender) || m.stale || m.raw?.gender_evidence) return m;
+  const gender = patch?.fields?.gender, e = patch?.raw?.gender_evidence, raw = m.raw;
+  const code = gender === "M" ? 1 : gender === "F" ? 2 : 0;
+  if (!code || e?.basis !== "game_detail" || e.source !== "365Scores" || e.genderCode !== code || e.homeGame !== String(m.id) || e.awayGame !== String(m.id) || raw?.sportId !== 8 || ![e.competitionId, e.seasonNum, e.homeId, e.awayId].every((n) => Number.isSafeInteger(n) && n > 0) || e.competitionId !== raw.competitionId || e.seasonNum !== raw.seasonNum || e.homeId === e.awayId || e.homeId !== raw["homeCompetitor.id"] || e.awayId !== raw["awayCompetitor.id"] || genderKeys.some((k) => raw[k] != null && raw[k] !== 0 && raw[k] !== code)) return m;
+  return { ...m, gender, raw: { ...raw, gender_evidence: e } };
 }
 function priority(m, today) {
   const distance = (Date.parse(m.date) - Date.parse(today)) / dayMs3;
@@ -3049,7 +3398,8 @@ async function checkBatch(items, get = requestCalendar) {
 function enrichDetail(m, detail2, seasonMap) {
   if (m.source !== "world") return m;
   const row = { ...m, raw: { ...m.raw } }, added = [];
-  if (m.raw.gender_evidence) added.push("gender");
+  if (m.gender && m.raw.gender_evidence) added.push("gender");
+  if (m.season && m.raw.season_evidence) added.push("season");
   const meta = seasonMap.get(m.raw.competitionId + "/" + m.raw.seasonNum);
   const stage = meta?.stages?.[m.raw.stageNum];
   if (meta?.season && !m.season) {
@@ -3062,24 +3412,30 @@ function enrichDetail(m, detail2, seasonMap) {
     row.round_source = meta.url;
     added.push("round");
   }
-  if (detail2 && detail2.sig === signature2(m)) {
+  if (detail2 && matches(m, detail2.sig)) {
     const patch = detail2.patch ? JSON.parse(detail2.patch) : null;
     row.detail_status = detail2.state;
     row.detail_checked_at = detail2.checked ? new Date(detail2.checked).toISOString() : null;
     const link4 = "https://www.365scores.com/volleyball/match/#id=" + m.id;
     row.detail_source = detail2.checked ? m.url || link4 : null;
     if (patch) {
-      for (const key2 of ["season", "round", "venue"]) {
-        if (blank(row[key2]) && !blank(patch.fields?.[key2])) {
-          row[key2] = patch.fields[key2];
-          added.push(key2);
-          if (key2 !== "venue") row[key2 + "_source"] = row.detail_source;
+      const restored = withDetailGender(m, patch);
+      if (restored !== m) {
+        row.gender = restored.gender;
+        row.raw.gender_evidence = restored.raw.gender_evidence;
+        added.push("gender");
+      }
+      for (const key3 of ["season", "round", "venue"]) {
+        if (blank(row[key3]) && !blank(patch.fields?.[key3])) {
+          row[key3] = patch.fields[key3];
+          added.push(key3);
+          if (key3 !== "venue") row[key3 + "_source"] = row.detail_source;
         }
       }
-      for (const key2 of rawAllowed) {
-        if (blank(row.raw[key2]) && !blank(patch.raw?.[key2])) {
-          row.raw[key2] = patch.raw[key2];
-          added.push("raw." + key2);
+      for (const key3 of rawAllowed) {
+        if (blank(row.raw[key3]) && !blank(patch.raw?.[key3])) {
+          row.raw[key3] = patch.raw[key3];
+          added.push("raw." + key3);
         }
       }
       if (patch.sets?.length) added.push("set_scores");
@@ -3097,14 +3453,14 @@ var DetailQueue = class {
     sql.exec("CREATE INDEX IF NOT EXISTS detail_day ON fixture_details(day)");
   }
   plan(data, today = now()) {
-    const source = data.sources.find((s) => s.key === "world");
-    if (!source || source.error) return;
+    const source2 = data.sources.find((s) => s.key === "world");
+    if (!source2 || source2.error) return;
     const known2 = /* @__PURE__ */ new Map();
     for (const r of this.sql.exec("SELECT id,sig FROM fixture_details WHERE day BETWEEN ? AND ?", data.today, data.end)) known2.set(r.id, r.sig);
     for (const m of data.matches) {
       if (m.source !== "world" || !["finished", "scheduled"].includes(m.status) || !m.raw.competitionId || !m.raw["homeCompetitor.id"] || !m.raw["awayCompetitor.id"]) continue;
       const sig = signature2(m);
-      if (known2.get(m.key) !== sig) {
+      if (!matches(m, known2.get(m.key))) {
         this.sql.exec(
           "INSERT OR REPLACE INTO fixture_details(id,day,sig,body,state,checked,attempts,due) VALUES(?,?,?,?,'pending',0,0,?)",
           m.key,
@@ -3126,6 +3482,16 @@ var DetailQueue = class {
     for (const r of this.sql.exec("SELECT id,sig,patch,state,checked FROM fixture_details WHERE day BETWEEN ? AND ?", first, last)) details2.set(r.id, r);
     return details2;
   }
+  // Filters and form lookups need the same verified category as the export.
+  // Leave the cached provider snapshot and the SQL job identity untouched.
+  genderView(data, details2) {
+    const rows = data.matches.map((m) => {
+      if (m.source !== "world" || !blank(m.gender) || m.stale) return m;
+      const detail2 = details2.get(m.key);
+      return detail2?.patch && matches(m, detail2.sig) ? withDetailGender(m, JSON.parse(detail2.patch)) : m;
+    });
+    return { ...data, matches: rows };
+  }
   next() {
     return this.sql.exec("SELECT MIN(due) AS next FROM fixture_details").one().next;
   }
@@ -3146,7 +3512,7 @@ var DetailQueue = class {
         attempts = 0;
         const detail2 = x.detail;
         if (detail2.sets?.length) {
-          const match3 = { ...m };
+          const match3 = { ...withDetailGender(m, detail2) };
           for (const [i, [h, a]] of detail2.sets.entries()) {
             match3["home_set" + (i + 1)] = h;
             match3["away_set" + (i + 1)] = a;
@@ -3165,7 +3531,7 @@ var DetailQueue = class {
         due = time + Math.min(24, Math.pow(2, Math.min(5, attempts))) * hour;
       } else {
         failed++;
-        due = time + Math.min(12 * hour, 15 * minute * Math.pow(2, Math.min(6, attempts - 1)));
+        due = time + Math.min(12 * hour, 15 * minute2 * Math.pow(2, Math.min(6, attempts - 1)));
       }
       this.sql.exec(
         "UPDATE fixture_details SET state=?,checked=?,attempts=?,due=?,patch=? WHERE id=? AND sig=?",
@@ -3196,7 +3562,7 @@ import { load as load7 } from "./slim.mjs";
 var host4 = "https://vtl.in.th";
 var league2 = "Volleyball Thailand League";
 var clean5 = (value) => value.trim().replace(/\s+/g, " ");
-function standings(html, source) {
+function standings(html, source2) {
   const $ = load7(html);
   const selected = $('[role="tab"][aria-selected="true"][aria-controls^="panel-st-"]').attr("aria-controls");
   const panel = $('[role="tabpanel"]').filter((_, el) => $(el).attr("id") === selected);
@@ -3232,7 +3598,7 @@ function standings(html, source) {
       const played2 = count("แข่ง");
       const wins = count("ชนะ");
       if (wins + count("แพ้") !== played2) throw Error("Inconsistent VTL record for " + team2);
-      ranks.push({ team: team2, gender, rank: Number(rankText), league: league2, source, played: played2, wins, points: count("คะแนน") });
+      ranks.push({ team: team2, gender, rank: Number(rankText), league: league2, source: source2, played: played2, wins, points: count("คะแนน") });
     }
   }
   return ranks;
@@ -3251,15 +3617,15 @@ async function thaiStats(get, first) {
     season2 = selected;
     fetchPage = async (url) => url === host4 + "/" ? root : get(url);
   }
-  const source = host4 + "/vtl" + season2 + "/standings";
+  const source2 = host4 + "/vtl" + season2 + "/standings";
   const start = String(Number(season2) - 1) + "-07-01";
   const [table, calendar] = await Promise.all([
-    get(source),
+    get(source2),
     thai2.th_domestic(fetchPage, start, first, [])
   ]);
-  const ranks = standings(table, source);
-  const matches = calendar.filter((row) => row.status === "finished");
-  return { ranks, matches };
+  const ranks = standings(table, source2);
+  const matches2 = calendar.filter((row) => row.status === "finished");
+  return { ranks, matches: matches2 };
 }
 
 // worker/asiaRanks.ts
@@ -3281,9 +3647,9 @@ function validated(rows) {
 }
 async function japan2(get, year, gender) {
   const league3 = "SV.LEAGUE " + division(gender);
-  const key2 = division(gender).toLowerCase();
-  const source = jp2 + "/en/match/sv/" + key2 + "/standings/?s=" + year;
-  const [standings2, roster] = await Promise.all([get(source), get(jp2 + "/en/team/sv/" + key2 + "/")]);
+  const key3 = division(gender).toLowerCase();
+  const source2 = jp2 + "/en/match/sv/" + key3 + "/standings/?s=" + year;
+  const [standings2, roster] = await Promise.all([get(source2), get(jp2 + "/en/team/sv/" + key3 + "/")]);
   const $ = load8(standings2);
   const clubs2 = load8(roster);
   const names2 = /* @__PURE__ */ new Map();
@@ -3317,7 +3683,7 @@ async function japan2(get, year, gender) {
       const rank = overall.get(clean6(club.text()));
       const played2 = count("match"), wins = count("win");
       if (!team2 || !rank || played2 !== wins + count("loss")) throw Error("Inconsistent SV.LEAGUE record");
-      rows.push({ team: team2, league: league3, gender, source, rank, played: played2, wins, points: count("point") });
+      rows.push({ team: team2, league: league3, gender, source: source2, rank, played: played2, wins, points: count("point") });
     }
   }
   if (overall.size !== rows.length) throw Error("Incomplete SV.LEAGUE team list");
@@ -3332,8 +3698,8 @@ async function korea2(get, season2, gender) {
   const league3 = "KOVO V-League " + division(gender);
   const part = gender === "F" ? "2" : "1";
   const query = new URLSearchParams({ seasonCode: season2, gcode: "001", leagueCode: "201", gender: part });
-  const source = kr2 + "/stat/league/team-rank?" + query;
-  const rows = await kovoData(get, source);
+  const source2 = kr2 + "/stat/league/team-rank?" + query;
+  const rows = await kovoData(get, source2);
   return validated(rows.map((club) => {
     if (club.season !== season2 || club.gpart !== "201" || club.spart !== part || !club.tsname) {
       throw Error("Incorrect KOVO rank division or season");
@@ -3343,7 +3709,7 @@ async function korea2(get, season2, gender) {
       team: club.tsname,
       gender,
       league: league3,
-      source,
+      source: source2,
       rank: number(club.rank),
       played: wins + number(club.lost),
       wins,
@@ -3391,10 +3757,10 @@ async function worldStats(get, m) {
   const cutoff = Date.parse(m.start);
   const entries = /* @__PURE__ */ new Map();
   const ranks = [];
-  const source = api2 + "standings/?competitions=" + c + local2;
+  const source2 = api2 + "standings/?competitions=" + c + local2;
   const results = api2 + "games/results/?competitors=";
   const requests = [
-    source,
+    source2,
     results + home + local2,
     results + away + local2,
     results + home + "&competitions=" + c + local2
@@ -3459,7 +3825,7 @@ async function worldStats(get, m) {
         const gender = genderOf(club.gender) || m.gender;
         if (!gender || m.gender && gender !== m.gender || !validId(line.position)) continue;
         const group = table.groups?.find((g) => g.num === line.groupNum)?.name;
-        const item = { team: selected.get(club.id), rank: line.position, gender, league: m.league, source, competitionId: c };
+        const item = { team: selected.get(club.id), rank: line.position, gender, league: m.league, source: source2, competitionId: c };
         if (group) item.group = group;
         if (score2(line.gamePlayed) !== null) item.played = line.gamePlayed;
         if (score2(line.gamesWon) !== null) item.wins = line.gamesWon;
@@ -3468,13 +3834,13 @@ async function worldStats(get, m) {
       }
     }
   }
-  const matches = [...entries.values()].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  const matches2 = [...entries.values()].sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
   const priority2 = /* @__PURE__ */ new Set();
   for (const team2 of selected.values()) {
-    const latest = matches.find((x) => x.home === team2 || x.away === team2);
+    const latest = matches2.find((x) => x.home === team2 || x.away === team2);
     if (latest) priority2.add(latest);
   }
-  for (const match3 of matches) {
+  for (const match3 of matches2) {
     if (priority2.size >= 4) break;
     if (selected.has(match3.raw["homeCompetitor.id"]) && selected.has(match3.raw["awayCompetitor.id"])) priority2.add(match3);
   }
@@ -3488,7 +3854,7 @@ async function worldStats(get, m) {
       row["away_set" + n] = score2(stage.awayCompetitorScore);
     }
   }));
-  return { ranks, matches };
+  return { ranks, matches: matches2 };
 }
 
 // worker/tables.ts
@@ -3514,8 +3880,8 @@ async function asiaTables(day3) {
   const [th, rest] = await Promise.allSettled([thaiStats(requestCalendar, day3), asiaRanks(get, day3)]);
   if (th.status === "rejected" && rest.status === "rejected") throw Error("No published tables");
   const ranks = [...th.status === "fulfilled" ? th.value.ranks : [], ...rest.status === "fulfilled" ? rest.value : []];
-  const matches = th.status === "fulfilled" ? th.value.matches.map((m) => normalize(m, "th_domestic", timestamp())).filter(finished).map(compact) : [];
-  return { ranks, matches, asOf: timestamp(), inactive, thaiAvailable: th.status === "fulfilled" };
+  const matches2 = th.status === "fulfilled" ? th.value.matches.map((m) => normalize(m, "th_domestic", timestamp())).filter(finished).map(compact) : [];
+  return { ranks, matches: matches2, asOf: timestamp(), inactive, thaiAvailable: th.status === "fulfilled" };
 }
 function retainedRanks(previous, keep) {
   return [...previous?.ranks || [], ...previous?.staleRanks || []].filter(keep).map((row) => ({ ...row, stale: true, asOf: row.asOf || !row.stale && previous.asOf || null }));
@@ -3526,9 +3892,9 @@ function mergeAsianTables(current, previous) {
   if (current?.thaiAvailable) available.add("th_domestic");
   const missing2 = divisions.filter((k) => !available.has(k) && !current?.inactive?.includes(k));
   const staleRanks = retainedRanks(previous, (r) => missing2.includes(division2(r)));
-  const matches = available.has("th_domestic") ? current.matches || [] : (previous?.matches || []).map((m) => ({ ...m, stale: true }));
+  const matches2 = available.has("th_domestic") ? current.matches || [] : (previous?.matches || []).map((m) => ({ ...m, stale: true }));
   const asOf = available.size ? current.asOf || timestamp() : previous?.asOf || null;
-  return { ranks, staleRanks, matches, asOf, missing: missing2 };
+  return { ranks, staleRanks, matches: matches2, asOf, missing: missing2 };
 }
 async function tableBatch(items) {
   const seasons = [], succeeded = [];
@@ -3537,13 +3903,13 @@ async function tableBatch(items) {
     await Promise.allSettled(items.slice(i, i + 3).map(async (item) => {
       const { id: id2, league: league3, season: season2 } = item;
       if (!Number.isSafeInteger(id2) || id2 <= 0) return;
-      const source = "https://webws.365scores.com/web/standings/?competitions=" + id2 + "&langId=1&timezoneName=Asia%2FBangkok";
-      const doc = JSON.parse(await requestCalendar(source));
+      const source2 = "https://webws.365scores.com/web/standings/?competitions=" + id2 + "&langId=1&timezoneName=Asia%2FBangkok";
+      const doc = JSON.parse(await requestCalendar(source2));
       const comp = (doc.competitions || []).find((c) => c.id === id2 && c.sportId === 8);
       for (const s of comp?.seasons || []) {
         if (!Number.isSafeInteger(s.num) || s.competitionId && s.competitionId !== id2 || !s.name || s.name === "Default") continue;
         const stages = Object.fromEntries((s.stages || []).filter((t) => Number.isSafeInteger(t.num) && t.num > 0 && t.name && t.name !== "Default").map((t) => [t.num, t.name]));
-        seasons.push({ id: id2, num: s.num, season: s.name, stages, url: source });
+        seasons.push({ id: id2, num: s.num, season: s.name, stages, url: source2 });
       }
       const rows = [];
       for (const t of doc.standings || []) {
@@ -3558,7 +3924,7 @@ async function tableBatch(items) {
             gender: club.gender === 1 ? "M" : "F",
             rank: line.position,
             league: league3,
-            source,
+            source: source2,
             group,
             played: line.gamePlayed,
             wins: line.gamesWon,
@@ -4261,7 +4627,7 @@ function match(m) {
   return \`<div class="match \${m.status}">
     <button class="star \${active(fav)}" data-save="\${esc(m.key)}" aria-label="\${tip} \${esc(m.home)}" title="\${tip}" aria-pressed="\${fav}">\${icon('star')}</button>
     <button class="game" data-game="\${esc(m.key)}">
-      <span class="when"><b>\${esc(m.time || 'รอเวลา')}</b><small>\${m.stale ? 'ข้อมูลเดิม' : m.status==='live' ? '<span>กำลังแข่ง</span><i>สด</i>' : labels[m.status]}</small></span>
+      <span class="when"><b>\${esc(m.time || 'รอเวลา')}</b><small>\${m.raw.time_conflict ? 'รอยืนยันเวลา' : m.stale ? 'ข้อมูลเดิม' : m.status==='live' ? '<span>กำลังแข่ง</span><i>สด</i>' : labels[m.status]}</small></span>
       <span class="scores">\${scoreRow(m,'home')}\${scoreRow(m,'away')}</span>\${icon('right')}
     </button>
   </div>\`;
@@ -4349,7 +4715,14 @@ function detail(m,n=10,stats=null) {
   const broadcasts = (m.raw.broadcasts || []).map(b=>link(b.url,b.name||'ช่องถ่ายทอดสด'));
   if(m.broadcast_url&&!broadcasts.some(v=>v.includes(esc(m.broadcast_url))))broadcasts.push(link(m.broadcast_url,m.broadcast||'ดูถ่ายทอดสด'));
   if(!broadcasts.length&&m.broadcast)broadcasts.push(esc(m.broadcast));
-  if(m.raw.gender_evidence)info.push(['ที่มาประเภททีม','ตรวจรหัสทั้งสองทีมจากนัดอื่นในลีกและฤดูกาลเดียวกันกับ 365Scores']);
+  if(m.raw.city)info.push(['เมืองแข่งขัน',m.raw.city]);
+  if(m.raw.time_source)info.push(['ยืนยันเวลา','ตรวจวันและทั้งสองทีมจากหน้าการแข่งขันของลีก']);
+  if(m.raw.time_conflict){
+    info.push(['เวลาไม่ตรงกัน','แสดงเวลาเดิมของลีกไว้ก่อน · 365Scores ระบุ '+stampText(m.raw.time_conflict.alternate)+' ตามเวลาไทย']);
+    info.push(['ตรวจเวลาอีกแหล่งล่าสุด',stampText(m.raw.time_conflict.checked)]);
+  }
+  if(m.raw.gender_evidence)info.push(['ที่มาประเภททีม',m.raw.gender_evidence.basis==='game_detail'?'ตรวจประเภททีมทั้งสองจากหน้าการแข่งขันของ 365Scores':'ตรวจรหัสทั้งสองทีมจากนัดอื่นในลีกและฤดูกาลเดียวกันกับ 365Scores']);
+  if(m.raw.season_evidence)info.push(['ที่มาฤดูกาล','ตรวจรหัสรายการและฤดูกาลจาก 365Scores']);
   if(m.raw.calendar_backup){
     info.push(['ตรวจเวลาและสถานะกับ',m.raw.calendar_backup+' · '+stampText(m.raw.backup_checked_at)]);
     info.push(['ข้อมูลจากลีกล่าสุด',stampText(m.raw.official_fetched_at)]);
@@ -4366,7 +4739,7 @@ function detail(m,n=10,stats=null) {
     <dl>\${info.map(([k,v])=>\`<dt>\${k}</dt><dd>\${esc(v || '–')}</dd>\`).join('')}
     <dt>ถ่ายทอดสด</dt><dd>\${broadcasts.join(' · ') || '–'}</dd></dl>
     <p class="hint">\${m.source.startsWith('kr')?'คะแนนรายเซตของ KOVO อาจอัปเดตช้ากว่ายอดเซตที่ชนะ ':''}ขีดแสดงช่องที่ยังไม่มีข้อมูล</p>
-    <div class="origin">\${link(m.url,'ดูหน้าการแข่งขันต้นทาง')}\${m.raw.backup_url?' · '+link(m.raw.backup_url,'ตรวจผลกับ '+m.raw.calendar_backup):''}</div>
+    <div class="origin">\${link(m.url,'ดูหน้าการแข่งขันต้นทาง')}\${m.raw.time_conflict?' · '+link(m.raw.time_conflict.url,'เทียบเวลา 365Scores'):m.raw.time_source?' · '+link(m.raw.time_source,'แหล่งยืนยันเวลา'):''}\${m.raw.backup_url?' · '+link(m.raw.backup_url,'ตรวจผลกับ '+m.raw.calendar_backup):''}</div>
     <details><summary>ดูข้อมูลทุกคอลัมน์ (\${list.length})</summary><dl class="raw">\${list.map(([k,v])=>\`<dt>\${esc(k)}</dt><dd>\${typeof v==='object' && v!==null ? esc(JSON.stringify(v,null,2)) : esc(v)}</dd>\`).join('')}</dl></details>\`);
   if(typeof fetch==='function')showStats(m,n,stats);
 }
@@ -4551,6 +4924,7 @@ function autoPanel(job){
     <div><b>ตรวจอัตโนมัติทุก \${job.intervalMinutes} นาที</b><button id="again">\${icon('refresh')} อัปเดตสถานะ</button></div>
     <p>ตารางวันนี้และ 30 วันถัดไป · \${stampText(job.lastCalendar)}<br>อันดับและฤดูกาลรอบที่ครบล่าสุด · \${stampText(job.lastTables)}</p>
     \${t?\`<p>ได้รับตาราง \${t.responded} จาก \${t.competitions} รายการที่ตรวจ\${t.responded<t.competitions?' · รอตรวจซ้ำบางรายการ':''}</p>\`:''}
+    \${t?.reused?\`<p>ตรวจอันดับเพิ่ม \${t.requested} รายการ · ใช้อันดับที่ตรวจแล้วในรอบ 6 ชั่วโมงนี้ \${t.reused} รายการ</p>\`:''}
     \${job.tablesRetryAt?\`<p>ตารางอันดับ\${t?.status==='partial'?'ยังไม่ครบ':'รอตรวจซ้ำ'} · ลองอีกครั้งหลัง \${stampText(job.tablesRetryAt)}\${t?.missingAsia?.length?' · ขาด '+t.missingAsia.length+' รายการในเอเชีย':''}</p>\`:''}
     \${unavailable?\`<p>มี \${unavailable} งานที่ดึงไม่สำเร็จ ระบบจะลองใหม่</p>\`:''}
     \${p?.total?\`<div><b>ตรวจรายละเอียด 365Scores</b><b>\${p.checked.toLocaleString('th-TH')} / \${p.total.toLocaleString('th-TH')}</b></div>
@@ -4831,7 +5205,12 @@ async function queueVolleyDay(env, scheduledTime2) {
 }
 var LeagueFeed = class {
   cached;
+  thaiPublic;
+  constructor(ctx) {
+    this.thaiPublic = new PublicThaiFeed(ctx);
+  }
   async fetch(req) {
+    if (new URL(req.url).pathname === "/public-vtl") return this.thaiPublic.read();
     const { code, first, last, older, day: day3, match: match3, items } = await req.json();
     const path = new URL(req.url).pathname;
     try {
@@ -4958,13 +5337,13 @@ var ScheduleStore = class {
     this.ctx.storage.transactionSync(() => this.write("day/" + data.today, bytes));
     this.cache = Promise.resolve(data);
   }
-  async writeJson(key2, value) {
+  async writeJson(key3, value) {
     const stream = new Response(JSON.stringify(value)).body.pipeThrough(new CompressionStream("gzip"));
     const bytes = await new Response(stream).arrayBuffer();
-    this.ctx.storage.transactionSync(() => this.write(key2, bytes));
+    this.ctx.storage.transactionSync(() => this.write(key3, bytes));
   }
-  async readJson(key2) {
-    return this.exists(key2) ? decode(await this.blob(key2).arrayBuffer()) : null;
+  async readJson(key3) {
+    return this.exists(key3) ? decode(await this.blob(key3).arrayBuffer()) : null;
   }
   async upstream(slot, path, body) {
     const res = await this.env.FEEDS.getByName(slot).fetch("https://internal/" + path, { method: "POST", body: JSON.stringify(body) });
@@ -5001,22 +5380,39 @@ var ScheduleStore = class {
         comps.set(id2, { id: id2, league: m.league, season: m.raw.seasonNum });
     }
     const entries = [...comps.values()];
-    const groups = [];
-    for (let i = 0; i < entries.length; i += 25)
-      groups.push(this.upstream("standings-" + i, "rankings", { items: entries.slice(i, i + 25) }).catch(() => []));
-    const packs = await Promise.all(groups);
-    const ok = new Set(packs.flatMap((x) => x.succeeded || []));
     const previous = await this.readJson("tables/world");
-    const ranks = packs.flatMap((x) => x.ranks || []), seasons = packs.flatMap((x) => x.seasons || []);
+    const stamp3 = Date.now();
+    const cycle = meta.tableRetry && previous?.cycleAt && stamp3 >= previous.cycleAt && stamp3 - previous.cycleAt < 6 * 36e5 ? previous.cycleAt : stamp3;
+    const current = /* @__PURE__ */ new Map();
+    if (cycle !== stamp3) {
+      for (const old of previous?.verified || []) {
+        const e = comps.get(old.id);
+        if (e && Number.isSafeInteger(e.season) && e.season > 0 && e.league === old.league && e.season === old.season && old.at >= cycle && old.at <= stamp3 && previous.ranks?.some((r) => r.competitionId === old.id && !r.stale)) current.set(old.id, old);
+      }
+    }
+    const todo = entries.filter((e) => !current.has(e.id));
+    const carried = (previous?.ranks || []).filter((r) => !r.stale && current.has(r.competitionId));
+    const groups = [];
+    for (let i = 0; i < todo.length; i += 25)
+      groups.push(this.upstream("standings-" + i, "rankings", { items: todo.slice(i, i + 25) }).catch(() => []));
+    const packs = await Promise.all(groups);
+    const succeeded = new Set(packs.flatMap((x) => x.succeeded || []));
+    const incoming = packs.flatMap((x) => x.ranks || []);
+    for (const e of todo) if (succeeded.has(e.id) && incoming.some((r) => r.competitionId === e.id)) current.set(e.id, { ...e, at: stamp3 });
+    const ok = new Set(current.keys());
+    const ranks = [...carried, ...incoming.filter((r) => ok.has(r.competitionId))], seasons = packs.flatMap((x) => x.seasons || []);
     const staleRanks = retainedRanks(previous, (r) => !ok.has(r.competitionId) && comps.has(r.competitionId));
     const keys = new Set(seasons.map((s) => s.id + "/" + s.num));
     for (const old of previous?.seasons || []) if (!keys.has(old.id + "/" + old.num) && comps.has(old.id)) seasons.push(old);
-    const asOf = ok.size ? (/* @__PURE__ */ new Date()).toISOString() : previous?.asOf || null;
-    if (entries.length || previous) await this.writeJson("tables/world", { ranks, staleRanks, seasons, asOf });
+    const verified = [...current.values()];
+    const asOf = ok.size ? new Date(Math.min(...verified.map((v) => v.at))).toISOString() : previous?.asOf || null;
+    if (entries.length || previous) await this.writeJson("tables/world", { ranks, staleRanks, seasons, asOf, cycleAt: cycle, verified });
     const complete = !asia2.missing.length && ok.size === entries.length;
     const status2 = complete ? "complete" : asia2.ranks.length || tables?.thaiAvailable || ok.size ? "partial" : "failed";
     meta.tables = {
       status: status2,
+      requested: todo.length,
+      reused: entries.length - todo.length,
       asian: asia2.ranks.length,
       world: ranks.length,
       competitions: entries.length,
@@ -5026,7 +5422,10 @@ var ScheduleStore = class {
       staleAsian: asia2.staleRanks.length,
       staleWorld: staleRanks.length
     };
-    if (complete) meta.tablesAt = Date.now();
+    if (complete) {
+      meta.tablesAt = Date.now();
+      meta.fullTablesDue = cycle + 6 * 36e5;
+    }
     meta.tableRetry = complete ? 0 : Date.now() + 36e5;
   }
   async range(period, today, meta) {
@@ -5171,7 +5570,7 @@ var ScheduleStore = class {
           const w = meta.windows[p];
           if (freshDay || !w || Date.now() - w.checked >= (w.errors ? 36e5 : p === -1 ? 6 * 36e5 : 24 * 36e5)) todo.add(p);
         }
-        if (meta.tableRetry ? Date.now() >= meta.tableRetry : freshDay || !meta.tablesAt || Date.now() - meta.tablesAt >= 6 * 36e5) todo.add("tables");
+        if (meta.tableRetry ? Date.now() >= meta.tableRetry : freshDay || !meta.tablesAt || Date.now() >= (meta.fullTablesDue || meta.tablesAt + 6 * 36e5)) todo.add("tables");
         meta.queue = [...todo];
         await store.delete("calendar_pending");
       } else if (meta.queue?.length) {
@@ -5248,9 +5647,9 @@ var ScheduleStore = class {
       return send({ state: await this.queueRefresh(false, "cron") });
     }
     if (!routes.has(path)) {
-      const key2 = "asset" + path;
-      if (!this.exists(key2)) return send({ error: "not_found" }, 404);
-      return new Response(req.method === "HEAD" ? null : this.blob(key2), { headers: {
+      const key3 = "asset" + path;
+      if (!this.exists(key3)) return send({ error: "not_found" }, 404);
+      return new Response(req.method === "HEAD" ? null : this.blob(key3), { headers: {
         ...headers,
         "Content-Type": media[path.split(".").pop()] || "application/octet-stream",
         "Content-Security-Policy": csp
@@ -5282,29 +5681,31 @@ var ScheduleStore = class {
     const windows2 = meta?.windows || {};
     if (path === "/api/schedule" && q.get("since") === revision)
       return send({ unchanged: true, busy, server_date: now(), windows: windows2 });
-    const data = period ? await this.readJson("period/" + period) : base2;
-    if (!data) return send({ error: "preparing", busy, windows: windows2 }, 503);
+    const snapshot = period ? await this.readJson("period/" + period) : base2;
+    if (!snapshot) return send({ error: "preparing", busy, windows: windows2 }, 503);
+    const stale = !!meta?.problems?.[period || "calendar"];
+    const patches = this.details.window(snapshot.today, snapshot.end);
+    const data = stale ? snapshot : this.details.genderView(snapshot, patches);
+    const current = period ? base2 : data;
     if (path === "/api/analysis") {
       const m = data.matches.find((x) => x.key === q.get("key"));
       const n = Number(q.get("limit") || 10);
       if (![5, 10, 20].includes(n)) return send({ error: "invalid_limit" }, 400);
       if (!m) return send({ error: "not_found" }, 404);
-      return this.analyze(m, base2, n);
+      return this.analyze(m, current, n);
     }
     const scope = q.get("scope") || "all", slice2 = subset(data, scope, q);
     if (!slice2) return send({ error: "invalid_scope" }, 400);
-    const stale = !!meta?.problems?.[period || "calendar"];
-    const rows = await this.archive(base2);
+    const rows = await this.archive(current);
     const saved = this.verified();
     const idx = indexRows(rows.records.map((m) => withSaved(m, saved)), rows.ranks);
-    const patches = this.details.window(slice2.today, slice2.end);
-    const matches = slice2.matches.map((m) => enrich(enrichDetail(withSaved(stale ? { ...m, stale: true } : m, saved), patches.get(m.key), rows.seasons), idx));
+    const matches2 = slice2.matches.map((m) => enrich(enrichDetail(withSaved(stale ? { ...m, stale: true } : m, saved), patches.get(m.key), rows.seasons), idx));
     const headings = /* @__PURE__ */ new Set([...slice2.columns, ...statColumns, ...jobColumns]);
-    for (const m of matches) for (const k of Object.keys(m.raw)) headings.add("raw." + k);
-    const view = { ...slice2, period, rankDates: rows.rankDates, columns: [...headings], matches };
+    for (const m of matches2) for (const k of Object.keys(m.raw)) headings.add("raw." + k);
+    const view = { ...slice2, period, rankDates: rows.rankDates, columns: [...headings], matches: matches2 };
     if (view.sources.some((s) => s.backupCount != null)) view.sources = view.sources.map((s) => {
       if (s.backupCount == null) return s;
-      const retained = matches.filter((m) => m.source === s.key);
+      const retained = matches2.filter((m) => m.source === s.key);
       return {
         ...s,
         backupCount: retained.filter((m) => !m.stale && m.raw.calendar_backup).length,
@@ -5312,7 +5713,7 @@ var ScheduleStore = class {
       };
     });
     if (stale) view.sources = view.sources.map((s) => ({ ...s, error: s.error || "ยังอัปเดตตารางไม่ได้ กำลังแสดงข้อมูลเดิม" }));
-    if (path === "/api/quality") return send({ ...overview(view), total: matches.length, updated: data.updated, period, automation: await this.autoStatus(meta, slice2.today, slice2.end, true) });
+    if (path === "/api/quality") return send({ ...overview(view), total: matches2.length, updated: data.updated, period, automation: await this.autoStatus(meta, slice2.today, slice2.end, true) });
     if (path === "/api/schedule") return send({ ...view, busy, revision, windows: windows2, server_date: now(), automation: await this.autoStatus(meta, slice2.today, slice2.end) });
     const isCsv = path === "/export.csv";
     const name = "volleyball-" + view.today + "-" + scope + (isCsv ? ".csv" : ".json");
@@ -5326,6 +5727,8 @@ var ScheduleStore = class {
 export {
   LeagueFeed,
   ScheduleStore,
+  publicThaiApi,
   queueVolleyDay,
+  refreshPublicThai,
   serveVolleyDay
 };

@@ -2,7 +2,7 @@ import {readSetArchive} from './set-archive.mjs';
 import {legacyRedirect,supplementalPage} from './center/routes.mjs';
 import {sportAPI,refreshSports} from './center/database.mjs';
 export {SportCenter} from './center/database.mjs';
-import {serveVolleyDay,queueVolleyDay} from './volleyday/serve.mjs';
+import {serveVolleyDay,queueVolleyDay,refreshPublicThai,publicThaiApi} from './volleyday/serve.mjs';
 export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
 // VolleyDay accepts one-time activation links and remembers a private browser for 30 days.
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
@@ -33,6 +33,7 @@ export default {
   // The private ScheduleStore alarm handles Bangkok midnight and retries.
   // Keep the ten-minute cron as its heartbeat even when the site has no visitors.
   const publicCenter=event.cron==='*/2 * * * *'||event.cron==='42 * * * *'
+  if(!publicCenter)ctx.waitUntil(refreshPublicThai(env))
   ctx.waitUntil(publicCenter?refreshSports(env,event.scheduledTime):queueVolleyDay(env,event.scheduledTime))
  },
  async fetch(request,env,ctx){try{
@@ -40,8 +41,8 @@ export default {
  if(u.pathname==='/api/volleyday'&&['GET','HEAD'].includes(request.method)){u.pathname+='/';return Response.redirect(u.href,308)}
  if(u.pathname.startsWith('/api/volleyday/'))return await serveVolleyDay(request,env);
  if(!['GET','HEAD'].includes(request.method))return reply({error:'Read-only site; updates require GitHub deployment'},405);
- if(/^\/api\/(center-status|center-state|catalog|league|details|day)\//.test(u.pathname)){
-  const data=await sportAPI(request,env,ctx);
+ if(u.pathname==='/api/volleyball/thailand'||/^\/api\/(center-status|center-state|catalog|league|details|day)\//.test(u.pathname)){
+  const data=await publicThaiApi(u,env,()=>sportAPI(request,env,ctx));
   return request.method==='HEAD'?new Response(null,{status:data.status,headers:data.headers}):data;
  }
  if(u.pathname==='/api/updates/status'){
