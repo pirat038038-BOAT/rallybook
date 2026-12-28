@@ -49,7 +49,7 @@ def usage(data):
         raise ValueError('unknown daily balance')
     return {'servedToday':calls-errors,'providerRemaining':remaining,'safeRemaining':max(0,CAP-(calls-errors))}
 
-def fixture_reserve(receipt,at):
+def fixture_reserve(receipt,at,*,run_calls=0):
     """Release elapsed windows only with matching clock and provider-day evidence."""
     stamp=instant(receipt.get('as_of'))
     history=receipt.get('history')
@@ -58,9 +58,14 @@ def fixture_reserve(receipt,at):
             or not isinstance(history,list) or not history):
         return FIXTURE_RESERVE
     bucket=obj(history[-1])
+    today=obj(receipt.get('today'))
+    # The rolling history aggregate can lag the current balance by the
+    # successful reads just made in this run. Do not relax the day, clock,
+    # error count or the actual /usage balance. Never carry this across runs.
     if (bucket.get('day')!=stamp.date().isoformat() or
-            any(not integer(bucket.get(k)) or bucket[k]!=obj(receipt.get('today')).get(k)
-                for k in ('calls','errors'))):
+            not all(integer(x.get(k)) for x in (today,bucket) for k in ('calls','errors')) or
+            bucket['errors']!=today['errors'] or bucket['calls']<bucket['errors'] or
+            not 0<=today['calls']-bucket['calls']<=run_calls):
         return FIXTURE_RESERVE
     # Two pages per remaining 38-minute window and two extra attempts for
     # clock skew and Bangkok midnight. Only /usage can replenish the balance.
@@ -531,7 +536,7 @@ def priority_slate(status,at):
             'to':last.astimezone(dt.timezone.utc).isoformat()}
 
 
-def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=None):
+def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=None,*,read_blocked=None):
     """Fill missing slates inside the same four-call ceiling and fixture reserve."""
     days={report['dailyDate']:report['dailyMatches'],report['dailyNextDate']:report['dailyNextMatches']}
     empty=not any(days.values())
@@ -637,7 +642,10 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
                     'accepted':bool(projected)}
                 insert(projected)
         try:
-            optional_turn()
+            if read_blocked:
+                audit['state']=read_blocked
+            else:
+                optional_turn()
         except (OSError,TypeError,ValueError,KeyError):
             # A failed optional read must not discard another validated page.
             audit['state']='unavailable'
@@ -1391,16 +1399,35 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
     report['mode']='manual' if manual else 'hourly'
     # Usage calls are quota-exempt per provider. Recheck actual daily balance
     # before every data call, including when other clients use this key.
+    minimum_served=0
+    day_proof=None
     def call(path,params,kind,reserve=0):
+        nonlocal minimum_served,day_proof
         if report['requests']>=4:raise RuntimeError('per-run data budget exhausted')
         report['usageChecks']+=1
         receipt=get('/usage',{},key)
         balance=usage(receipt)
         report['balance']=balance
-        if reserve and daily_only and live_extra:
-            reserve=fixture_reserve(receipt,at)
-            report['fixtureReserve']=reserve
-        if balance['safeRemaining']<=reserve:return None
+        used=balance['servedToday']
+        if daily_only and live_extra:
+            protected=fixture_reserve(receipt,at)
+            if protected<FIXTURE_RESERVE:
+                day_proof=(used,report['requests'])
+            elif day_proof:
+                # Allow lag only after a fully corroborated bucket this run,
+                # and only within the number of successful data requests.
+                start_used,start_count=day_proof
+                reads=report['requests']-start_count
+                if 0<=used-start_used<=reads:
+                    protected=fixture_reserve(receipt,at,run_calls=reads)
+            if reserve:
+                reserve=protected
+                report['fixtureReserve']=reserve
+                report.setdefault('reserveChecks',[]).append(dict(kind=kind,reserve=reserve,served=used))
+        # Never spend the same unit twice if /usage itself is cached.
+        if max(minimum_served,used)>=CAP or balance['safeRemaining']<=reserve:return None
+        if day_proof and CAP-minimum_served<=reserve:return None
+        minimum_served=max(minimum_served,used)+1
         report['requests']+=1
         payload=get(path,params,key,history_approved=history and manual)
         summary=history_summary(payload,params) if kind=='history_sample' else future_summary(payload,params,at) if kind=='future_window' else fixtures(payload) if kind=='fixtures' else matches(payload) if kind in ('live','upcoming') else catalogue(payload) if kind=='tournaments' else roster_summary(payload,at) if kind=='roster' else detail(payload,int(path.rsplit('/',1)[-1])) if kind=='detail' else profile(payload,int(path.rsplit('/',1)[-1]))
@@ -1507,9 +1534,12 @@ def collect(key,manual=False,history=False,usage_only=False,sweep=False,at=None,
                             check.update(forwardCandidates=len(forward),forwardPublished=upcoming_fields(batch,forward,slate,seen))
                 except (OSError,ValueError,TypeError,KeyError):
                     check['state']='unavailable'
-            if (extras and audit['state'] not in ('unavailable','fixture_quota_reserved')
-                    and report.get('upcomingFields',{}).get('state') not in ('unavailable','fixture_quota_reserved')):
-                recover_match_rows(report,batch,at,call,retained,slate,live_page)
+            blocked=next((s for s in (audit['state'],report.get('upcomingFields',{}).get('state'))
+                          if s in ('unavailable','fixture_quota_reserved')),None)
+            # A refused upcoming/detail read cannot invalidate a live page
+            # already fetched. Process that evidence without another request.
+            if extras and (not blocked or live_page is not None):
+                recover_match_rows(report,batch,at,call,retained,slate,live_page,read_blocked=blocked)
             reconcile_daily_rows(report,retained)
             report['mode']='hourly_daily_projection'
             report['status']='observed'
@@ -1618,6 +1648,11 @@ def self_test():
     noon=dt.datetime(2026,12,1,12,tzinfo=dt.timezone.utc)
     proof=dict(u,as_of=noon.isoformat(),history=[dict(day='2026-12-01',calls=10,errors=2)])
     assert fixture_reserve(proof,noon)==42
+    lagged=dict(proof,history=[dict(day='2026-12-01',calls=9,errors=2)])
+    assert fixture_reserve(lagged,noon)==78 and fixture_reserve(lagged,noon,run_calls=1)==42
+    for used,errors in [(8,2),(11,2),(9,1),(9,3)]:
+        bucket=dict(day='2026-12-01',calls=used,errors=errors)
+        assert fixture_reserve(dict(proof,history=[bucket]),noon,run_calls=1)==78
     for bad_clock in (u,dict(proof,as_of='bad'),dict(proof,history=[]),
                       dict(proof,history=[dict(day='2026-12-01',calls=10,errors=1)]),
                       dict(proof,history=[dict(day='2026-11-30',calls=10,errors=2)])):
@@ -1905,7 +1940,7 @@ def self_test():
     print('PASS partial priority day, bounded Bangkok window, shared detail slot and quota reserve')
     # A complete fixture response can omit a whole native draw. Recheck
     # upcoming matches even on an odd hour, then test the live turn.
-    def missing_draw(in_play=False, *, refuse=False, offline=False, automatic=True,settle=False):
+    def missing_draw(in_play=False, *, refuse=False, offline=False, automatic=True,settle=False,lag=False):
         now=t+dt.timedelta(hours=int(in_play))
         previous=now-dt.timedelta(hours=1)
         class ReplayClock(dt.datetime):
@@ -1930,7 +1965,7 @@ def self_test():
                 if settle:
                     n+=21  # Static reserve would suppress both native reads.
                     return dict(u,today=dict(calls=n,errors=0,remaining_day=100-n),as_of=checked,
-                                history=[dict(day=now.date().isoformat(),calls=n,errors=0)])
+                                history=[dict(day=now.date().isoformat(),calls=21 if lag else n,errors=0)])
                 return dict(u,today=dict(calls=n,errors=0,remaining_day=100-n))
             attempts.append(path)
             if settle and path=='/matches/997':
@@ -1966,6 +2001,8 @@ def self_test():
         return replay.get('matchRecovery')
     shared=missing_draw(settle=True)
     assert shared['accepted']==2 and shared['state']=='unavailable'
+    assert missing_draw(settle=True,lag=True)==shared
+    print('PASS verified provider day survives in-run history lag within measured usage')
     assert missing_draw()['missingUpcoming']==3
     assert missing_draw(True)['recentStarts']==3
     assert missing_draw(refuse=True)['state']=='quota_reserved'
@@ -1992,9 +2029,11 @@ def self_test():
 
     challenger=dict(live,id=920,gender='men',tournament='Example Challenger',tier='challenger_75',
                     players={side:dict(value,id=value['id']+10) for side,value in players.items()})
-    def reuse_page(page,extra=(),saved=()):
+    def reuse_page(page,extra=(),saved=(),refuse_next=False):
         calls=[]
         def offline(path,params,key,**kwargs):
+            if path=='/usage' and refuse_next and len(calls)==2:
+                return dict(u,today=dict(calls=96,errors=0,remaining_day=4))
             if path=='/usage':return dict(u,today=dict(calls=0,errors=0,remaining_day=100))
             calls.append((path,params.get('status')))
             if path=='/fixtures':return {'data':[no_draw|{'status':'live'},*extra]}
@@ -2003,6 +2042,13 @@ def self_test():
             report=collect('mock',at=t,daily_only=True,live_extra=True)
         assert calls==[('/fixtures',None),('/matches','live')] and report['requests']==2
         return report
+    qualifier=dict(future,id=1766,match_id=1766,player1_id=1767,player2_id=1768,
+                   player1_name='New One',player2_name='New Two',is_qualifying=True)
+    limited=reuse_page([challenger],[qualifier],refuse_next=True)
+    assert limited['upcomingFields']['state']=='fixture_quota_reserved'
+    assert limited['matchRecovery']['state']=='fixture_quota_reserved'
+    assert limited['matchRecovery']['accepted']==1 and limited['usageChecks']==3
+    print('PASS preserve native live rows when further reads are blocked')
     recovered=reuse_page([challenger])
     assert recovered['matchRecovery']['accepted']==1
     found=next(r for r in recovered['dailyMatches'] if r['id']=='lta-tennis-920')
