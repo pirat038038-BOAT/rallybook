@@ -2993,9 +2993,17 @@ var dayMs3 = 24 * hour;
 var cadence = 10 * minute;
 var batchSize = 16;
 var detailCadence = 55e3;
-var jobColumns = ["detail_checked_at", "detail_status", "detail_source", "auto_fields", "season_source", "round_source"];
 var rawKeys = ["competitionId", "seasonNum", "homeCompetitor.id", "awayCompetitor.id", "sportId"];
 var rawAllowed = ["venue_capacity", "attendance", "home_roster_count", "away_roster_count", "referees", "broadcasts", "hasLineups", "hasStats", "hasPointByPoint"];
+var jobColumns = [
+  "detail_checked_at",
+  "detail_status",
+  "detail_source",
+  "auto_fields",
+  "season_source",
+  "round_source",
+  ...rawAllowed.map((k) => "raw." + k)
+];
 var blank = (x) => x == null || x === "" || Array.isArray(x) && !x.length;
 var signature2 = (m) => [m.start, m.status, m.home_score, m.away_score, ...rawKeys.map((k) => m.raw?.[k])].join("|");
 function task(m) {
