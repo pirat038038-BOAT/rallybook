@@ -136,6 +136,31 @@ assert not profiles['net_merge']([],dict(matches=[receipt]),'2026-12-25')
 assert not profiles['net_merge']([],dict(matches=[dict(receipt,source='https://invalid/')]),day)
 print('PASS: TennisExplorer.net date, host, standalone feed, duplicate, side, score and price guards')
 
+def check_member_order():
+    tournament = '/live-tournament/?name=Pune&amp;flag=in'
+    html = f'''<div id="center"><span class="tab">24. 12. 2026</span><table>
+    <tr class="head"><td class="t-name"><a href="{tournament}"><span class="type-mixed4"></span></a></td></tr>
+    <tr id="m1"><td class="time">05:30</td><td class="t-name"><a href="/player/bravo/">Ben West</a> / <a href="/player/alfa/">Anna Lee</a></td>
+    <td><a href="/live-match-detail/?id=1&amp;dt=2026-12-24&amp;turl=%2Flive-tournament%2F%3Fname%3DPune%26flag%3Din">detail</a></td></tr>
+    <tr id="m1b"><td class="t-name"><a href="/doubles-team/charlie/delta/">Chris Bell / Dany May</a></td></tr>
+    </table></div>'''
+    source, = net['listing'](html,now.date(),now)
+    assert source['playerIds']==['bravo','alfa','charlie','delta']
+    row = dict(live,competition='Pune',gender='mixed',status='scheduled',
+               a='Dany May / Chris Bell',b='Anna Lee / Ben West')
+    match, = profiles['net_merge']([row],dict(matches=[dict(source,prices=[2.7,1.4])]),day)
+    assert match['orderedPlayerIds']==['delta','charlie','alfa','bravo']
+    assert match['prices']==[1.4,2.7] and match['a']==row['a'] and match['b']==row['b']
+    assert not list(profiles['explorer_candidates']([dict(row,gender='men')],dict(missing=[(row['id'],'b',1)]),{}))
+    for ids in (['bravo','alfa','alfa','delta'],['bravo','alfa'],['bravo','../','charlie','delta']):
+        bad, = profiles['net_merge']([],dict(matches=[dict(source,playerIds=ids)]),day)
+        assert not bad['orderedPlayerIds']
+    retained = dict(source,playerIds=[None,None])
+    assert net['retain_player_ids'](source,retained) and retained['playerIds']==source['playerIds']
+    assert not net['retain_player_ids'](source,dict(source,playerIds=['alfa','bravo',None,None]))
+check_member_order()
+print('PASS individual mixed-doubles paths, reverse teams and partners, malformed and retained IDs')
+
 # Late court assignment, stable identities, changed day, and bilingual score status.
 late=dict(receipt,start='2026-12-24T04:40:00+00:00',time='11:40',firstStart=start)
 rows=[dict(live,status='scheduled')]
@@ -198,6 +223,29 @@ with tempfile.TemporaryDirectory() as temp:
     else:
         raise AssertionError('Conflicting profile initial')
 print('PASS exact player path, name order, profile expansion and conflicting initial')
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    put('singles-data/women',dict(players=[player('neighbor','Victoria Milovanova'),
+                                          player('maiko','Maiko Uchijima')]))
+    put('careers/index', {'players': {}})
+    fresh = dict(date=day,matches=[receipt])
+    tomorrow = '2026-12-25'
+    next_row = dict(receipt, date=tomorrow, id='net-2', start=tomorrow+'T04:30:00Z',
+                    source=receipt['source'].replace('id=1','id=2'), final=None)
+    both = profiles['build'](root,day,check_profiles=True,extra_boards=[
+        fresh, dict(date=tomorrow,matches=[next_row])])
+    for date, mid in ((day,'net-1'),(tomorrow,'net-2')):
+        assert both['profileChecks'][date]['positions']==2
+        assert both['fixtures'][date+'|'+mid]['ids']==[None,'maiko']
+    # A known conflicting provider ID also vetoes an exact but unrelated full name.
+    put('singles-data/men',dict(players=[player('victoria','Victor Milovanov')]))
+    newer = dict(date=day,matches=[dict(receipt,a='Victoria Milovanova')])
+    (root/'tennis-net').mkdir()
+    staged = profiles['build'](root,day,stage=True,extra_board=newer)
+    assert staged['fixtures'][day+'|net-1']['ids']==[None,'maiko']
+    assert 'neighbor' not in profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']
+print('PASS both staged Thai dates and isolation of conflicting profile histories')
 
 short=dict(live,competition='W35 Pune 2',status='scheduled')
 long=dict(live,id='lta-tennis-2',competition='W35 Pune (India)',roundCode='SF',
@@ -756,6 +804,16 @@ with tempfile.TemporaryDirectory() as temp:
     rebound=profiles['build'](root,day,check_profiles=True)
     assert not rebound['explorerLinks'] and key not in rebound['explorerQueue']
     assert rebound['byName']['arora rhea']=='local'
+    for n in (1, 7, 8):
+        date = (today-dt.timedelta(days=n)).isoformat()
+        old = dict(live, date=date, start=date+'T04:30:00Z', id=f'lta-tennis-{100+n}',
+                   a='Prior Player '+('A'*n+'BC'), b='Amodini Naik')
+        put('live-tennis-daily/tennis/'+date, dict(date=date, matches=[old]))
+    backlog = profiles['build'](root,day,check_profiles=True)
+    order = list(backlog['explorerQueue'].values())
+    assert order[:len(rebound['explorerQueue'])] == list(rebound['explorerQueue'].values())
+    assert order[-2:] == ['Prior Player ABC','Prior Player AAAAAAABC']
+    assert len(order)==len(rebound['explorerQueue'])+2 and order.count('Amodini Naik')==1
 print('PASS external name searches, tour, uniqueness, expiry and Rallybook precedence')
 
 def check_link_budget():

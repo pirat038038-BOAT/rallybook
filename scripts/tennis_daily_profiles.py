@@ -143,6 +143,10 @@ def rescheduled_matches(boards):
 
 def net_merge(rows, board, day, moves=None):
     """Bind a receipt once, keeping side order and exact fixture time."""
+    def team(label):
+        # Keep both partners on their original side. No fuzzy name joining.
+        return tuple(sorted(m.strip() for m in label.split('/')))
+
     def key(r):
         raw = re.sub(r'\s+\([^()]+\)$', '', r.get('competition') or r['title'])
         event = re.sub(r'^[MW]\d+\s+|\s+ITF$', '', raw, flags=re.I)
@@ -150,7 +154,10 @@ def net_merge(rows, board, day, moves=None):
             moment = dt.datetime.fromisoformat(r['start'])
         except (ValueError, TypeError, KeyError):
             return None
-        return (r['date'], moment, event.casefold(), r.get('gender'), tuple(sorted((r['a'],r['b']))))
+        sides = sorted((team(r['a']), team(r['b'])))
+        if sides[0] == sides[1] or any(not all(s) or len(set(s)) != len(s) for s in sides):
+            return None
+        return (r['date'], moment, event.casefold(), r.get('gender'), tuple(sides))
 
     counts = Counter(r.get('id') for r in board.get('matches',[]))
     matches = [r for r in board.get('matches',[]) if r.get('date') == day and
@@ -207,10 +214,18 @@ def net_merge(rows, board, day, moves=None):
             row.update(status=notice,checkedAt=record.get('movedTo',record)['checkedAt'],resultSource='TennisExplorer.net')
         if record.get('firstStart'):
             row['firstStart']=record['firstStart']
-        rev = record['a'] != row['a']
-        raw = record.get('playerIds',[])
-        half = len(raw)//2
-        row['netIds'] = raw[half:]+raw[:half] if rev else raw
+        rev = team(record['a']) != team(row['a'])
+        raw = record.get('playerIds') or []
+        width = len(team(record['a']))
+        ordered = []
+        if (isinstance(raw, list) and len(raw) == width*2
+                and all(v is None or isinstance(v,str) and re.fullmatch('[a-z0-9-]{1,100}', v) for v in raw)
+                and len(set(filter(None, raw))) == sum(bool(v) for v in raw)):
+            for target, origin in zip('ab', 'ba' if rev else 'ab'):
+                offset = width if origin == 'b' else 0
+                source = [m.strip() for m in record[origin].split('/')]
+                ordered.extend(raw[offset+source.index(m.strip())] for m in row[target].split('/'))
+        row['netIds'] = ordered
         final = record.get('final')
         if rev and final:
             final = dict(sets=final['sets'][::-1], games=final['games'][::-1], winnerSide=3-final['winnerSide'])
@@ -1441,9 +1456,10 @@ def explorer_candidates(rows, report, by_name):
         if (gender not in TOURS or not key or key in by_name or len(label) > 100
                 or not re.fullmatch(r"[\w ’'.-]+", label)):
             continue
-        # A path in the exact singles fixture already provides a stronger link.
+        # An exact member path already provides a stronger link.
         ordered = row.get('netIds') or []
-        if len(ordered) == 2 and '/' not in row[side] and ordered['ab'.index(side)]:
+        width = len(row[side].split('/'))
+        if len(ordered) == 2*width and ordered['ab'.index(side)*width+member]:
             continue
         yield gender+'|'+key, label
 
@@ -1533,7 +1549,7 @@ def profile_snapshot(public, strict):
     return optional(path)
 
 
-def build(public, today, *, stage=False, extra_board=None, check_profiles=False):
+def build(public, today, *, stage=False, extra_board=None, extra_boards=(), check_profiles=False):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
     wanted = set()
@@ -1565,9 +1581,9 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                     for member in (row.get(side) or '').split('/'):
                         wanted.add(name_key(member))
                         patterns.add(initials(member))
-    if extra_board:
-        boards[extra_board['date']]['tennis-net']=extra_board
-        for row in extra_board['matches']:
+    for staged in (*extra_boards, *((extra_board,) if extra_board else ())):
+        boards[staged['date']]['tennis-net']=staged
+        for row in staged['matches']:
             for side in ('a','b'):
                 for member in row[side].split('/'):
                     wanted.add(name_key(member))
@@ -1893,6 +1909,12 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
                     family = families[tokens(member)[0]]
                     if len(family) == 1 and family <= edition[monday, gender, event]:
                         slug = next(iter(family))
+                # A short label cannot overrule a fixture ID. Legacy slugs can
+                # differ, but require independent full-name evidence and no
+                # conflicting known identity before writing a rank or history.
+                if (ref and slug and ref != slug and
+                        (ref in by_id or slug in verified or not name_key(member))):
+                    slug = None
                 ids.append(slug)
             partner_ids, edition_ids = {}, {}
             if (width == 2 and row.get('provider') == 'LiveTennisAPI' and not row.get('dateBasis')
@@ -2062,6 +2084,14 @@ def build(public, today, *, stage=False, extra_board=None, check_profiles=False)
             for item in pair:
                 if item and item[0] not in links:
                     queue.setdefault(*item)
+        # Spend only unused search capacity on recent history. The collector
+        # enforces the same per-player cooldown and shared four-search cap.
+        for offset in range(1, 8):
+            date = (current-dt.timedelta(days=offset)).isoformat()
+            if date in checks:
+                for key, label in explorer_candidates(checks[date],result['profileChecks'][date],by_name):
+                    if key not in links:
+                        queue.setdefault(key, label)
         result['explorerQueue'] = queue
     if stage:
         result['linkAudit'] = audit_profile_links(result, history, listings, reviews)
