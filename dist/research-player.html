@@ -10,8 +10,8 @@
 <script defer src="/api/data/research-deep-core.js?v=1"></script>
 <script defer src="/api/data/research-team-odds.js?v=3"></script>
 <script defer src="/api/data/research-archive.js?v=2"></script>
-<script defer src="/api/data/research-archive-index.js?v=1"></script>
-<script defer src="/api/data/research-import-universal.js?v=1"></script>
+<script defer src="/api/data/research-archive-index.js?v=2"></script>
+<script defer src="/api/data/research-import-universal.js?v=2"></script>
 <script defer src="/api/data/research-player-core.js?v=4"></script>
 <script defer src="/api/data/research-player-extra.js?v=2"></script>
 <script defer src="/api/data/research-tennis-meta.js?v=1"></script>
@@ -23,13 +23,17 @@
 <script defer src="/api/data/research-import-football.js?v=1"></script>
 <script defer src="/api/data/research-import-mma.js?v=1"></script>
 <script defer src="/api/data/research-import-stats.js?v=1"></script>
-<script defer src="/api/data/research-import-panel.js?v=2"></script>
-<script defer src="/api/data/research-player.js?v=5"></script>
+<script defer src="/api/data/research-import-panel.js?v=3"></script>
+<link rel="stylesheet" href="research-study.css?v=1">
+<script defer src="/api/data/research-watch.js?v=1"></script>
+<script defer src="/api/data/research-study-core.js?v=1"></script>
+<script defer src="/api/data/research-study.js?v=1"></script>
+<script defer src="/api/data/research-player.js?v=6"></script>
 </head>
 <body>
 <header><div class="shell row">
 <a class="brand" href="sports-research.html"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
-<nav><a id="hub" href="sports-research.html">ศูนย์วิเคราะห์</a><a id="daily" href="sports-home.html">หน้ากีฬา</a><a href="#sources">แหล่งข้อมูล</a></nav>
+<nav><a id="hub" href="research-hub.html">ศูนย์วิจัย 19 กีฬา</a><a id="eventLab" href="research-events.html">สถิติเฉพาะกีฬา</a><a id="quoteLab" href="research-ledger.html">ผลและหลายตลาด</a><a id="daily" href="sports-home.html">หน้ากีฬา</a><a href="#sources">แหล่งข้อมูล</a></nav>
 </div></header>
 <main class="shell">
 <div class="row mast"><h1>วิเคราะห์รายบุคคลและทีม</h1>
@@ -63,7 +67,7 @@
 <div id="archiveLinks" class="actions"></div></div>
 <div id="genericImport" hidden>
 <button class="ghost" id="templateCsv">ดาวน์โหลดหัวตาราง CSV</button>
-<p class="hint">บันทึกแบบ UTF-8 หนึ่งนัดต่อแถว ระบุ sport ตามรหัสด้านล่าง ใช้ id ที่ไม่ซ้ำ วันที่ YYYY-MM-DD พร้อม league และชื่อ a กับ b ใส่ scoreA และ scoreB หรือเว้นคะแนนสำหรับกีฬาต่อสู้ ระบุ outcome เป็น A, B หรือ D สำหรับผู้ชนะหรือเสมอ จำเป็นสำหรับคริกเก็ตและมวย ช่อง home ใช้ a, b, neutral หรือเว้นว่าง</p>
+<p class="hint">บันทึกแบบ UTF-8 หนึ่งตลาดต่อแถว ใช้รหัสนัดเดิมเมื่อต้องการเพิ่มราคาเจ้ามืออื่นหรือตลาดอื่น ระบุ sport ตามรหัสด้านล่าง ใช้ id แยกแต่ละนัด วันที่ YYYY-MM-DD พร้อม league และชื่อ a กับ b ใส่ scoreA และ scoreB หรือเว้นคะแนนสำหรับกีฬาต่อสู้ ระบุ outcome เป็น A, B หรือ D สำหรับผู้ชนะหรือเสมอ จำเป็นสำหรับคริกเก็ตและมวย ช่อง home ใช้ a, b, neutral หรือเว้นว่าง</p>
 <p class="hint">ใส่สกอร์รายช่วงตามลำดับใน periods เช่น 1:0|0:1 ถ้ามีราคาให้ใส่ book และ market เป็น ml, 1x2, dc, ah หรือ ou กรอกราคาทศนิยมครบทุกฝั่งคั่นด้วย | ใน openPrices, closePrices หรือ prices เมื่อไม่ทราบช่วง เรียง A|B, A|เสมอ|B, 1X|12|X2 หรือ สูง|ต่ำ ตามตลาด</p>
 <p class="hint">A/H ใช้ line ฝั่ง A และ O/U ใช้ line ของยอดรวม กีฬาที่นับเซตหรือเกมต้องระบุ unit ตามหน่วยตลาด เช่น SETS, GAMES หรือ POINTS</p>
 </div>
@@ -150,7 +154,55 @@
 <div class="row status"><div id="sample" role="status"></div><a id="advanced" href="research-deep.html">สถิติเชิงลึกในคลังเดิม</a></div>
 <div class="actions" id="active"></div>
 <div id="empty" class="card" hidden><p id="problem"></p><button id="clear">ดูข้อมูลทั้งหมดของชื่อนี้</button></div>
+<div id="watchHit" role="status"></div>
 <div id="results">
+<section class="card rb-study" id="studyPanel">
+<div class="row"><h2>เทียบฟอร์มและเจาะปัจจัย</h2><a id="homeLab" href="research-hub.html">ศูนย์วิจัย 19 กีฬา</a></div>
+<div id="flowCounts" class="hint"></div>
+<div class="actions" id="studyTabs">
+<button data-study="form">เทียบ A/B</button><button data-study="factors">คู่แข่งและวันพัก</button>
+<button data-study="validate">ทดสอบย้อนหลัง</button><button data-study="watch">รายงานและแจ้งเตือน</button>
+</div>
+<div id="study-form">
+<div class="actions"><label>ชุดเปรียบเทียบ<select id="splitMode"></select></label>
+<label id="sizeWrap">นัดต่อช่วง<select id="windowSize"></select></label>
+<button class="ghost" id="pinSample">ตรึงเงื่อนไข A</button>
+<button class="link" id="clearSample" hidden>ล้าง A</button>
+<button class="ghost" id="splitCsv">CSV สองชุด</button></div>
+<p class="hint" id="splitHint"></p>
+<div id="splitResults"></div>
+<div id="splitNoteAB" role="status"></div>
+<details id="splitProof"><summary>ตรวจหลักฐานรายนัดของทั้งสองชุด</summary>
+<div class="actions"><button id="proofCsv" class="ghost">CSV รายการแข่งขัน</button></div>
+<div id="splitMatches"></div></details>
+</div>
+<div id="study-factors" hidden>
+<h3>ความถี่การแข่งขันและฟอร์มคู่แข่ง</h3>
+<p class="hint">คำนวณระยะห่างตามวันที่ในแหล่งเดียวกัน รวมรายการอื่นในแหล่งนี้ด้วย วันที่มีหลายนัดหรือไม่ทราบนัดก่อนจะไม่นับวันพัก เป็นตัวชี้ความถี่และอาจมีนัดที่ขาดหาย</p>
+<div id="restTable"></div>
+<p class="hint">จัดกลุ่มตามอัตราชนะเต็มเวลาของคู่แข่งใน 5–20 นัดก่อนวันแข่งขัน นับเฉพาะประวัติที่พบในแหล่งเดียวกัน</p>
+<div id="oppTable"></div>
+<div id="comePanel"><h3>การพลิกเกมและรักษาความได้เปรียบ</h3><p class="hint" id="comeText"></p><div id="comeTable"></div></div>
+<button class="ghost" id="factorsCsv">ส่งออกหลักฐานรายนัด</button>
+</div>
+<div id="study-validate" hidden>
+<h3>ทดสอบโอกาสชนะตามลำดับเวลา</h3>
+<p class="hint">ผลชนะเทียบกับเสมอหรือแพ้ในช่วงแข่งขันที่เลือก เริ่มทดสอบหลังมีอย่างน้อย 20 นัดก่อนวันนั้น ทั้งวันใช้ข้อมูลฝึกชุดเดียวกัน เปรียบเทียบอัตราชนะสะสมกับค่าเฉลี่ยระหว่างอัตราสะสมและ 10 นัดล่าสุด ปรับทั้งสองอัตราด้วย (ชนะ + 1) ÷ (นัด + 2)</p>
+<p id="walkText" role="status"></p><div id="walkBins"></div>
+<p class="hint">Brier score คือค่าคลาดเคลื่อนกำลังสองเฉลี่ยของความน่าจะเป็น ยิ่งต่ำยิ่งดี ใช้ประเมินแบบจำลองย้อนหลัง ผลอาจเปลี่ยนตามตัวกรองและขนาดกลุ่ม รวมทั้งไม่มีการรับประกันผลในอนาคต</p>
+<button id="walkCsv" class="ghost">CSV ชุดทดสอบ</button></div>
+<div id="study-watch" hidden>
+<h3>เก็บเงื่อนไขและติดตามผล</h3>
+<div id="watchForm"><div class="actions">
+<label>ค่าที่ติดตาม<select id="watchMetric"><option value="wins">ชนะ (%)</option><option value="n">จำนวนนัด</option><option value="prices">นัดที่มีราคา</option><option value="average">คะแนนรวมเฉลี่ย</option></select></label>
+<label>เกณฑ์<select id="watchDirection"><option value="over">ตั้งแต่</option><option value="under">ไม่เกิน</option></select></label>
+<label>ค่า<input id="watchLimit" type="number" min="0" step="any" value="60"></label><button id="watchSave">บันทึกและตรวจ</button></div>
+<p class="hint">เก็บในเบราว์เซอร์นี้ ตรวจเมื่อเปิดเงื่อนไขบนหน้าโปรไฟล์หรือเมื่อกดตรวจรายการที่บันทึกในศูนย์วิจัย แสดงผลในหน้าเว็บเท่านั้น</p></div>
+<p id="watchState" role="status"></p><button class="ghost" id="exportStudy">ดาวน์โหลดรายงานพร้อมเงื่อนไข JSON</button>
+<p id="studyVersion" class="hint"></p>
+</div>
+</section>
+
 <section class="card" id="situations" aria-labelledby="situationsTitle">
 <div class="row"><h2 id="situationsTitle">เจาะสถานการณ์เฉพาะกีฬา</h2><button class="ghost" id="situationCsv">ส่งออกสถานการณ์ CSV</button></div>
 <div id="wholeOnly" hidden><p class="hint">สถานการณ์เปรียบเทียบเหตุการณ์ระหว่างเกมกับผลเต็มแมตช์ เมื่อเปลี่ยนกลับจะเริ่มตัวกรองราคาใหม่</p><button id="whole">ใช้ผลเต็มแมตช์</button></div>

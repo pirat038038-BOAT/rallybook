@@ -718,6 +718,7 @@ async function load(s,init={}){
  const timer=setTimeout(()=>session.abort(),60000);
  sport=s;
  for(const b of $('sports').children)b.setAttribute('aria-current',String(b.dataset.sport===s));
+ $('research-hub-nav').href='research-hub.html?sport='+sport;
  $('modules').href='sports-research.html?sport='+sport;
  syncPlayerLink(false);
  $('message').className='';$('copy').disabled=true;
