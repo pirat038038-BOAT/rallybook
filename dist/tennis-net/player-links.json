@@ -1,4 +1,9 @@
 {
+  "men|aarjun pandit": {
+    "date": "2026-12-28",
+    "name": "Pandit Aarjun",
+    "slug": "pandit-42398"
+  },
   "men|abdelaziz guennouni": {
     "date": "2026-12-28",
     "name": "Guennouni Abdelaziz",
@@ -118,6 +123,11 @@
     "date": "2026-12-28",
     "name": "Gupte Saahil",
     "slug": "gupte"
+  },
+  "men|hegarty theo": {
+    "date": "2026-12-28",
+    "name": "Hegarty Theo",
+    "slug": "hegarty-91164"
   },
   "men|ilyas kouchairi": {
     "date": "2026-12-28",
@@ -269,6 +279,11 @@
     "name": "Choi Soo Young",
     "slug": "choi-a3ee1"
   },
+  "women|elena mireles": {
+    "date": "2026-12-28",
+    "name": "Mireles Elena",
+    "slug": "mireles-67206"
+  },
   "women|elizaveta morozova": {
     "date": "2026-12-28",
     "name": "Morozova Elizaveta",
@@ -278,6 +293,11 @@
     "date": "2026-12-28",
     "name": "Morgan Emily",
     "slug": "morgan-9735f"
+  },
+  "women|erickson kenna": {
+    "date": "2026-12-28",
+    "name": "Erickson Kenna",
+    "slug": "erickson-fa3a0"
   },
   "women|frank reese": {
     "date": "2026-12-28",
