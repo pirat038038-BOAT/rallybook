@@ -3861,9 +3861,9 @@ async function tableBatch(items, includeCatalog = true) {
       }));
     }
   }
-  const ids = [...new Set(candidates.map((r) => r.teamId))].slice(0, 400);
-  for (let i = 0; i < ids.length && !throttled; i += 25) {
-    const batch = ids.slice(i, i + 25);
+  const ids = [...new Set(candidates.map((r) => r.teamId))].slice(0, 200);
+  for (let i = 0; i < ids.length && !throttled; i += 10) {
+    const batch = ids.slice(i, i + 10);
     const source2 = api3 + "competitors/?competitors=" + batch.join(",") + locale;
     const doc = await read(source2);
     for (const rank of candidates) {
@@ -5360,6 +5360,7 @@ var ScheduleStore = class {
     const complete = !asia2.missing.length && ok.size === eligible;
     const status2 = complete ? "complete" : asia2.ranks.length || tables?.thaiAvailable || ok.size ? "partial" : "failed";
     meta.tables = {
+      profileBatch: 10,
       status: status2,
       requested: todo.length,
       reused: entries.length - todo.length,
@@ -5563,6 +5564,10 @@ var ScheduleStore = class {
         for (const p of [-1, 1, 2, -2, -3]) {
           const w = meta.windows[p];
           if (freshDay || !w || Date.now() - w.checked >= (w.errors ? 36e5 : p === -1 ? 6 * 36e5 : 24 * 36e5)) todo.add(p);
+        }
+        if (meta.tables?.status === "partial" && meta.tables?.inactive != null && meta.tables.profileBatch !== 10 && meta.tables.responded < meta.tables.competitions && meta.profileRetryVersion !== 1) {
+          todo.add("tables");
+          meta.profileRetryVersion = 1;
         }
         if (meta.tableRetry ? Date.now() >= meta.tableRetry : freshDay || !meta.tablesAt || Date.now() >= (meta.fullTablesDue || meta.tablesAt + 6 * 36e5)) todo.add("tables");
         meta.queue = [...todo];
