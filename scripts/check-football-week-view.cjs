@@ -89,6 +89,29 @@ const withPrior=item=>S.footballTeamSeasons({...native,competition:'English Prem
 assert.equal(withPrior(adjacent).form.previous[0],adjacent);
 assert.equal(withPrior({...adjacent,sourceTeamId:native.bId}).form.previous,undefined);
 assert.equal(withPrior({...adjacent,currentLeagueSlug:'eng.5'}).form.previous,undefined);
+assert.match(S.footballRecordReport([withStats,fixture]),/ครบ 1 \/ 2 คู่/);
+const moved={...observation.previous[0],basis:'closed_adjacent_wikipedia_division',country:'England',
+ currentLeague:fixture.competition,league:'National League South',currentTier:6,priorTier:6,asOf:null};
+const fromOtherLeague=(change={},row=fixture)=>project(row,{...observation,previous:[{...moved,...change},null]});
+const lateral=fromOtherLeague();
+assert.equal(lateral.form.previous[0].league,'National League South');
+assert.match(S.rowCells(lateral,'football').join(''),/ต่างดิวิชัน · National League South/);
+for(const patch of [{teamId:'x'},{sourceTeamId:'x'},{currentTier:8},{priorTier:5.5},{country:'Scotland'},
+ {currentLeague:'Cup'},{source:'https://example.org'},{asOf:'2026-05-02'},{checkedAt:fixture.start}]){
+ assert.equal(fromOtherLeague(patch).form.previous[0],null);
+}
+const fixed={...fixture,standings:[{rank:6},{rank:3}],form:{previous:[{rank:7},null]}};
+assert.equal(fromOtherLeague({},fixed),fixed);
+const nativeTable={...fixed,form:{}};
+assert.equal(fromOtherLeague({},nativeTable).standings,nativeTable.standings);
+for(const code of ['esp','fra']){
+ const country=code==='esp'?'Spain':'France',league=code==='esp'?'Spanish LALIGA 2':'French Ligue 2';
+ const item={...adjacent,country,league,season:'2025-26 '+league,leagueSlug:code+'.2',currentLeagueSlug:code+'.1',
+  source:adjacent.source.replace('eng.2',code+'.2')};
+ const row={...native,country,competition:code==='esp'?'LALIGA':'French Ligue 1',form:{start:native.start,
+  ids:[native.aId,native.bId],priorDivision:[item,null]}};
+ assert.equal(S.footballTeamSeasons(row,{},now).form.previous[0],item);
+}
 console.log('PASS daily team records, 10 fields, 25 columns, attribution and ordered identity');
 
 // An open, unpinned page tracks Bangkok today, even after device sleep.

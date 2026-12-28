@@ -1,6 +1,7 @@
 """Bangkok daily rollover, retained forms, source failures and native refresh."""
 import copy
 import datetime as dt
+import json
 import runpy
 import tempfile
 import unittest
@@ -68,6 +69,91 @@ class TeamRecords(unittest.TestCase):
         midnight = dt.datetime.fromisoformat('2026-12-25T17:00:00Z')
         self.assertEqual(R['needed'](boards, midnight, {'National_League':yesterday}), ['National_League'])
 
+    def test_retry_only_missing_previous_after_six_hours(self):
+        current, prior = [L['S']['source_url'](L[t]) for t in ('TITLE', 'PRIOR')]
+
+        def no_prior(url, ttl):
+            response = self.fetch(url, ttl)
+            if url == prior:
+                raise TimeoutError()
+            return response
+
+        self.assertEqual(self.update(no_prior)['errors'], {L['PRIOR']: 'TimeoutError'})
+        first = R['load'](self.form)['footballTeamSeasons']
+        for row in (self.row, self.extra):
+            self.assertEqual(first[row['id']]['previous'], [None, None])
+        self.update()
+        self.assertEqual(self.calls, [current, prior])
+
+        path = self.root / 'data/football-week-team-attempts.json'
+        attempts = json.loads(path.read_text())
+        attempts['National_League'] = (NOW - dt.timedelta(hours=6)).isoformat()
+        path.write_text(json.dumps(attempts))
+        result = self.update()
+        self.assertEqual(self.calls, [current, prior, prior])
+        self.assertEqual((result['cachedArticles'], result['fetchedArticles']), (1, 1))
+        self.assertEqual(result['days'][DAY]['independent']['recoveredPreviousSides'], 4)
+        recovered = R['load'](self.form)['footballTeamSeasons']
+        for mid, original in first.items():
+            self.assertEqual([s['rank'] for s in recovered[mid]['previous']], [4, 3])
+            self.assertEqual(dict(recovered[mid], previous=[None, None]), original)
+
+    def test_late_supplemental_fixture_reuses_daily_tables(self):
+        overlay = R['load'](self.overlay)
+        R['save'](self.overlay, dict(overlay, matches=[]))
+        self.update()
+        first = R['load'](self.form)['footballTeamSeasons']
+        self.assertEqual(set(first), {self.row['id']})
+        R['save'](self.overlay, overlay)
+        result = self.update()
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual((result['cachedArticles'], result['fetchedArticles']), (2, 0))
+        self.assertEqual(result['days'][DAY]['independent']['newPairs'], 1)
+        saved = R['load'](self.form)['footballTeamSeasons']
+        self.assertEqual(saved[self.row['id']], first[self.row['id']])
+        late = saved[self.extra['id']]
+        self.assertEqual(late['binding'], R['binding'](self.extra))
+        self.assertEqual([s['wins'] for s in late['standings']], [4, 3])
+        self.assertEqual([s['rank'] for s in late['previous']], [4, 3])
+
+    def test_corrupt_cache_never_supplies_standings(self):
+        overlay = R['load'](self.overlay)
+        R['save'](self.overlay, dict(overlay, matches=[]))
+        self.update()
+        before = self.form.read_bytes()
+        R['save'](self.overlay, overlay)
+        path = self.root / 'data/football-week-table-cache.json.gz'
+        cache = R['load'](path)
+        cache['articles'][L['TITLE']]['sections'][0][1]['rows'][0]['wins'] = 99
+        R['save'](path, cache)
+        self.assertEqual(self.update()['cachedArticles'], 1)
+        self.assertEqual(self.form.read_bytes(), before)
+        path.write_bytes(b'bad gzip')
+        result = self.update()
+        self.assertEqual(result['errors']['dailyCache'], 'ignored_invalid')
+        self.assertEqual(result['cachedArticles'], 0)
+        self.assertEqual(self.form.read_bytes(), before)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_tables_expire_at_bangkok_midnight(self):
+        midnight = NOW.replace(hour=0)
+        before = midnight - dt.timedelta(seconds=1)
+        for path in (self.primary, self.overlay):
+            board = R['load'](path)
+            board['matches'][0]['checkedAt'] = before.isoformat()
+            R['save'](path, board)
+
+        def run_at(now):
+            return R['run'](self.root, online=True, write=True, clock=lambda: now, delay=0,
+                            fetch=lambda url, ttl: (self.fetch(url, ttl)[0], now.isoformat()))
+
+        self.assertEqual(run_at(before)['fetchedArticles'], 2)
+        result = run_at(midnight)
+        self.assertEqual((result['cachedArticles'], result['fetchedArticles']), (0, 2))
+        self.assertEqual(result['days'][DAY]['independent']['refreshedPairs'], 2)
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(R['load'](self.root / 'data/football-week-table-cache.json.gz')['date'], DAY)
+
     def test_preserves_data_and_suppresses_retry_after_rate_limit(self):
         def limited(url, ttl):
             self.calls.append(url)
@@ -80,10 +166,44 @@ class TeamRecords(unittest.TestCase):
 
     def test_invalid_overlay_isolated(self):
         self.overlay.write_bytes(b'bad gzip')
-        before = self.form.read_bytes()
-        self.assertEqual(self.update()['days'][DAY]['state'], 'retained_invalid')
-        self.assertEqual(self.form.read_bytes(), before)
-        self.assertFalse(self.calls)
+        result = self.update()
+        self.assertEqual(result['days'][DAY]['state'], 'checked')
+        self.assertIn('overlay:'+DAY, result['errors'])
+        self.assertEqual(set(R['load'](self.form)['footballTeamSeasons']), {self.row['id']})
+        self.assertEqual(self.overlay.read_bytes(), b'bad gzip')
+
+    def test_provider_maps_preserved_while_adding_missing_prior(self):
+        form = R['load'](self.form)
+        form['providerStandings'] = {self.row['id']: {'marker': 'primary'}}
+        form['supplementalStandings'] = {self.extra['id']: {'marker': 'secondary'}}
+        R['save'](self.form, form)
+        self.update()
+        result = R['load'](self.form)
+        for field in ('providerStandings', 'supplementalStandings'):
+            self.assertEqual(result[field], form[field])
+            for mid in form[field]:
+                self.assertTrue(all(result['footballTeamSeasons'][mid]['previous']))
+
+    def test_older_current_table_can_only_supply_previous_when_clubs_match(self):
+        self.update()
+        form = R['load'](self.form)
+        slots = form['footballTeamSeasons']
+        for item in slots.values():
+            item['previous'][0] = None
+        slots[self.extra['id']]['sourceTeamIds'].reverse()
+        R['save'](self.form, form)
+        path = self.root / 'data/football-week-table-cache.json.gz'
+        tables = R['CACHE']['unpack'](R['load'](path), NOW, R['LEAGUE'])
+        for section in tables[L['TITLE']].values():
+            section['checkedAt'] = (NOW - dt.timedelta(hours=1)).isoformat()
+        R['save'](path, R['CACHE']['pack'](tables, NOW, R['LEAGUE']))
+        self.update()
+        after = R['load'](self.form)['footballTeamSeasons']
+        self.assertEqual(after[self.extra['id']], slots[self.extra['id']])
+        restored = after[self.row['id']]
+        self.assertEqual(restored['previous'][0]['rank'], 4)
+        restored['previous'][0] = None
+        self.assertEqual(restored, slots[self.row['id']])
 
     def test_native_refresh_is_atomic_and_id_bound(self):
         f = N['Standings']()

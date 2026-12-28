@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo('Asia/Bangkok')
 OVERLAY = runpy.run_path(str(Path(__file__).with_name('football-week-overlay.py')))
 ROUNDS = runpy.run_path(str(Path(__file__).with_name('football-week-rounds.py')))
+ADDITIONS = runpy.run_path(str(Path(__file__).with_name('football-week-additions.py')))
 LICENSE = 'https://creativecommons.org/licenses/by-sa/4.0/'
 ATTRIBUTION = 'Wikipedia contributors · extracted standings · CC BY-SA 4.0'
 DOMAIN = 'https://en.wikipedia.org/wiki/'
@@ -25,7 +26,9 @@ NORTH = ('National_League', 'National League North', 'League table',
          {'Telford United': 'AFC Telford United', 'Brackley': 'Brackley Town'})
 SOUTH = ('National_League', 'National League South', 'League table',
          {'Farnham': 'Farnham Town', 'Totton': 'AFC Totton', 'Dag & Red': 'Dagenham & Redbridge',
-          'Maidstone Utd': 'Maidstone United', 'Billericay': 'Billericay Town'})
+          'Maidstone Utd': 'Maidstone United', 'Billericay': 'Billericay Town',
+          'Chesham': 'Chesham United', 'Slough': 'Slough Town', 'Dover': 'Dover Athletic',
+          'Hampton & Richmond': 'Hampton & Richmond Borough', 'Hemel Hempstead': 'Hemel Hempstead Town'})
 LEAGUES = {
     ('England', 'England. National League North'): NORTH,
     ('England', 'England National League North'): NORTH,
@@ -40,6 +43,13 @@ LEAGUES = {
         {'Bromsgrove': 'Bromsgrove Sporting'}),
     ('England', 'England. Southern Premier League. South'): (
         'Southern_Football_League', 'Premier Division South', 'Premier Division South table', {}),
+    ('England', 'England. Isthmian League'): (
+        'Isthmian_League', 'Premier Division', 'Premier Division table', {'Whyteleafe': 'AFC Whyteleafe'}),
+    ('England', 'England Isthmian Division One North'): (
+        'Isthmian_League', 'North Division', 'North Division table',
+        {'Felixstowe & Walton Utd': 'Felixstowe & Walton United'}),
+    ('England', 'England Isthmian Division One South'): (
+        'Isthmian_League', 'South Central Division', 'South Central Division table', {}),
     ('England', 'England Isthmian Premier Division'): (
         'Isthmian_League', 'Premier Division', 'Premier Division table',
         {'Dulwich': 'Dulwich Hamlet', 'Welling': 'Welling United', 'St Albans': 'St Albans City',
@@ -82,7 +92,7 @@ def integer(element):
     return int(value)
 
 
-def parse_rows(rows):
+def parse_rows(rows, title=None):
     teams = []
     for row in rows:
         cells = row.xpath('./th|./td')
@@ -98,7 +108,11 @@ def parse_rows(rows):
         if not href.startswith(DOMAIN):
             raise ValueError('No club article')
         club = unquote(href[len(DOMAIN):])
-        if not club or re.search(r'[:?#/\\\s]',club) or not text(link):
+        # One relegated club in the closed Syrian table has no article.
+        # Count its games in the balance check but never use it as an identity.
+        if title == '2025–26_Syrian_Premier_League' and club == 'Khan_Shaykhun_SC?action=edit&redlink=1':
+            club = None
+        elif not club or re.search(r'[:?#/\\\s]',club) or not text(link):
             raise ValueError('Invalid club article')
         rank = integer(cells[0])
         played, won, drawn, lost, gf, ga, gd, points = map(integer, cells[2:10])
@@ -109,7 +123,7 @@ def parse_rows(rows):
                           losses=lost, goalsFor=gf, goalsAgainst=ga, goalDifference=gd, points=points))
     if (len(teams)<4 or len({r['teamId'] for r in teams})!=len(teams)
             or len({r['name'].casefold() for r in teams})!=len(teams)
-            or sum(r['wins']-r['losses'] for r in teams) or sum(r['goalDifference'] for r in teams)
+            or sum(r['wins']-r['losses'] for r in teams) or sum(r['goalDifference'] for r in teams) != -ADDITIONS['deducted_goals'](title, rows, teams)
             or sum(r['draws'] for r in teams)%2):
         raise ValueError('Ambiguous or incomplete league')
     return teams
@@ -124,6 +138,8 @@ def parse(raw, title, checked, now, *, previous=False):
         return {}
     match = re.fullmatch(r'([0-9]{4})–[0-9]{2}_([^/?#]+)', title)
     if not match or title != season_title(match[2], int(match[1])):
+        return {}
+    if match[2] == ADDITIONS['ISRAEL']:
         return {}
     year = int(match[1])
     day = checked.astimezone(TZ).date()
@@ -161,7 +177,7 @@ def parse(raw, title, checked, now, *, previous=False):
         if split and key in split[:2]:
             finals[key].append(rows[1:] if info.startswith('Source:') else [])
         try:
-            teams = parse_rows(rows[1:])
+            teams = parse_rows(rows[1:], title)
             if previous:
                 # A closed edition has a source-only note and all active clubs
                 # have played a full round robin. Withdrawn clubs are excluded.
@@ -204,7 +220,8 @@ def parse(raw, title, checked, now, *, previous=False):
 BINDING = ('id','a','b','aId','bId','date','source','start','competition','country')
 BASIS = 'reviewed_league_ordered_club_articles'
 # The regular section alone does not establish a final standing in a split league.
-SPLIT = {'Belgian_Pro_League','Cambodian_Premier_League','Egyptian_Premier_League'}
+SPLIT = {'Belgian_Pro_League','Cambodian_Premier_League','Egyptian_Premier_League',
+         'Indian_Football_League','Jamaica_Premier_League'}
 INVALID = (HTTPException, OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
            IndexError, EOFError, ImportError)
 
@@ -239,10 +256,11 @@ def candidate(row, day, now):
         return slug, date.year - int(date.month<7), (h2,h3), names
 
 
-def fetch_tables(boards, fetch, clock, rounds=None, *, previous=True, limit=10, slugs=None):
+def fetch_tables(boards, fetch, clock, rounds=None, *, previous=True, limit=10, slugs=None, cached=None):
     """At most ten reviewed article pairs, ordered by unmet fixture demand."""
     now = clock()
     jobs = Counter()
+    requested = defaultdict(set)
     for day,board in boards.items():
         for row in board['matches']:
             key = candidate(row,day,now)
@@ -251,6 +269,7 @@ def fetch_tables(boards, fetch, clock, rounds=None, *, previous=True, limit=10, 
             if row.get('standings') in (None,[None,None]) or (previous and
                     isinstance(row.get('standingsEvidence'),dict) and row['standingsEvidence'].get('basis')==BASIS):
                 jobs[key[:2]] += 1
+                requested[key[:2]].add(key[:3])
     tables, errors = {}, {}
     started = time.monotonic()
     for (slug,year), _ in jobs.most_common(max(0,min(10,limit))):
@@ -258,6 +277,8 @@ def fetch_tables(boards, fetch, clock, rounds=None, *, previous=True, limit=10, 
             if time.monotonic()-started >= 60:
                 errors['leagueTables'] = 'deferred'
                 return tables, errors
+            if cached and all(snapshot((*key, ()), cached, now, prior) for key in requested[slug,year]):
+                continue
             title = season_title(slug,year-int(prior))
             try:
                 raw, checked = fetch(source_url(title), 43200 if prior else 3600)

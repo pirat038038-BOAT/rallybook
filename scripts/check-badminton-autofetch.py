@@ -156,6 +156,6 @@ assert 'always() && !cancelled()' in job and "outputs.scope != 'publish_only'" i
 assert 'needs.refresh.result' not in job and 'needs.schedule_gate.outputs.due' not in job
 assert 'python scripts/badminton-autofetch.py --apply' in job and 'secrets.' not in job
 assert 'needs: [schedule_gate, refresh, football_auto]' in job
-assert 'needs: [refresh, football_auto, badminton_auto, daily_prices]' in workflow and 'needs.badminton_auto.outputs.commit ||' in workflow
+assert 'needs: [refresh, football_auto, badminton_auto, daily_prices, football_records]' in workflow and 'needs.badminton_auto.outputs.commit ||' in workflow
 assert "steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.'" in workflow
 print('PASS automatic badminton rollover, source pauses, partial boards, rotating finals and repeated publication')

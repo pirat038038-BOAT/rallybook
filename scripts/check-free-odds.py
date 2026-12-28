@@ -459,10 +459,13 @@ for name in ('free-odds-supplement.py','api-football-supplement.py'):
  assert runner.index("'scripts/build-odds-history.py'")<runner.index("'scripts/"+name+"','--reserve'")
 workflow=(ROOT/'.github/workflows/hourly-tennis-data.yml').read_text()
 refresh,odds=workflow.split('  daily_prices:',1)
+odds,after_odds=odds.split('  football_records:',1)
+assert 'python scripts/football-week-team-records.py --fetch --write' in after_odds
+assert 'football-week-' not in odds and 'enrich-football-week.py' not in odds
 assert 'python scripts/free-odds-supplement.py --reserve' not in refresh
 reserve='python scripts/free-odds-supplement.py --reserve'
 collect='python scripts/free-odds-supplement.py --collect'
-assert odds.count(reserve)==odds.count(collect)==1 and odds.index(reserve)<odds.index(collect)
+assert workflow.count(reserve)==workflow.count(collect)==1 and odds.index(reserve)<odds.index(collect)
 assert 'needs: [schedule_gate, refresh, badminton_auto]' in odds and 'always() && !cancelled()' in odds and "outputs.scope != 'publish_only'" in odds
 assert 'MOVIODDS_FREE_AND_PUBLICATION_APPROVED' in odds and 'dist/moviodds-daily dist/odds-history dist/sports-daily' in odds
 assert odds.index(collect)<odds.index('python scripts/project-priority-daily-odds.py')<odds.index('git add -A')

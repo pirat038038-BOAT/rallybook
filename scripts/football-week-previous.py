@@ -22,6 +22,11 @@ def groups(code, year):
         "eng.2": {f"{short} English League Championship": 24},
         "eng.3": {f"{year-1}-{year} English League One": 24},
         "eng.4": {f"{year-1}-{year} English League Two": 24},
+        "esp.1": {f"{short} LALIGA": 20},
+        "esp.2": {f"{year-1}-{year} Spanish LALIGA 2": 22},
+        "fra.1": {f"French Ligue 1 {short}": 18},
+        "fra.2": {f"{year-1}/{year} French Ligue 2": 18},
+        "ind.1": {f"{short} ISL": 14},
         "sco.1": {f"{short} Scottish Premiership": 12},
         "sco.2": {f"{year-1}-{year} Scottish Championship": 10},
         "ita.2": {f"{year-1}-{year} Italian Serie B": 20},
@@ -56,6 +61,9 @@ def closed_table(prior, code, year, now):
                 or not isinstance(entries[0], list) or len(entries[0]) != 2):
             return
         rank, scope = entries[0]
+        # The retained Ligue 2 group label sometimes ends in a line break.
+        if code == "fra.2" and isinstance(scope, str):
+            scope = scope.removesuffix("\r\n")
         if (type(rank) is not int or not isinstance(scope, str)
                 or not 1 <= rank <= expected.get(scope, 0) or (scope, rank) in places):
             return
@@ -156,14 +164,21 @@ SYSTEMS = {
     "eng": ("England", ("eng.1", "eng.2", "eng.3", "eng.4", "eng.5")),
     "sco": ("Scotland", ("sco.1", "sco.2")),
     "ita": ("Italy", ("ita.1", "ita.2")),
+    "esp": ("Spain", ("esp.1", "esp.2")),
+    "fra": ("France", ("fra.1", "fra.2")),
 }
 
 
 def adjacent_rank(native, team, prior, verified, year):
     code = native["sourceContexts"][0]["leagueSlug"]
     country, tiers = SYSTEMS.get(code.split(".")[0], (None, ()))
+    # A Welsh home venue does not change the league. Require a reviewed
+    # native home ID, club label and the verified English event context.
+    welsh_home = (country == "England" and native.get("country") == "Wales"
+                  and (native.get("aId"), native.get("a")) in {
+                      ("352", "Wrexham"), ("318", "Swansea City"), ("635", "Newport County")})
     if (code not in tiers or native.get("gender") not in ("men", "", None)
-            or native.get("country") != country or team in verified[code]["teams"]):
+            or (native.get("country") != country and not welsh_home) or team in verified[code]["teams"]):
         return
     # An ambiguous or unverified competing occurrence cannot be resolved by
     # taking whichever division happens to be encountered first.
@@ -181,8 +196,8 @@ def adjacent_rank(native, team, prior, verified, year):
     if not table or stamp(table["checkedAt"]) >= stamp(native["start"]):
         return
     rank, scope = table["teams"][team][0]
-    return dict(rank=rank, scope=scope, season=table["season"], source=table["source"],
-                league=table["season"].split(" ", 1)[1], country=country, leagueSlug=slug,
+    return dict(rank=rank, scope=scope.rstrip("\r\n"), season=table["season"], source=table["source"],
+                league=table["season"].split(" ", 1)[1], country=native["country"], leagueSlug=slug,
                 currentLeagueSlug=code, sourceMatchId=native["id"], sourceTeamId=team,
                 checkedAt=table["checkedAt"], basis="closed_adjacent_espn_division")
 
@@ -252,7 +267,7 @@ def apply(rows, form, prior, day, now, retained=None):
                 stats["priorDivisionSides"] += int(adjacent[i] is not None)
                 continue
             rank, scope = table["teams"][team][0]
-            result[i] = dict(rank=rank, scope=scope, season=table["season"], source=table["source"],
+            result[i] = dict(rank=rank, scope=scope.rstrip("\r\n"), season=table["season"], source=table["source"],
                              basis="closed_same_league_native_espn_team", checkedAt=table["checkedAt"],
                              sourceMatchId=native["id"], sourceTeamId=team, tableKey=ctx["tableKey"])
             stats[counter] += 1

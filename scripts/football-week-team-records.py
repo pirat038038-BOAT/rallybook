@@ -8,6 +8,7 @@ import collections
 import copy
 import datetime as dt
 import json
+import os
 import runpy
 import time
 from pathlib import Path
@@ -18,7 +19,9 @@ WEEK = runpy.run_path(str(ROOT/'scripts/enrich-football-week.py'))
 load, save, TZ = WEEK['read'], WEEK['save'], WEEK['TZ']
 PREVIOUS = WEEK['script']('football-week-previous')
 LEAGUE = WEEK['script']('football-week-league-source')
-for module in ('football-week-northern', 'football-week-regions'):
+CACHE = WEEK['script']('football-week-table-cache')
+ADJACENT = WEEK['script']('football-week-adjacent')
+for module in ('football-week-northern', 'football-week-regions', 'football-week-additions', 'football-week-adjacent'):
     additions = WEEK['script'](module)['LEAGUES']
     if LEAGUE['LEAGUES'].keys() & additions.keys():
         raise ValueError("Conflicting football competition rules")
@@ -40,43 +43,58 @@ def load_day(dist, day):
     board = load(dist / 'sports-daily/football' / name)
     if board is None:
         return None
-    overlay = load(dist / 'moviodds-daily/football' / name)
     form = load(path)
     if form is None:
         form = {'matches': {}}
     if (form.get('date', day) != day or form.get('sport', 'football') != 'football'
             or not isinstance(form.get('matches'), dict) or not isinstance(form.get('footballTeamSeasons', {}), dict)):
         raise ValueError('Invalid form')
-    rows = []
-    for doc in (board, overlay):
-        if doc is None:
-            continue
+
+    def fixtures(doc, supplemental):
         if (doc.get('sport') != 'football' or doc.get('date') != day or not isinstance(doc.get('matches'), list)
-                or (doc is overlay and doc.get('supplementalOnly') is not True)):
+                or (supplemental and doc.get('supplementalOnly') is not True)):
             raise ValueError('Wrong board')
         for r in doc['matches']:
-            if (not r.get('id') or r.get('date') != day or bool(r.get('supplemental')) != (doc is overlay)):
+            if (not isinstance(r.get('id'), str) or not r['id'] or r.get('date') != day
+                    or bool(r.get('supplemental')) != supplemental):
                 raise ValueError('Wrong fixture')
-            rows.append(r)
-    if len({r['id'] for r in rows}) != len(rows):
-        raise ValueError('Duplicate fixture ID')
-    return dict(matches=rows, form=form, path=path)
+        if len({r['id'] for r in doc['matches']}) != len(doc['matches']):
+            raise ValueError('Duplicate fixture ID')
+        return doc['matches']
+
+    rows = fixtures(board, False)
+    result = dict(matches=rows, form=form, path=path)
+    try:
+        overlay = load(dist / 'moviodds-daily/football' / name)
+        if overlay is not None:
+            extra = fixtures(overlay, True)
+            if {r['id'] for r in rows}.intersection(r['id'] for r in extra):
+                raise ValueError('Duplicate fixture ID')
+            result['matches'] = rows + extra
+    except WEEK['INVALID'] as error:
+        result['overlayError'] = type(error).__name__
+    return result
 
 
-def needed(boards, now, attempts):
+def needed(boards, now, attempts, cached=None):
     """Retry failed leagues on a bounded cadence, prioritizing untried leagues."""
     demand = collections.Counter()
     today = now.astimezone(TZ).date()
     for day, doc in boards.items():
         stored = doc['form'].get('footballTeamSeasons', {})
-        for r in doc['matches']:
+        for r in ADJACENT['proposals'](doc['matches'], day, now):
             key = LEAGUE['candidate'](r, day, now)
             if not key or r.get('standings') not in (None,[None,None]):
                 continue
             old = stored.get(r['id']) or {}
             stamp = instant(old.get('checkedAt'))
+            prior_expected = key[0] not in LEAGUE['SPLIT']
             if (old.get('binding') == binding(r) and stamp and stamp <= now and
-                    stamp.astimezone(TZ).date() == today):
+                    stamp.astimezone(TZ).date() == today and
+                    (not prior_expected or all(old.get('previous') or [None, None]))):
+                continue
+            if (cached and LEAGUE['snapshot'](key, cached, now) and
+                    (not prior_expected or LEAGUE['snapshot'](key, cached, now, True))):
                 continue
             demand[key[0]] += 1
     priority = []
@@ -88,16 +106,20 @@ def needed(boards, now, attempts):
     return [s for _,_,s in sorted(priority)[:MAX_LEAGUES]]
 
 
-def collect(boards, attempts, fetch, clock, delay):
+def collect(boards, attempts, fetch, clock, delay, cached=None):
     """One serial, paced download per needed article, never per match."""
-    slugs = needed(boards, clock(), attempts)
-    tables, errors = {}, {}
+    slugs = needed(boards, clock(), attempts, cached)
+    tables, errors = dict(cached or {}), {}
+    boards = {day: dict(doc, matches=ADJACENT['proposals'](doc['matches'], day, clock()))
+              for day, doc in boards.items()}
     start = time.monotonic()
     last = None
     blocked = False
 
     def paced(url, ttl):
         nonlocal last, blocked
+        if blocked:
+            raise TimeoutError('Source pause')
         if not url.startswith(LEAGUE['DOMAIN']):
             raise ValueError('Unexpected host')
         if time.monotonic() - start >= MAX_SECONDS:
@@ -115,12 +137,14 @@ def collect(boards, attempts, fetch, clock, delay):
         if time.monotonic() - start >= MAX_SECONDS:
             errors['deferred'] = 'budget'
             break
-        selected, failures = LEAGUE['fetch_tables'](boards, paced, clock, slugs=[slug])
+        selected, failures = LEAGUE['fetch_tables'](boards, paced, clock, slugs=[slug], cached=tables)
         tables.update(selected)
         errors.update(failures)
         attempts[slug] = clock().isoformat()
         if blocked or 'TimeoutError' in failures.values():
-            break
+            return tables, errors
+    if tables and time.monotonic() - start < MAX_SECONDS:
+        ADJACENT['supplement'](boards, tables, errors, LEAGUE, paced, clock, attempts)
     return tables, errors
 
 
@@ -129,6 +153,7 @@ def attach(board, tables, prior, retained, day, now):
     form = copy.deepcopy(board['form'])
     primary = [m for m in rows if not m.get('supplemental')]
     stats = PREVIOUS['apply'](primary, form, prior, day, now, retained)
+    rows = ADJACENT['proposals'](rows, day, now)
     changes = LEAGUE['apply'](rows, tables, day, now)
     slots = form.get('footballTeamSeasons', {})
     counts = collections.Counter()
@@ -140,21 +165,35 @@ def attach(board, tables, prior, retained, day, now):
         verified = LEAGUE['candidate'](row, day, now)
         if not verified or not LEAGUE['pair'](verified, tables, now):
             continue
-        if mid in form.get('providerStandings', {}) or mid in form.get('supplementalStandings', {}):
-            continue
+        # Current provider standings take precedence in the reader. The
+        # independent pair can still supply a missing previous-season rank.
         observed = instant(evidence['checkedAt'])
         old = slots.get(mid, {})
         same = old.get('binding') == binding(row)
         last = instant(old.get('checkedAt')) if same else None
-        if last and last >= observed:
-            continue
         pair = row['standings']
-        previous = LEAGUE['previous_pair'](row, tables, day, now)
-        if same:
-            if (old.get('sourceTeamIds') != evidence['sourceTeamIds']
-                    or old.get('asOf', '') > evidence['asOf']
-                    or any(x['played'] > y['played'] for x,y in zip(old['standings'],pair))):
+        previous = ADJACENT['previous_pair'](LEAGUE, row, tables, day, now)
+        if same and (not last or not last <= now or not last < instant(row['start'])
+                     or old.get('sourceTeamIds') != evidence['sourceTeamIds'] or old.get('source') != evidence['source']
+                     or len(old['standings']) != 2 or any(
+                         (x.get('teamId'), x.get('seasonYear')) != (y['teamId'], y['seasonYear'])
+                         for x, y in zip(old['standings'], pair))):
+            continue
+        if same and (last >= observed or old.get('asOf', '') > evidence['asOf']
+                     or any(x['played'] > y['played'] for x,y in zip(old['standings'],pair))):
+            # Keep a fresher current pair intact while filling confirmed,
+            # previously empty places from the closed edition.
+            if last == observed and old.get('standings') != pair:
                 continue
+            prior_slots = old.get('previous', [None, None])
+            if not isinstance(prior_slots, list) or len(prior_slots) != 2:
+                continue
+            merged = [a or b for a, b in zip(prior_slots, previous)]
+            if merged != prior_slots:
+                old['previous'] = merged
+                counts['recoveredPreviousSides'] += sum(not a and bool(b) for a,b in zip(prior_slots, merged))
+            continue
+        if same:
             # Failure to refresh a closed edition must not remove its verified values.
             for i, p in enumerate(old.get('previous', [])):
                 if p and p.get('teamId') == pair[i]['teamId'] and p.get('seasonYear') == pair[i]['seasonYear']-1:
@@ -180,6 +219,8 @@ def run(root, *, online=False, write=False, clock=lambda: dt.datetime.now(TZ), f
             doc = load_day(dist, day)
             if doc:
                 boards[day] = doc
+                if doc.get('overlayError'):
+                    errors['overlay:'+day] = doc['overlayError']
             else:
                 days[day] = dict(state='unavailable')
         except WEEK['INVALID'] as exc:
@@ -191,10 +232,18 @@ def run(root, *, online=False, write=False, clock=lambda: dt.datetime.now(TZ), f
         prior, retained, errors['archives'] = {}, {}, 'unavailable'
     attempts = json.loads(path.read_text()) if path.exists() else {}
     before = dict(attempts)
+    cache_path = root/'data/football-week-table-cache.json.gz'
+    try:
+        original = load(cache_path)
+    except WEEK['INVALID']:
+        original = None
+        errors['dailyCache'] = 'ignored_invalid'
+    cached = CACHE['unpack'](original, clock(), LEAGUE)
+    tables = dict(cached)
     if online:
         if fetch is None:
             fetch = WEEK['script']('refresh-sports-context')['fetch']
-        tables, failures = collect(boards, attempts, fetch, clock, delay)
+        tables, failures = collect(boards, attempts, fetch, clock, delay, cached)
         errors.update(failures)
     now = clock()
     if WEEK['ODDS']['scope'](now, 'football') != window:
@@ -213,7 +262,27 @@ def run(root, *, online=False, write=False, clock=lambda: dt.datetime.now(TZ), f
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(attempts, sort_keys=True, indent=2)+'\n')
         tmp.replace(path)
-    return dict(checkedAt=now.isoformat(), fetchedArticles=len(tables), days=days, errors=errors)
+    if write and online and tables:
+        updated = CACHE['pack'](tables, now, LEAGUE)
+        if updated != original and updated['articles']:
+            cache_path.parent.mkdir(exist_ok=True, parents=True)
+            save(cache_path, updated)
+    return dict(checkedAt=now.isoformat(), fetchedArticles=sum(cached.get(k) is not v for k,v in tables.items()),
+                cachedArticles=len(cached), days=days, errors=errors)
+
+
+def summary(report, output):
+    print('### สถิติและอันดับฟุตบอลรายวัน', file=output)
+    print(f"ตรวจเมื่อ {report['checkedAt']} ใช้ตารางที่เก็บไว้ {report['cachedArticles']} บทความ "
+          f"รับข้อมูลใหม่ {report['fetchedArticles']} บทความ", file=output)
+    print('\n| วันที่ไทย | แถวที่ตรวจ | คู่ที่เติมใหม่ | คู่ที่อัปเดต | อันดับฤดูกาลก่อนที่กู้คืนเพิ่ม (ทีม) | สถานะ |', file=output)
+    print('|---|---:|---:|---:|---:|---|', file=output)
+    for day, row in sorted(report['days'].items()):
+        stats = row.get('independent', {})
+        print(f"| {day} | {row.get('rows', '—')} | {stats.get('newPairs', 0)} | {stats.get('refreshedPairs', 0)} "
+              f"| {stats.get('recoveredPreviousSides', 0)} | {row['state']} |", file=output)
+    if report['errors']:
+        print(f"\nมี {len(report['errors'])} รายการที่ต้องตรวจซ้ำ ดูรายละเอียดในบันทึกการทำงาน", file=output)
 
 
 if __name__ == '__main__':
@@ -221,4 +290,8 @@ if __name__ == '__main__':
     parser.add_argument('--fetch', action='store_true')
     parser.add_argument('--write', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(run(ROOT, online=args.fetch, write=args.write), ensure_ascii=False))
+    result = run(ROOT, online=args.fetch, write=args.write)
+    print(json.dumps(result, ensure_ascii=False))
+    if args.write and os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+            summary(result, output)

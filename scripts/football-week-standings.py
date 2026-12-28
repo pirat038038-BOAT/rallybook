@@ -10,13 +10,15 @@ TZ = RULES["TZ"]
 instant = RULES["instant"]
 TITLES = {**RULES["ESPN_GENDER_TITLES"], "aus.1": {"Australian A-League Men"},
           "aus.w.1": {"Australian A-League Women"}, "bel.1": {"Belgian Pro League"},
-          "ksa.1": {"Saudi Pro League"}}
+          "ksa.1": {"Saudi Pro League"}, "ind.1": {"Indian Super League"}}
 DISPLAY = {**RULES["ESPN_GENDER_DISPLAY_ALIASES"], "aus.w.1": {"A-League Women"},
-           "por.1": {"Liga Portugal"}, "fra.1": {"Ligue 1"}, "fra.2": {"Ligue 2"}}
+           "por.1": {"Liga Portugal"}, "fra.1": {"Ligue 1"}, "fra.2": {"Ligue 2"},
+           "esp.1": {"LALIGA"}, "esp.2": {"LALIGA 2"}}
 # These short scoreboard titles are only useful alongside a verified league
 # table, venue country, event URL, both ESPN IDs and both exact names.
 COUNTRIES = {"aus.1": ("Australia", "New Zealand"), "aus.w.1": ("Australia", "New Zealand"),
              "por.1": ("Portugal",), "fra.1": ("France", "Monaco"), "fra.2": ("France",),
+             "esp.1": ("Spain",), "esp.2": ("Spain", "Andorra"), "ind.1": ("India",),
              "bel.1": ("Belgium",), "ksa.1": ("Saudi Arabia",)}
 SLUG = r"([a-z]{3}(?:\.w)?\.[1-9])"
 AGE_LIMIT = dt.timedelta(days=14)
