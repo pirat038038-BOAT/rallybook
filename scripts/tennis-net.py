@@ -562,8 +562,11 @@ def search_player(raw, key, today):
         return
     hit = hits[0]
     gender = {'man':'men', 'woman':'women'}.get(hit.get('sex'))
-    if hit.get('type') != 'p' or gender != key.partition('|')[0]:
+    if (hit.get('type') != 'p' or gender != key.partition('|')[0]
+            or hit.get('last', True) is not True):
         return
+    # Retain the whole heading (including a disambiguating year). The Daily
+    # projection rechecks qualified results against its live registry.
     record = dict(name=hit.get('name'), slug=hit.get('url'), date=today.isoformat())
     if names['explorer_links']({key:record}, today):
         return record

@@ -914,6 +914,38 @@ with tempfile.TemporaryDirectory() as temp:
         assert not lookup(dict(hit,**change))
     stored = root/'tennis-net/player-links.json'
     stored.parent.mkdir(exist_ok=True)
+    qualified = dict(hit, name='Arora Rhea (2001)', last=True)
+    for label in ('Arora Rhea (2099)', 'Arora Rhea (01)', 'Arora Rhea (2001) (2002)',
+                  'Arora Rhea (2001) Other', 'Arora Ray (2001)', 'Arora R. (2001)'):
+        assert not lookup(dict(qualified, name=label))
+    assert not lookup(dict(qualified, last=False)) and not lookup(qualified, hit)
+    search_receipt = lookup(qualified)
+    assert search_receipt['name'] == qualified['name']
+    stored.write_text(json.dumps({key:search_receipt}))
+    def hint(*players):
+        put('singles-data/women',dict(players=players))
+        return profiles['build'](root,day,check_profiles=True)
+    registered = player(hit['url'],'Arora R.')
+    assert not hint()['explorerLinks']
+    assert not hint(dict(registered, birthDate='2002-01-01'))['explorerLinks']
+    assert not hint(dict(registered, name='Arora K.'))['explorerLinks']
+    assert not hint(dict(registered, name='Arora Ray'))['explorerLinks']
+    assert not hint(registered, player('second','Arora R.'))['explorerLinks']
+    for date in (None, '2001-01-01'):
+        projected = hint(dict(registered,birthDate=date))
+        assert projected['explorerLinks'] == {key:hit['url']}
+        assert 'arora rhea' not in projected['byName'] and hit['url'] not in projected['cards']
+        assert all(hit['url'] not in row['ids'] for row in projected['fixtures'].values())
+    for patch in (dict(gender='men'),dict(birthDate='2003-05-09'),dict(countryConflict=True),
+                  dict(displayName='Arora Rita')):
+        person = dict(source='https://tennisexplorer.net/player/arora-7091a/', name='Arora R.',
+                      checkedAt=now.isoformat(), **patch)
+        put('tennis-net/profiles',{hit['url']:person})
+        assert not hint(registered)['explorerLinks']
+    (root/'tennis-net/profiles.json.gz').unlink()
+    assert not hint(registered, player('internal','Rhea Arora'))['explorerLinks']
+    put('singles-data/women', dict(players=[player('ghosh','Akansha Ghosh')]))
+    print('PASS qualified search hits retain source year, reject collisions, preserve internal precedence and never bind rankings')
     stored.write_text(json.dumps({key:lookup(hit)}))
     cached = profiles['build'](root,day,check_profiles=True)
     assert cached['explorerLinks']=={key:hit['url']} and key not in cached['explorerQueue']
@@ -1071,3 +1103,53 @@ def test_prior_winners():
             assert not project([a,dict(b,**patch)])
     print('PASS retained bet365 paired pre-start quotes, exact signature, phase, ordered sides and clock')
 test_prior_winners()
+
+
+def test_rolling_singles():
+    # Isolated publication. It must never provide a missing identity.
+    week = '2026-12-21'
+    base = 'https://www.tennisexplorer.com/player/'
+    url = base + 'john/'
+    rows = {base+'fixture-'+str(i)+'/':[i,'Test Player'] for i in range(1,750)}
+    rows[url] = [911, 'Smith John']
+    packet = dict(date=week,players=rows)
+    identity = dict(by_id={'john':'men'},labels={'john':{'john smith':'John Smith'}},
+                    flags={'john':'DE'},births={'john':{'2001-01-01'}},people={})
+    def join(p=packet,**change):
+        return list(profiles['rolling_men_singles']({'men':p},day,**{**identity,**change}))
+    def item(value):
+        return dict(packet,players={**rows,url:value})
+    assert join()==[('john',911,week,None)]
+    assert join(item([911,'Smith John',17,'GER']))==[('john',911,week,17)]
+    assert join(item([911,'Smith John',0,'DEU']))==[('john',911,week,0)]
+    for invalid in [None, {},dict(packet,gender='women'),dict(packet,discipline='doubles'),
+                    dict(packet,date='2026-12-14'),dict(packet,date='2026-12-28'),
+                    dict(packet,players={url:rows[url]}),
+                    dict(packet,players={**rows,base+'fixture-1/':[2,'Test Player']})]:
+        assert not join(invalid)
+    for invalid in [[True,'Smith John'],[0,'Smith John'],[10001,'Smith John'],
+                    [911,'Smith J.'],[911,'Smith Johan'],[911,'John Smith',12,'US'],
+                    [911,'John Smith',-1,'DE'],[911,'John Smith',17,'???']]:
+        assert not join(item(invalid))
+    for invalid in [dict(by_id={}),dict(by_id={'john':'women'}),dict(labels={}),
+                    dict(births={'john':{'2001-01-01','2002-01-01'}}),
+                    dict(people={'john':{'birthDate':'2004-05-06'}}),
+                    dict(people={'john':{'countryConflict':True}})]:
+        assert not join(**invalid)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        people = [player('john','John Smith'),player('mike','Mike Wall')]
+        put('singles-data/men',dict(players=people),root)
+        put('live-tennis-daily/tennis/'+day,dict(date=day,matches=[
+            dict(live,gender='men',competition='M15 Open',a='John Smith',b='Mike Wall')]),root)
+        def project():
+            return profiles['build'](root,day,rolling={'men':packet})['cards']['john']['ranks']
+        assert project()=={'singles':dict(rank=911,date=week,source='TennisExplorer.net',points=None)}
+        for stamped in (week,day):
+            people[0].update(rank=88,rankDate=stamped)
+            put('singles-data/men',dict(players=people),root)
+            assert project()['singles']==dict(rank=88,date=stamped,source='Rallybook',points=None)
+    print('PASS retained rolling ATP singles, exact existing IDs, dated identity and conflict guards')
+
+
+test_rolling_singles()
