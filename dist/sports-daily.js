@@ -1476,14 +1476,16 @@ function badmintonBwfSource(source){
  }catch{return false}
 }
 function bwfCell(m,side,points=false){
+ const d=badmintonRankDiscipline(m);
+ const latest=!points&&d&&!m.sourceConflicts?'<rb-racket-position data-sport="BD" data-match="'+esc(m.id)+'" data-full="'+esc(side?m.b:m.a)+'" data-category="'+d+'"></rb-racket-position>':'';
  const q=m.bwfRanks?.[side];
  const profiles=points?'':badmintonProfileLinks(m,side).map(url=>'<small>'+sourceLink(url,'โปรไฟล์ BWF '+url.split('/')[4])+'</small>').join('');
  if(!q||!badmintonBwfSource(q.source)){
   if(points)return '<span class="sports-unknown">—</span>';
-  return '<span class="sports-unknown">ยังไม่ยืนยันอันดับ</span>'+profiles+'<details class="source-evidence-compact"><summary>แหล่งอันดับ</summary><small>'+
+  return '<span class="sports-unknown">ยังไม่ยืนยันอันดับ</span>'+latest+profiles+'<details class="source-evidence-compact"><summary>แหล่งอันดับ</summary><small>'+
    sourceLink('https://bwfbadminton.com/rankings/','ประกาศ BWF')+'</small><small><a href="sports.html?sport=badminton&amp;section=ranking&amp;source=badmintok">ดูอันดับอ้างอิง Badmintok</a></small></details>';
  }
- return '<b>'+esc(points?q.points.toLocaleString('en-US'):'#'+q.rank)+'</b><small>ประกาศ '+esc(q.publishedDate)+'</small><small>'+sourceLink(q.source,'แหล่งอันดับ BWF')+'</small>'+profiles;
+ return '<b>'+esc(points?q.points.toLocaleString('en-US'):'#'+q.rank)+'</b><small>ประกาศ '+esc(q.publishedDate)+'</small><small>'+sourceLink(q.source,'แหล่งอันดับ BWF')+'</small>'+latest+profiles;
 }
 // A possible duplicate is a review link, never an identity or odds bridge.
 const footballReviewScope = new Map([

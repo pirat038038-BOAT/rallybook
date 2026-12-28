@@ -199,3 +199,8 @@ dd{margin:0;overflow-wrap:anywhere}
  .quote .quotes{gap:4px}
  .quote .quotes span{font-size:13px;padding:5px 6px}
 }
+.record>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px;font-variant-numeric:tabular-nums}
+.record>div span{border-radius:8px;padding:6px 2px;text-align:center;color:#1659c7;background:#dfecfe}
+.record>div span:nth-child(2){background:#fff2c4;color:#754500}
+.record>div span:nth-child(3){background:#ffe2e6;color:#b61f42}
+@media(max-width:600px){.record strong{display:block}}

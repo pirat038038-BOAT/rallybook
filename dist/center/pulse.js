@@ -56,7 +56,7 @@ function bind(root,api){
 const opts=(options,k,e)=>options.map(([v,t])=>`<option value="${e(v)}"${k===v?' selected':''}>${e(t)}</option>`).join('')
 const title=r=>[r.country,r.league].filter(Boolean).join(' · ')
 function report(rows,api){
- return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','อันดับล่าสุด A','อันดับล่าสุด B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','ที่มาราคาหลัก',...api.priceHistory.fields,'รหัสนัด','รหัส A','รหัส B','สกอร์รายช่วง','ที่มาอันดับก่อนแข่ง','ตลาดราคาหลัก','แหล่งราคาหลัก'],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.positions?.[0]?.[0],r.positions?.[1]?.[0],r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),r.source,...api.priceHistory.cells(r),r.id,r.aKey,r.bKey,r.periods?.map(p=>p.join('-')).join(' / '),r.rankSource,r.prices?(r.prices.length===3?'1X2':'A/B'):'',r.prices?r.provider:''])]:[]
+ return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','อันดับล่าสุด A','อันดับล่าสุด B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','ที่มาราคาหลัก',...api.priceHistory.fields,'รหัสนัด','รหัส A','รหัส B','สกอร์รายช่วง','ที่มาอันดับก่อนแข่ง','ตลาดราคาหลัก','แหล่งราคาหลัก','ที่มาอันดับ A','ที่มาอันดับ B'],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.positions?.[0]?.[0],r.positions?.[1]?.[0],r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),r.source,...api.priceHistory.cells(r),r.id,r.aKey,r.bKey,r.periods?.map(p=>p.join('-')).join(' / '),r.rankSource,r.prices?(r.prices.length===3?'1X2':'A/B'):'',r.prices?r.provider:'',...[0,1].map(i=>r.positions?window.rbPositions?.describe(r.positions[i]):'')])]:[]
 }
 async function hydrate(items,index,api){
  const requests=new Map(),rows=new Array(items.length)
@@ -215,7 +215,7 @@ async function duel(root,c,api){
   }
   if(blocked||scope&&scope!==ed[1])continue
   const court=id=>loc===2?'neutral':loc===1?x===id?'home':'away':'unknown'
-  for(const [id,f] of [[A,formsA],[B,formsB]])if(st>0&&(x===id||y===id)&&(!venue||court(id)===venue)&&f.length<Math.min(qty,25))f.push(perspective(r,id))
+  for(const [id,f] of [[A,formsA],[B,formsB]])if(st>0&&(x===id||y===id)&&(!venue||court(id)===venue)&&f.length<qty)f.push(perspective(r,id))
   if((x!==A&&y!==A)||A===B||b&&(x!==B&&y!==B)||venue&&court(A)!==venue)continue
   if(st<0){if(day>=api.today)next.push([day,r]);continue}
   if(st>0&&games.length<qty)games.push([day,r])
@@ -224,7 +224,19 @@ async function duel(root,c,api){
  const rows=await hydrate(batch,idx,api)
  const upcoming=(await hydrate(next.slice(-12).reverse(),idx,api)).filter(r=>api.state(r)==='scheduled')
   .sort((x,y)=>x.date.localeCompare(y.date)||(Date.parse(x.start)||Infinity)-(Date.parse(y.start)||Infinity)).slice(0,3)
- const form=(t,f)=>`<div class="px-form"><b>${e(t)}</b><span>${f.map(x=>`<i class="px-${x}">${x}</i>`).join('')||'—'}</span></div>`
+ const outcomes=[['W','ชนะ'],['D','เสมอ'],['L','แพ้']]
+ const stats=f=>{
+  const counts={W:0,D:0,L:0}
+  for(const k of f)if(Object.hasOwn(counts,k))counts[k]++
+  const size=counts.W+counts.D+counts.L
+  return {size,items:outcomes.map(([key,title])=>({key,title,value:counts[key],rate:size?(100*counts[key]/size).toFixed(1)+'%':'—'}))}
+ }
+ const rates=(title,stat)=>`<section class="px-record"><b>${e(title)} · ${num(stat.size)} นัด</b>
+  <div class="px-rates">${stat.items.map(({key,title,value,rate})=>`<span class="px-${key}">${title} ${num(value)} <b>${rate==='—'?'—':'('+rate+')'}</b></span>`).join('')}</div></section>`
+ const form=(t,f,stat)=>{
+  const chips=`<div class="px-form"><span>${f.map(x=>`<i class="px-${x}">${x}</i>`).join('')||'—'}</span></div>`
+  return rates(t,stat)+(f.length>25?`<details><summary>ดูฟอร์มทั้งหมด ${num(f.length)} นัด</summary>${chips}</details>`:chips)
+ }
  const selectors=(A>=0&&A===B?'<p class="px-note">กรุณาเลือกคู่แข่งที่ต่างจากฝ่าย A</p>':'')+`<form class="px-filters">
  <label>ฝ่าย A<input required name="a" value="${e(a)}" list="px-a" placeholder="ทีม / นักกีฬา" autocomplete="off"><datalist id="px-a"></datalist></label>
  <a data-nav href="${e(api.path({...reset,a:b,b:a,aid:keys[B],bid:keys[A],n}))}" aria-label="สลับฝ่าย A และ B" ${!b?'hidden':''}>⇄</a>
@@ -240,15 +252,16 @@ async function duel(root,c,api){
  const history=[A,B].filter(id=>id>=0).flatMap(id=>(idx.observed?.[id]||[]).map(([source,name,first,last,clubCountry])=>`<p><b>${id===A?'A':'B'} · ${e(name)}</b> · ${e(clubCountry||'')} ${e(source||'ไม่ระบุแหล่ง')} · ${api.date(first)} – ${api.date(last)}</p>`))
  const namesPanel=history.length?`<details><summary>ชื่อที่พบตามแหล่งข้อมูลและช่วงการแข่งขัน</summary>${history.join('')}<small>ใช้วันที่แข่งขันนัดแรกและนัดสุดท้ายที่พบในคลัง</small></details>`:''
  const codes=games.map(([,r])=>perspective(r,A))
- const [w,d,l]=['W','D','L'].map(k=>codes.filter(v=>v===k).length)
- const rate=w+d+l?(100*w/(w+d+l)).toFixed(1)+'%':'—'
+ const direct=stats(codes),directB=stats(games.map(([,r])=>perspective(r,B))),statA=stats(formsA),statB=stats(formsB)
+ const [w,d,l]=direct.items.map(row=>row.value)
  const cards=rows.map((r,i)=>`<section class="box"><div class="card-h"><b>${e(title(r))} · ${e(r.season)}</b><span>${r.rankA||r.rankB?'#'+(r.rankA||'—')+' / #'+(r.rankB||'—')+' · ':''}${({W:'A ชนะ',D:'เสมอ',L:'A แพ้'})[perspective(batch[i][1],A)]||'ไม่ทราบผล'}</span></div>${fixture(r)}</section>`).join('')
  root.innerHTML=selectors+picks('a',left)+picks('b',right)+(blocked?(!a||A>=0&&!b?suggest:''):
-  filters+`<section class="box px-panel"><div class="px-caption"><b>${e(shown(A))}${b?' พบ '+e(shown(B)):''}</b><b>อัตราชนะ A · ${rate}</b></div>
+  filters+`<section class="box px-panel"><div class="px-caption"><b>${e(shown(A))}${b?' พบ '+e(shown(B)):''}</b></div>
+  ${b?rates('พบกัน · A · '+a,direct)+rates('พบกัน · B · '+b,directB):''}
   <div class="px-split">${[[w,'W'],[d,'D'],[l,'L']].map(([v,k])=>`<span class="px-${k}" style="flex:${v}"></span>`).join('')}</div>
   <p>ผลยืนยัน ${num(w+d+l)} จาก ${num(games.length)} นัด · ฟอร์มแยกฝ่าย นัดล่าสุดอยู่ซ้ายสุด · ในวันเดียวกันนัดที่ไม่ระบุเวลาจะอยู่ท้ายวัน ลำดับของนัดเหล่านี้ยังไม่ยืนยัน</p>
-  <div class="rd-jump">${window.rbDesk.participant(c,keys[A],a,e)}${b?window.rbDesk.participant(c,keys[B],b,e):''}</div>${namesPanel}${form('A · '+a,formsA)}${b?form('B · '+b,formsB):''}
-  <small>ฟอร์มแต่ละฝ่ายรวมคู่แข่งทุกทีม สูงสุด 25 นัด · สนามใช้มุมมองของแต่ละฝ่าย ส่วนผลพบกันใช้สนามของ A · W ชนะ D เสมอ L แพ้</small>
+  <div class="rd-jump">${window.rbDesk.participant(c,keys[A],a,e)}${b?window.rbDesk.participant(c,keys[B],b,e):''}</div>${namesPanel}<h3>เปรียบเทียบฟอร์มรายทีม · ทุกคู่แข่ง</h3>${form('A · '+a,formsA,statA)}${b?form('B · '+b,formsB,statB):''}
+  <small>คำนวณแยกตามจำนวนนัดที่ทราบผลของแต่ละฝ่าย · สนามใช้มุมมองของแต่ละฝ่าย ส่วนผลพบกันใช้สนามของ A · W ชนะ D เสมอ L แพ้</small>
   <small>แยกรายการตามรหัสและบริบทที่มี ชื่อที่ไม่มีรหัสยืนยันอาจมีประวัติไม่ครบ</small></section>
   ${upcoming.length?'<h3>นัดถัดไป</h3><section class="box">'+upcoming.map(fixture).join('')+'</section>':''}
   ${!b?suggest:''}<h3>${b?'ผลการพบกัน':'ประวัติการแข่งขัน'} · ${num(games.length)} นัด</h3>
@@ -281,8 +294,23 @@ async function duel(root,c,api){
   ev.preventDefault()
   api.navigate(api.path({...reset,...controls.a(),...controls.b(),n}))
  }
- summary(root,api,blocked?[[teams.length,'ทีม / นักกีฬาในคลัง'],[editions.length,'ฤดูกาล / ปี']]:[[w,'ชนะ'],[d,'เสมอ'],[l,'แพ้']])
- return rows.length?async()=>report(games.length>rows.length?await hydrate(games,idx,api):rows,api):[]
+ summary(root,api,blocked?[[teams.length,'ทีม / นักกีฬาในคลัง'],[editions.length,'ฤดูกาล / ปี']]:direct.items.map(({value,title,rate})=>[value,title+' '+rate]))
+ if(blocked||!(games.length||formsA.length||formsB.length))return []
+ return async()=>{
+  const base=report(games.length>rows.length?await hydrate(games,idx,api):rows,api)
+  const labels=['ฝ่าย A','ฝ่าย B','นัดล่าสุด','สนาม'],values=[a,b,n==='0'?'ทั้งหมด':n,venue||'ทั้งหมด']
+  const batches=[['ฟอร์ม A',statA]]
+  if(b)batches.push(['ฟอร์ม B',statB],['พบกัน A',direct],['พบกัน B',directB])
+  for(const [label,stat] of batches){
+   labels.push(label+' นัด')
+   values.push(stat.size)
+   for(const {title,value,rate} of stat.items){
+    labels.push(label+' '+title,label+' '+title+' %')
+    values.push(value,rate)
+   }
+  }
+  return base.length?base.map((r,i)=>[...r,...(i?values:labels)]):[labels,values]
+ }
 }
 
 

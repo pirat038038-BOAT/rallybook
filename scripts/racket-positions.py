@@ -1,0 +1,92 @@
+"""Latest dated singles ranking by stable player key or unique full name.
+Never apply individual doubles ranks to the entire pair.
+"""
+from pathlib import Path
+from datetime import datetime,timezone,timedelta
+import json,gzip,re,unicodedata
+from urllib.parse import urlsplit
+
+PREFIX='https://www.tennisexplorer.com/player/'
+def norm(s):
+    return ' '.join(unicodedata.normalize('NFKC',str(s or '')).lower().split())
+def read(path):
+    return json.loads(gzip.decompress(path.read_bytes()))
+def put(d,k,value):
+    if k:d[k]=value if k not in d or d[k]==value else None
+def editions(root,code,today):
+    if code=='TN':
+        best={}
+        for folder in ('daily/rankings','tennis-net','official-ranking-history'):
+            for path in sorted((root/folder).glob('????-??-??-*-singles.json.gz'),reverse=True):
+                stamp,gender=path.name[:10],path.name[11:].split('-')[0]
+                if gender not in ('men','women') or stamp>today or stamp<=best.get(gender,('',))[0]:continue
+                d=read(path)
+                host=urlsplit(d.get('source','')).hostname
+                provider={'www.tennisexplorer.com':'TennisExplorer','tennisexplorer.net':'TennisExplorer.net','api.wtatennis.com':'WTA'}.get(host)
+                if not provider or d.get('date')!=stamp or d.get('discipline')!='singles' or gender!=d.get('gender'):continue
+                entries=[]
+                for pid,r in d.get('players',{}).items():
+                    if not pid.startswith(PREFIX) or not r.get('name') or provider=='WTA' and not (gender=='women' and r.get('officialId')):continue
+                    entries.append((r.get('rank'),pid,r['name']))
+                if entries:best[gender]=stamp,provider,entries
+        for gender,(stamp,provider,entries) in best.items():
+            yield 'TN-'+('MS' if gender=='men' else 'WS'),stamp,provider,entries
+    file=root/'center/data/world'/(code+'.json.gz')
+    if not file.exists():return
+    for key,groups in read(file).items():
+        stamp=max((s for s in groups if s<=today),default=None)
+        if not stamp or (code=='TN' and (key not in ('TN-MS','TN-WS') or ('men' if key=='TN-MS' else 'women') in best)):continue
+        source=groups[stamp]
+        provider='BWF · Wikipedia' if code=='BD' and source['mode'] in ('archive','wiki') else urlsplit(source['source']).hostname
+        yield key,stamp,provider,[r[:3] for r in source['rows']]
+
+def build(public,code):
+    root=Path(public)
+    today=datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+    native={};world={};games={}
+    for category,stamp,provider,entries in editions(root,code,today):
+        for n,pid,name in entries:
+            if type(n)!=int or n<=0:continue
+            val=[n,'world',category,stamp,provider,'','','',pid]
+            put(native,pid,val)
+            full=norm(name)
+            if len(full.split())<2 or re.search(r'\b\w\.?(?:\s|$)',full):continue
+            put(world,full,val)
+            if code=='TN' and len(full.split())==2:put(world,' '.join(reversed(full.split())),val)
+    native={k:v for k,v in native.items() if v}
+    world={k:v for k,v in world.items() if v}
+    if code=='TN':
+        date=datetime.fromisoformat(today).date()
+        start,end=(date-timedelta(days=16)).isoformat(),(date+timedelta(days=120)).isoformat()
+        for folder in ('tennis-net','daily/dates'):
+            for path in (root/folder).glob('????-??-??.json.gz'):
+                if not start<=path.name[:10]<=end:continue
+                doc=read(path)
+                for m in doc.get('matches',[]):
+                    if isinstance(m,list):
+                        if len(m)<11 or m[10]!='singles':continue
+                        if not isinstance(doc.get('players'),dict):continue
+                        duo=[doc['players'].get(i) for i in m[3:5]]
+                        if not all(isinstance(r,dict) for r in duo):continue
+                        mid=m[0];names=[r.get('name') for r in duo];ids=[r.get('url') for r in duo]
+                    elif isinstance(m,dict):
+                        if m.get('draw')!='singles' or m.get('sourceConflicts') or not m.get('playerIds'):continue
+                        mid=m.get('id');names=[m.get('a'),m.get('b')];ids=[PREFIX+str(pid)+'/' for pid in m['playerIds']]
+                    else:continue
+                    if not mid or len(ids)!=2 or not all(names) or ids[0]==ids[1]:continue
+                    values=[native.get(k) for k in ids]
+                    if any(values):put(games,mid,[*names,*values])
+    return {'native':native,'world':world,'games':{k:v for k,v in games.items() if v}}
+
+def resolve(r,side,pack):
+    i=0 if side in ('a',0) else 1
+    name=r.get('ab'[i])
+    item=pack['games'].get(r.get('id'))
+    if item:return item[i+2] if item[i]==name else None
+    pid=r.get('ab'[i]+'Id')
+    native=pack.get('native') if 'racket' not in pack else pack['racket']
+    if pid and native and pid in native:return native[pid]
+    if r.get('sourceConflicts') or r.get('contestKind')=='team':return None
+    value=pack['world'].get(norm(name))
+    if value and r.get('gender') in ('men','women') and value[2][3] != r['gender'][0].upper():return None
+    return value

@@ -141,7 +141,7 @@ function profileLink(player,team=''){
  if(team)query.set('team',team)
  return `<a href="/sports-center.html?${esc(query)}">โปรไฟล์และสถิติรายปี · ${esc(player)} →</a>`
 }
-const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}${['day','next','overview'].includes(view)?window.rbPositions?.badge(code,m,k==='a'?0:1)||'':''}${eloBadge(m,k)}</a>`
+const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${['day','next','overview'].includes(view)?window.rbPositions?.badge(code,m,k==='a'?0:1)||'':''}${esc(m[k])}${eloBadge(m,k)}</a>`
 const pair=(m,button=true)=>`<div class="pair">${sideLink(m,'a')}
  <${button?'button':'div'} class="score" data-open="${esc(m.id)}">${esc(score(m))}<small>${esc(combat?m.method||m.division:code==='SN'?'เฟรม':code==='CH'?'ขาว – ดำ':code==='CR'?'รัน':m.round)}</small></${button?'button':'div'}>
  ${sideLink(m,'b')}</div>`
@@ -199,6 +199,7 @@ function choose(ms,peopleMode=false){
  const limit=Number(n)||Infinity
  return {a,b,matches,fits,limit}
 }
+const asRate=(v,n)=>n?(100*v/n).toFixed(1).replace(/\.0$/,'')+'%':'—'
 function participantTable(ms,fits,limit){
  const byName=new Map()
  for(const m of ms){
@@ -207,14 +208,14 @@ function participantTable(ms,fits,limit){
    if(eligible(m)&&fits(m,t))byName.get(t).push(m)
   }
  }
- const heading=[noun,'นัด','ชนะ','เสมอ','แพ้','ชนะ %','ฟอร์ม · ใหม่ → เก่า']
+ const heading=[noun,'นัด','ชนะ','เสมอ','แพ้','ชนะ %','เสมอ %','แพ้ %','ฟอร์ม · ใหม่ → เก่า']
  const lines=[...byName].map(([name,all])=>{
   const form=all.slice(0,limit).map(m=>outcome(m,name))
   const w=count(form,k=>k==='W'),d=count(form,k=>k==='D'),n=form.length
-  return [name,n,w,d,n-w-d,n?(100*w/n).toFixed(1):'—',form]
+  return [name,n,w,d,n-w-d,...[w,d,n-w-d].map(v=>asRate(v,n)),form]
  }).sort((a,b)=>b[2]-a[2]||b[1]-a[1]||a[0].localeCompare(b[0]))
- exportRows=[heading,...lines.map(r=>[...r.slice(0,6),r[6].join(' ')])]
- return tablePage(lines,heading,r=>[teamLink(r[0]),...r.slice(1,6),r[6].slice(0,25).map(badge).join('')+(r[6].length>25?' …':'')],noun)
+ exportRows=[heading,...lines.map(r=>[...r.slice(0,8),r[8].join(' ')])]
+ return tablePage(lines,heading,r=>[teamLink(r[0]),...r.slice(1,8),r[8].slice(0,25).map(badge).join('')+(r[8].length>25?' …':'')],noun)
 }
 const batch=32
 function pageOf(arr,label='นัด'){
@@ -241,15 +242,20 @@ function historyView(ms){
   }
   return (view==='h2h'?'<p>เลือกทั้งสองฝ่ายเพื่อดูประวัติการพบกัน</p>':'')+statNote+participantTable(choices,fits,limit)
  }
- const past=matches.filter(m=>ended(m)&&fits(m,a)).slice(0,limit)
- const known=past.filter(eligible),wins=count(known,m=>outcome(m,a)==='W'),draws=count(known,m=>m.winner==='draw')
+ const past=matches.filter(m=>ended(m)&&fits(m,a))
+ const known=past.filter(eligible).slice(0,limit),wins=count(known,m=>outcome(m,a)==='W'),draws=count(known,m=>m.winner==='draw')
+ const labels=['ชนะ','เสมอ','แพ้'],losses=known.length-wins-draws
+ const groups=[[a,[wins,draws,losses]]]
+ if(b)groups.push([b,[losses,draws,wins]])
+ const records=groups.map(([name,values])=>`<section class="panel record"><b>${esc(name)} · ${amount(known.length)} นัด</b><div>${values.map((value,i)=>`<span>${labels[i]} ${value} <strong>${known.length?'('+asRate(value,known.length)+')':'—'}</strong></span>`).join('')}</div></section>`).join('')
  const playing=matches.filter(m=>state(m)==='live'&&fits(m,a))
  const gamesAhead=matches.filter(m=>upcoming(m)&&fits(m,a)).reverse()
- const [shown,controls]=pageOf(past)
- exportRows=exportsFor(past)
- return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2>${['CH','SN','MMA','BOX','MT'].includes(code)?[a,b].filter(Boolean).map(n=>profileLink(n)).join(' · '):''}<p class="note">มุมมองของ ${esc(a)} · นับสถิติจากผลยืนยัน ${known.length} / ${past.length} นัด</p>
+ const list=limit===Infinity?past:known
+ const [shown,controls]=pageOf(list)
+ exportRows=exportsFor(list).map((row,i)=>[...row,...groups.flatMap(([name,values],j)=>i?[name,known.length,...values,...values.map(v=>asRate(v,known.length))]:['ผู้แข่งขัน','นัดยืนยัน',...labels,...labels.map(v=>v+' %')].map(t=>t+(j?' B':' A')))])
+ return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2>${['CH','SN','MMA','BOX','MT'].includes(code)?[a,b].filter(Boolean).map(n=>profileLink(n)).join(' · '):''}<p class="note">มุมมองของ ${esc(a)} · นับจากผลที่ยืนยันแล้ว ${known.length} นัด · มีประวัติตามตัวกรองสนาม ${past.length} นัด</p>
  <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a,market:'ab'},'ดูราคา A/B')}</div></section>`+
- statBoxes([['ชนะ',wins],['เสมอ',draws],['แพ้',known.length-wins-draws],['อัตราชนะ',known.length?(100*wins/known.length).toFixed(1)+'%':'—']])+
+ records+
  (playing.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(playing):'')+
  (gamesAhead.length?'<h3>นัดถัดไป</h3>'+blocks(gamesAhead.slice(0,1)):'')+
  '<h3>ประวัติการแข่งขัน</h3>'+(blocks(shown,a)||'<p class="hint">ยังไม่มีผลย้อนหลังที่ตรงกับเงื่อนไข</p>')+controls

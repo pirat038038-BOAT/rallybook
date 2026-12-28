@@ -189,7 +189,7 @@ def refresh(read_committed):
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
         historical=pool.submit(archives,read_committed)
         extensions={pool.submit(lambda s:runpy.run_path(str(ROOT/'scripts'/(s+'.py')))['refresh'](read_committed),name):name
-                    for name in ('world-rank','world-beach','athletes','observe-odds')}
+                    for name in ('world-rank','world-beach','athletes','observe-odds','tt-positions')}
         calendar=pool.submit(runpy.run_path(str(ROOT/'scripts/refresh-racket-calendar.py'))['refresh'],read_committed)
         supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None

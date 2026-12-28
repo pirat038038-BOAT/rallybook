@@ -25,7 +25,7 @@ export function freshnessStatus(release, now=Date.now()){
   return {...row,ageMinutes,state,stale:!recent};
  };
  const sportFreshness=Object.fromEntries(coreSports.map(sport=>[sport,classify(release.sportFreshness?.[sport],release.sportFreshnessDate)]));
- const partial=coreSports.filter(sport=>sportFreshness[sport].state==='partial');
+ const partial=coreSports.filter(sport=>sportFreshness[sport].state?.includes('partial')||sportFreshness[sport].connectionStatus==='partial');
  return {sportFreshness,sportFreshnessDate:currentDay,partialSports:partial,coverageScope:'daily-five',stale:coreSports.some(sport=>sportFreshness[sport].stale)};
 }
 export default {

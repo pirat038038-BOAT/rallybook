@@ -55,3 +55,10 @@
  .px-form b{flex-basis:100%}.px-form i{width:22px}.px-caption{margin:10px 0}
  .p-view .hero{min-height:0;flex-wrap:wrap}.p-view #metrics{min-width:0}
 }
+.px-record{margin:14px 0 8px;overflow-wrap:anywhere}
+.px-rates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.px-rates span{border-radius:8px;padding:6px 3px;text-align:center;font-variant-numeric:tabular-nums}
+.px-rates b{white-space:nowrap}
+.px-form span{min-width:0}
+.px-rates .px-D{background:#fff2c4;color:#754500}
+@media(max-width:560px){.px-rates span{font-size:14px}.px-rates b{display:block}}

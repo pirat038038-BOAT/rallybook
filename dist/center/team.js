@@ -5,28 +5,30 @@
  const route=(...parts)=>'#'+parts.map(encodeURIComponent).join('/')
  const labels={FB:'ฟุตบอล',BB:'บาสเกตบอล',VB:'วอลเลย์บอล',BV:'วอลเลย์บอลชายหาด',BS:'เบสบอล',IH:'ฮอกกี้น้ำแข็ง',AF:'อเมริกันฟุตบอล',TT:'เทเบิลเทนนิส'}
  const venueNames={all:'ทั้งหมด',home:'เหย้า',away:'เยือน',neutral:'กลาง',unknown:'ไม่ระบุฝั่ง'}
- const done=m=>Array.isArray(m.ft)&&m.ft.length===2&&m.ft.every(v=>Number.isSafeInteger(v)&&v>=0)
+ const done=m=>window.rbCompare.complete(m)
  const day=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})
  const clock=new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Bangkok'})
  const date=m=>Number.isFinite(Date.parse(m.date))?day.format(new Date(m.date)):'รอวันแข่ง'
  const venue=(m,t)=>m.unverifiedSides?'unknown':m.neutral?'neutral':m.home===t?'home':'away'
  const opponent=(m,t)=>m.home===t?m.away:m.home
  const side=(m,t)=>m.home===t?0:1
- function performance(games,team,sport){
+ function performance(games,team,sport,cap=0){
   const unit={FB:'ประตูในเวลา',BB:'แต้มรวมต่อเวลา',VB:'เซต',BV:'เซต',BS:'รัน',IH:'ประตู',AF:'แต้ม',TT:'เกม'}[sport]
   const lines=Object.entries(venueNames).map(([v,label])=>{
    let w=0,d=0,l=0,gf=0,ga=0
-   for(const m of games){
+   for(let index=games.length-1;index>=0&&(!cap||w+d+l<cap);index--){
+    const m=games[index]
     if(v!=='all'&&venue(m,team)!==v)continue
     const i=side(m,team),a=m.ft[i],b=m.ft[1-i]
     gf+=a;ga+=b
     if(a===b)d++;else if(a>b)w++;else l++
    }
-   const n=w+d+l,rate=n?(100*w/n).toFixed(1).replace(/\.0$/,'')+'%':'—'
-   return `<tr><th scope="row">${label}</th><td>${n}</td><td>${n?[w,d,l].join(' / '):'—'}</td><td>${n?gf+' / '+ga:'—'}</td><td>${rate}</td></tr>`
+   const n=w+d+l,rate=v=>n?(100*v/n).toFixed(1).replace(/\.0$/,'')+'%':'—'
+   return `<tr><th scope="row">${label}</th><td>${n}</td><td>${n?[w,d,l].join(' / '):'—'}</td><td>${n?gf+' / '+ga:'—'}</td><td>${rate(w)}</td><td>${rate(d)}</td><td>${rate(l)}</td></tr>`
   }).join('')
-  return `<section><h4>ผลงานตามสนาม</h4><small>${unit} · เฉพาะนัดที่จบแล้วในฤดูกาลนี้</small>
-   <div class="rc-scroll"><table aria-label="ผลงานตามสนาม"><thead><tr>${['สนาม','นัด','ชนะ / เสมอ / แพ้','ได้ / เสีย','ชนะ %'].map(k=>'<th scope="col">'+k+'</th>').join('')}</tr></thead><tbody>${lines}</tbody></table></div></section>`
+  return `<section><h4>ผลงานตามสนาม</h4>
+   <label>นัดล่าสุดแยกตามสนาม <select data-rc-venue-count>${[5,10,15,20,25,0].map(n=>`<option value="${n}" ${n===cap?'selected':''}>${n?n+' นัด':'ทั้งหมด'}</option>`).join('')}</select></label> <small>${unit} · เฉพาะนัดที่จบแล้วในฤดูกาลนี้</small>
+   <div class="rc-scroll"><table aria-label="ผลงานตามสนาม"><thead><tr>${['สนาม','นัด','ชนะ / เสมอ / แพ้','ได้ / เสีย','ชนะ %','เสมอ %','แพ้ %'].map(k=>'<th scope="col">'+k+'</th>').join('')}</tr></thead><tbody>${lines}</tbody></table></div></section>`
  }
  function leaders(games,team,sport,players){
   const appearances=games.filter(m=>m.lineups?.[side(m,team)]?.length)
@@ -83,7 +85,13 @@
   if(beforeElement.previousElementSibling?.matches('.rc-season'))beforeElement.previousElementSibling.remove()
   beforeElement.before(panel)
   const leadersNode=panel.querySelector('.rc-leaders'),resultsNode=panel.querySelector('.rc-results')
-  let loaded=false,busy=false,ground
+  let loaded=false,busy=false,ground,played=past,cap=0
+  resultsNode.addEventListener('change',e=>{
+   if(!e.target.matches('[data-rc-venue-count]'))return
+   cap=Number(e.target.value)
+   resultsNode.querySelector('section').outerHTML=performance(played,team,sport,cap)
+   resultsNode.querySelector('[data-rc-venue-count]').focus({preventScroll:true})
+  })
   async function load(){
    if(!panel.open||loaded||busy)return
    busy=true
@@ -93,7 +101,8 @@
     if(!panel.isConnected)return
     const list=past.map(m=>window.center.join(m,data?.[m.id])||m)
     ground=!profile&&list.slice().reverse().find(m=>venue(m,team)==='home'&&m.stadium&&!m.groundEstimate)
-    resultsNode.innerHTML=performance(list,team,sport)+(ground?
+    played=list
+    resultsNode.innerHTML=performance(list,team,sport,cap)+(ground?
      `<button type="button" data-rc-venue><small>สนามที่บันทึกในนัดเหย้า · ${date(ground)}</small>
        ${h(ground.stadium)}${Number.isInteger(ground.capacity)&&ground.capacity>0?' · '+ground.capacity.toLocaleString('th-TH')+' ที่นั่ง':''} ›</button>`:'')
     leadersNode.innerHTML=leaders(list,team,sport,players)

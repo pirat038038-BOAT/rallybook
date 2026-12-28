@@ -1430,6 +1430,11 @@ function supplementalRankHTML(p,draw,gender){
  return (dated&&p.currentRank?'':pub) +dated+previous+reference+entry+proof+(p.url?highestRank(p,draw,p.profileTour||gender):'');
 }
 
+function currentSinglesBadge(r,p){
+ if(r.discipline!=='singles'||r.teamTie||p.members?.length||!p.name||p.listingOnly)return '';
+ const cat=({men:'MS',women:'WS'})[r.event.gender]||'';
+ return '<rb-racket-position data-sport="TN" data-match="'+esc(r.id)+'" data-full="'+esc(p.name)+'" data-pid="'+esc(p.url||'')+'" data-category="'+cat+'"></rb-racket-position>';
+}
 function supplementalTennisCells(r){
  const e=r.event,url='odds-history.html?'+new URLSearchParams({sport:'tennis',date:r.date,id:r.id}),unknown='ยังไม่ยืนยัน';
  const provider=r.provider==='TennisExplorer.net'?'TennisExplorer.net':r.provider==='LiveTennisAPI'?'LiveTennisAPI':'MoviOdds';
@@ -1442,7 +1447,7 @@ function supplementalTennisCells(r){
  const prize=e.prize&&e.currency?esc(dailyPrizeFormat.format(e.prize)+' '+e.currency):'ยังไม่พบยอดยืนยัน';
  const metadata=e.metadataSource?.startsWith('https://tennisexplorer.net/')?'<small><a href="'+esc(e.metadataSource)+'" target="_blank" rel="noopener">เงินรางวัลตาม TennisExplorer.net ↗</a></small>':e.entrySource?'<small><a href="'+esc(e.entrySource)+'" target="_blank" rel="noopener">พื้นสนามตามใบสมัคร ↗</a></small>':e.metadataSource?'<small><a href="'+esc(e.metadataSource)+'" target="_blank" rel="noopener">ข้อมูลรายการจากคลัง ↗</a></small>':'';
  const sideCells=p=>r.teamTie?[esc(p.name)+'<small>#—</small>','<small>ไม่ใช้อันดับบุคคล</small>']:
-  [supplementalPlayerHTML(p,r.date,e.gender,r.discipline),supplementalRankHTML(p,r.discipline,e.gender)];
+  [supplementalPlayerHTML(p,r.date,e.gender,r.discipline),supplementalRankHTML(p,r.discipline,e.gender)+currentSinglesBadge(r,p)];
  const body=[prizeCourtHTML(prize,esc(court)+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+metadata),...sideCells(r.a),...sideCells(r.b)].map(cell).join('');
  const linked=r.priceInfo?.fixtureSourceId||provider==='MoviOdds'&&r.priceInfo?.provider==='MoviOdds'&&r.priceInfo.sameBookmaker===true&&Number.isFinite(Date.parse(r.priceInfo.checkedAt))&&r.prices?.every(n=>typeof n==='number'&&n>1);
  const netQuote=r.net?.prices?.length===2&&r.net.prices.every(v=>Number.isFinite(v)&&v>1);
@@ -1699,7 +1704,7 @@ const ranksCell=(p,atMatch,side)=>{
  const publication=proof && proof.rank===atMatch && proof.date<=r.date && /^https:\/\/www\.tennisexplorer\.com\/ranking\//.test(proof.source)?
   '<small><a href="'+esc(proof.source)+'" target="_blank" rel="noopener">ประกาศ '+esc(proof.date)+'</a></small>':'';
  const high=highestRank(p,r.discipline,r.event.gender);
- return rank(p,r.date,atMatch)+publication+(liveRanks?'<span data-daily-high-row="'+rowIndex+'" data-daily-high-side="'+side+'">'+high+'</span>':high);
+ return rank(p,r.date,atMatch)+publication+currentSinglesBadge(r,p)+(liveRanks?'<span data-daily-high-row="'+rowIndex+'" data-daily-high-side="'+side+'">'+high+'</span>':high);
 };
 const court=surfaceNames[e.surface]?(esc(e.surface==='HARD'?'ฮาร์ดคอร์ต (พื้นแข็ง)':e.surface==='MIXED'?'รายการใช้หลายพื้นสนาม · ยังไม่ยืนยันคอร์ตของแมตช์':surfaceNames[e.surface])+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+(e.surfaceSource?'<small><a href="'+esc(e.surfaceSource)+'" target="_blank" rel="noopener">ข้อมูลสนาม</a></small>':'')):esc(e.venue==='I'?'ในร่ม · ยังไม่ยืนยันพื้นสนาม':e.venue==='O'?'กลางแจ้ง · ยังไม่ยืนยันพื้นสนาม':'ยังไม่ยืนยันพื้นสนาม');
 const category=({mixed:'ผสม',men:'ชาย',women:'หญิง'}[e.gender]||'ยังไม่ยืนยันเพศ')+' · '+(r.discipline==='doubles'?'คู่':'เดี่ยว');

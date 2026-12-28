@@ -23,7 +23,9 @@ on:
       - 'scripts/archive-*.py'
       - 'scripts/athletes.py'
       - 'scripts/world-rank.py'
-      - 'scripts/daily-positions.py'
+      - 'scripts/*-positions.py'
+      - 'scripts/world-beach.py'
+      - 'data/tt-positions/*.json.gz'
       - 'scripts/extra-center.py'
       - 'scripts/test-desk.py'
       - 'scripts/test-season-packets.py'
@@ -93,6 +95,7 @@ jobs:
           node scripts/check-odds-trends.cjs
           node scripts/check-runtime-data.cjs
           node scripts/check-sports-navigation.cjs
+          node scripts/check-classic-rates.cjs
           node scripts/check-football-standings-quality.cjs --retained
           node scripts/check-sports-dashboard.cjs
           node scripts/check-sports-quality.cjs
