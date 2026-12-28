@@ -1,7 +1,7 @@
 // Compare published rankings by source ID.
 ;(()=>{
 'use strict'
-const titles={open:'โอเพน',men:'ชาย',women:'หญิง',juniors:'เยาวชนโอเพน',boys:'เยาวชนชาย',girls:'เยาวชนหญิง',MS:'ชายเดี่ยว',WS:'หญิงเดี่ยว',MD:'ชายคู่',WD:'หญิงคู่',XD:'คู่ผสม'}
+const titles={open:'โอเพน',men:'ชาย',women:'หญิง',juniors:'เยาวชนโอเพน',boys:'เยาวชนชาย',girls:'เยาวชนหญิง',MS:'ชายเดี่ยว',WS:'หญิงเดี่ยว',MD:'ชายคู่',WD:'หญิงคู่',XD:'คู่ผสม','Youth-MS':'เยาวชนชายเดี่ยว','Youth-WS':'เยาวชนหญิงเดี่ยว'}
 const tour={AF:'IFAF · แฟลกฟุตบอลทีมชาติ',BOX:'WBA · อันดับผู้ท้าชิง',MT:'WBC MuayThai · อันดับผู้ท้าชิง',SN:'สนุกเกอร์ · วันที่จัดทำบัญชี snooker.org',MMA:'UFC · คะแนนโหวตสื่อ · ปอนด์ต่อปอนด์',CH:'FIDE · Standard',BB:'FIBA',FB:'FIFA',FS:'FIFA Futsal',VB:'FIVB',BV:'วอลเลย์บอลชายหาด',BS:'WBSC',CR:'ICC · ODI',BD:'BWF',TT:'ITTF',RG:'World Rugby',IH:'IIHF',TN:'ATP / WTA'}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const num=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:3}):'—'
@@ -9,7 +9,7 @@ const formatter=month=>new Intl.DateTimeFormat('th-TH-u-ca-gregory',{timeZone:'U
 const full=formatter(false),short=formatter(true)
 const fmt=(s,month=false)=>(month?short:full).format(Date.parse(s))
 const move=n=>n==null?'—':n===0?'– 0':`<span class="${n>0?'wr-rise':'wr-fall'}" aria-label="${n>0?'ขึ้น':'ลง'} ${num(Math.abs(n))}">${n>0?'↑':'↓'} ${num(Math.abs(n))}</span>`
-const cat=k=>k.split('-')[1],label=k=>{
+const cat=k=>k.slice(k.indexOf('-')+1),label=k=>{
  const [sex,...weight]=cat(k).split('_')
  return [titles[sex],weight.join(' ').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())].filter(Boolean).join(' · ')
 }

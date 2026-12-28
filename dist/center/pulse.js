@@ -100,9 +100,13 @@ async function timeline(root,c,api){
   list=await window.rbDesk.dayRows(meta,day,c,k=>file(k,api))
  }
  const area=p.get('country')||'',league=p.get('league')||'',k=p.get('range')||'',q=p.get('q')||''
+ const rankTypes=[['','อันดับทุกประเภท'],['feed','อันดับจากต้นทาง'],['calc','คำนวณจากตาราง / FIDE'],['rb','ประเมิน RB'],['ref','อ้างอิงลีกอื่น'],['missing','ยังไม่มีอันดับ']]
+ const ranking=rankTypes.some(([v])=>v===p.get('ranking'))?p.get('ranking'):''
+ const classOf=v=>!v?'missing':v[1]==='rb'?'rb':v[1]==='reference'?'ref':['calc','standard'].includes(v[1])?'calc':'feed'
+ const eligible=r=>!ranking||(r.positions||[null,null]).some(v=>classOf(v)===ranking)
  const countries=unique([area,...list.map(r=>r.country)])
  const leagues=unique([league,...list.filter(r=>!area||area===r.country).map(r=>r.league)])
- const rows=list.filter(r=>(!area||area===r.country)&&(!league||league===r.league)&&[r.a,r.b,r.country,r.league].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+ const rows=list.filter(r=>eligible(r)&&(!area||area===r.country)&&(!league||league===r.league)&&[r.a,r.b,r.country,r.league].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
  // Pass a division only when every visible match belongs to that exact competition.
  if(league&&c&&rows.length&&root.isConnected){
   const divisions=unique(rows.map(r=>r.division||r.positions?.find(v=>v?.[7])?.[7]||(/^[A-Z0-9]+\/\d{4}\//.test(r.id)?c+'-'+r.id.split('/')[0]:'')))
@@ -125,6 +129,7 @@ async function timeline(root,c,api){
  <label>วันที่แข่งขัน<input name="day" type="date" value="${day}" data-choose></label>
  <label>ประเทศ<select name="country" data-choose><option value="">ทุกประเทศ</option>${opts(countries.map(t=>[t,t]),area,e)}</select></label>
  <label>ลีก / ทัวร์นาเมนต์<select name="league" data-choose><option value="">ทุกลีก</option>${opts(leagues.map(t=>[t,t]),league,e)}</select></label>
+ <label>อันดับของฝ่ายใดก็ได้<select name="ranking" data-choose>${opts(rankTypes,ranking,e)}</select></label>
  <label>ค้นหาคู่แข่งขัน<input name="q" value="${e(q)}" placeholder="ชื่อทีม หรือนักกีฬา"></label><button>ค้นหา</button>${select({country:null,league:null,q:null,range:null,day:null},'วันนี้')}</form>`
  const sections=[]
  for(const row of page){

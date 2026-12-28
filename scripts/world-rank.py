@@ -202,6 +202,19 @@ def stage(public):
             issue=release(cat,d['date'],d['source'],rows,'guide')
             archive=groups.setdefault('TT',{}).setdefault(cat,{})
             if len(archive.get(d['date'],{}).get('rows',[]))<len(rows):archive[d['date']]=issue
+    official=ROOT/'data/tt-positions/series.json.gz'
+    if official.exists():
+        packet=json.loads(gzip.decompress(official.read_bytes()))
+        past=[issue for book in packet.get('worldHistory',{}).values() for issue in book.values()]
+        for d in past+list(packet['docs'].values()):
+            if d.get('kind')!='world':continue
+            cat=d['group']
+            issue=release(cat,d['date'],d['source'],d['rows'])
+            groups.setdefault('TT',{}).setdefault(cat,{})[d['date']]=issue
+    badminton=ROOT/'data/racket-ranks/BD.json.gz'
+    if badminton.exists():
+        for key,book in json.loads(gzip.decompress(badminton.read_bytes())).items():
+            groups.setdefault('BD',{}).setdefault(key,{}).update(book)
     beach=ROOT/'scripts/world-beach.py'
     if beach.is_file():
         import runpy

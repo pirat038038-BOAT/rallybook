@@ -491,6 +491,14 @@ jobs:
         run: |
           python3 scripts/plan-independent-sports-recovery.py --self-test
           python3 scripts/plan-independent-sports-recovery.py
+      - name: Read public TT ranking PDFs when the runner lacks Poppler
+        if: ${{ !cancelled() && (steps.provider_refresh.outputs.legacy_tennis_retired == 'true' || (failure() && steps.tennis_today_proof.outcome == 'failure')) }}
+        continue-on-error: true
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
       - name: Publish verified four-sport boards independently of tennis
         id: recovery_main
         if: ${{ !cancelled() && (steps.provider_refresh.outputs.legacy_tennis_retired == 'true' || (failure() && steps.tennis_today_proof.outcome == 'failure')) }}

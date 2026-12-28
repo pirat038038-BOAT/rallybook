@@ -165,8 +165,8 @@ function blocks(ms,a){
 function sheet(headers,body){
  return `<section class="sheet scroll"><table><thead><tr>${headers.map(h=>'<th>'+esc(h)+'</th>').join('')}</tr></thead><tbody>${body.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></section>`
 }
-const exportsFor=ms=>[['กีฬา','วันที่','เวลาไทย / ประเภทเวลา','ประเทศ','รายการ','ฤดูกาล','รอบ','ฝ่าย A','ฝ่าย B','สกอร์','สถานะ','ผู้ชนะ / ผล','วิธี','สถานที่','ผู้ให้ข้อมูล','เวลาตรวจ','แหล่งข้อมูล','ID','ตลาดราคา A/B','ราคา A','ราคาเสมอ (X)','ราคา B','ผู้ให้ราคา','ช่วงราคา','เวลาเปิดจริง UTC','เวลาปิดจริง UTC','เวลาเปลี่ยนราคา UTC','ตรวจพบราคา UTC','ที่มาราคา'],
- ...ms.map(m=>[title,m.date,clock(m),country(m),m.competition,year(m),m.round,m.a,m.b,score(m),status[state(m)],ended(m)?resultName(m):'',m.method,m.venue,m.provider,m.checkedAt,m.source,m.id,...abExport(m)])]
+const exportsFor=ms=>[['กีฬา','วันที่','เวลาไทย / ประเภทเวลา','ประเทศ','รายการ','ฤดูกาล','รอบ','ฝ่าย A','ฝ่าย B','สกอร์','สถานะ','ผู้ชนะ / ผล','วิธี','สถานที่','ผู้ให้ข้อมูล','เวลาตรวจ','แหล่งข้อมูล','ID','ตลาดราคา A/B','ราคา A','ราคาเสมอ (X)','ราคา B','ผู้ให้ราคา','ช่วงราคา','เวลาเปิดจริง UTC','เวลาปิดจริง UTC','เวลาเปลี่ยนราคา UTC','ตรวจพบราคา UTC','ที่มาราคา','อันดับล่าสุด A','อันดับล่าสุด B','ที่มาอันดับ A','ที่มาอันดับ B'],
+ ...ms.map(m=>[title,m.date,clock(m),country(m),m.competition,year(m),m.round,m.a,m.b,score(m),status[state(m)],ended(m)?resultName(m):'',m.method,m.venue,m.provider,m.checkedAt,m.source,m.id,...abExport(m),...[0,1].map(i=>window.rbPositions?.lookup(code,m,i)?.[0]),...[0,1].map(i=>window.rbPositions?.describe(window.rbPositions.lookup(code,m,i)))])]
 function statBoxes(items){
  return '<div class="summary">'+items.map(([t,v])=>`<div>${t}<b>${esc(v)}</b></div>`).join('')+'</div>'
 }

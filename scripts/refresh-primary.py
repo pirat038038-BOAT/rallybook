@@ -181,6 +181,25 @@ def archives(read_committed):
     return merged
 
 
+RANK_FEEDS={'tt-positions':'tt-positions','tt-series':'tt-positions','tt-poland':'tt-positions',
+            'racket-positions':'racket-ranks','open-positions':'open-positions'}
+
+def refresh_ranks(read_committed):
+    assets={}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs={name:pool.submit(runpy.run_path(str(ROOT/'scripts'/(name+'.py')))['refresh'],read_committed)
+              for name in RANK_FEEDS}
+        for name,job in jobs.items():
+            try:
+                extra=job.result()
+                prefix='data/'+RANK_FEEDS[name]+'/'
+                if any(not k.startswith(prefix) or '..' in k or not isinstance(v,bytes) or len(v)>LIMIT for k,v in extra.items()):
+                    raise ValueError('Invalid ranking update')
+                assets.update(extra)
+            except Exception as error:
+                print('::warning::Keeping previous rankings for',name,type(error).__name__)
+    return assets
+
 def refresh(read_committed):
     assets = {}
     world=runpy.run_path(str(ROOT/'scripts/refresh-world.py'))
@@ -189,7 +208,7 @@ def refresh(read_committed):
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
         historical=pool.submit(archives,read_committed)
         extensions={pool.submit(lambda s:runpy.run_path(str(ROOT/'scripts'/(s+'.py')))['refresh'](read_committed),name):name
-                    for name in ('world-rank','world-beach','athletes','observe-odds','tt-positions')}
+                    for name in ('world-rank','world-beach','athletes','observe-odds')}
         calendar=pool.submit(runpy.run_path(str(ROOT/'scripts/refresh-racket-calendar.py'))['refresh'],read_committed)
         supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None

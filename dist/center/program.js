@@ -24,7 +24,7 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={panel:null,carryDay:null,carryLeague:null,carryCountry:null,carryDivision:null,carryEdition:null,aid:null,bid:null,apq:null,apt:null,apfilter:null,aplimit:null,apyear:null,apopp:null,aprole:null,apsize:null,a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
+const reset={ranking:null,panel:null,carryDay:null,carryLeague:null,carryCountry:null,carryDivision:null,carryEdition:null,aid:null,bid:null,apq:null,apt:null,apfilter:null,aplimit:null,apyear:null,apopp:null,aprole:null,apsize:null,a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v

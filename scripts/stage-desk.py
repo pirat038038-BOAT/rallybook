@@ -74,12 +74,15 @@ def stage(public):
         all_ed=[e for e in editions['seasons'] if e['code']==code]
         if sum(e['total'] for e in all_ed)!=s['total']:raise ValueError('Mismatch '+code)
         daily=priority[day,code]
-        ranks=Counter()
+        ranks=Counter();kinds=Counter()
         for r in daily:
             ranks[sum(bool(v) for v in r.get('positions',[]))]+=1
+            kinds.update(v[1] if v else 'missing' for v in r.get('positions',[None,None]))
         profiles=data/'athletes'/(code+'.json.gz')
         people=len(read(profiles)['people']) if profiles.exists() else None
         status['sports'][code]={**s,**day_coverage(daily,series['instant']),'both':ranks[2],'one':ranks[1],'none':ranks[0],
+            'rankKinds':dict(kinds),'rankSource':sum(kinds[k] for k in ('source','world','national','series','seed')),
+            'rankCalc':kinds['calc']+kinds['standard'],'rankRb':kinds['rb'],'rankRef':kinds['reference'],'rankGap':kinds['missing'],
             'linkedToday':sum(bool(r.get('edition')) for r in daily),'pricedToday':sum(bool(r.get('prices')) for r in daily),
             'todayStates':dict(Counter(r['status'] for r in daily)),'people':people,'world':rankings.get(code,{}),
             'next':meta['sports'][code]['upcoming'],'nextPrices':meta['sports'][code]['pricedNext'],

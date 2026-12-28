@@ -116,11 +116,12 @@ def ranking(public,code):
             return [reader['resolve'](dict(r,gender=gender),s,pack) for s in 'ab']
         return get,pack
     if code in SOLO:
-        pick=runpy.run_path(str(HERE/('tt-positions.py' if code=='TT' else 'solo-positions.py')))['resolver'](public,code)
+        sources=('tt-series','tt-positions','tt-poland') if code=='TT' else ('solo-positions',)
+        readers=[runpy.run_path(str(HERE/(name+'.py')))['resolver'](public,code) for name in sources]
         def get(m,r):
             gender=key((m or {}).get('gender'))
             context=dict(r,gender=gender if gender in ('men','women') else '',kind=(m or {}).get('kind'))
-            return [pick(context,s) for s in 'ab']
+            return [next((v for reader in readers if (v:=reader(context,s))),None) for s in 'ab']
         return get,{}
     return national(public,code),{}
 
@@ -135,6 +136,10 @@ def build(public,code,editions,schedule,write):
     tour=public/'center/data/tour'
     pick,pack=ranking(public,code)
     world=pack.get('world',{})
+    racket=pack.get('native',{})
+    supplemental=runpy.run_path(str(HERE/'open-positions.py'))['resolver'](public,code)
+    elo=runpy.run_path(str(HERE/'form-positions.py'))
+    needed=set()
     meta={m['id']:m for m in editions}
     native={};by_id=dict(pack.get('games',{}))
     blocks=defaultdict(dict)
@@ -171,7 +176,11 @@ def build(public,code,editions,schedule,write):
     for r in schedule:
         game=by_id.get(r['id'])
         tab=native.get('/'.join(r['id'].split('/')[:2])) or {}
-        primary=pick(meta.get(r.get('edition')),r)
+        m=meta.get(r.get('edition'))
+        primary=pick(m,r)
+        for i,s in enumerate('ab'):
+            if not primary[i]:primary[i]=supplemental(m,r,s)
+        if primary[0] and primary[0]==primary[1] and primary[0][8]:primary=[None,None]
         values=[];form=[]
         for i,s in enumerate('ab'):
             v=game[i+2] if game and game[i]==r[s] else tab.get(key(r[s]))
@@ -181,9 +190,21 @@ def build(public,code,editions,schedule,write):
             form.append(v if not chosen and v and v[1]=='pct' else None)
         r['positions']=values
         if any(form):r['formPositions']=form
-        if any(primary) or code in SOLO and any(values):
-            by_id[r['id']]=[r['a'],r['b'],*values]
-    write(tour/('positions-'+code+'.json.gz'),dict(code=code,native=native,games=by_id,world=world,racket=pack.get('native',{})))
+        if m and not all(values) and not m.get('partial'):needed.add(m['id'])
+    boards=elo['tables'](tour,code,needed)
+    used=set()
+    for r in schedule:
+        m=meta.get(r.get('edition'))
+        for i,s in enumerate('ab'):
+            if r['positions'][i] or not m:continue
+            estimate=elo['position'](boards,m,r,s)
+            if estimate:
+                r['positions'][i]=estimate
+                used.add(m['id'])
+        if any(r['positions']) or r['id'] in by_id:
+            by_id[r['id']]=[r['a'],r['b'],*r['positions']]
+    write(tour/('rating-'+code+'.json.gz'),{uid:boards[uid] for uid in sorted(used)})
+    write(tour/('positions-'+code+'.json.gz'),dict(code=code,native=native,games=by_id,world=world,racket=racket))
     print('Daily positions',code,sum(bool(x) for r in schedule for x in r['positions']),'of',len(schedule)*2,flush=True)
 
 def stage(public):

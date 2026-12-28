@@ -19,3 +19,13 @@ dialog.rb-position-info{background:white;color:#123539;border:1px solid #cee2dd;
 .rb-position-info h2{margin:0 36px 10px 0;font-size:21px}.rb-position-info strong{color:#075c51}
 .rb-position-info dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;padding-block:12px;border-block:1px solid #e1ebe6}
 .rb-position-info dd{margin:0;font-weight:650;text-align:right}.rb-position-info p,.rb-position-info dt{color:#52696c;font-size:14px}.rb-position-info a{display:block;background:#00685d;color:white;font-weight:600;border-radius:10px;padding:10px;text-align:center}
+body :is(.match .team,.versus b,.pair a) small.rb-pos:is(.rb-pos-reference,.rb-pos-rb,.rb-pos-standard){background:#fff1d6;color:#774400}
+body :is(.match .team,.versus b,.pair a) small.rb-pos:is(.rb-pos-national,.rb-pos-series){background:#daeffc;color:#19517d}
+.rb-position-info .rb-method,.rb-position-info .rb-board{border-top:1px solid #dce9e4;padding:10px 0;line-height:1.6}
+.rb-position-info summary{cursor:pointer;font-weight:700;color:#00665c}
+.rb-position-info .rb-board input{width:100%;padding:7px 10px;border:1px solid #bddcd1;border-radius:8px;margin:8px 0}
+.rb-position-info .rb-scroll{max-height:29vh;overflow:auto;position:relative}
+.rb-position-info .rb-line{display:grid;grid-template-columns:48px 1fr auto;gap:7px;font-size:14px;font-variant-numeric:tabular-nums;align-items:center;padding:7px 5px;border-bottom:1px solid #edf3f1}
+.rb-position-info .rb-line[aria-current]{background:#d9f4e9;color:#00564a}
+.rb-position-info a+a{margin-top:8px}
+.rb-position-info a[target]{background:#e0f3eb;color:#075548}

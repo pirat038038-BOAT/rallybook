@@ -9,6 +9,7 @@ def save(path,data):
     path.write_bytes(gzip.compress(json.dumps(data).encode()))
 with TemporaryDirectory() as folder:
     root=Path(folder)
+    api["build"].__globals__["ARCHIVE"]=root/"ranks"
     a,b,c=(api['PREFIX']+i+'/' for i in 'abc')
     players={a:dict(rank=3,name='Alfred King'),b:dict(rank=5,name='Benjamin King'),c:dict(rank=7,name='Alfred King')}
     for day in ('2026-12-21','2026-12-14'):
@@ -18,6 +19,7 @@ with TemporaryDirectory() as folder:
     lookup=lambda r:api['resolve'](r,0,pack)
     assert lookup(dict(id='match',a='A. King'))==[3,'world','TN-MS','2026-12-21','TennisExplorer.net','','','',a]
     assert lookup(dict(id='match',a='B. King')) is None
+    assert lookup(dict(id='match',a='A. King',sourceConflicts=True)) is None
     assert lookup(dict(a='Alfred King')) is None
     assert lookup(dict(a='B. King')) is None
     assert lookup(dict(a='Benjamin King',gender='women')) is None
@@ -25,4 +27,10 @@ with TemporaryDirectory() as folder:
     save(root/'center/data/world/BD.json.gz',{'BD-WS':{'2026-12-22':dict(mode='wiki',rows=[[1,'X|Ava Park','Ava Park',500,'X']])}})
     pack=api['build'](root,'BD')
     assert lookup(dict(a='Ava Park'))[4]=='BWF · Wikipedia'
+    save(root/'ranks'/'BD.json.gz',{'BD-MD':{'2026-12-22':dict(mode='official',rows=[[3,'bwf-101+102','Hong Wei / Lee Jian Xin',200,'X']])}})
+    pack=api['build'](root,'BD')
+    assert lookup(dict(a='Hong Wei/Lee Jianxin'))[0]==3
+    assert lookup(dict(a='Lee Jian Xin/Hong Wei'))[0]==3
+    assert lookup(dict(a='Hong Wei')) is None
+    assert lookup(dict(a='Hong Wei/Wrong Partner')) is None
 print('PASS: dated racket rankings, namesakes, gender, stable IDs, and source labels')
