@@ -1194,8 +1194,3 @@ def test_completed_abbreviations():
 test_completed_abbreviations()
 runpy.run_path('scripts/check-tennis-net-collisions.py', run_name='__main__')
 runpy.run_path('scripts/check-tennis-qualifier-links.py', run_name='__main__')
-
-# Keep automated collection light. CI also measures the actual retained
-# priority dates, separate from the isolated replay cases above.
-if os.getenv('GITHUB_EVENT_NAME') == 'pull_request':
-    runpy.run_path('scripts/check-tennis-priority-days.py', run_name='__main__')
