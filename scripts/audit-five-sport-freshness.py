@@ -28,17 +28,19 @@ def live_summary(live):
                 connectionStatus='partial', scope=live['scope'])
 
 
-def audit(tennis, attempt, board, now, live=None):
-    day = now.astimezone(TZ).date().isoformat()
+def audit(tennis, attempt, board, now, live=None, *, day_offset=0):
+    today = now.astimezone(TZ).date()
+    day = (today + dt.timedelta(days=day_offset)).isoformat()
     result = {}
     tday = tennis.get('dates', {}).get(day)
-    last = tennis.get('lastSuccessAt')
+    # A successful check of today's archive gives no receipt for tomorrow.
+    last = tennis.get('lastSuccessAt') if not day_offset else (tday or {}).get('checkedAt')
     age = age_minutes(last, now)
     state = 'missing' if tday is None else 'unknown' if age is None else 'stale' if age > 60 else 'recent_success_timestamp'
     result['tennis'] = dict(matches=(tday or {}).get('matches'), checkedAt=last, ageMinutes=age,
-                            state=state, latestAttemptStatus=attempt.get('status'),
+                            state=state, latestAttemptStatus=attempt.get('status') if not day_offset else None,
                             sourceVerified=(tennis.get('verifiedThrough') == day and age is not None and
-                                            dt.datetime.fromisoformat(last).astimezone(TZ).date().isoformat() == day),
+                                            dt.datetime.fromisoformat(last).astimezone(TZ).date() == today),
                             basis='retained_tennis_success_timestamp_not_public_readback')
     if live and live.get('date') == day and live.get('provider') == 'LiveTennisAPI' and live.get('matches'):
         seen = age_minutes(live['checkedAt'], now)
@@ -46,7 +48,7 @@ def audit(tennis, attempt, board, now, live=None):
             result['tennis'] = dict(matches=live['matches'], checkedAt=live['checkedAt'],
                 provider=live['provider'], ageMinutes=seen, connectionStatus='partial',
                 state='stale' if seen > 60 else 'recent_check_partial_or_unverified',
-                sourceVerified=dt.datetime.fromisoformat(live['checkedAt']).astimezone(TZ).date().isoformat() == day,
+                sourceVerified=dt.datetime.fromisoformat(live['checkedAt']).astimezone(TZ).date() == today,
                 basis='validated_live_tennis_fixtures_partial')
     for sport in SPORTS:
         meta = board.get('sports', {}).get(sport, {})
@@ -55,21 +57,22 @@ def audit(tennis, attempt, board, now, live=None):
         checked = item.get('checkedAt')
         age = age_minutes(checked, now)
         status = item.get('connectionStatus')
-        sources = [s for s in meta.get('sources', []) if s.get('date') == day]
-        counts = {k: sum(s.get('status') == k for s in sources) for k in ('ok','partial','failed')}
+        sources = [s for s in meta.get('sources', []) if s.get('date') == day and not s.get('retainedObservation')]
+        counts = {k: sum(s.get('status') == k for s in sources) for k in ('ok','partial','failed','deferred')}
         if entry is None:
             state = 'missing'
         elif age is None:
             state = 'unknown'
         elif age > 60:
             state = 'stale'
-        elif status != 'ok' or not counts['ok'] or counts['partial'] or counts['failed']:
+        elif status != 'ok' or not counts['ok'] or counts['partial'] or counts['failed'] or counts['deferred']:
             state = 'recent_check_partial_or_unverified'
         else:
             state = 'recent_check_with_ok_source'
         result[sport] = dict(matches=item.get('matches'), checkedAt=checked, ageMinutes=age,
                              state=state, connectionStatus=status, datedSources=counts,
-                             sourceVerified=(status in ('ok','partial') and any(s.get('status')=='ok' or
+                             sourceVerified=(age is not None and dt.datetime.fromisoformat(checked).astimezone(TZ).date()==today
+                                 and status in ('ok','partial') and any(s.get('status')=='ok' or
                                  s.get('status')=='partial' and any(type(s.get(k)) is int and s[k]>0 for k in ('matches','accepted'))
                                  for s in sources)),
                              basis='retained_daily_check_not_proof_of_fresh_matches')
@@ -99,6 +102,20 @@ def self_test():
     assert audit(tennis, {}, {}, now, live)['sports']['tennis']['matches'] == 6
     assert audit(tennis, {}, {}, now, dict(live, checkedAt=stamp(40)))['sports']['tennis']['matches'] == 12
     assert audit({}, {}, {}, now, dict(live, checkedAt=stamp(-1)))['sports']['tennis']['state'] == 'missing'
+    # A near-midnight observation belongs to the current Thai check date,
+    # even when fixtures belong to the following year.
+    now=dt.datetime.fromisoformat('2026-12-31T16:59:00+00:00')
+    next_day='2027-01-01'
+    tomorrow=dict(live,date=next_day,checkedAt=stamp(5))
+    next_board={'sports':{'football':{'dates':{next_day:{'matches':3,'checkedAt':stamp(5),'connectionStatus':'partial'}},
+                  'sources':[{'date':'2026-12-31','status':'ok'},
+                             {'date':next_day,'status':'ok','retainedObservation':True},
+                             {'date':next_day,'status':'deferred'}]}}}
+    r=audit(tennis,{},next_board,now,tomorrow,day_offset=1)
+    assert r['day']==next_day and r['sports']['tennis']['sourceVerified']
+    assert r['sports']['football']['datedSources']['deferred']==1
+    assert not r['sports']['football']['sourceVerified']
+    assert audit(tennis,{},next_board,now,day_offset=1)['sports']['tennis']['state']=='missing'
     print('PASS: retained five-sport freshness audit')
 
 def main():
@@ -110,22 +127,29 @@ def main():
         return
     def load(path): return json.loads((ROOT/path).read_text())
     now=dt.datetime.now(TZ)
-    day=now.date().isoformat()
-    path=ROOT/'dist/live-tennis-daily/tennis'/(day+'.json.gz')
-    live=None
-    if path.exists():
-        validate=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
-        live=live_summary(validate(path.read_bytes(),day))
-    report=audit(load('dist/daily/index.json'),load('dist/daily/last-attempt.json'),
-                 load('dist/sports-daily/index.json'),now,live)
+    tennis=load('dist/daily/index.json')
+    attempt=load('dist/daily/last-attempt.json')
+    board=load('dist/sports-daily/index.json')
+    validate=runpy.run_path(str(ROOT/'scripts/tennis-workers-sidecar.py'))['validate']
+    def for_date(offset):
+        day=(now.date()+dt.timedelta(days=offset)).isoformat()
+        path=ROOT/'dist/live-tennis-daily/tennis'/(day+'.json.gz')
+        live=live_summary(validate(path.read_bytes(),day)) if path.exists() else None
+        return audit(tennis,attempt,board,now,live,day_offset=offset)
+    report=for_date(0)
+    report['tomorrow']=for_date(1)
     print(json.dumps(report,ensure_ascii=False))
     summary=os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary,'a',encoding='utf-8') as f:
             f.write('\n## Five-sport retained data audit (not live verification)\n\n')
-            f.write('| Sport | Matches | Age (min) | State |\n|---|---:|---:|---|\n')
-            for sport,row in report['sports'].items():
-                f.write(f"| {sport} | {row['matches']} | {row['ageMinutes']} | {row['state']} |\n")
+            f.write('| Bangkok date | Sport | Stored matches | Age (min) | State | Deferred sources |\n|---|---|---:|---:|---|---:|\n')
+            for data in (report,report['tomorrow']):
+                for sport,row in data['sports'].items():
+                    deferred=row.get('datedSources',{}).get('deferred','—')
+                    matches=row['matches'] if row['matches'] is not None else '—'
+                    age=row['ageMinutes'] if row['ageMinutes'] is not None else '—'
+                    f.write(f"| {data['day']} | {sport} | {matches} | {age} | {row['state']} | {deferred} |\n")
 
 if __name__=='__main__':
     main()

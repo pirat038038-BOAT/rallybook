@@ -5,6 +5,7 @@ dates. Match dates refer to Bangkok, kickoff timestamps to UTC.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from itertools import chain
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -34,7 +35,13 @@ def api(s):
 def target(s,t):
     return t.year+int(s=='IH' and t.month>=8)-int(s=='AF' and t.month<3)
 
-def urls(s,t,teams,full):
+def priority_days(t):
+    # Both Thai dates straddle earlier source dates. The middle board
+    # serves both days and only needs to be requested once.
+    today=t.astimezone(THAI).date()
+    return (today,today-timedelta(days=1),today+timedelta(days=1))
+
+def remaining_urls(s,t,teams,full):
     base=api(s)
     year=target(s,t)
     if full:
@@ -54,10 +61,10 @@ def urls(s,t,teams,full):
                 if y<year or (y==year and ((s=='BS' and t.month>=9) or (s=='IH' and 4<=t.month<8))):
                     for n in teams:
                         yield base+f'teams/{n}/schedule?season={y}&seasontype=3'
-    # Keep the six-request refresh budget. Cover both sides of Bangkok
-    # midnight, then rotate less urgent day boards through the next month.
+    # The three priority boards have already been requested on refresh.
     slot=int(t.timestamp()//3600)
-    offsets=range(-6,9) if full else (0,-1,1,-2 if slot%3==0 else 2,3+slot%7,10+slot%22)
+    offsets=range(-6,9) if full else (-2 if slot%3==0 else 2,3+slot%7,10+slot%22)
+    if not full:t=t.astimezone(THAI)
     for offset in offsets:
         yield base+'scoreboard?dates='+(t+timedelta(days=offset)).strftime('%Y%m%d')
 
@@ -337,7 +344,7 @@ def save(path,doc):
     os.replace(f.name,path)
     return len(payload)
 
-def update(s,r,full):
+def update(s,r,full,t,priority):
     path=OUT/(s+'.json.gz')
     old=json.loads(gzip.decompress(path.read_bytes())) if path.exists() else {'sport':s}
     if old['sport']!=s:raise ValueError('feed mismatch')
@@ -347,15 +354,14 @@ def update(s,r,full):
     listing=r.get(source) if full or not teams else None
     if listing:
         info,ts=listing
-        for n,t in teams_list(s,info).items():
-            fields=team_fields(t)
+        for n,team in teams_list(s,info).items():
+            fields=team_fields(team)
             if not fields.get('fullName'):continue
             teams[n]={**{'source':source,'checkedAt':ts},**teams.get(n,{}),**fields}
     if not teams:
         print(s,'no teams available, existing data retained',flush=True)
         return False
-    t=now()
-    jobs=list(urls(s,t,teams,full))
+    jobs=list(remaining_urls(s,t,teams,full))
     if not full:
         # Keep two team requests per run. Alternate a team profile with
         # its season schedule, so newly announced later games also arrive.
@@ -371,7 +377,7 @@ def update(s,r,full):
             extra+=f'/schedule?season={year}&seasontype=2'
         jobs.append(extra)
     changed=set()
-    for u,z,ts in r.batch(jobs):
+    for u,z,ts in chain(priority,r.batch(jobs)):
         if '/teams/' in u and '/schedule?' not in u:
             n=u.split('/teams/')[1].split('/')[0]
             try:profile(s,z,u,ts,teams[n])
@@ -406,6 +412,17 @@ def update(s,r,full):
           len(changed),'checked',size,'bytes',flush=True)
     return True
 
+def refresh(sports,reader,full):
+    t=now()
+    priority={s:[] for s in sports}
+    if not full:
+        # Give every sport a turn before rotating dates, rosters and box scores.
+        jobs={api(s)+'scoreboard?dates='+day.strftime('%Y%m%d'):s
+              for day in priority_days(t) for s in sports}
+        for url,doc,stamp in reader.batch(list(jobs)):
+            priority[jobs[url]].append((url,doc,stamp))
+    return [update(s,reader,full,t,priority[s]) for s in sports]
+
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     group=cli.add_mutually_exclusive_group()
@@ -414,7 +431,7 @@ def main():
     cli.add_argument('--sport',choices=SPORTS)
     opt=cli.parse_args()
     reader=Reader()
-    ok=[update(s,reader,opt.backfill) for s in ([opt.sport] if opt.sport else SPORTS)]
+    ok=refresh([opt.sport] if opt.sport else SPORTS,reader,opt.backfill)
     if reader.errors:
         print(len(reader.errors),'unavailable responses; prior snapshots retained',reader.errors[:2])
     if not all(ok):raise SystemExit(1)

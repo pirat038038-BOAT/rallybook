@@ -200,6 +200,31 @@ def handball(body,checked):
              book='BetExplorer · รวม',market='1x2',prices=list(map(float,prices)),phase='pre',at=None,
              source='https://www.betexplorer.com'+pair[1],checkedAt=checked))
 
+def board_plan(now):
+    today=now.astimezone(THAI).date()
+    slot=int(now.timestamp()//3600)
+    start=slot%len(SPORTS)
+    sports=SPORTS[start:]+SPORTS[:start]
+    # Scores24 spans UTC dates. Cover Thai today and tomorrow across all
+    # sports before any individual league's recovery or market requests.
+    for delta in (0,-1,1):
+        for s in sports:
+            yield s,str(today+timedelta(days=delta))
+    # Keep the same rotating request slots. Use them for near, longer
+    # forward and historical dates in turn.
+    near=(2,-2,3,-3,4,-7,5,-14,6,-30,7)
+    for s in sports:
+        index=SPORTS.index(s)
+        if s in ('futsal','snooker'):
+            turn=slot+index
+            offsets=(near[turn%len(near)],8+turn//2%24 if turn%2 else -2-turn//2%730)
+        elif slot%5==(index-2)%5:
+            turn,phase=divmod(slot//5,3)
+            offsets=((near[turn%len(near)],8+turn%24,-8-turn%365)[phase],)
+        else:continue
+        for delta in dict.fromkeys(offsets):
+            yield s,str(today+timedelta(days=delta))
+
 def harvest(prior):
     bundle={'boards':{s:{} for s in SPORTS},'tables':{}}
     deadline=time.monotonic()+80
@@ -231,30 +256,19 @@ def harvest(prior):
     if data:
         try:bundle['boards']['handball'].update(handball(*data))
         except (ValueError,KeyError,TypeError):pass
-    # Today's matches, the previous UTC date (Thai morning) and a rotating
-    # forward/backfill date. Request a bounded number of market pages per run.
+    for s,day in board_plan(now):
+        data=fetch(f'{BASE}/en/{s}/{day}')
+        if data:
+            try:
+                for m in board(s,data[0],day,data[1]):bundle['boards'][s][m['slug']]=m
+            except (KeyError,ValueError,TypeError,IndexError):continue
+    # Request a bounded number of market pages per run.
     slot=int(now.timestamp()//3600)
     # Rotate the first sport too, so slow responses at one provider do
     # not repeatedly deprive the same league of its next fixtures.
     start=slot%len(SPORTS)
     for s in SPORTS[start:]+SPORTS[:start]:
         rows=bundle['boards'][s]
-        turn=slot+SPORTS.index(s)
-        near=(1,2,-2,1,3,-3,1,4,-7,1,5,-14,1,6,-30,7)
-        days=[0,near[turn%len(near)],-1]
-        # Cover the next month and previous seasons in fixed request slots.
-        if s in ('futsal','snooker'):
-            days.extend([8+turn%24,-2-turn%730])
-        elif slot%5==(SPORTS.index(s)-2)%5:
-            turn=slot//5
-            days.append(8+turn//2%24 if turn%2 else -8-turn//2%365)
-        for delta in dict.fromkeys(days):
-            day=str(now.date()+timedelta(days=delta))
-            data=fetch(f'{BASE}/en/{s}/{day}')
-            if data:
-                try:
-                    for m in board(s,data[0],day,data[1]):rows[m['slug']]=m
-                except (KeyError,ValueError,TypeError,IndexError):continue
         want=[m for m in rows.values() if m.get('hasOdds')]
         chunks=[want[n:n+18] for n in range(0,len(want),18)]
         for n in sorted({0,slot%max(1,len(chunks))} if chunks else set()):

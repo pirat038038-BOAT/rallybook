@@ -136,8 +136,15 @@ async function checkSchedule(){
  const slots=times.map(plan)
  assert.equal(plan(Date.parse('2028-01-02T16:59:59Z')).today,today)
  assert.equal(plan(Date.parse('2028-01-02T17:00:00Z')).today,'2028-01-03')
+ for(const [i,sport] of sports.entries()){
+  const first=plan(Date.parse('2026-12-31T17:00:00Z')+i*tick)
+  assert.equal(first.sport,sport)
+  assert.equal(first.today,'2027-01-01')
+  assert.equal(first.secondary,'2027-01-02')
+ }
  for(const sport of sports){
   const dates=slots.filter(x=>x.sport===sport).map(x=>(Date.parse(x.secondary)-Date.parse(today))/day)
+  assert.equal(dates[0],1)
   assert.deepEqual(dates.sort((a,b)=>a-b),[-3,-2,-1,1,2,3,4,5,6,7])
  }
  const history={detailDays:[archive,'2027-12-29','2027-12-30',today,'2028-01-05']}

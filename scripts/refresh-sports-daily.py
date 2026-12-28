@@ -1558,12 +1558,62 @@ def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,targe
 def resume_basketball_board(jobs,today,fetch,reports,rows,state,now,remaining):
  return resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,target='basketball')
 
+def daily_board_wave(jobs,today,fetch,pool,rotation,prime,catchup):
+ # Use one worker for the serialized host. Other providers can work through
+ # both priority dates while a slow first page or pagination is in flight.
+ def rank(job):
+  day=job[4]
+  if day is None or day==today:return 0
+  # The previous ESPN football scoreboard contains early Thai kickoffs.
+  if job[:3]==('espn','football','soccer/all') and (today-day).days==1:return 0
+  if (day-today).days==1:return 1
+  # Other UTC boards can also supply matches before 07:00 in Bangkok.
+  if (today-day).days==1:return 2
+  return 3
+ beta=[i for i,j in enumerate(jobs) if j[0]=='beta']
+ independent=[i for i,j in enumerate(jobs) if j[0]!='beta']
+ def boards(offset):
+  group=[i for i in beta if (jobs[i][4]-today).days==offset]
+  if not group:return []
+  start=rotation%len(group)
+  return group[start:]+group[:start]
+ current,following=boards(0),boards(1)
+ # Eight shared requests per hour. Reserve first pages for all four sports
+ # today and rotate 2, 3, then 4 tomorrow. The spare turns keep pagination
+ # and overdue UTC results moving. The wire guard still owns every request.
+ if rotation%2==0:
+  current.sort(key=lambda i:jobs[i][1]!='badminton')
+ reserved=following[:2+rotation%3]
+ first=current+reserved
+ overdue=next((i for i in beta if jobs[i]==catchup and jobs[i][4]<today),None)
+ if overdue is not None:first.append(overdue)
+ def shared_host():
+  for i in first:prime(jobs[i])
+  order=list(first)
+  if overdue is not None and rotation%3==0:
+   order.remove(overdue)
+   order.insert(0,overdue)
+  # Unreserved tomorrow boards still precede all ordinary backfill. Cached
+  # pages can leave available wire slots even when eight boards were primed.
+  order.extend(following[len(reserved):])
+  order.extend(i for i in beta if i not in first and i not in following)
+  return {i:fetch(jobs[i]) for i in order}
+ shared=pool.submit(shared_host)
+ # Separate submission order from merge order so provider precedence and
+ # duplicate resolution never depend on network completion times.
+ pending={i:pool.submit(fetch,jobs[i]) for i in sorted(independent,key=lambda i:rank(jobs[i]))}
+ results=shared.result()
+ for i in range(len(jobs)):yield results[i] if i in results else pending[i].result()
+
 def current_beta_wave(jobs,today,fetch,pool,rotation=None,*,prime=None,catchup=None):
+ if prime is not None and rotation is not None:
+  yield from daily_board_wave(jobs,today,fetch,pool,rotation,prime,catchup)
+  return
  # Current-day Beta boards retain priority over every other Beta date.
  # The shared host wire guard is serialized; submitting all four boards
  # concurrently would let thread scheduling choose which board gets its
  # follow-up pages before a provider pause. Rotate the first board by
- # actual UTC hour. In the daily run, reserve first pages before pagination.
+ # actual UTC hour for manual replays without first-page reservations.
  # Independent hosts still run concurrently. No new job or budget slot.
  current=[j for j in jobs if j[0]=='beta' and j[4]==today]
  if not current:
@@ -1591,9 +1641,6 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None,*,prime=None,catchup=N
     ordered=priority+tomorrow+[j for j in ordered if j not in priority]
     for j in tomorrow:remaining.remove(j)
   independent=[pool.submit(fetch,j) for j in early]
-  if prime and catchup in remaining:
-   remaining.remove(catchup)
-   ordered.append(catchup)
   # Only one Beta board runs at a time. Start existing football requests
   # in the three spare workers without delaying other early jobs. The UTC
   # scoreboard for yesterday can contain this morning's Bangkok kickoffs.
@@ -1603,15 +1650,6 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None,*,prime=None,catchup=N
    if ((j[:3]==('espn','football','soccer/all') and j[4] is not None and (today-j[4]).days in (0,1))
        or (j[:2]==('scores24','football') and j[4]==today)):
     football_futures[i]=pool.submit(fetch,j)
-  if prime:
-   # One first page per priority board, then at most one outstanding UTC
-   # board, before any sport consumes the shared cap on pagination.
-   for job in ordered:prime(job)
-   # Give the selected board a turn at later pages. A busy current
-   # board can otherwise starve all finals beyond page one, every hour.
-   if catchup in ordered and rotation%3==0:
-    ordered.remove(catchup)
-    ordered.insert(0,catchup)
   for job in ordered:yield pool.submit(fetch,job).result()
  # Submit remaining original work after all current boards, even when
  # independent early jobs are still running.

@@ -117,6 +117,7 @@ def board_freshness(board,now,day_offset=0):
             elif entry.get("connectionStatus") not in ("ok","partial"):
                 result[sport]="connection_unverified"
             elif not any(isinstance(x,dict) and x.get("date")==target and x.get("status")=="ok"
+                         and not x.get("retainedObservation")
                          for x in meta.get("sources",[])):
                 result[sport]="no_dated_successful_source"
             else:
@@ -189,10 +190,11 @@ def football_source_count(report, today, checked):
     return None
 
 
-def football_attempt(board,health,recorded,now):
+def football_attempt(board,health,recorded,now,offset=0):
     """The shared recovery receipt is also written when only another sport advances."""
     today=now.astimezone(BANGKOK).date()
-    day=today.isoformat()
+    target=today+dt.timedelta(days=offset)
+    day=target.isoformat()
     try:
         outcome=health.get("sports",{}).get("football",{}).get(day,{})
         meta=board.get("sports",{}).get("football",{})
@@ -201,7 +203,7 @@ def football_attempt(board,health,recorded,now):
         # stamp. Its stale-board rejection has no observedAt of its own.
         observed=stamp(outcome.get("observedAt") or meta.get("lastAttemptAt") or entry.get("checkedAt"))
         if observed.astimezone(BANGKOK).date()<today:
-            if recorded.astimezone(BANGKOK).hour==0 and (
+            if offset==0 and recorded.astimezone(BANGKOK).hour==0 and (
                     outcome.get("observedAt") or not outcome or outcome.get("reason")=="inconsistent_or_stale_board"):
                 return "rollover"
             return "unverified"
@@ -212,7 +214,7 @@ def football_attempt(board,health,recorded,now):
                 or any(type(n) is not int or n<0 for n in (entry["matches"],count,added,updated,retained))
                 or count!=entry["matches"] or count!=added+updated+retained):
             return "unverified"
-        counts=[football_source_count(r,today,checked) for r in meta["sources"]]
+        counts=[football_source_count(r,target,checked) for r in meta["sources"]]
         if count==0 and outcome.get("state")=="verified_empty" and 0 in counts and not any(counts):
             return "verified_empty"
         # Multiple feeds may list the same game. Their total is an upper
@@ -224,6 +226,32 @@ def football_attempt(board,health,recorded,now):
     return "unverified"
 
 
+def badminton_zero(sources, result, day, recorded):
+    """One dated empty board proves a check, never a worldwide absence of matches."""
+    providers=result.get("zeroMatchProviders")
+    if not isinstance(providers,list):
+        return False
+    for source in sources:
+        if not isinstance(source,dict):
+            continue
+        name=source.get("provider")
+        if (name not in ("Scores24","Betapilive") or name not in providers
+                or source.get("date")!=day or source.get("status")!="ok"
+                or source.get("scope","board")!="board" or source.get("retainedObservation")
+                or type(source.get("matches")) is not int or source["matches"]!=0
+                or any(source.get(k) for k in ("error","errors","rejected","missingPages"))):
+            continue
+        prefix="https://scores24.live/en/" if name=="Scores24" else "https://stats.betapilive.com/"
+        if source.get("source")!=prefix+"badminton/"+day:
+            continue
+        try:
+            if dt.timedelta(0)<=recorded-stamp(source.get("checkedAt"))<=dt.timedelta(hours=1):
+                return True
+        except (ValueError,TypeError,OverflowError):
+            continue
+    return False
+
+
 def fixture_retry_windows(board, health, recorded, now, states):
     """Check each date through D+7 independently of another sport's successful run."""
     today=now.astimezone(BANGKOK).date()
@@ -233,11 +261,15 @@ def fixture_retry_windows(board, health, recorded, now, states):
     outcomes=outcomes if isinstance(outcomes,dict) else {}
     missing=[]
     upcoming={n:board_freshness(board,now,n) for n in range(2,FIXTURE_HORIZON+1)}
-    for sport in ("basketball","volleyball"):
+    if football_attempt(board,health,recorded,now,offset=1)=="unverified":
+        missing.append("football_tomorrow")
+    for sport in ("basketball","volleyball","badminton"):
         # Avoid retry loops for legacy receipts with no trace of this sport.
         if sport not in boards and sport not in outcomes:
             continue
-        keys=[sport,sport+"_tomorrow"]+[f"{sport}_d{n}" for n in upcoming]
+        keys=[sport,sport+"_tomorrow"]
+        if sport!="badminton":
+            keys.extend(f"{sport}_d{n}" for n in upcoming)
         for offset,key in enumerate(keys):
             if offset in upcoming:
                 states[key]=upcoming[offset][sport]
@@ -266,7 +298,9 @@ def fixture_retry_windows(board, health, recorded, now, states):
                         and all(type(n) is int and n>=0 for n in (count,added,updated,retained))
                         and count==entry["matches"]==added+updated+retained
                         and ((result["state"]=="recovered" and added+updated>0)
-                             or (result["state"]=="verified_empty" and count==0)
+                             or (sport!="badminton" and result["state"]=="verified_empty" and count==0)
+                             or (sport=="badminton" and result["state"]=="source_returned_zero"
+                                 and count==0 and badminton_zero(boards[sport]["sources"],result,day,recorded))
                              or (sport=="volleyball" and result["state"]=="source_returned_zero"
                                  and count==0 and any(p in ("Scores24","Betapilive")
                                                      for p in result.get("zeroMatchProviders",[]))))):
@@ -274,7 +308,8 @@ def fixture_retry_windows(board, health, recorded, now, states):
             except (KeyError,TypeError,AttributeError,ValueError,OverflowError):
                 pass
             missing.append(key)
-    return missing
+    # Report the missing priority dates before wider calendars.
+    return sorted(missing,key=lambda key:0 if key in OTHER_SPORTS else 1 if key.endswith("_tomorrow") else 2)
 
 
 def archive_only_plan(event, requested_scope, board, health, now):
@@ -328,15 +363,23 @@ def self_test():
     source=dict(date=day,provider="Scores24",status="ok",matches=1,source="https://scores24.live/en/soccer/"+day)
     entry=dict(matches=4,checkedAt=at,connectionStatus="partial")
     outcome=dict(state="recovered",matches=4,updated=1,added=0,retained=3,observedAt=at)
+    tomorrow=(now.date()+dt.timedelta(days=1)).isoformat()
+    next_source=dict(source,date=tomorrow,source=source["source"].replace(day,tomorrow))
 
-    def check_football(minutes, *, event="schedule", result=outcome, index=entry, sources=(source,)):
-        health=dict(receipt,sports={"football":{day:result}})
-        data={"sports":{"football":{"dates":{day:index},"sources":list(sources)}}}
+    def check_football(minutes, *, event="schedule", result=outcome, index=entry, sources=(source,),
+                       future=outcome, future_sources=(next_source,)):
+        health=dict(receipt,sports={"football":{day:result,tomorrow:future}})
+        data={"sports":{"football":{"dates":{day:index,tomorrow:entry},"sources":[*sources,*future_sources]}}}
         return archive_only_plan(event,"hourly",data,health,now+dt.timedelta(minutes=minutes))[:2]
 
-    # Football only needs today's proof. A partial recovery and absent
-    # unrelated sports keep the normal interval.
+    # Football needs independent proof for both dates. A valid partial
+    # recovery and absent unrelated legacy sports keep the normal interval.
     assert not check_football(49)[0] and check_football(50)[0]
+    for failure in (dict(future={}),dict(future_sources=()),dict(future_sources=(source,)),
+                    dict(future_sources=(dict(next_source,retainedObservation=True),))):
+        assert check_football(14,**failure)==(False,"fixture_retry_cooldown:football_tomorrow")
+        assert check_football(15,**failure)==(True,"fixture_retry_due:football_tomorrow")
+        assert not check_football(20,event="push",**failure)[0]
     empty=dict(outcome,state="verified_empty",matches=0,updated=0,retained=0)
     assert not check_football(49,result=empty,index=dict(entry,matches=0),sources=[dict(source,matches=0)])[0]
     assert check_football(15,result=empty,index=dict(entry,matches=0))[0]
@@ -394,8 +437,8 @@ def self_test():
             if index.get("matches")==0:
                 fixtures["sources"][offset]["matches"]=0
             fixtures["sources"][offset].update(report or {})
-        data={"sports":{"football":{"dates":{day:entry},"sources":[source]},sport:fixtures}}
-        health=dict(receipt,sports={"football":{day:outcome},sport:outcomes})
+        data={"sports":{"football":{"dates":{day:entry,tomorrow:entry},"sources":[source,next_source]},sport:fixtures}}
+        health=dict(receipt,sports={"football":{day:outcome,tomorrow:outcome},sport:outcomes})
         return archive_only_plan(event,"hourly",data,health,now+dt.timedelta(minutes=minutes))[:2]
 
     for sport in ("basketball","volleyball"):
@@ -417,6 +460,20 @@ def self_test():
                 assert fixture_gate(sport,offset,15,**bad)==(True,"fixture_retry_due:"+key)
                 assert fixture_gate(sport,offset,15,event="workflow_run",**bad)[0]
                 assert not fixture_gate(sport,offset,49,event="push",**bad)[0]
+
+    for offset,key in enumerate(("badminton","badminton_tomorrow")):
+        assert not fixture_gate("badminton",offset,20)[0]
+        assert fixture_gate("badminton",offset,14,omit=True)==(False,"fixture_retry_cooldown:"+key)
+        assert fixture_gate("badminton",offset,15,omit=True)==(True,"fixture_retry_due:"+key)
+        zero=dict(empty,state="source_returned_zero",zeroMatchProviders=["Scores24"])
+        def check_zero(**changes):
+            report={"checkedAt":at,**changes}
+            return fixture_gate("badminton",offset,20,index=dict(entry,matches=0),result=zero,report=report)[0]
+        assert not check_zero()
+        for change in (dict(retainedObservation=True),dict(status="failed"),dict(matches=1),
+                       dict(checkedAt="2026-12-14T23:59:59+07:00"),dict(missingPages=[2]),dict(source="wrong")):
+            assert check_zero(**change)
+    assert not fixture_gate("badminton",2,20,omit=True)[0]
 
     # A completed distant volleyball date drops out of the next recovery log.
     # A stamp from the prior UTC date can still belong to this Bangkok day.
