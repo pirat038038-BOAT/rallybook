@@ -444,7 +444,17 @@ def entry_index(public, qualifiers=None):
                             member = name_key(item[1])
                             if member and sum(name_key(n)==member for n,_ in players if isinstance(n,str))==1:
                                 qualifiers.setdefault(key,{})[member] = item[2]
-                catalog[key] = (source, published.isoformat(), checked, entries)
+                event_date, observed = published, checked
+                if not legacy and ('publishedAt' in event or 'checkedAt' in event):
+                    try:
+                        stamp = dt.datetime.fromisoformat(event['publishedAt'])
+                        observed = dt.datetime.fromisoformat(event['checkedAt'])
+                        if not stamp.tzinfo or not observed.tzinfo or not stamp <= observed <= checked:
+                            continue
+                        event_date = stamp.date()
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                catalog[key] = (source, event_date.isoformat(), observed, entries)
     return catalog
 
 
@@ -1119,6 +1129,40 @@ def reviewed_carryover(boards, moves, original, original_ids, side, end):
     if (receipt and receipt[2] == original_ids and candidate['id'] == original['id']
             and candidate['source'] == move['source'] and candidate['title'] == original['title']):
         return candidate
+
+
+def attach_delayed_venues(boards, moves, day, receipts):
+    """Carry prize and court on the same rescheduled match, never the new edition."""
+    current = boards[day]['tennis-net']
+    prior = dt.date.fromisoformat(day) - dt.timedelta(days=1)
+    before = prior.isoformat()
+    previous = boards.get(before, {}).get('tennis-net', {})
+    if any(doc.get('provider') != 'TennisExplorer.net' or doc.get('date') != date
+           for doc, date in ((previous, before), (current, day))):
+        return
+    for item in receipts:
+        mid, key = item['originId'], item.get('tournament')
+        move = moves.get((before, mid))
+        if (not move or move['date'] != day or move['source'] != item.get('source')
+                or not key or key in current.get('venues', {})):
+            continue
+        venue = previous.get('venues', {}).get(key)
+        if (not isinstance(venue, dict) or venue.get('source') != 'https://tennisexplorer.net'+key
+                or type(venue.get('prize')) is not int or venue['prize'] <= 0
+                or venue.get('currency') not in ('USD', 'EUR', 'GBP')
+                or venue.get('surface') not in ('hard', 'clay', 'grass', 'carpet')):
+            continue
+        try:
+            verified = dt.date.fromisoformat(venue.get('verifiedOn', before))
+        except (TypeError, ValueError):
+            continue
+        if not prior - dt.timedelta(days=prior.weekday()) <= verified <= prior:
+            continue
+        original = only(m for m in previous['matches'] if m.get('id') == mid)
+        proof = original and draw_receipt(original)
+        if (proof and original.get('country') == item.get('country')
+                and all(reviewed_carryover(boards, moves, original, proof[2], side, day) for side in (0, 1))):
+            item['retainedVenue'] = dict(venue, verifiedOn=verified.isoformat(), retainedFrom=before)
 
 
 def reviewed_profile_links(public, boards, directory, verified, today, rules, *, moves=None):
@@ -1899,6 +1943,7 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
                     key=r.get('tournament','')
                     if key and key not in venues and src.get(key,{}).get('source')=='https://tennisexplorer.net'+key:
                         venues[key]=dict(src[key],verifiedOn=src[key].get('verifiedOn',later))
+            attach_delayed_venues(boards, moves, day, receipts)
             # Deployment-only projection. Preserve the source receipts and attach
             # the validated orientation for both the table and dashboard.
             path = public / 'tennis-net' / (day+'.json.gz')

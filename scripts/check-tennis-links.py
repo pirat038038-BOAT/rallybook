@@ -106,6 +106,52 @@ with tempfile.TemporaryDirectory() as temp:
     assert feed['refresh'](lambda _:json.dumps(saved).encode(),now,unavailable)=={}
 print('PASS: ambiguous initials, exact odds opponent, duplicate/changed fixture, mixed identity, history, daily retry guard')
 
+def check_free_calendar():
+    edition = dict(tournamentGroup=dict(level='ITF', id=4551, name='MONASTIR 35'),
+                   title='WTT W15 - MONASTIR 34, TUNISIA', country='TUN',
+                   startDate='2026-09-21', endDate='2026-09-27', status='past',
+                   prizeMoney=15000, prizeMoneyCurrency='USD', surface='Hard')
+    source = feed['WTA'] + 'from=2026-09-01'
+    event, = feed['calendar'](dict(content=[edition, dict(edition, status='cancelled'),
+                                           dict(edition, title='Missing tier')]), source)
+    assert event['title']=='W15 MONASTIR 34' and event['date']=='2026-09-21'
+    assert event['prize']==15000 and event['surface']=='HARD'
+    sparse, = feed['calendar'](dict(content=[dict(edition,prizeMoney=None)]),source+'0')
+    assert 'prize' not in sparse
+    association = dict(id='mslta:757', title='W35 Pune', startDate='2026-12-27',
+                       date='2026-12-28', endDate='2027-01-02',
+                       metadataSource='https://mslta.org/news/details/757')
+    merge = feed['merge_calendar']
+    saved = [association, event]
+    assert merge(saved, [sparse, sparse]) == (saved, [])
+    other = dict(event, id=999, title='W15 ANOTHER CITY')
+    for conflict in (dict(prize=17500), dict(currency='EUR'), dict(country='USA'),
+                     dict(title='W15 ANOTHER CITY'), dict(surface='CLAY')):
+        rows, blocked = merge(saved, [dict(event,**conflict), other])
+        assert rows == saved+[other] and blocked == [dict(id=4551,startDate='2026-09-21')]
+    assert merge([association], [event,dict(event,prize=9999)])[0] == [association]
+
+    calls = []
+    def request(url):
+        calls.append(url)
+        return dict(content=[edition], pageInfo=dict(numEntries=101))
+    def read(path):
+        if path != feed['PATH']:
+            raise FileNotFoundError(path)
+        return json.dumps(doc).encode()
+    doc = dict(men={}, events=[association])
+    with redirect_stdout(io.StringIO()):
+        for n in (0, 1):
+            stamp = now + dt.timedelta(days=n)
+            doc = json.loads(feed['refresh'](read,stamp,request)[feed['PATH']])
+            assert doc['providers']['WTA']['truncated'] and association in doc['events']
+            assert not feed['refresh'](read,stamp,request)
+    assert len(calls)==2 and 'from=2026-12-03&' in calls[0] and 'from=2026-12-18&' in calls[1]
+    print('PASS: official WTT event title, prize retention, association editions, conflicts and capped daily lookups')
+
+
+check_free_calendar()
+
 net = runpy.run_path('scripts/tennis-net.py')
 receipt = dict(date=day, start=start,time='11:30', id='net-1', a=live['b'], b=live['a'], title='Pune ITF',
                source='https://tennisexplorer.net/live-match-detail/?id=1',draw='singles',gender='women',
@@ -738,6 +784,37 @@ with tempfile.TemporaryDirectory() as temp:
     duplicate[monday]['tennis-net']['matches'].append(dict(moved,id='net-26'))
     assert not delayed(duplicate)
     print('PASS reviewed final rescheduled into next week, ordered participants, dates, duplicates and conflicts')
+
+    # Tournament names and local keys can recur the following Monday.
+    # Keep the prior prize and court on the moved match alone.
+    for date in (sunday,monday):
+        carry[date]['tennis-net'].update(provider='TennisExplorer.net',date=date)
+    award=dict(prize=15000,currency='USD',surface='clay',source='https://tennisexplorer.net'+tournament,
+               verifiedOn='2026-12-26')
+    carry[sunday]['tennis-net']['venues']={tournament:award}
+    def retained(docs):
+        tomorrow=docs[monday]['tennis-net']
+        moves=profiles['rescheduled_matches'](docs)
+        receipts=profiles['net_merge']([dict(final)],tomorrow,monday,moves)
+        profiles['attach_delayed_venues'](docs,moves,monday,receipts)
+        assert 'retainedVenue' not in tomorrow['matches'][0]
+        return receipts[0].get('retainedVenue') if receipts else None
+    assert retained(carry)==dict(award,retainedFrom=sunday)
+    assert not carry[monday]['tennis-net'].get('venues')
+    for patch in [dict(source='https://example.org/'),dict(prize=0),dict(surface='unknown'),dict(currency=None),
+                  dict(verifiedOn='2026-12-20'),dict(verifiedOn='2026-12-28'),dict(verifiedOn='invalid')]:
+        changed=deepcopy(carry)
+        changed[sunday]['tennis-net']['venues'][tournament].update(patch)
+        assert not retained(changed)
+    for patch in [dict(country='CA'),dict(playerIds=['black','smith']),
+                  dict(source=moved['source'].replace('p2=25','p2=29'))]:
+        changed=deepcopy(carry)
+        changed[monday]['tennis-net']['matches'][0].update(patch)
+        assert not retained(changed)
+    changed=deepcopy(carry)
+    changed[monday]['tennis-net']['venues']={tournament:dict(award,prize=30000)}
+    assert not retained(changed)
+    print('PASS rescheduled prize and surface, original verification date, collisions and current venue precedence')
 
 
 def test_historical_navigation():
