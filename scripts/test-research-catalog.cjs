@@ -56,6 +56,9 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     assert.equal(await page.locator('#research-frame,#source-hub').count(),0);
     const research=page.locator('header #open-research');
     assert.equal(await research.getAttribute('href'),'sports-research.html?sport=football');
+    const hub=page.locator('header #research-hub-nav');
+    assert.equal(await hub.getAttribute('href'),'research-hub.html?sport=football');
+    assert(await hub.isVisible());
     await research.click();
     await page.waitForURL(origin+'/sports-research.html?sport=football');
     assert.equal(await page.locator('#sport').inputValue(),'football');
@@ -210,6 +213,23 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     await page.waitForFunction(()=>!document.getElementById('periodLoad').disabled);
     assert(await page.locator('#periodCsv').isDisabled());
     assert.equal(await page.locator('#periodTable tbody tr').count(),0);
+    assert.deepEqual(errors,[]);
+    await page.setViewportSize({width:375,height:812});
+    await page.goto(origin+'/research-hub.html?sport=football');
+    assert.equal(await page.locator('#sport option').count(),19);
+    for(const id of ['provider','size']){
+      const state=await page.locator('#'+id).evaluate(e=>{
+        const css=getComputedStyle(e);
+        return e.selectedOptions[0].text.trim()&&css.color!==css.backgroundColor;
+      });
+      assert.equal(state,true,id+' selection must be readable');
+    }
+    assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.selectOption('#size','5');
+    await page.click('#openForm');
+    await page.locator('#splitResults strong').first().waitFor();
+    assert.equal(await page.inputValue('#windowSize'),'5');
+    assert.equal(await page.locator('#splitResults strong').count(),2);
     assert.deepEqual(errors,[]);
     console.log('PASS catalog',manifest.sources.length,'feeds, mobile, search, paging, integration, failure handling, matches',expected);
   } finally {await browser.close();}

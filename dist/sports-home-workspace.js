@@ -206,6 +206,8 @@
       quick.textContent=quick.id==='league-quick'?'ประเทศและลีก':'ภาพรวม'+title+' · ตารางคะแนนและ H2H';
     }
     standalone.href='sports-research.html?sport='+sport;
+    const hub=document.getElementById('research-hub-nav');
+    if(hub)hub.href='research-hub.html?sport='+sport;
     if(updateAddress){
       const url=new URL(location.href);
       url.searchParams.set('sport',sport);

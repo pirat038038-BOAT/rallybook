@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คลังผลและราคาหลายตลาด · Rallybook Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-player.css?v=4">
+<link rel="stylesheet" href="research-ledger.css?v=1">
+<script defer src="/api/data/research-markets.js?v=1"></script>
+<script defer src="/api/data/research-deep-core.js?v=1"></script>
+<script defer src="/api/data/research-team-odds.js?v=3"></script>
+<script defer src="/api/data/research-archive.js?v=2"></script>
+<script defer src="/api/data/research-player-core.js?v=4"></script>
+<script defer src="/api/data/research-player-extra.js?v=2"></script>
+<script defer src="/api/data/research-import-csv.js?v=1"></script>
+<script defer src="/api/data/research-import-universal.js?v=2"></script>
+<script defer src="/api/data/research-ledger-core.js?v=1"></script>
+<script defer src="/api/data/research-ledger.js?v=1"></script>
+</head><body>
+<header><div class="shell row">
+<a id="brand" class="brand" href="research-hub.html"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
+<nav><a id="hub" href="research-hub.html">ศูนย์วิเคราะห์</a><a id="profiles" href="research-player.html">นักกีฬาและทีม</a><a id="coverage" href="research-coverage.html">แหล่งข้อมูล</a></nav></div></header>
+<main class="shell">
+<div class="row mast"><h1>ผลการแข่งขันและราคาหลายตลาด</h1><label>กีฬา<select id="sport"></select></label></div>
+<section class="card">
+<h2>เริ่มจากคลังหรือไฟล์ CSV</h2>
+<p class="hint">หนึ่งรหัสกลางต่อหนึ่งนัด รองรับหลายเจ้ามือและหลายช่วงราคา ข้อมูลนำเข้าอยู่ในแท็บนี้และจะหายเมื่อโหลดหน้าใหม่หรือเปลี่ยนกีฬา</p>
+<div class="actions"><button id="sample">เปิดตัวอย่างจริงจากคลัง</button><button id="choose" class="ghost">เลือกไฟล์ CSV พร้อมกัน</button><input id="files" hidden multiple type="file" accept=".csv"><button class="ghost" id="clear" disabled>ล้างข้อมูล</button></div>
+<p id="notice" role="status">ตัวอย่างดึงผลจริงไม่เกิน 30 นัด โดยเลือกนัดที่มีราคาก่อน ข้อมูลในไฟล์ส่วนตัวจะไม่ถูกส่งขึ้นเว็บ</p>
+<details>
+<summary>ดาวน์โหลดแม่แบบและดูวิธีกรอก</summary>
+<div class="actions"><button id="resultTemplate" class="ghost">1 · ผลจบ</button><button id="periodTemplate" class="ghost">2 · คะแนนรายช่วง</button><button id="oddsTemplate" class="ghost">3 · ราคา</button></div>
+<p>ใช้ UTF-8 คั่นคอลัมน์ด้วยจุลภาค สูงสุด 24 ไฟล์ รวม 16 MB หรือ 30,000 แถว ใช้แม่แบบผลจบทุกครั้ง อีกสองไฟล์เพิ่มได้ตามข้อมูลที่มี รหัสกีฬาในช่อง sport คือ <b id="code"></b></p>
+<ol>
+<li><b>ผลจบ</b> ใช้ id ร่วมกันทุกตารางและทุกแหล่งที่ยืนยันว่าเป็นนัดเดียวกัน ระบุชื่อแหล่งใน source และรหัสต้นทางใน sourceId ใช้ a และ b ฝั่งเดิมทั้งชุด ใส่รหัสกลาง aId และ bId หากชื่อสะกดต่างกัน home ใช้ a, b, neutral หรือ unknown วันที่ใช้ YYYY-MM-DD ถ้าระบุ startAt ต้องเป็น ISO พร้อมเขตเวลาและวันตรงกัน เช่น 2025-10-12T18:00:00+07:00</li>
+<li><b>ผลและคะแนน</b> ระบุ league, scoreA, scoreB และ outcome เป็น A, B หรือ D กีฬาต่อสู้เว้นคะแนนแล้วใส่ผลและวิธีชนะ คริกเก็ตต้องระบุผล หมากรุกเสมอใช้ 0.5 ทั้งสองฝั่ง</li>
+<li><b>รายช่วง</b> ใส่ segment ตั้งแต่ 1 เรียงต่อกันจนครบกับคะแนนเฉพาะช่วง ห้ามใช้คะแนนสะสม สำหรับกีฬาเซตให้ระบุคะแนนแต่ละเซต ผลรวมใช้จำนวนเซตหรือเกมที่ชนะ</li>
+<li><b>ราคา</b> หนึ่งแถวต่อเจ้ามือ book ตลาด market ช่วงแข่ง period หน่วย unit เส้น line และเวลา at รหัส phase ใช้ open, snapshot หรือ close เวลา at ใช้รูปแบบเดียวกับ startAt และต้องมาก่อนแข่ง เว้นเวลาได้เมื่อไม่มีหลักฐาน ระบบจะแยกเป็นราคาย้อนหลัง</li>
+<li><b>ราคาแบบทศนิยม</b> prices ใช้ | คั่นตามลำดับ 1x2 เป็น A|เสมอ|B, dc เป็น 1X|12|X2, ml และ ah เป็น A|B และ ou เป็นสูง|ต่ำ ระบุ line สำหรับ ah ของฝั่ง A หรือ ou เช่น -0.25 หรือ 2.5</li>
+<li><b>รหัสช่วง</b> ft เต็มเวลา, h1 หรือ h2 รายครึ่ง, p1 เป็นต้นตามเกม เซต ควอเตอร์ พีเรียด เฟรม หรืออินนิง เบสบอลใช้ f5 หรือ l4 ได้ A/H และ O/U กีฬาเซตให้ใส่หน่วย SETS หรือ GAMES ตามผลจบ และ GAMES สำหรับเกมเทนนิสหรือ POINTS สำหรับแต้มรายเซต กีฬาอื่นเว้น unit</li>
+</ol>
+<p>กรณีคู่เดิมแข่งซ้ำในวันเดียว ให้ใช้ id ต่างกันและระบุรอบหรือเวลาเริ่มที่ต่างกัน ตรวจตัวอย่างก่อนใช้งาน เมื่อไฟล์ใหม่ผ่านการตรวจโครงสร้างจะใช้แทนชุดเดิม</p>
+</details></section>
+<div id="workspace" hidden>
+<div class="banner"><div class="row"><h2 id="origin"></h2><button id="audit" class="ghost">ส่งออกรายการที่ต้องตรวจ</button></div><div id="figures"></div><p id="quality"></p></div>
+<section class="card">
+<details id="credits" hidden><summary>ที่มาและเงื่อนไขข้อมูลตัวอย่าง</summary><div id="references"></div></details>
+<details id="errors"><summary id="badLabel">ข้อมูลที่ต้องตรวจ</summary>
+<p class="hint">เลขระเบียนนับหัวตารางเป็น 1 ตรวจสอบผลที่ขัดแย้งก่อนเลือกแถวที่เชื่อถือได้ การเลือกมีผลเฉพาะข้อมูลชุดนี้</p>
+<div class="actions"><button class="ghost" id="undo">ย้อนการตัดสินใจล่าสุด</button><button class="ghost" id="unpick">คืนค่าการตรวจทั้งหมด</button></div>
+<div id="review"></div><div id="badRows"></div></details>
+<details><summary>ดาวน์โหลดตารางที่ผ่านการตรวจ</summary>
+<div class="actions"><button id="getResult" class="ghost">ผลจบ CSV</button><button id="getPeriod" class="ghost">รายช่วง CSV</button><button id="getOdds" class="ghost">ราคา CSV</button></div><p class="hint">รักษาผลที่ตรงกันจากแต่ละแหล่งเพื่อให้ย้อนดูได้ ใช้รหัสกลางนับนัดไม่ซ้ำ</p></details>
+</section>
+<section class="card">
+<div class="row"><h2>กรองรายการและราคา</h2><button id="reset" class="ghost">ล้างตัวกรอง</button></div>
+<div class="criteria">
+<label>ทีม นักกีฬา หรือรหัส<input type="search" id="search"></label><label>ลีกหรือรายการ<select id="league"></select></label><label>สนาม<select id="home"><option value="">ทุกสนาม</option><option value="a">A เหย้า</option><option value="b">B เหย้า</option><option value="neutral">สนามกลาง</option><option value="unknown">ไม่ระบุ</option></select></label><label>ตั้งแต่<input type="date" id="from"></label><label>ถึง<input type="date" id="to"></label>
+<label>แหล่งราคา<select id="source"></select></label><label>ผู้ให้ราคา<select id="book"></select></label><label>ตลาด<select id="market"></select></label>
+<label>ฝั่งที่ดู<select id="pick"></select></label><label>ช่วงแข่งขัน<select id="period"></select></label><label>หน่วย<select id="unit"></select></label>
+<label>ราคาที่กรอง<select id="phase"><option value="">ล่าสุดในชุด</option><option value="open">เปิด</option><option value="snapshot">ระหว่างทางล่าสุด</option><option value="close">ปิด</option></select></label>
+<label>ราคาต่ำสุด<input type="number" id="min" step="any" min="1"></label><label>ราคาสูงสุด<input type="number" id="max" step="any" min="1"></label>
+<label>เส้นต่ำสุด<input type="number" id="lineMin" step="0.25"></label><label>เส้นสูงสุด<input type="number" id="lineMax" step="0.25"></label>
+</div>
+<div class="actions checks"><label><input id="paired" type="checkbox">เฉพาะคู่เปิด–ปิด</label><label><input id="verified" type="checkbox">เฉพาะแถวที่เวลาระบุว่าก่อนแข่ง</label></div>
+<p class="hint">มุมมองตามลำดับ A–B ในไฟล์ หากดูทุกตลาด ระบบแสดงตัวเลือกแรกของแต่ละตลาด เวลาเก็บราคาใน CSV เป็นข้อมูลที่ผู้ใช้ระบุและตรวจลำดับกับเวลาเริ่มได้</p>
+<p id="message" role="status"></p>
+</section>
+<div id="output">
+<section class="card">
+<div class="row"><h2>การเปลี่ยนราคาและผลตามราคา</h2><button id="export" class="ghost">ส่งออกผล CSV</button></div>
+<p id="counts"></p><div class="summaryStats" id="metrics"></div>
+<p class="hint">หนึ่งชุดราคานับตามนัด แหล่ง เจ้าของราคา ตลาด หน่วย ช่วงแข่ง เส้น และหลักฐานเวลาเดียวกัน ราคาที่ไม่มีเวลาจะแยกไว้ต่างหากและใช้ทดสอบก่อนแข่งไม่ได้</p>
+<p id="results"></p><p id="grades"></p><p class="hint">ผลแข่งนับหนึ่งครั้งต่อรหัสนัดและช่วงจากชุดราคาที่กรอง ส่วนผลตามราคานับเฉพาะชุดที่มีหลักฐานเพียงพอ คำว่าไม่ตัดสินรวมถึงแต้มไม่ครบ ตลาดสองทางที่เสมอ และเส้นที่กติกาไม่ชัดเจน</p>
+<div id="series"></div>
+</section>
+<section class="card">
+<h2>ผลไม่ซ้ำและที่มา</h2><p class="hint">ตารางนี้ใช้เฉพาะชื่อ ลีก สนาม และวันที่ก่อนกรองราคา เก็บหนึ่งนัดต่อ id พร้อมทุกแหล่งที่ยืนยันผลตรงกัน</p>
+<div id="games"></div>
+</section></div>
+</div>
+</main></body></html>

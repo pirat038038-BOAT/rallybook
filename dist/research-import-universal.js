@@ -1,4 +1,4 @@
-// UTF-8 CSV, one result per row and one optional market with paired columns.
+// UTF-8 CSV, rows sharing an identical match may carry distinct markets.
 (function(root){
 'use strict';
 const node=typeof module!=='undefined'&&module.exports;
@@ -14,7 +14,7 @@ function convert(x,s){
  const get=k=>x[k]||'';
  if(get('sport')!==s||!C.validDay(x.date)||x.date>new Date(Date.now()+25200000).toISOString().slice(0,10)||
     !['league','id','a','b'].every(k=>get(k))||norm(x.a)===norm(x.b)||
-    Object.values(x).some(v=>v.length>480||/[<>\u0000-\u001f]/.test(v)||/^[=+@-]/.test(v)&&v!==x.line))return;
+    Object.entries(x).some(([k,v])=>v.length>480||/[<>\u0000-\u001f]/.test(v)||/^[=+@-]/.test(v)&&k!=='line'))return;
  const r={provider,historical:true,quotes:[],periods:[],start:'',time:''};
  for(const k of ['id','date','a','b','league','country','gender','discipline','home','method','season','surface','level','round','category'])r[k]=get(k);
  if(!['','a','b','neutral','unknown'].includes(r.home))return;
@@ -63,20 +63,38 @@ function build(s,files){
    if(!r){bad++;continue}
    const pair=JSON.stringify([r.date,norm(r.league),r.round,[r.ak,r.bk].sort()]);
    const prev=seen.get(r.id);
-   if(prev===undefined)seen.set(r.id,r);
-   else if(prev===null||JSON.stringify(prev)!==JSON.stringify(r))seen.set(r.id,null);
+   // A result conflict or a contradictory price at one slot quarantines this ID.
+   // Different bookmakers, lines, markets and phases are separate observations.
+   const signature=JSON.stringify({...r,quotes:[]});
+   if(prev===undefined)seen.set(r.id,{r,signature,slots:new Map(),accepted:0});
+   const group=seen.get(r.id);
+   if(group){
+    if(group.signature!==signature)seen.set(r.id,null);
+    else{
+     const before=group.slots.size;
+     for(const q of r.quotes){
+      const slot=JSON.stringify([q.book,q.market,q.period,q.phase,q.unit,q.line]);
+      const old=group.slots.get(slot);
+      if(old&&JSON.stringify(old.prices)!==JSON.stringify(q.prices)){seen.set(r.id,null);break}
+      group.slots.set(slot,q);
+     }
+     if(!group.accepted||before!==group.slots.size)group.accepted++;
+    }
+   }
    if(keys.has(pair)&&keys.get(pair)!==r.id){
     seen.set(keys.get(pair),null);seen.set(r.id,null);
    }else keys.set(pair,r.id);
   }
  }
- const input=[...seen.values()].filter(Boolean);
+ const groups=[...seen.values()].filter(Boolean);
+ const accepted=groups.reduce((n,g)=>n+g.accepted,0);
+ const input=groups.map(g=>({...g.r,quotes:[...g.slots.values()]}));
  const rows=input.length?Q.normalize({sport:s,rows:input,sources:[]},s).rows:[];
  const summary=[['นัดที่ใช้',rows.length],['มีราคาครบทุกฝั่ง',rows.filter(r=>r.quotes.length).length],
-  ['มีสกอร์รายช่วง',rows.filter(r=>r.periods.length).length],['ข้อมูลไม่ถูกต้อง',bad],['แถวซ้ำหรือขัดแย้ง',read-bad-rows.length]];
- return {provider,read,rejected:read-rows.length,rows,summary};
+  ['มีสกอร์รายช่วง',rows.filter(r=>r.periods.length).length],['แถวที่นำมาใช้',accepted],['ข้อมูลไม่ถูกต้อง',bad],['แถวซ้ำหรือขัดแย้ง',read-bad-accepted]];
+ return {provider,read,accepted,rejected:read-accepted,rows,summary};
 }
-const api={headers,build};
+const api={headers,build,convert};
 if(node)module.exports=api;
 else root.ResearchImportUniversal=api;
 })(globalThis);

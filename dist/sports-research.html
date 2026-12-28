@@ -42,6 +42,7 @@
   <strong>◉ Rallybook</strong>
   <nav aria-label="เมนูหลัก Sport Research">
     <a id="together-link" href="sports-home.html?sport=football">หน้าแรกกีฬา</a>
+    <a id="research-hub-nav" href="research-hub.html?sport=football">ศูนย์วิจัย 19 กีฬา · เทียบ A/B</a>
     <a id="research-deep-link" href="research-deep.html?sport=football">วิเคราะห์เชิงลึกและราคา →</a>
     <a id="db-supplement" data-research-sources href="research-source-center.html?sport=football">ศูนย์ข้อมูลวิจัย</a>
   </nav>
@@ -1398,7 +1399,7 @@
 <script src="/api/data/research-markets.js?v=1"></script>
 <script src="/api/data/research-deep-core.js?v=1"></script>
 <script src="/api/data/research-scopes.js?v=2"></script>
-<script src="/api/data/research-workspace.js?v=8"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
+<script src="/api/data/research-workspace.js?v=9"></script><script src="/api/data/hub-core.js"></script><script src="/api/data/career-high-resolver.js"></script><script src="/api/data/excel-export.js"></script><script>
 (function(){'use strict';
 const $=id=>document.getElementById(id), today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()), day=x=>new Date(x).toISOString().slice(0,10), norm=x=>String(x??'').trim(), bad=/retir|walk.?over|withdraw|abandon|cancel|forfeit|penalt|awarded|default/i;
 let rows=[],scopeRows=[],visible=[],page=0,loaded='',ticket=0,chosenScope='',loadedRange='',refreshInfo='';
@@ -7398,6 +7399,13 @@ if(!q.has('match')||matchLink)load('initial').then(()=>{
    matchNotice('selected',['การแข่งขันจากลิงก์',r.date,r.league,r.a+' – '+r.b,r.score,r.provider].filter(Boolean).join(' · '));
   }
   if(!location.hash)location.replace(matchLink.row&&$('status').dataset.archiveState==='READY'?'#research-module-3':'#research-module-1');
+  return;
+ }
+ if(q.get('preparePeriod')==='1'&&q.get('sport')===$('sport').value&&location.hash==='#research-module-26'){
+  $('periodRange').value='7';
+  $('periodDate').value=$('periodDate').max;
+  $('periodFootballSource').value='history';
+  loadPeriodResearch();
   return;
  }
  if($('sport').value==='football'&&location.hash==='#research-module-26'&&['bl1','bl2','bl3','ffb1','pl','ucl'].includes(q.get('league'))&&$('periodFootballSource').value==='history'){

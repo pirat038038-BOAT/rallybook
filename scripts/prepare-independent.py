@@ -9,6 +9,10 @@ REQUIRED.update({'research-player.html','research-player.css','research-player-c
 REQUIRED.update({'research-situations.js','research-situations-field.js','research-situations-racket.js','research-situations-duel.js'})
 REQUIRED.update({'research-coverage.html','research-coverage.js','research-archive-index.js','research-archive.js','research-import-universal.js'})
 REQUIRED.update({'research-import-csv.js','research-import-mma.js','research-import-football.js','research-import-panel.js','research-import-stats.js','research-data/player-football.json.gz'})
+REQUIRED.update({'research-hub.html','research-hub.js','research-hub.css','research-study-core.js','research-study.js','research-study.css','research-watch.js','research-quality-evidence.json.gz',
+                 'research-events.html','research-events-core.js','research-events.js','research-events.css',
+                 'research-ledger.html','research-ledger-core.js','research-ledger.js','research-ledger.css'})
+REQUIRED.update('research-data/events-'+s+'.json.gz' for s in 'americanfootball baseball basketball chess cricket football hockey mma tennis'.split())
 def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
@@ -293,6 +297,7 @@ def main():
    status['sportFreshness']['tennis']['lastFailureKinds']=recovery_tennis.get('failureKinds',[])
  from research_sources import primary
  status['recentResearch']=primary.stage(public,today,public/primary.TARGET)
+ subprocess.run(['node','--max-old-space-size=3000',str(ROOT/'scripts/build-research-archives.cjs'),'--stage',str(public)],cwd=ROOT,check=True,timeout=150)
  status['sportFreshnessDate']=today
  status['archiveFormRecovery']=stage_prior_forms(public,(today,tomorrow))
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')

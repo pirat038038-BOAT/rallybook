@@ -133,7 +133,7 @@ function bind({sport,archive,table,init={},activate,remove,onToggle,signal}){
    const module=soccer?root.ResearchImportFootball:root.ResearchImportMma;
    const result=generic?root.ResearchImportUniversal.build(sport,batch):module.build(archive.rows,batch);
    const explain=document.createElement('b');
-   explain.textContent='ใช้ได้ '+fmt(result.rows.length)+' จาก '+fmt(result.read)+' แถว · ข้าม '+fmt(result.rejected)+' แถว';
+   explain.textContent='ใช้ได้ '+fmt(result.accepted??result.rows.length)+' จาก '+fmt(result.read)+' แถว · ข้าม '+fmt(result.rejected)+' แถว';
    summary.replaceChildren(explain);
    const grid=document.createElement('div');grid.className='arcTiles';
    for(const [label,k] of result.summary)tile(grid,label,fmt(k));

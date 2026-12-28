@@ -3,12 +3,12 @@
 <title>ตรวจข้อมูล 19 กีฬา · Rallybook Sport Research</title>
 <script src="/runtime-data.js?v=github-20261127"></script>
 <link rel="stylesheet" href="research-player.css?v=4">
-<script defer src="/api/data/research-archive-index.js?v=1"></script>
-<script defer src="/api/data/research-coverage.js?v=1"></script>
+<script defer src="/api/data/research-archive-index.js?v=2"></script>
+<script defer src="/api/data/research-coverage.js?v=2"></script>
 </head><body>
 <header><div class="shell row">
 <a class="brand" href="sports-research.html"><svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#9de4bc"/><path d="M8 24V15M15 24V10M22 24V6" stroke="#143a39" stroke-width="4"/></svg>Sport Research</a>
-<nav><a href="sports-research.html">ศูนย์วิเคราะห์</a><a href="research-player.html">นักกีฬาและทีม</a><a href="#apis">แหล่งฟรีและ API</a></nav></div></header>
+<nav><a id="hub" href="research-hub.html">ศูนย์วิเคราะห์</a><a id="profiles" href="research-player.html">นักกีฬาและทีม</a><a href="#apis">แหล่งฟรีและ API</a></nav></div></header>
 <main class="shell">
 <div class="row mast"><h1>ตรวจข้อมูล 19 กีฬา</h1><button id="download">ส่งออกตาราง CSV</button></div>
 <p>กดชื่อแหล่งข้อมูลเพื่อเปิดโปรไฟล์ตัวอย่างและปรับตัวกรอง สถิติแต่ละแหล่งอาจมีการแข่งขันซ้ำกัน จึงแยกนับเป็นรายแหล่ง</p>
@@ -19,9 +19,27 @@
 <label>ข้อมูลที่ต้องการ<select id="need"><option value="">ทุกแหล่ง</option><option value="periods">มีสกอร์รายช่วง</option><option value="priced">มีราคา</option><option value="paired">มีเปิดและปิดเทียบกันได้</option><option value="ml">Moneyline</option><option value="1x2">1X2</option><option value="ah">A/H</option><option value="ou">O/U</option><option value="dc">ราคา Double Chance</option></select></label>
 </div>
 <p id="totals" role="status"></p>
-<p class="hint">จำนวนเป็นนัดหรือไฟต์ และเปอร์เซ็นต์คิดจากผลจบของแถวนั้น ข้อมูล ณ วันที่สร้างดัชนี <span id="asOf"></span> ฐานหลักอาจอัปเดตภายหลัง</p>
-<div class="scroll" tabindex="0"><table id="sourceGrid"><thead><tr><th>กีฬา</th><th>แหล่ง · เปิดดู</th><th>วันที่ผลจบ</th><th>ผลจบ</th><th>มีรายช่วง</th><th>มีราคา</th><th>เปิด–ปิด</th><th>ตลาด</th></tr></thead><tbody></tbody></table></div>
+<p class="hint">จำนวนเป็นนัดหรือไฟต์ และเปอร์เซ็นต์คิดจากผลจบของแถวนั้น ข้อมูล ณ วันที่สร้างดัชนี <span id="asOf"></span> อายุผลล่าสุดนับเป็นวันตามเวลาไทย ช่วงว่างหมายถึงวันระหว่างผลแรกกับผลล่าสุดที่ไม่พบผล อาจเป็นวันพักหรือปิดฤดูกาล</p>
+<div class="scroll" tabindex="0"><table id="sourceGrid"><thead><tr><th>กีฬา</th><th>แหล่ง · เปิดดู</th><th>วันที่ผลจบ</th><th>ผลจบ</th><th>มีรายช่วง</th><th>มีราคา</th><th>เปิด–ปิด</th><th>ตลาด</th><th>อายุผล (วัน)</th><th>วันที่มีผล</th><th>วันที่ไม่มีผล</th><th>ช่วงว่างยาวสุด (วัน)</th><th>ระหว่างวันที่มีผล</th></tr></thead><tbody></tbody></table></div>
 <p class="hint">เปิด–ปิดนับเฉพาะนัดที่มีคู่ราคาในตลาด หน่วย ผู้ให้ราคา และเส้นตรงกันอย่างน้อยหนึ่งคู่ ราคาไม่ระบุช่วงแยกจากราคาปิด ข้อมูลจากไฟล์ส่วนตัวและตารางรวม 12 ลีกกับ UFC อยู่นอกดัชนีนี้</p>
+</section>
+<section class="card" aria-labelledby="qualityHeading">
+<div class="row"><h2 id="qualityHeading">ตรวจผลซ้ำข้ามแหล่ง</h2><span class="hint">รุ่นข้อมูล <b id="release"></b></span></div>
+<p class="hint" id="scopeInfo"></p>
+<div class="arcTiles" id="identityTotals"></div>
+<p class="hint">ตรวจเมื่อเวลาเริ่ม วันที่ ชื่อสองฝ่าย ลีก และประเภทตรงกันเท่านั้น เทียบสกอร์ตามฝ่ายจริง แยกรายการที่แหล่งเดียวกันให้หลายผลหรือมีข้อมูลขัดแย้งไว้ตรวจเพิ่มเติม ยอดหลังรวมยังอาจมีรายการซ้ำที่เทียบไม่ได้</p>
+<details><summary>ตรวจหลักฐานและปรับการนับในหน้านี้</summary>
+<p class="hint">ยกเลิกการรวมคู่ที่ไม่แน่ใจได้เฉพาะในหน้านี้ ค่าเริ่มต้นจะกลับมาเมื่อโหลดหน้าใหม่ ไม่มีการเปลี่ยนข้อมูลในคลังหรือหน้าวิเคราะห์อื่น</p>
+<div class="actions"><button id="loadProof">เรียกหลักฐานข้ามแหล่ง</button><button class="ghost" id="proofCsv" disabled>ส่งออกหลักฐาน CSV</button><button class="ghost" id="resetProof" disabled>คืนค่าการรวมทั้งหมด</button></div>
+<div id="proofFilters" class="scopeGrid" hidden><label>ชื่อคู่แข่ง รายการ หรือรหัส<input type="search" id="proofSearch" maxlength="160"></label><label>สถานะ<select id="proofState"><option value="">ทุกสถานะ</option><option value="linked">รวมแล้ว</option><option value="review">รอตรวจ</option><option value="excluded">ยกเลิกการรวม</option></select></label></div>
+<p id="proofNote" role="status"></p>
+<div id="proofGrid" class="scroll" tabindex="0"></div>
+<div class="pager" id="proofPager" hidden><button id="prevPage">ก่อนหน้า</button><span id="pageInfo"></span><button id="nextPage">ถัดไป</button></div>
+</details>
+<details><summary>ผลการตรวจไฟล์ก่อนเข้าคลัง</summary>
+<p class="hint">รายงานแยกตามชุดกีฬาโดยรวมทุกแหล่งในชุด คะแนนรายช่วงและราคาที่ตรวจไม่ผ่านถูกตัดออกจากตัวชี้วัดส่วนนั้น บางแหล่งคัดกรองก่อนส่งเข้าระบบ จึงนับได้เฉพาะที่ตัวแปลงรายงาน</p>
+<div id="packChecks" class="scroll" tabindex="0"></div>
+</details>
 </section>
 <section id="apis" class="card"><h2>แหล่งข้อมูลและ API ฟรี</h2>
 <p class="hint">ลิงก์เอกสารสำหรับตรวจเงื่อนไขและโควตาปัจจุบัน ข้อมูลในคลังมีที่มาและขอบเขตที่ท้ายหน้าโปรไฟล์</p>
