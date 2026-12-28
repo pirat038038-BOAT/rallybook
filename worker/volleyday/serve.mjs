@@ -549,7 +549,9 @@ function team(m, side) {
   return [m.gender, m.source, id2 || [m.country, norm(m[side])].join("/")].join("|");
 }
 var rankKey = (m, side) => [m.gender, m.league, norm(m[side]), m.raw?.competitionId || ""].join("|");
-var finished = (m) => m.status === "finished" && ["M", "F"].includes(m.gender) && [m.home_score, m.away_score].every((x) => Number.isInteger(x) && x >= 0 && x <= 3) && m.home_score !== m.away_score && Math.max(m.home_score, m.away_score) >= 2 && ![m.home, m.away].some((t) => !norm(t) || /^(?:TBD|TBA|Winner|Loser)\b/i.test(norm(t))) && team(m, "home") !== team(m, "away");
+var finalScore = (m) => m.status === "finished" && [m.home_score, m.away_score].every((x) => Number.isInteger(x) && x >= 0 && x <= 3) && m.home_score !== m.away_score && Math.max(m.home_score, m.away_score) >= 2 && ![m.home, m.away].some((t) => !norm(t) || /^(?:TBD|TBA|Winner|Loser)\b/i.test(norm(t))) && team(m, "home") !== team(m, "away");
+var finished = (m) => ["M", "F"].includes(m.gender) && finalScore(m);
+var archived = (m) => finished(m) || m.source === "world" && !m.gender && finalScore(m);
 var sides2 = ["home", "away"];
 function compact(m) {
   const r = {};
@@ -3890,6 +3892,29 @@ function withDetailGender(m, patch) {
   if (!code || e?.basis !== "game_detail" || e.source !== "365Scores" || e.genderCode !== code || e.homeGame !== String(m.id) || e.awayGame !== String(m.id) || raw?.sportId !== 8 || ![e.competitionId, e.seasonNum, e.homeId, e.awayId].every((n) => Number.isSafeInteger(n) && n > 0) || e.competitionId !== raw.competitionId || e.seasonNum !== raw.seasonNum || e.homeId === e.awayId || e.homeId !== raw["homeCompetitor.id"] || e.awayId !== raw["awayCompetitor.id"] || genderKeys.some((k) => raw[k] != null && raw[k] !== 0 && raw[k] !== code)) return m;
   return { ...m, gender, raw: { ...raw, gender_evidence: e } };
 }
+async function classifyFinals(rows, older, read) {
+  const old = new Map(older.filter((m) => m.source === "world" && !m.stale && m.raw?.gender_evidence?.basis === "game_detail").map((m) => [m.key, m]));
+  const needs = (m) => m.source === "world" && !m.gender && !m.stale && m.status === "finished";
+  const result = rows.map((m) => {
+    if (!needs(m)) return m;
+    const prior = old.get(m.key);
+    if (!prior || identity(prior) !== identity(m) || prior.home !== m.home || prior.away !== m.away) return m;
+    return withDetailGender(m, { fields: { gender: prior.gender }, raw: prior.raw });
+  });
+  const pending = result.map((m, i) => needs(m) ? i : -1).filter((i) => i >= 0);
+  for (let i = 0; i < Math.min(96, pending.length); i += batchSize) {
+    const idx = pending.slice(i, i + batchSize);
+    const pack = await read(idx.map((n) => task(result[n])), i / batchSize).catch(() => null);
+    if (!Array.isArray(pack?.result)) break;
+    for (const n of idx) {
+      const row = result[n];
+      const hit = pack.result.find((v) => v.key === row.key && v.outcome === "checked");
+      if (hit?.detail) result[n] = withDetailGender(row, hit.detail);
+    }
+    if (pack.throttle) break;
+  }
+  return result;
+}
 function priority(m, today) {
   const distance = (Date.parse(m.date) - Date.parse(today)) / dayMs3;
   return -1e4 + 2 * Math.abs(distance) + (distance > 0 ? 1 : 0) - (m.raw?.thai_national ? 500 : 0);
@@ -6246,7 +6271,15 @@ var ScheduleStore = class {
     const previous = await this.readJson(name2) || { matches: [], columns: [], sources: [] };
     const data = await this.base(previous, first, 29);
     if (period < 0) {
-      data.matches = data.matches.filter(finished);
+      data.matches = data.matches.filter(archived);
+      if (data.matches.some((m) => m.source === "world" && !m.gender)) {
+        const prior = this.details.genderView(data, this.details.window(first, data.end));
+        data.matches = await classifyFinals(
+          prior.matches,
+          previous.matches,
+          (items, i) => this.upstream("history-teams-" + i, "details", { items })
+        );
+      }
       const pending = data.matches.filter((m) => m.source === "it_w" && !m.stale && m.home_set1 == null && !m.raw.detail_checked_at && m.raw.results_url);
       for (let i = 0; i < Math.min(pending.length, 96); i += 24) {
         const items = pending.slice(i, i + 24);
@@ -6283,7 +6316,7 @@ var ScheduleStore = class {
       }
       if (untimed.length) data.matches.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"));
       for (const s of data.sources) s.count = data.matches.filter((m) => m.source === s.key).length;
-      await this.writeJson("results/" + period, data.matches.map(compact));
+      await this.writeJson("results/" + period, data.matches.filter(finished).map(compact));
     }
     await this.writeJson(name2, data);
     this.register(data, period, meta);
@@ -6412,8 +6445,8 @@ var ScheduleStore = class {
           meta.tables.status = "partial";
           meta.tablesAt = null;
         }
-        const catchUp = meta.collectionRevision !== 3 && Object.values(meta.windows).some((w) => w?.start);
-        meta.collectionRevision = 3;
+        const catchUp = meta.collectionRevision !== 4 && Object.values(meta.windows).some((w) => w?.start);
+        meta.collectionRevision = 4;
         const todo = new Set(meta.queue || []);
         if (catchUp) {
           todo.delete("tables");
@@ -6520,7 +6553,7 @@ var ScheduleStore = class {
       return send({ start, end, ...await this.autoStatus(meta, start, end, true), busy });
     }
     const last = this.sql.exec("SELECT MAX(rowid) AS n FROM verified_sets").one().n || 0;
-    const revision = "calendar-v4_coverage3_" + base3.updated + "_" + (meta?.version || 0) + "_" + period + "_" + last + "_" + (meta?.lastBatch?.at || 0);
+    const revision = "calendar-v4_coverage4_" + base3.updated + "_" + (meta?.version || 0) + "_" + period + "_" + last + "_" + (meta?.lastBatch?.at || 0);
     const windows2 = meta?.windows || {};
     if (path === "/api/schedule" && q.get("since") === revision)
       return send({ unchanged: true, busy, server_date: now(), windows: windows2 });

@@ -31,7 +31,7 @@ export function freshnessStatus(release, now=Date.now()){
 export default {
  async scheduled(event,env,ctx){
   // ScheduleStore checks league and club schedules across six windows,
-  // recovers partial calendars by day or league. Standings have their own retry clock.
+  // recovers partial calendars and verifies team categories on archived results.
   // Keep the ten-minute cron as its heartbeat even when the site has no visitors.
   const publicCenter=event.cron==='*/2 * * * *'||event.cron==='42 * * * *'
   if(!publicCenter)ctx.waitUntil(refreshPublicThai(env))
