@@ -1907,3 +1907,33 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert.deepStrictEqual(calls,Array(5).fill('daily/index.json'));
  console.log('PASS open Daily tab reverts to Rallybook after profile-only publication and retains it during a partial refresh');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function checkSlowDailySources(){
+ const raw=fs.readFileSync(require('path').join(__dirname,'../dist/daily.js'),'utf8')
+  .replace("window.addEventListener('rallybook:view'", "window.bounded=boundedSupplementRows;window.addEventListener('rallybook:view'");
+ const ctx={...context,document:{getElementById:()=>null},window:{addEventListener(){}},setTimeout,clearTimeout};
+ vm.runInNewContext(raw,ctx);
+ const date='2026-12-28';
+ const association=JSON.parse(fs.readFileSync('dist/daily/tennis-free.json','utf8')).events.find(e=>e.id==='mslta:757');
+ const fixture=api.supplementalTennisRow({id:'lta-tennis-99',time:'11:00',start:date+'T04:00:00Z',
+  a:'Alpha Example',b:'Beta Example',gender:'women',competition:'W35 Pune (India)',isQualifying:true},date,'LiveTennisAPI');
+ const waiting=new Promise(()=>{});
+ const entries={schema:1,lists:{women:{source:'https://entries.ticktocktennis.com/wta',
+  publishedAt:'2026-12-21T12:00:00Z',checkedAt:'2026-12-22T12:00:00Z',events:[
+   {date,title:'W35 Pune',surface:'HARD',players:[['Alpha Example',12],['Beta Example',null]]}]}}};
+ const [row]=await ctx.window.bounded([fixture],date,[association],{
+  ranks:waiting,calendar:waiting,archive:Promise.reject(new Error('offline')),entries:Promise.resolve(entries)},5);
+ assert.equal(row.event.prize,35000);
+ assert.equal(row.event.surface,'HARD');
+ assert.equal(row.a.entryRank.rank,12);
+ assert(!row.a.weeklyRank&&!row.b.entryRank);
+ const [calendarOnly]=await ctx.window.bounded([fixture],date,[],{
+  calendar:Promise.resolve({events:[association]}),entries:waiting},5);
+ assert.equal(calendarOnly.event.prize,35000);
+ const [partial]=await ctx.window.bounded([fixture],date,[association],{ranks:waiting,calendar:waiting,entries:waiting},5);
+ assert.equal(partial.event.prize,35000);
+ assert(!partial.a.entryRank&&!fixture.event.prize);
+ console.log('PASS independent calendar, slow rank, failed archive and stalled entry list preserve verified fields');
+}
+checkSlowDailySources().catch(error=>{console.error(error);process.exitCode=1});

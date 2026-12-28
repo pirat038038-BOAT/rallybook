@@ -198,8 +198,18 @@ function enrichEntryRanks(rows,doc,date){
   return {...r,event:enriched,a:attach(r.a,0),b:attach(r.b,1)};
  });
 }
+function dailyTournamentList(){
+ return supplementRead('daily/tournaments.json',async()=>{
+  const data=await get('daily/tournaments.json');
+  if(!Array.isArray(data?.events))throw Error('Invalid calendar data');
+  return data;
+ });
+}
+function dailyEntryLists(){
+ return supplementRead('daily/entry-ranks.json.gz',()=>get('daily/entry-ranks.json.gz'));
+}
 function ensureCalendar(){
- if(!calendarReady)calendarReady=Promise.all([get('daily/tournaments.json'),get('daily/entry-ranks.json.gz').catch(()=>null)]).then(([data,entryLists])=>{if(!Array.isArray(data?.events))throw Error('Invalid calendar data');calendar={...data,entryLists,events:entryCalendar(data.events,entryLists)};return calendar}).catch(e=>{calendarReady=null;throw e});
+ if(!calendarReady)calendarReady=Promise.all([dailyTournamentList(),dailyEntryLists()]).then(([data,entryLists])=>{if(!Array.isArray(data?.events))throw Error('Invalid calendar data');calendar={...data,entryLists,events:entryCalendar(data.events,entryLists)};return calendar}).catch(e=>{calendarReady=null;throw e});
  return calendarReady;
 }
 // A week of entries is useful before the draw. Never create matches or
@@ -1134,21 +1144,31 @@ async function supplementRankReads(week,date,catalog=index?.tennisProfiles?.rank
   d<week&&Date.parse(week)-Date.parse(d)<=56*86400000&&types.every(t=>idx.publications[t]?.includes(d))).sort().at(-1);
  return {publications,older:latest?{week:latest,publications:await read(latest)}:null};
 }
+// Keep the verified calendar in the index even when an optional archive
+// stalls. Each group is atomic: never build identities from half a roster.
+async function boundedSupplementRows(rows,date,events,reads,limit=6500){
+ const ready={};
+ const all=Promise.all(Object.entries(reads).map(async ([key,read])=>{
+  try{ready[key]=await read}catch{ /* retain other independent evidence */ }
+ }));
+ let timer;
+ try{
+  await Promise.race([all,new Promise(resolve=>{timer=setTimeout(resolve,limit)})]);
+ }finally{clearTimeout(timer)}
+ const calendar=[...(ready.calendar?.events||[]),...events];
+ const enriched=enrichSupplementRows(rows,ready.archive||[],calendar,ready.ranks?.publications||{},date,ready.ranks?.older);
+ return enrichEntryRanks(enriched,ready.entries,date);
+}
 async function loadSupplementEnrichment(rows,date){
  if(!rows.some(r=>supplementGender.includes(r.event.gender)))return rows;
  const week=supplementWeek(date);
  const days=Object.keys(index?.dates||{}).filter(d=>d<=date&&d>=week).slice(-7);
- const reads=Promise.all([Promise.all(days.map(day=>supplementRead(day,()=>dailyPrimaryRequest(day)))),
-  supplementRead('calendar',()=>ensureCalendar()),
-  supplementRankReads(week,date)]);
- // Give the saved archive a bounded window: no external provider calls and
- // no fixture board failure if a profile, rank or calendar file is unavailable.
- let timer;
- const result=await Promise.race([reads,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),6500)})]);
- clearTimeout(timer);
- if(!result)return rows;
- const enriched=enrichSupplementRows(rows,result[0],[...(result[1]?.events||[]),...(index?.tennisProfiles?.events||[])],result[2].publications,date,result[2].older);
- return enrichEntryRanks(enriched,result[1]?.entryLists,date);
+ return boundedSupplementRows(rows,date,index?.tennisProfiles?.events||[],{
+  archive:Promise.all(days.map(day=>supplementRead(day,()=>dailyPrimaryRequest(day)))),
+  calendar:dailyTournamentList(),
+  entries:dailyEntryLists(),
+  ranks:supplementRankReads(week,date)
+ });
 }
 // Resolve all positions together before rendering, including partial pairs.
 // Keep profile decisions independent of winner, prices and provider ordering.
