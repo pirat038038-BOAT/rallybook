@@ -1,5 +1,6 @@
 """Extend only basketball and count fixtures by their Bangkok tip-off date."""
 import datetime as dt
+import re
 import time
 from http.client import HTTPException
 from concurrent.futures import ThreadPoolExecutor
@@ -37,9 +38,105 @@ def observations(rows, report):
     report['observations'] = {r['id']: [r['date'], *binding(r)] for r in rows}
 
 
+BETA = 'https://stats.betapilive.com/basketball/'
+
+
+def beta_identity(row):
+    return [row.get(k) for k in ('date', 'start', 'aId', 'bId', 'checkedAt', 'source',
+                                 'status', 'statusDetail', 'score', 'winner')]
+
+
+def beta_capture(rows, report, stamp):
+    """Bind native rows to the actual page clock before mixing in retained fixtures."""
+    report.update(calendarAt=stamp, betaEvents={})
+    if report.get('status') not in ('ok', 'partial'):
+        return
+    pages = report.get('pageProofs', [])
+    clocks = [p['checkedAt'] for p in pages if p.get('retainedObservation') is False]
+    if (report.get('source') != BETA + report['date'] or report.get('matches') != len(rows)
+            or len({r['id'] for r in rows}) != len(rows)
+            or report.get('periodEvidence', {}).get('completedRows') != sum(r['status'] == 'completed' for r in rows)):
+        report['status'] = 'invalid_count'
+        return
+    for row in rows:
+        if clocks.count(row.get('checkedAt')) == 1:
+            report['betaEvents'][row['id']] = beta_identity(row)
+
+
+def beta_days(boards, days):
+    # Native counts and pagination still drive the next run. Only accepted
+    # counts and event proofs describe the local day.
+    indexed, conflicts, seen = {}, set(), set()
+    for board in boards:
+        indexed.setdefault(board['date'], []).append(board)
+        for mid in board.get('betaEvents', {}):
+            if mid in seen:
+                conflicts.add(mid)
+            seen.add(mid)
+        conflicts.update('betapilive-basketball-' + str(r.get('id')) for r in board.get('rejected', []))
+    for day in days:
+        key = str(day)
+        if len(indexed.get(key, [])) != 1:
+            continue
+        base = indexed[key][0]
+        local, proofs = {}, {}
+        for date in (str(day - dt.timedelta(days=1)), key):
+            if len(indexed.get(date, [])) != 1:
+                continue
+            native = indexed[date][0]
+            if (native.get('status') not in ('ok', 'partial') or not native.get('calendarAt')
+                    or native.get('calendarAt') != base.get('calendarAt')):
+                continue
+            for mid, entry in native.get('betaEvents', {}).items():
+                if mid not in conflicts and entry[0] == key:
+                    local[mid] = [date, *entry]
+                    if date not in proofs:
+                        proofs[date] = {k: v for k, v in native.items() if k in (
+                            'source', 'date', 'provider', 'checkedAt', 'status', 'pageProofs', 'matches',
+                            'retainedPages', 'retainedObservation', 'periodEvidence', 'calendarAt')}
+        record = dict(base, accepted=len(local), scope='bangkok_day', boardStatus=base['status'],
+                      betaEvents=local, betaBoards=proofs)
+        if local and base['status'] not in ('ok', 'partial'):
+            record.update(status='partial', source=next(iter(proofs.values()))['source'])
+        yield record
+
+
+def beta_board(row, report, stamp):
+    """Return only the exact source board for an observed local fixture."""
+    events = report.get('betaEvents', {})
+    if (not stamp or report.get('calendarAt') != stamp or report.get('date') != row['date']
+            or report.get('accepted') != len(events) or report.get('scope') != 'bangkok_day'):
+        return None
+    start = dt.datetime.fromisoformat(row['start'])
+    utc = str(start.astimezone(dt.timezone.utc).date())
+    board = report.get('betaBoards', {}).get(utc, {})
+    mid = row['id']
+    native = mid.removeprefix('betapilive-basketball-')
+    if (not start.tzinfo or str(start.astimezone(TZ).date()) != row['date']
+            or events.get(mid) != [utc, *beta_identity(row)] or not re.fullmatch('[0-9a-f]{24}', native)
+            or not re.fullmatch(re.escape(BETA) + 'match/[a-z0-9-]+-' + native, row['source'])
+            or board.get('date') != utc or board.get('provider') != 'Betapilive'
+            or board.get('source') != BETA + utc or board.get('calendarAt') != stamp
+            or board.get('status') not in ('ok', 'partial')):
+        return None
+    pages = [p for p in board.get('pageProofs', []) if p.get('checkedAt') == row['checkedAt']]
+    if (len(pages) != 1 or pages[0].get('retainedObservation') is not False
+            or pages[0].get('page') in board.get('retainedPages', [])):
+        return None
+    return board
+
+
+def public_reports(reports):
+    # The validated index carries board counts and clocks, not a second fixture archive.
+    return [{k: v for k, v in r.items() if k not in ('betaEvents', 'betaBoards')} for r in reports]
+
+
 def local_reports(reports, days):
     """Keep both original ESPN request dates and count only games on each Thai day."""
     result = [r for r in reports if r['provider'] != 'ESPN']
+    beta = [r for r in result if r['provider'] == 'Betapilive']
+    if any('betaEvents' in r for r in beta):
+        result = [r for r in result if r['provider'] != 'Betapilive'] + list(beta_days(beta, days))
     by_feed = {}
     for r in reports:
         if r['provider'] == 'ESPN':
@@ -75,7 +172,11 @@ def local_reports(reports, days):
     return result
 
 
-def proven(row, reports):
+def proven(row, reports, stamp=None):
+    if row.get('provider') == 'Betapilive':
+        scoped = [r for r in reports if r.get('provider') == 'Betapilive' and r.get('scope') == 'bangkok_day']
+        if scoped:
+            return len(scoped) == 1 and beta_board(row, scoped[0], stamp) is not None
     if row.get('provider') == 'AiScore':
         return rolling_proven(row, reports)
     if row.get('provider') != 'ESPN':
