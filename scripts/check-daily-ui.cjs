@@ -1369,6 +1369,10 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  const archive={...proof,quotedAt:at,downloadedAt:at,sides:[{price:1.7,bookmaker:'bet365'},{price:2.4,bookmaker:'bet365'}]};
  const history=priorWinner=>bind(stored,{...late,priorWinner});
  assert.equal(history().length,2);
+ const nextPoll={...slip,checkedAt:'2026-12-19T05:02:00Z',priorWinner:archive,
+  priceInfo:{...proof,checkedAt:'2026-12-19T05:02:00Z'}};
+ assert.deepEqual(Array.from(bind(stored,nextPoll)[0].prices),[2.4,1.7]);
+ assert.deepEqual(Array.from(bind(draw,nextPoll)[0].prices),[1.8,2.2]);
  const historic=history(archive);
  assert.equal(historic.length,1);
  assert.deepEqual(Array.from(historic[0].prices),[2.4,1.7]);

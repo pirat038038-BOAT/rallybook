@@ -1043,17 +1043,25 @@ def test_prior_winners():
     b = dict(a,selection='B',sourceSelectionId='92',price=2.25)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        def project(rows,listing=m):
+        def project(rows,listing=m,fixtures=()):
             board = dict(sport='tennis',date=day,matches=[listing])
             put('moviodds-daily/tennis/'+day,board,root)
             put('odds-history/tennis/'+day,dict(sport='tennis',date=day,records=rows),root)
-            profiles['stage_prior_winners'](root,day,board)
+            profiles['stage_prior_winners'](root,day,board,fixtures)
             assert 'priorWinner' not in listing
             return profiles['read'](root/'moviodds-daily/tennis'/(day+'.json.gz'))['matches'][0].get('priorWinner')
         result = project([b,a])
         assert [v['price'] for v in result['sides']]==[1.75,2.25] and result['checkedAt']==a['checkedAt']
         assert project([a,b],dict(m,priceInfo=None))==result
         assert not project([a,b],dict(m,priceInfo=dict(checkedAt=a['checkedAt'])))
+        draw = dict(m,provider='LiveTennisAPI',isQualifying=True,retained=True,
+                    checkedAt=day+'T02:52:00Z',a=m['b'],b=m['a'])
+        update = day+'T02:55:00Z'
+        newer = [dict(r,checkedAt=update,downloadedAt=update) for r in [a,b]]
+        price = dict(m,priceInfo=dict(checkedAt=update))
+        assert project([a,b]+newer,price,[draw]) == result
+        assert not project([a,b]+newer,price,[dict(draw,a='Different Player')])
+        assert not project(newer,price,[draw])
         assert not project([a,b],dict(m,sourceSignature=dict(sig,league='Other')))
         assert not project([a,b,dict(b,price=3.5)])
         for patch in [dict(period='match-inplay'), dict(sourceSelectionId='91'),dict(price=0),

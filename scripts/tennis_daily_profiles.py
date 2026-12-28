@@ -1039,11 +1039,28 @@ def listing_identity(m, day, gender='men'):
         return False
 
 
-def stage_prior_winners(public, day, board):
+def stage_prior_winners(public, day, board, fixtures=()):
     """Replay a complete pre-start observation only into the deployment copy."""
     if board.get('sport') != 'tennis' or board.get('date') != day:
         return
     matches = board.get('matches', [])
+    # An odds poll may advance while the last fixture receipt stays put.
+    # This index only narrows the cutoff. The browser still has to verify
+    # draw, edition, source signature, orientation and uniqueness.
+    def scope(row):
+        return row['start'], tuple(sorted(name_key(row[k]) for k in 'ab'))
+    cutoffs = {}
+    for row in fixtures:
+        if (row.get('provider') != 'LiveTennisAPI' or row.get('date') != day
+                or not row.get('retained') or not row.get('isQualifying')):
+            continue
+        try:
+            stamp = dt.datetime.fromisoformat(row['checkedAt'])
+            if stamp.tzinfo:
+                key = scope(row)
+                cutoffs[key] = min(cutoffs.get(key, stamp), stamp)
+        except (TypeError, KeyError, ValueError):
+            continue
     counts = Counter(str(m.get('sourceMatchId')) for m in matches)
     candidates = {}
     for m in matches:
@@ -1057,14 +1074,16 @@ def stage_prior_winners(public, day, board):
         if m['id'] != f'mo-tennis-{sid}-{digest}':
             continue
         start = dt.datetime.fromisoformat(m['start'])
+        cutoff = cutoffs.get(scope(m), start)
         current = m.get('priceInfo')
         if current:
             try:
-                if dt.datetime.fromisoformat(current['checkedAt']) < start:
+                polled = dt.datetime.fromisoformat(current['checkedAt'])
+                if polled < start and polled <= cutoff:
                     continue
             except (KeyError, TypeError, ValueError):
                 continue
-        candidates[m['id']] = m, start
+        candidates[m['id']] = m, start, cutoff
     if not candidates:
         return
     data = optional(public / 'odds-history/tennis' / (day+'.json.gz'))
@@ -1080,14 +1099,14 @@ def stage_prior_winners(public, day, board):
                 or r.get('timezone') != 'UTC' or r.get('observationBasis') != 'market_polled_at'):
             continue
         mid = r['matchId']
-        m, start = candidates[mid]
+        m, start, cutoff = candidates[mid]
         if any(m[k] != r.get(k) for k in ('a', 'b', 'sourceMatchId', 'provider', 'source')):
             continue
         try:
             times = [dt.datetime.fromisoformat(r[k]) for k in ('quotedAt', 'checkedAt', 'downloadedAt')]
             quoted, checked, downloaded = times
             if (all(t.utcoffset() == dt.timedelta(0) for t in times) and quoted <= checked <= downloaded < start
-                    and downloaded <= dt.datetime.fromisoformat(m['checkedAt'])):
+                    and checked <= cutoff and downloaded <= dt.datetime.fromisoformat(m['checkedAt'])):
                 polls[mid][checked].append(r)
         except (KeyError, TypeError, ValueError):
             continue
@@ -2032,7 +2051,8 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
             path.write_bytes(gzip.compress(json.dumps(board,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
         # Recheck the rolling week without loading the entire odds archive on every deployment.
         if stage and (current-dt.timedelta(days=7)).isoformat() <= day <= today:
-            stage_prior_winners(public, day, docs.get('moviodds-daily', {}))
+            stage_prior_winners(public, day, docs.get('moviodds-daily', {}),
+                                docs.get('live-tennis-daily', {}).get('matches', []))
         odds = docs.get('moviodds-daily', {}).get('matches', [])
         if day<today:
             unique_rows = Counter(r['id'] for r in rows)

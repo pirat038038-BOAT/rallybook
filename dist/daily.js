@@ -874,7 +874,8 @@ function bindTennisWinnerPrices(rows,now=Date.now(),dir=index?.tennisProfiles){
   if(r.verification?.timeChange&&(Date.parse(o.start)!==Date.parse(r.start)||
      !(Date.parse(o.priceInfo?.checkedAt)>=Date.parse(r.verification.checkedAt))))continue;
   const archive=sh.qualifyingDraw&&os.unmarked&&o.priorWinner&&
-    (!o.priceInfo||Date.parse(o.priceInfo.checkedAt)>=Date.parse(o.start));
+    (!o.priceInfo||Date.parse(o.priceInfo.checkedAt)>=Date.parse(o.start)||
+     replay&&Date.parse(o.priceInfo.checkedAt)>Date.parse(r.verification.checkedAt));
   const p=archive?o.priorWinner:o.priceInfo,stamp=Date.parse(p?.checkedAt),board=Date.parse(o.verification?.checkedAt);
   // A later quote cannot be attached to a fixture that has disappeared.
   if(replay&&stamp>Date.parse(r.verification.checkedAt))continue;
