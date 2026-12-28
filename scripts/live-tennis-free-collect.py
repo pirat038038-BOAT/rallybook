@@ -583,7 +583,7 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
         # play, give live scores a turn as the number of recent starts grows.
         # Never spend a second request on a page we already have.
         hour=at.astimezone(TZ).hour
-        idle=not pending and live_page is None and report['requests']==1
+        idle=not pending and live_page is None and report['requests']==1 and hour%2==0
         discover=not all(days.values()) and (bool(pending) or idle)
         bulk=missing>1
         turns=[]
@@ -615,9 +615,7 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
             nonlocal live_page,upcoming
             if preferred in ('upcoming','live') and report['requests']<4:
                 page=read_slate(preferred)
-                if page is None:
-                    audit['state']='quota_reserved'
-                    return
+                if page is None:return
                 if preferred=='live':
                     live_page=page,dt.datetime.now(dt.timezone.utc)
                     audit['detailSlot']='recent_starts'
@@ -651,9 +649,7 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
             if slate is None:
                 if not empty or report['requests']>=4 or audit['state']!='checked':continue
                 slate=read_slate(status)
-                if slate is None:
-                    audit['state']='quota_reserved'
-                    return
+                if slate is None:return
             observations,meta=unique_rows(slate)
             audit[status]={'rows':meta['rowsReturned'],'rejected':meta['rejectedRows'],'hasMore':meta['hasMore']}
             seen=seen or dt.datetime.now(dt.timezone.utc)
