@@ -1912,8 +1912,20 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
                 # A short label cannot overrule a fixture ID. Legacy slugs can
                 # differ, but require independent full-name evidence and no
                 # conflicting known identity before writing a rank or history.
-                if (ref and slug and ref != slug and
-                        (ref in by_id or slug in verified or not name_key(member))):
+                conflicting_id = (ref and slug and ref != slug and
+                                  (ref in by_id or slug in verified or not name_key(member)))
+                # A fixture URL can itself be wrong. If the local directory
+                # contradicts the ID or initials, don't reuse that rejected URL
+                # as an external fallback when rendering this very same slot.
+                wrong_label = (ref and not slug and ref in by_id and
+                               (by_id[ref] not in ('', gender) and gender != 'mixed'
+                                or len(births[ref]) > 1
+                                or labels.get(ref) and (name_key(member) or initials(member))
+                                and name_key(member) not in labels[ref]
+                                and ref not in candidates.get(initials(member), set())
+                                and tuple(sorted(tokens(member))) not in short_labels[ref]))
+                if conflicting_id or wrong_label:
+                    result.setdefault('linkConflicts', {}).setdefault(day+'|'+mid, []).append(ref)
                     slug = None
                 ids.append(slug)
             partner_ids, edition_ids = {}, {}

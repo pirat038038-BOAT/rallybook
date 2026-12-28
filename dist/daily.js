@@ -1167,7 +1167,7 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
  const orderedIds=explorerFixtureIds(row);
  const failed=(p,why,conflict=false)=>{
   const safe=row.supplemental?{displayName:p.displayName||p.name,name:p.name,providerRank:p.providerRank,entryRank:p.entryRank}:p;
-  return {...safe,[dailySourceMember]:p,identityConflict:conflict,profileIssue:issues[why]};
+  return {...safe,[dailySourceMember]:p,identityConflict:conflict,profileIssue:conflict?'ข้อมูลผู้เล่นขัดกัน รอยืนยัน':issues[why]};
  };
  const participants=[],fixture=savedFixture(row,dir),listing=sourceMemberRecord(row,dir);
  const reviewed=reviewedPositions(row,fixture||listing,dir);
@@ -1180,6 +1180,9 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
    p=source;
   }
   const slot=side===row.b?(row.discipline==='doubles'?2:1):0;
+  const ref=orderedIds[slot+position];
+  if(ref&&reviewed[slot+position]!==ref&&dir?.linkConflicts?.[row.date+'|'+row.net.id]?.includes(ref))
+   return failed(p,'identity',true);
   const saved=fixture?.ids[slot+position],listed=listing?.ids[slot+position];
   const alias=reviewed[slot+position];
   const keySide=side===row.a?'a':'b';
@@ -1208,7 +1211,6 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   if(tours.size>1)return failed(p,'identity');
   const [profileTour]=tours;
   const card=dir.cards?.[id],local=alias||listed&&!key?null:card?.ranks?.[row.discipline];
-  const ref=orderedIds[slot+position];
   // .net and archive slugs can differ. Block a name-only join if a second
   // local identity exists or the verified provider URL contradicts the fixture.
   if(profileEvidenceConflict(p,card)||ref&&ref!==id&&!saved&&!explicit&&!alias&&

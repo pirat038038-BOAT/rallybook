@@ -244,6 +244,11 @@ with tempfile.TemporaryDirectory() as temp:
     (root/'tennis-net').mkdir()
     staged = profiles['build'](root,day,stage=True,extra_board=newer)
     assert staged['fixtures'][day+'|net-1']['ids']==[None,'maiko']
+    assert staged['linkConflicts'][day+'|net-1']==['victoria']
+    assert both['linkConflicts'][day+'|net-1']==['victoria']
+    different = dict(receipt, a='N. Milovanova', playerIds=['neighbor','maiko'])
+    rejected = profiles['build'](root,day,extra_board=dict(date=day,matches=[different]))
+    assert rejected['linkConflicts'][day+'|net-1']==['neighbor']
     assert 'neighbor' not in profiles['read'](root/'careers/index.json.gz')['dailyByAthlete']
 print('PASS both staged Thai dates and isolation of conflicting profile histories')
 
