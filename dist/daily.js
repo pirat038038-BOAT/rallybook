@@ -1152,7 +1152,17 @@ function profileEvidenceConflict(p,card){
 }
 function explorerMember(row,dir,p,slot,ids){
  if(!p.profileIssue||p.identityConflict)return p;
- const label=p.displayName||p.name,gender=row.event?.gender,key=supplementNameKey(label);
+ const label=p.displayName||p.name,key=supplementNameKey(label);
+ let gender=row.event?.gender;
+ if(row.provider==='MoviOdds'){
+  // A scoped listing authorizes navigation only, never a ranking or fixture join.
+  const tours=new Set([gender,sourceMemberRecord(row,dir)?.gender].filter(Boolean));
+  const title=row.event?.title||'';
+  if(/^W[1-9]\d* |\bWomen$| W[DS]$/.test(title))tours.add('women');
+  if(/^M[1-9]\d* |\bMen$| M[DS]$/.test(title))tours.add('men');
+  if(tours.size!==1)return p;
+  [gender]=tours;
+ }
  const ref=ids[slot];
  const slug=ref||(key&&supplementGender.includes(gender)&&dir?.byName&&!Object.hasOwn(dir.byName,key)&&
   dir.explorerLinks?.[gender+'|'+key]);
@@ -1629,6 +1639,7 @@ function liveDailyFieldCoverage(rows,now=Date.now()){
   ['AI วิเคราะห์',()=>false],['แหล่งข้อมูลและเวลาตรวจ',r=>valid(r.verification?.checkedAt)||valid(r.net?.checkedAt)],
   ['รายการ',r=>named(r.event.title)],['ประเทศเจ้าภาพ',countryKnown],['ระดับการแข่งขัน',levelKnown],
   ['ประเภทการแข่งขัน',drawKnown],['รอบ',r=>named(r.round)],['เงินรางวัล',r=>meta.get(r).prize],['พื้นสนาม',r=>meta.get(r).court],
+  ['อันดับครบทั้ง A และ B',r=>ranked(r,'a')&&ranked(r,'b'),individual],
   ['เปิดโปรไฟล์ A',r=>members(r,'a',linked),individual],['เปิดโปรไฟล์ B',r=>members(r,'b',linked),individual],
   ['ผลจบพร้อมสกอร์',r=>scored(r)&&[1,2].includes(r.supplemental?r.finalResult?.winnerSide:r.winner),r=>r.status==='completed'||conflict(r)]
  ];
@@ -1642,8 +1653,14 @@ function liveDailyFieldCoverage(rows,now=Date.now()){
 function liveDailyFieldCoverageHTML(rows){
  const report=liveDailyFieldCoverage(rows);
  if(!report.fixtures)return '';
+ const progress=report.rows.filter(r=>r.eligible&&['อันดับ A','อันดับ B','อันดับครบทั้ง A และ B'].includes(r.label))
+  .map(r=>{
+   const need=Math.max(0,Math.floor(r.eligible*9/10)+1-r.shown);
+   return esc(r.label)+' '+r.shown+'/'+r.eligible+' ('+r.percent.toFixed(2)+'%) · '+(need?'ขาดอีก '+need+' แมตช์จึงจะเกิน 90%':'เกิน 90% แล้ว');
+  });
  const stamps=report.sources.map(s=>esc(s.name)+' · '+(s.checkedAt?esc(dailyEvidenceDate.format(new Date(s.checkedAt))):'ยังไม่ยืนยันเวลา'));
  return '<details id="daily-live-field-coverage" class="box"><summary>ความครบของคอลัมน์ · '+report.fixtures+' แมตช์ตามตัวกรอง</summary>'+
+  (progress.length?'<p data-rank-progress>'+progress.join('<br>')+'</p>':'')+
   '<p>เวลาตรวจล่าสุดของแต่ละแหล่ง (ไทย) · '+stamps.join(' / ')+'</p>'+
   '<p>นับข้อมูลที่มีตามหลักฐานของแต่ละแมตช์ · คู่ต้องครบทั้งสองคนต่อฝั่ง · โปรไฟล์นับเฉพาะ Rallybook · ผลต่างกันรอยืนยัน '+report.conflicts+' แมตช์'+
   ' · ไม่รวมแถวราคาเสริม '+report.excluded+' แถว · — คือไม่มีแมตช์เข้าเกณฑ์ · เป้าหมาย 90%</p>'+
