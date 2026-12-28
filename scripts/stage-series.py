@@ -14,6 +14,8 @@ EXTRA={"FS":"futsal","SN":"snooker","CH":"chess","MMA":"mma","BOX":"boxing","MT"
 CODES=('FB','TN','BB','VB','BD','BV','BS','IH','AF','TT',*EXTRA)
 STATES=('completed','scheduled','live','unconfirmed','postponed')
 PHASES=('open','close','archive','pre','live','unknown')
+CHECK_STATES=('ok','retained_prematch','failed','deferred','missing_response','no_price',
+              'ambiguous_identity','conflicting_response','invalid_identity_or_market')
 
 def instant(t):
     if isinstance(t,str):
@@ -47,8 +49,9 @@ def extra(public,code,since):
         offers=[q for q in m.get('quotes',[]) if q['market'] in ('ha','1x2')]
         if m['status']=='cancelled' or not offers and m['date']<since:continue
         r=dict(id=m['id'],date=m['date'],a=m['a'],b=m['b'],country=m.get('country'),league=m['competition'],
-               start=m.get('start'),status=m['status'],provider=m['provider'],source=m['source'],matchCheckedAt=m['checkedAt'],
+               start=m.get('start'),status=m['status'],provider=m['provider'],matchProvider=m['provider'],source=m['source'],matchCheckedAt=m['checkedAt'],
                url='/sports-center.html?'+urlencode(dict(sport=code,day=m['date'],game=m['id'])))
+        if m.get('priceCheck'):r['priceCheck']=m['priceCheck']
         if m.get('timeBasis')=='event':r['timeBasis']='event'
         if code=='CH':
             add_chess(r,m)
@@ -75,12 +78,40 @@ def upcoming_events(public,racket):
     chess=json.load(gzip.open(public/'center-feeds/EX-chess.json.gz'))
     for e in chess.get('futureTours',[]):yield dict(e,code='CH')
 
+def racket_fixtures(public,code,racket):
+    # Preserve the independent fixture observation before merge() chooses a quote.
+    # Only the daily badminton adapter has structured price checks. Recover them
+    # for the exact source row, never by names alone or for conflicting feeds.
+    files=racket['files'](public,'sports-daily/badminton') if code=='BD' else {}
+    current=None
+    for r in racket['fixtures'](public,code):
+        if r.get('checkedAt'):r['matchCheckedAt']=r['checkedAt']
+        if r.get('provider'):r['matchProvider']=r['provider']
+        day=r['date']
+        if day in files:
+            if day!=current:
+                current,checks=day,{}
+                doc=racket['read'](files[day])
+                if isinstance(doc,dict) and doc.get('date')==day and doc.get('sport','badminton')=='badminton':
+                    for m in doc.get('matches',[]):
+                        if not isinstance(m,dict):continue
+                        uid=str(m.get('id') or '')
+                        if uid in checks or m.get('sourceConflicts') or m.get('historyIdentityReview'):
+                            checks[uid]=None
+                        else:checks[uid]=m
+            m=checks.get(r['id'])
+            if (m and m.get('priceCheck') and m.get('date',day)==day and m.get('sport','badminton')=='badminton'
+                    and m.get('competition')==r['league'] and m.get('provider')
+                    and all(m.get(k)==r.get(k) for k in ('provider','a','b','start'))):
+                r['priceCheck']=m['priceCheck']
+        yield r
+
 def adapter(public,code,since,modules):
     if code in EXTRA:yield from extra(public,code,since)
     elif code in CORE:yield from modules['center']['records'](public,code)
     else:
         racket=modules['racket']
-        yield from racket['fixtures'](public,code)
+        yield from racket_fixtures(public,code,racket)
         yield from racket['rows'](public,code)
 
 def compact(r,code,now):
@@ -102,6 +133,15 @@ def compact(r,code,now):
     for key in ('matchCheckedAt','checkedAt'):
         t=instant(r.get(key))
         if t and t<=now:out[key]=r[key]
+    # A recorded attempt is not the time a usable quote was last observed.
+    # Do not propagate raw request metadata, error strings or provider URLs.
+    check=r.get('priceCheck')
+    if isinstance(check,dict) and check.get('status') in CHECK_STATES:
+        when=instant(check.get('checkedAt'))
+        if when and when<=now:
+            out['priceCheck']={'status':check['status'],'checkedAt':when.isoformat()}
+        elif not check.get('checkedAt'):
+            out['priceCheck']={'status':check['status']}
     out['status']=state(dict(out,status=r.get('status')),now)
     if out['status']!='completed':out.pop('winner',None)
     if out['status'] not in ('completed','live'):out.pop('score',None)
@@ -122,6 +162,8 @@ def merge(a,b):
         price=max((a,b),key=lambda x:(x['phase']=='close',x.get('checkedAt','')))
     else:price=a if a.get('prices') else b
     result=dict(a,**b)
+    if a.get('start') and b.get('start') and instant(a['start'])!=instant(b['start']):
+        result.pop('priceCheck',None)
     # A quote can precede the result. Keep every quote field from one source.
     if price.get('prices'):
         for key in ('prices','at','tickAt','phase','book','source','checkedAt','provider'):

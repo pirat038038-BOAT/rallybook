@@ -52,3 +52,63 @@ body[data-hub="world"] :is(.tools,#metrics){display:none}
  .wr-list:not(.wr-history) td:nth-child(2){min-width:106px}
  .wr-list th,.wr-list td{font-size:13px;padding:7px 6px}
 }
+
+/* One athlete, pair or team per source identity. Lists share the current comparison. */
+.wr-banner{background:#123e37;margin:-18px -20px 0;padding:15px 20px;color:#c9eee0}
+.wr-banner h2{color:white;font-size:18px}
+.wr-nav{display:flex;flex-wrap:wrap;gap:0 10px;margin-top:12px;border-bottom:1px solid var(--line)}
+.wr-nav button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:10px 4px;background:transparent;color:var(--muted);font-size:14px}
+.wr-nav button[aria-pressed=true],.wr-nav button:hover{color:#006658;border-color:#00775e}
+.wr-sources{margin-top:10px}
+.wr-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:14px 0;background:#eff7f3;border:1px solid #dbeae3;border-radius:12px;margin-top:14px}
+.wr-metrics>div{font-size:13px;text-align:center;color:#44645c}
+.wr-metrics>div+div{border-left:1px solid #cfe2da}
+.wr-metrics b{display:block;font-size:21px;margin-top:3px}
+.wr-metrics b:not([class^=wr-]){color:#10574b}
+.wr-picks.wr-filters,.wr-picks.wr-sorting{margin-top:10px}
+.wr-filters label,.wr-sorting label{min-width:105px}
+.wr-filters label:first-child{flex:1.4;min-width:154px}
+.wr-filters label:nth-last-child(-n+2){flex:.65}
+.wr-sorting>div{display:flex;gap:6px;align-items:end;flex:1.5}
+.wr-sorting>button{font-size:14px;width:auto}
+.wr-sorting>div button{flex:none}
+.wr-picks select,.wr-picks input{max-width:100%;min-width:0}
+.wr-pages{margin-top:12px}
+.wr-pages>div{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.wr-pages button{padding:5px 8px;color:var(--pine);font-size:13px}
+.wr-pages .wr-total{font-weight:650;color:#115446}
+.wr-names th button{color:#fff;background:none;border:none;font:inherit;padding:1px 0;text-align:inherit}
+.wr-names th[aria-sort] button{color:#b1f8da}
+.wr-names th button:hover{text-decoration:underline}
+.wr-names tbody tr:nth-child(2n):not(.wr-on):not(:hover){background:#f8fbfa}
+.wr-list.wr-names td:nth-child(2){min-width:200px;max-width:320px}
+.wr-list.wr-names td:nth-child(2) small{display:block}
+.wr-list.wr-names th,.wr-list.wr-names td{padding:8px 10px}
+.wr-names>p{padding:20px;text-align:center}
+.wr-card{scroll-margin-top:15px}
+@media(max-width:800px){
+ .wr-metrics{display:flex;flex-wrap:wrap;row-gap:10px}
+ .wr-metrics>div{flex:1 1 30%}
+ .wr-metrics>div:nth-child(4){border-left:none}
+ .wr-metrics b{font-size:18px}
+}
+@media(max-width:620px){
+ .wr-banner{margin:-13px -11px 0;padding:12px}
+ .wr-nav{gap:0 8px}
+ .wr-nav button{font-size:13px}
+ .wr-picks.wr-ref{grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr)}
+ .wr-ref button{width:32px;grid-row:1;grid-column:2;padding:0}
+ .wr-ref label:nth-child(4){grid-column:1/-1}
+ .wr-ref select{font-size:13px;padding-left:4px;padding-right:1px}
+ .wr-picks.wr-filters,.wr-picks.wr-sorting{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wr-sorting label,.wr-filters label:first-child{min-width:0}
+ .wr-filters label:first-child{grid-column:1/-1}
+ .wr-sorting>button{width:100%}
+ .wr-sorting>div button{width:32px;padding:0}
+ .wr-picks.wr-sorting select{font-size:13px}
+ .wr-pages>div{font-size:12px;gap:3px}
+ .wr-pages button{padding:7px 6px;font-size:12px}
+ .wr-list.wr-names td:nth-child(2){min-width:116px}
+ .wr-list.wr-names th,.wr-list.wr-names td{padding:7px 6px}
+ .wr-list.wr-names th button{font-size:12px}
+}

@@ -24,7 +24,9 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={ranking:null,panel:null,carryDay:null,carryLeague:null,carryCountry:null,carryDivision:null,carryEdition:null,aid:null,bid:null,apq:null,apt:null,apfilter:null,aplimit:null,apyear:null,apopp:null,aprole:null,apsize:null,a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
+// A sport change clears rank criteria from the previous federation.
+const rankingReset=Object.fromEntries('q country status direction lo hi order second desc reverse page size'.split(' ').map(k=>['wr_'+k,null]))
+const reset={...rankingReset,wrTab:null,daily:null,clubset:null,cal:null,slot:null,ranking:null,panel:null,carryDay:null,carryLeague:null,carryCountry:null,carryDivision:null,carryEdition:null,aid:null,bid:null,apq:null,apt:null,apfilter:null,aplimit:null,apyear:null,apopp:null,aprole:null,apsize:null,a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
@@ -297,7 +299,7 @@ async function refresh(force=false,scroll=false){
    exportRows=[]
    const c=code||(hub==='duel'||hub==='athletes'?'FB':hub==='world'?'CH':'')
    $('railInfo').textContent='19 กีฬา'
-   $('sports').innerHTML=(['timeline','tracked','overview','watch'].includes(hub)?['',...codes]:codes).map(k=>select({...reset,sport:k,day:hub==='timeline'?p.get('day'):null},k?icon(k)+sports[k][1]:'รวมทุกกีฬา',k===c)).join('')
+   $('sports').innerHTML=(['timeline','tracked','overview','watch'].includes(hub)?['',...codes]:codes).map(k=>select({...reset,sport:k,day:hub==='timeline'?p.get('day'):null,daily:hub==='timeline'?p.get('daily'):null,cal:hub==='timeline'?p.get('cal'):null},k?icon(k)+sports[k][1]:'รวมทุกกีฬา',k===c)).join('')
    $('tabs').innerHTML=Object.entries(views).map(([key,t])=>select(tabTarget(key,c,p),t,key===hub)).join('')+(c?`<a href="${c==='TN'||c==='BD'?'/sport-center.html?sport='+sports[c][0]:'/sports-center.html?sport='+c}">ศูนย์กีฬา →</a>`:'')
    $('heading').textContent=views[hub]+(c?' · '+sports[c][1]:' · รวมทุกกีฬา')
    document.title=$('heading').textContent+' · Rallybook'

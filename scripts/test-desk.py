@@ -47,6 +47,17 @@ class Desk(unittest.TestCase):
         self.assertEqual(merge(replica),{replica['id']:original['id']})
         self.assertEqual(original['also'][0]['id'],replica['id'])
 
+    def test_directory_counts(self):
+        with tempfile.TemporaryDirectory() as path:
+            file=Path(path)/'people.json.gz'
+            series['write'](file,dict(people=[{'k':'4','c':'THA','count':4},{'k':'4','t':'B'},{'d':'1999-12-01'}]))
+            data=desk['summarize_directory'](file,[{'country':'Thailand','priced':0},{'scored':3}])
+            self.assertEqual((data['count'],data['ids'],data['fields']['k']),(3,1,2))
+            self.assertEqual(data['fields']['count'],1)
+            self.assertEqual(data['competition']['priced'],0)
+            self.assertEqual(data['competition']['scored'],1)
+            self.assertEqual(data['seasons'],2)
+
     def test_day_readback(self):
         with tempfile.TemporaryDirectory() as path:
             folder=Path(path)

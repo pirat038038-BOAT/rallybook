@@ -46,7 +46,7 @@ function summary(root,api,pairs){
 function bind(root,api){
  root.onchange=e=>{
   const t=e.target
-  if(t.matches('[data-choose]'))api.navigate(api.path({[t.name]:t.value,match:null,...(t.name==='country'?{league:null}:{})}))
+  if(t.matches('[data-choose]'))api.navigate(api.path({[t.name]:t.value,match:null,...(api.hub==='timeline'&&['country','day','league'].includes(t.name)?{clubset:null}:{}),...(t.name==='country'?{league:null}:{})}))
  }
  root.onsubmit=e=>{
   e.preventDefault()
@@ -89,7 +89,8 @@ async function timeline(root,c,api){
  const day=safeDay(p.get('day'))?p.get('day'):today,shift=n=>iso(Date.parse(day)+86400000*n)
  const meta=await file('index',api),old=day<meta.fromDay
  const dayLabel=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Bangkok'})
- const dates=`<div class="px-days">${select({day:shift(-7)},'‹ 7 วัน') + Array.from({length:7},(_,i)=>shift(i-3)).map(d=>select({day:d},d===today?'วันนี้':dayLabel.format(new Date(d)),day===d)).join('') +select({day:shift(7)},'7 วัน ›')}</div>`
+ const dateLink=d=>({day:d,league:null,clubset:null})
+ const dates=`<div class="px-days">${select(dateLink(shift(-7)),'‹ 7 วัน') + Array.from({length:7},(_,i)=>shift(i-3)).map(d=>select(dateLink(d),d===today?'วันนี้':dayLabel.format(new Date(d)),day===d)).join('') +select(dateLink(shift(7)),'7 วัน ›')}</div>`
  let list=[]
  if(old&&c){
   const idx=await file('meet-'+c,api)
@@ -121,30 +122,35 @@ async function timeline(root,c,api){
  }
  const filter=[['','ทั้งหมด'],['live','กำลังแข่ง'],['scheduled','ยังไม่แข่ง'],['completed','จบแล้ว'],['review','รอผล'],['priced','มีราคา']]
  const fits=(r,v)=>!v||v==='priced'&&r.prices||v==='review'&&['unconfirmed','postponed'].includes(state(r))||state(r)===v
- const filters=filter.map(([v,t])=>select({range:v},t+' '+num(rows.filter(r=>fits(r,v)).length),v===k)).join('')
+ const picked=window.rbDayStudio.resolve(rows,api).rows
+ const filters=filter.map(([v,t])=>select({range:v},t+' '+num(picked.filter(r=>fits(r,v)).length),v===k)).join('')
  const byTime=p.get('sort')==='time'
- const results=rows.filter(r=>fits(r,k)).sort((a,b)=>(byTime?0:title(a).localeCompare(title(b),'th'))||((Date.parse(a.start)||Infinity)-(Date.parse(b.start)||Infinity))||title(a).localeCompare(title(b),'th'))
+ const scope=window.rbDayStudio.resolve(rows.filter(r=>fits(r,k)),api)
+ const results=scope.rows.sort((a,b)=>(byTime?0:title(a).localeCompare(title(b),'th'))||((Date.parse(a.start)||Infinity)-(Date.parse(b.start)||Infinity))||title(a).localeCompare(title(b),'th'))
  const [page,nav]=pager(results,api)
  const picks=`<form class="px-filters">
  <label>วันที่แข่งขัน<input name="day" type="date" value="${day}" data-choose></label>
  <label>ประเทศ<select name="country" data-choose><option value="">ทุกประเทศ</option>${opts(countries.map(t=>[t,t]),area,e)}</select></label>
  <label>ลีก / ทัวร์นาเมนต์<select name="league" data-choose><option value="">ทุกลีก</option>${opts(leagues.map(t=>[t,t]),league,e)}</select></label>
  <label>อันดับของฝ่ายใดก็ได้<select name="ranking" data-choose>${opts(rankTypes,ranking,e)}</select></label>
- <label>ค้นหาคู่แข่งขัน<input name="q" value="${e(q)}" placeholder="ชื่อทีม หรือนักกีฬา"></label><button>ค้นหา</button>${select({country:null,league:null,q:null,range:null,day:null},'วันนี้')}</form>`
+ <label>ค้นหาคู่แข่งขัน<input name="q" value="${e(q)}" placeholder="ชื่อทีม หรือนักกีฬา"></label><button>ค้นหา</button>${select({country:null,league:null,q:null,range:null,day:null,clubset:null,ranking:null},'ล้างตัวกรอง')}</form>`
  const sections=[]
  for(const row of page){
   const group=sections.at(-1)
   if(group&&group[0].code===row.code&&group[0].division===row.division&&title(group[0])===title(row))group.push(row)
   else sections.push([row])
  }
- const head=([r])=>`<div class="card-h">${select({league:r.league,sport:r.code,country:r.country},e(title(r)))}<small>${r.edition?select({...api.reset,hub:'seasons',sport:r.code,country:r.country,division:r.division,edition:r.edition,carryDay:day},'ดูฤดูกาล →'):sports[r.code][1]}</small></div>`
+ const head=([r])=>`<div class="card-h">${select({league:r.league,sport:r.code,country:r.country,clubset:null},e(title(r)))}<small>${r.edition?select({...api.reset,hub:'seasons',sport:r.code,country:r.country,division:r.division,edition:r.edition,carryDay:day},'ดูฤดูกาล →'):sports[r.code][1]}</small></div>`
  const empty=old&&!c?'เลือกกีฬาเพื่อดูวันย้อนหลังจากคลังรายฤดูกาล':'ไม่มีคู่แข่งขันที่ตรงกับตัวกรองในวันนี้'
- root.innerHTML=picks+dates+`<nav class="px-options">${filters}</nav>
+ root.innerHTML=picks+'<div data-dcal></div>'+dates+`<nav class="px-options">${filters}</nav><div class="ds-studio"></div>
  <div class="rb-pos-guide">${window.rbPositions?.legend||''}</div><div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
  ${sections.map(g=>`<section class="box px-day">${head(g)}${g.map(fixture).join('')}</section>`).join('')||`<p class="empty">${empty}</p>`}${nav}`
+ if(!root.isConnected)return []
+ window.rbDailyCal.mount(root.querySelector('[data-dcal]'),{api,day,code:c,meta,file:k=>file(k,api)})
+ window.rbDayStudio.mount(root.querySelector('.ds-studio'),{api,day,code:c,...scope})
  const el=root.querySelector('.px-days .selected')
  if(el)el.parentNode.scrollLeft=el.offsetLeft-el.parentNode.offsetLeft-el.parentNode.clientWidth/2+el.clientWidth/2
- summary(root,api,[[rows.length,'ทั้งหมด'],[rows.filter(r=>state(r)==='live').length,'กำลังแข่ง'],[rows.filter(r=>state(r)==='completed').length,'จบแล้ว']])
+ summary(root,api,[[picked.length,'ทั้งหมด'],[picked.filter(r=>state(r)==='live').length,'กำลังแข่ง'],[picked.filter(r=>state(r)==='completed').length,'จบแล้ว']])
  return results.length?()=>report(results,api):[]
 }
 

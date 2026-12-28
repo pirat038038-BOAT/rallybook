@@ -335,6 +335,7 @@ def build(public, capacity):
             runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/daily-positions.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-desk.py'))['stage'](public)
+        result['samples'].extend(['center/data/tour/rank-audit.json.gz','center/daily-studio.js','center/world-rank.js'])
         result['samples'].extend(['center/data/tour/health.json.gz','center/desk.js','center/navigator.js','center/program.html','center/program.js'])
         result['samples'].extend(['center/data/tour/positions-VB.json.gz','center/data/world/BV.json.gz'])
         result['samples'].extend(['center/data/tour/meet-FB.json.gz','center/data/tour/observed.json.gz'])

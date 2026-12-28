@@ -48,6 +48,15 @@ def day_coverage(rows,instant):
                 lastCheck=newest(x['last'] for x in sources),sources=sources)
 
 
+def audit_counts(records,fields):
+    return {k:sum(bool(r.get(k)) for r in records) for k in fields}
+
+def summarize_directory(path,editions):
+    rows=read(path)['people'] if path.exists() else []
+    return dict(count=len(rows),fields=audit_counts(rows,'d c fed born p j t k count bio wiki'.split()),
+                competition=audit_counts(editions,'country gender season league first last teams scored priced'.split()),
+                seasons=len(editions),ids=len({str(r['k']) for r in rows if r.get('k')}))
+
 def stage(public):
     series=runpy.run_path(str(Path(__file__).with_name('stage-series.py')))
     write=series['write']
@@ -61,7 +70,15 @@ def stage(public):
     if set(codes)!=set(series['CODES']) or set(editions['sports'])!=set(codes):raise ValueError('Missing sport')
     today=datetime.fromisoformat(meta['built']).astimezone(series['TZ']).date()
     day,tomorrow=str(today),str(today+timedelta(days=1))
+    audits={'day':day,'built':meta['built'],'sports':{}}
     status={'day':day,'tomorrow':tomorrow,'built':meta['built'],'sports':{}}
+    # Carry verified edition attributes onto daily packets, so opening the
+    # calendar never requires downloading the entire archive.
+    tags={ed['id']:{k:ed[k] for k in ('kind','gender','discipline')
+                   if isinstance(ed.get(k),str) and ed[k]} for ed in editions['seasons']}
+    for row in rows:
+        for key,value in tags.get(row.get('edition'),{}).items():
+            row.setdefault(key,value)
     meta['timeline']=slices(tour,rows)
     keys={(r['code'],r['id']) for r in rows}
     if len(keys)!=len(rows):raise ValueError('Duplicate schedule IDs')
@@ -79,7 +96,15 @@ def stage(public):
             ranks[sum(bool(v) for v in r.get('positions',[]))]+=1
             kinds.update(v[1] if v else 'missing' for v in r.get('positions',[None,None]))
         profiles=data/'athletes'/(code+'.json.gz')
-        people=len(read(profiles)['people']) if profiles.exists() else None
+        record=summarize_directory(profiles,all_ed)
+        audits['sports'][code]=record
+        people=record['count'] if profiles.exists() else None
+        if code=='HB':
+            # These are domestic league standings, never a global ranking.
+            hb=public/'center-feeds/EX-handball.json.gz'
+            if hb.exists():
+                record['tables']=[{k:t.get(k) for k in ('country','competition','season','provider','checkedAt','groups')}
+                                  for t in read(hb).get('tables',[]) if t.get('groups')]
         status['sports'][code]={**s,**day_coverage(daily,series['instant']),'both':ranks[2],'one':ranks[1],'none':ranks[0],
             'rankKinds':dict(kinds),'rankSource':sum(kinds[k] for k in ('source','world','national','series','seed')),
             'rankCalc':kinds['calc']+kinds['standard'],'rankRb':kinds['rb'],'rankRef':kinds['reference'],'rankGap':kinds['missing'],
@@ -88,6 +113,7 @@ def stage(public):
             'next':meta['sports'][code]['upcoming'],'nextPrices':meta['sports'][code]['pricedNext'],
             'podium':sum(e.get('partial')=='podium' for e in all_ed),'tableOnly':sum(bool(e.get('tableOnly')) for e in all_ed),
             'tomorrow':day_coverage(priority[tomorrow,code],series['instant'])}
+    write(tour/'rank-audit.json.gz',audits)
     write(tour/'health.json.gz',status)
     write(tour/'index.json.gz',meta)
     return status

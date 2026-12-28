@@ -38,10 +38,9 @@ function badgeLabel(code,v){
  if(!v)return '—'
  const [rank,type,group]=v
  if(type==='source')return (code==='CH'?'รายการ #':'ลีก #')+rank
- const tags={rb:'RB',reference:'อ้างอิง PL',standard:'Elo',national:'CZ',series:'SC',seed:'Seed'}
+ const tags={rb:'RB',reference:'อ้างอิง PL',standard:'Elo',national:v[4]?.includes('คะแนนสะสม')?'CZ pts':'CZ',series:'SC',seed:'Seed'}
  if(tags[type])return tags[type]+' #'+rank
  if(type==='calc')return '≈'+rank
- if(type==='national'&&v[4]?.includes('คะแนนสะสม'))return 'CZ pts #'+rank
  const labels={TN:group==='TN-MS'?'ATP':'WTA',BD:'BWF',TT:'ITTF',CH:'FIDE'}
  return (labels[code]||'โลก')+' #'+rank
 }

@@ -5,7 +5,7 @@ from urllib.request import Request,urlopen
 from urllib.parse import urlsplit
 from html import unescape
 from collections import defaultdict
-import gzip,json,re,io,time,zipfile
+import gzip,json,re,io,time,zipfile,runpy,unicodedata
 
 ROOT=Path(__file__).resolve().parents[1]
 PATH='data/world-rank/'
@@ -174,7 +174,74 @@ def fiba(group):
     return release('BB-'+group,doc['asOfDate'][:10],url,rows)
 
 
-def tennis(public):
+def wtt_pairs(age,fetch=None):
+    # The singles transport also validates redirects and bounds brotli responses.
+    if age not in ('SEN','YOU'):raise ValueError('ITTF category')
+    reader=runpy.run_path(str(ROOT/'scripts/tt-series.py'))
+    url=reader['WTT']+age+'_DOUBLES.json'
+    data=json.loads((fetch or reader['fetch'])(url))
+    if data.get('Source')!='ITTF/WTT' or data.get('StatusCode')!=200:raise ValueError('ITTF ranking')
+    editions=[]
+    for group in ('MD','WD','XD'):
+        records=[p for p in data['Result'] if p['SubEventCode']==group]
+        stamp,={datetime.strptime(p['PublishDate'].split()[0],'%m/%d/%Y').date() for p in records}
+        rows=[]
+        for v in records:
+            ids=sorted([v['IttfId1'],v['IttfId1d']])
+            if (v['CategoryCode']!=age or ids[0]==ids[1] or not all(k.isdigit() and int(k)>0 for k in ids)
+                    or not v['PlayerName1'] or not v['PlayerName1d']):raise ValueError('ITTF pair identity')
+            country=' / '.join(dict.fromkeys([v['AssociationCountryCode1'],v['AssociationCountryCode1d']]))
+            rows.append([int(v['RankingPosition']),'ittf-pair-'+'+'.join(ids),v['PlayerName1']+' / '+v['PlayerName1d'],int(v['Points']),country])
+        if len(rows)<100 or rows[0][0]!=1 or any(x[0]>y[0] or x[3]<y[3] for x,y in zip(rows,rows[1:])):
+            raise ValueError('ITTF doubles incomplete')
+        key='TT-'+('Youth-' if age=='YOU' else '')+group
+        editions.append(release(key,str(stamp),url,rows))
+    return editions
+
+def link_racket_history(archive):
+    # Bridge only the same full participant(s), association and category.
+    # A repeated name with two different federation IDs is never linked.
+    countries={'china':'chn','japan':'jpn','south korea':'kor','korea':'kor','france':'fra',
+               'germany':'ger','chinese taipei':'tpe','taiwan':'tpe','brazil':'bra','hong kong, china':'hkg',
+               'hong kong':'hkg','india':'ind','sweden':'swe','slovenia':'slo','denmark':'den',
+               'spain':'esp','macau':'mac','puerto rico':'pur','singapore':'sgp','austria':'aut',
+               'romania':'rou','egypt':'egy','united states':'usa'}
+    def token(row):
+        name=unicodedata.normalize('NFC',row[2].casefold())
+        names=tuple(sorted(re.sub(r'[ -]','',s) for s in name.split(' / ')))
+        nation=row[4].casefold()
+        return names,countries.get(nation,nation)
+    for book in archive.values():
+        ids=defaultdict(set)
+        for edition in book.values():
+            if edition['mode']!='official':continue
+            for row in edition['rows']:
+                if row[1].startswith(('ittf-','bwf-')) and row[4]:ids[token(row)].add(row[1])
+        for edition in book.values():
+            if edition['mode'] not in ('wiki','archive','guide'):continue
+            for row in edition['rows']:
+                options=ids.get(token(row),set())
+                if len(options)!=1:continue
+                pid=next(iter(options))
+                if edition['mode']=='guide' and row[1].replace('ttg-','ittf-')!=pid:continue
+                if not any(r[1]==pid for r in edition['rows']):row[1]=pid
+
+def rolling_singles(packets):
+    for gender,packet in packets.items():
+        if gender not in ('men','women'):continue
+        day=packet['date']
+        if day>str(TODAY):continue
+        group='TN-MS' if gender=='men' else 'TN-WS'
+        source=('https://tennisexplorer.net/ranking/atp-men/?date='+day+'&t=singles' if gender=='men'
+                else 'https://www.wtatennis.com/rankings/singles')
+        rows=[[n,pid,name,meta[0] if meta else None,meta[1] if len(meta)>1 else '']
+              for pid,(n,name,*meta) in packet['players'].items()
+              if type(n) is int and 0<n<=10000 and name and
+              (re.fullmatch(r'wta-\d+',pid) if gender=='women' else pid.startswith('https://www.tennisexplorer.com/player/'))]
+        if len(rows)>=750 and min(r[0] for r in rows)==1:
+            yield release(group,day,source,rows,'tour')
+
+def tennis(public,stored=None):
     archive={};wta={}
     for folder in ('daily/rankings','tennis-net','official-ranking-history'):
         for path in sorted((public/folder).glob('????-??-??-*-*.json.gz')):
@@ -183,30 +250,43 @@ def tennis(public):
                 key={'men':'M','women':'W'}[doc['gender']]+{'singles':'S','doubles':'D'}[doc['discipline']]
                 if key=='WS':
                     wta.update({'wta-'+str(r['officialId']):pid for pid,r in doc['players'].items() if r.get('officialId')})
-                # Include a whole tied cohort when the 500th spot is shared.
+                # Keep every recorded participant including tied positions. Never
+                # carry points forward when only the rank is available.
                 rows=[[r['rank'],pid,r['name'],r.get('points'),r.get('country') or '']
-                      for pid,r in doc['players'].items() if isinstance(r.get('rank'),int) and 0<r['rank']<=500 and r.get('name')]
-                insert(archive,[release('TN-'+key,doc['date'],doc['source'],rows,'tour')])
+                      for pid,r in doc['players'].items() if type(r.get('rank')) is int and 0<r['rank']<=10000 and r.get('name')]
+                item=release('TN-'+key,doc['date'],doc['source'],rows,'tour')
+                if isinstance(doc.get('checkedAt'),str):
+                    try:seen=datetime.fromisoformat(doc['checkedAt'].replace('Z','+00:00'))
+                    except ValueError:seen=None
+                    if seen and seen.tzinfo:item['collectedAt']=seen.isoformat(timespec='seconds')
+                insert(archive,[item])
             except (KeyError,ValueError,TypeError,AttributeError,OSError):continue
     file=ROOT/'data/racket-ranks/TN.json.gz'
-    if file.exists():
-        for gender,doc in json.loads(gzip.decompress(file.read_bytes())).items():
-            group='TN-MS' if gender=='men' else 'TN-WS'
-            day=doc['date']
-            if day in archive.get(group,{}) or day>str(TODAY):continue
-            source=('https://tennisexplorer.net/ranking/atp-men/?date='+day+'&t=singles' if gender=='men'
-                    else 'https://www.wtatennis.com/rankings/singles')
-            rows=[[rank,wta.get(pid,pid),name,other[0] if other else None,other[1] if len(other)>1 else '']
-                  for pid,(rank,name,*other) in doc['players'].items() if 0<rank<=500]
-            if len(rows)>=300 and len({r[1] for r in rows})==len(rows):
-                insert(archive,[release(group,day,source,rows,'tour')])
+    # Map archived rolling WTA IDs through the same source IDs used by the
+    # daily racket resolver. Preserve unmapped players as original WTA IDs.
+    backups=[issue for versions in (stored or {}).values() for issue in versions.values()]
+    if file.exists():backups.extend(rolling_singles(json.loads(gzip.decompress(file.read_bytes()))))
+    for issue in backups:
+        group,day=issue['key'],issue['date']
+        existing=archive.get(group,{}).get(day)
+        rows=[[n,wta.get(pid,pid),*rest] for n,pid,*rest in issue['rows']]
+        if len({r[1] for r in rows})!=len(rows):continue
+        if existing:
+            # Merge only from the same publication; keep richer primary rows.
+            if urlsplit(existing['source']).hostname not in ('api.wtatennis.com','tennisexplorer.net'):continue
+            known={r[1]:r[0] for r in existing['rows']}
+            if any(pid in known and known[pid]!=n for n,pid,*_ in rows):continue
+            existing['rows'].extend(r for r in rows if r[1] not in known)
+            existing['rows'].sort(key=lambda r:(r[0],r[2]))
+        else:insert(archive,[dict(issue,rows=rows)])
     return archive
 
 def stage(public):
     target=public/'center/data/world'
     target.mkdir(parents=True,exist_ok=True)
     groups={p.name.split('.')[0]:json.loads(gzip.decompress(p.read_bytes())) for p in (ROOT/PATH).glob('*.json.gz')}
-    groups['TN']=tennis(public)
+    # Dated profile editions supersede backup rank-only snapshots.
+    groups['TN']=tennis(public,groups.get('TN'))
     table=ROOT/'data/tt-positions/positions.json.gz'
     if table.exists():
         for d in json.loads(gzip.decompress(table.read_bytes())):
@@ -229,6 +309,7 @@ def stage(public):
     if badminton.exists():
         for key,book in json.loads(gzip.decompress(badminton.read_bytes())).items():
             groups.setdefault('BD',{}).setdefault(key,{}).update(book)
+    for code in ('TT','BD'):link_racket_history(groups.get(code,{}))
     beach=ROOT/'scripts/world-beach.py'
     if beach.is_file():
         import runpy
@@ -237,6 +318,15 @@ def stage(public):
     for code,archive in groups.items():
         if not archive:continue
         body=packed(archive)
+        if code=='TN' and len(body)>23_000_000:
+            # Keep current publications intact if long-term history exceeds
+            # the single-file size limit. Preserve the prior top 500 baseline.
+            for cap in (1500,1000,500):
+                for book in archive.values():
+                    for d in sorted(book)[:-2]:
+                        book[d]['rows']=[r for r in book[d]['rows'] if r[0]<=cap]
+                body=packed(archive)
+                if len(body)<=23_000_000:break
         if len(body)>23_000_000:raise ValueError('Ranking file too large')
         (target/(code+'.json.gz')).write_bytes(body)
         index[code]={k:{'start':min(v),'end':max(v),'lists':len(v),'counts':sum(len(r['rows']) for r in v.values())} for k,v in archive.items()}
@@ -268,6 +358,11 @@ def refresh(read_committed):
     if month(0).isoformat() not in read('CH').get('CH-men',{}) and now>=state.get('fide',0):
         selected.append(('CH',fide_month,month(0)))
         state['fide']=now+86400
+    # One request per age group per UTC day. Existing snapshots survive outages.
+    for age in ('SEN','YOU'):
+        if state.get('pairs_'+age)!=str(TODAY):
+            selected.append(('TT',wtt_pairs,age))
+            state['pairs_'+age]=str(TODAY)
     for code,fn,arg in selected:
         try:
             items=fn(arg)
@@ -275,6 +370,13 @@ def refresh(read_committed):
             for item in items:item['collectedAt']=datetime.now(timezone.utc).isoformat(timespec='seconds')
             insert(read(code),items)
         except Exception as exc:print('::warning::Retaining world rankings',code,type(exc).__name__)
+    # Keep previous dated ranking-only releases when the rolling file
+    # advances before an equivalent profile snapshot is available.
+    try:
+        rolling=json.loads(gzip.decompress(read_committed('data/racket-ranks/TN.json.gz')))
+        for item in rolling_singles(rolling):
+            if item['date'] not in read('TN').get(item['key'],{}):insert(read('TN'),[item])
+    except (OSError,KeyError,TypeError,ValueError):pass
     # On the WBA turn request at most one older issue per sex. Move past
     # unavailable issues, then revisit gaps on the next pass through the archive.
     if selected[0][1] is wba:

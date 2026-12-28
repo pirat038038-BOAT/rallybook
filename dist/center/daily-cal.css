@@ -1,0 +1,48 @@
+.dcal{container-type:inline-size;margin-bottom:12px;color:var(--ink)}
+.dcal .dcal-nav,.dcal .dcal-month,.dcal .dcal-legend{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dcal .dcal-nav{margin-bottom:8px}
+.dcal .dcal-nav a,.dcal .dcal-month button{font:inherit;font-size:14px;font-weight:600;border-radius:9px;padding:7px 12px;border:1px solid var(--line);background:#fff;color:var(--pine);line-height:1.55}
+.dcal .dcal-nav a.selected{background:var(--pine);color:#fff;border-color:var(--pine)}
+.dcal .dcal-nav a:hover,.dcal .dcal-month button:hover{background:var(--soft);color:var(--pine);text-decoration:none}
+.dcal .dcal-nav a:nth-child(4){margin-left:auto}
+.dcal details{border:1px solid var(--line);border-radius:13px;background:white}
+.dcal summary{background:#eaf3ef;padding:12px 16px;line-height:1.55;font-weight:650;color:var(--ink);border-radius:12px}
+.dcal details[open] summary{border-radius:12px 12px 0 0}
+.dcal summary::marker{color:var(--pine)}
+.dcal summary span{float:right;font-weight:500;font-size:14px;color:var(--pine)}
+.dcal .dcal-body{padding:14px 16px 16px}
+.dcal .dcal-month{justify-content:space-between;font-size:17px}
+.dcal .dcal-legend,.dcal .dcal-note{color:var(--muted);font-size:13px;line-height:1.5}
+.dcal .dcal-note:not(:empty){margin-top:10px}
+.dcal .dcal-legend{margin:12px 0}
+.dcal i{display:inline-block;height:8px;width:8px;background:var(--pine);border-radius:100%;vertical-align:middle}
+.dcal .dcal-legend span+span i,.dcal .dcal-no i{background:white;border:1.5px solid #8ba39c}
+.dcal .dcal-pending i{background:#bd7919}
+.dcal .dcal-grid{border-radius:9px;overflow:hidden;border:1px solid var(--line)}
+.dcal .dcal-grid table{border-collapse:collapse;table-layout:fixed;width:100%;text-align:center;font-size:14px}
+.dcal .dcal-grid th{background:#123e44;color:#fff;font-weight:600;text-align:center;padding:6px 0}
+.dcal .dcal-grid td{padding:0;border-top:1px solid var(--line);background:#f7f9f8}
+.dcal .dcal-grid td+td{border-left:1px solid var(--line)}
+.dcal .dcal-grid a{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;padding:9px 0;color:var(--ink);background:#fff;line-height:1.4}
+.dcal .dcal-grid b{font-size:16px}
+.dcal .dcal-grid span{font-size:12px;color:var(--pine)}
+.dcal .dcal-grid i{display:none}
+.dcal .dcal-grid .dcal-no span{color:#687771}
+.dcal .dcal-grid .dcal-pending span{color:#865600}
+.dcal .dcal-grid a:hover,.dcal .dcal-grid a:focus-visible{background:var(--soft);outline-offset:-3px;text-decoration:none}
+.dcal .dcal-grid .dcal-today b{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#06927f;text-decoration-thickness:2px}
+.dcal .dcal-grid a[aria-current]{box-shadow:inset 0 0 0 2px #1264b7;background:#e2f1ff;color:#104881}
+@container (max-width:610px){
+ .dcal .dcal-grid span,.dcal .dcal-month button span{display:none}
+ .dcal .dcal-grid i{display:block;height:6px;width:6px}
+ .dcal .dcal-grid a{padding:8px 0;gap:4px}
+ .dcal .dcal-grid b{font-size:14px}
+ .dcal .dcal-body{padding:10px 8px}
+ .dcal .dcal-legend{font-size:12px;gap:4px 9px}
+ .dcal .dcal-month button{min-width:42px;font-size:20px;padding:3px 10px}
+ .dcal .dcal-nav a{font-size:13px;padding:8px 10px}
+}
+@container (max-width:430px){
+ .dcal .dcal-nav a:nth-child(4){margin-left:0}
+ .dcal summary span{float:none;display:block;padding-left:17px;font-size:13px}
+}

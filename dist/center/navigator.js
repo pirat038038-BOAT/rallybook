@@ -102,6 +102,14 @@ function update(options={}){
   $('tabs').insertAdjacentHTML('afterbegin','<a data-nav data-rn-compare href="'+esc(dest('duel'))+'">เลือกคู่แข่งเพื่อเทียบ H2H →</a>')
  }
  const html=categories.map(([k,v,d])=>`<a${ajax} href="${esc(dest(k))}"${k===active?' aria-current="page"':''}>${icon(d)}<span>${k==='teams'&&['TN','BD','SN','CH','TT','BOX','MT','MMA'].includes(code)?'ผู้แข่งขัน':v}</span></a>`).join('')
+ if(!shared){
+  let detail=portal.querySelector('.rn-daily')
+  if(!detail){detail=document.createElement('nav');detail.className='rn-daily';detail.setAttribute('aria-label','วิเคราะห์รายวัน');portal.append(detail)}
+  detail.hidden=active!=='timeline'||!code
+  if(!detail.hidden){
+   detail.innerHTML=[['cal','ปฏิทิน'],['leagues','เลือกหลายลีก'],['time','ไทม์ไลน์'],['graphs','กราฟติดตาม'],['quality','ตรวจข้อมูล']].map(([k,title])=>`<a href="${esc(path('timeline',code,{day,...(k==='cal'?{cal:'1'}:{daily:k})}))}">${title}</a>`).join('')
+  }
+ }
  const nav=portal.querySelector('.rn-main')
  if(nav.dataset.markup!==html){nav.innerHTML=html;nav.dataset.markup=html}
 }

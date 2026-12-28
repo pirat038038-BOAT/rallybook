@@ -45,3 +45,6 @@ details.rn-classic[open] summary{margin-bottom:6px}
 }
 
 #results form.px-filters label[hidden]{display:none!important}
+#rb-navigator .rn-daily:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 10px;padding:10px 0 0}
+#rb-navigator .rn-daily a{font-size:14px;font-weight:600;color:#006b5c;background:#e7f3ee;border-radius:9px;padding:7px 12px;text-decoration:none}
+#rb-navigator .rn-daily a:hover{background:#d2eee2;text-decoration:underline}
