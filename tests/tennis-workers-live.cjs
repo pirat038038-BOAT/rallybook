@@ -142,6 +142,11 @@ async function run(){
  if(future.checkedAt===current.checkedAt)await verify(next,deadline);
 }
 async function checkReadback(){
+ // This workflow checks out the retained feeds. The separate syntax
+ // workflow has only test scripts and cannot stage the Daily projection.
+ if(process.env.GITHUB_EVENT_NAME==='pull_request'){
+  require('node:child_process').execFileSync('python',['scripts/check-tennis-priority-days.py'],{stdio:'inherit'});
+ }
  let elapsed=0,attempts=0;
  const runProbe=(ready,shared=true,limit=450000)=>{
   elapsed=0;attempts=0;
