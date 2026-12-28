@@ -69,8 +69,8 @@ const total=(entries,k)=>entries.reduce((sum,e)=>sum+(e[k]||0),0);
 const countsText=(n,d)=>fmt(n)+' จาก '+fmt(d)+' · '+(n&&100*n/d<.01?'<0.01':(100*n/d).toFixed(2))+'%';
 function statusFor(sport,e){
  const item=window.ResearchFreeStatus?.packs?.[e.pack+'-'+sport];
- const label={updated:'อัปเดต',same:'ตรวจแล้ว ข้อมูลเดิม',retained:'อ่านต้นทางไม่ได้ ใช้รุ่นเดิม',review:'ข้อมูลเปลี่ยนมาก รอตรวจ',initial:'นำเข้าครั้งแรก'};
- return item?(label[item.state]||'ยังไม่ทราบสถานะ')+' · '+item.checked.slice(0,10):'ไม่มีบันทึกการตรวจ';
+ const label={partial:'ตรวจได้บางแหล่ง เก็บข้อมูลเดิมส่วนที่ขาด',updated:'อัปเดต',same:'ตรวจแล้ว ข้อมูลเดิม',retained:'อ่านต้นทางไม่ได้ ใช้รุ่นเดิม',review:'ข้อมูลเปลี่ยนมาก รอตรวจ',initial:'นำเข้าครั้งแรก'};
+ return item?(label[item.state]||'ยังไม่ทราบสถานะ')+' · '+item.checked.slice(0,10)+(['partial','review','retained'].includes(item.state)?' · ผ่านครบล่าสุด '+item.lastOK:''):'ไม่มีบันทึกการตรวจ';
 }
 function newFeeds(){
  const entries=index[s].filter(isFree);

@@ -60,6 +60,11 @@ class TeamFeedTests(unittest.TestCase):
         self.assertEqual(fa.stat_pairs(pair, {'hits': 'a', 'outs': 'b', 'rushingYards': 'c'}),
                          {'hits': [0, 3], 'rushingYards': [-2, 3]})
 
+    def test_unavailable_provider_is_flagged_instead_of_an_unchanged_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(fa, 'download', side_effect=OSError):
+                self.assertIs(fa.refresh(Path(folder), 'mlb', []), False)
+
     def test_refresh_does_not_replace_archived_values(self):
         with tempfile.TemporaryDirectory() as folder:
             base = [{'id': 'mlb-A', 'quotes': ['keep']}]

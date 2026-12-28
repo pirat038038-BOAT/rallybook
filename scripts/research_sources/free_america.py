@@ -421,6 +421,7 @@ def summaries(sport, cache, rows, fetch=False, daily=False):
         if ok and target['quotes']:
             add_prices(row, target['quotes'])
             row['espnId'] = mid
+    return failures == 0
 
 
 def credits(sport):
@@ -506,7 +507,9 @@ def refresh(cache, slug, rows):
         incoming = list(season_rows(cache, slug, year))
     except (OSError, ValueError, KeyError, TypeError, csv.Error, zipfile.BadZipFile) as ex:
         print(slug, 'kept previous results', type(ex).__name__, flush=True)
-        return
+        return False
+    if not incoming:
+        return False
     known = {r['id']: r for r in rows}
     by_id = index(incoming, lambda r: r['id'])
     # Existing dates, results, keys and attached prices are immutable. Historical
@@ -525,19 +528,22 @@ def refresh(cache, slug, rows):
 
 def build(sport, cache, out, online=False, daily=False):
     path = out/f'free-{sport}.json.gz'
+    complete = True
     if daily:
         prev = json.loads(gzip.decompress(path.read_bytes()))
         if prev['sport'] != sport or not prev['rows']:
             raise ValueError('unusable baseline')
         rows = prev['rows']
         for slug in SPORTS[sport]:
-            refresh(cache, slug, rows)
+            if refresh(cache, slug, rows) is False:
+                complete = False
     else:
         rows = [r for slug in SPORTS[sport] for r in archive(cache, slug, online)]
     if sport == 'americanfootball':
         red_zone(rows)
     if sport in ('basketball', 'hockey'):
-        summaries(sport, cache, rows, online or daily, daily)
+        if summaries(sport, cache, rows, online or daily, daily) is False:
+            complete = False
     if len({r['id'] for r in rows}) != len(rows) or not rows or any(r['date'] > dt.date.today().isoformat() for r in rows):
         raise ValueError('unexpected date, duplicate or empty archive')
     if not any(paired(r['quotes']) for r in rows) or not any(r['stats'] for r in rows):
@@ -546,13 +552,14 @@ def build(sport, cache, out, online=False, daily=False):
     print(sport, len(rows), 'stats', sum(bool(r['stats']) for r in rows), 'priced', sum(bool(r['quotes']) for r in rows),
           'paired', sum(paired(r['quotes']) for r in rows), 'periods', sum(bool(r['periods']) for r in rows), flush=True)
     if daily and gzip.decompress(path.read_bytes()) == json.dumps(prev, ensure_ascii=False, separators=(',', ':')).encode():
-        return
+        return complete
     data = dict(schema=1, sport=sport, generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
                 sources=credits(sport), rows=rows)
     raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
     tmp = path.with_suffix('.tmp')
     tmp.write_bytes(gzip.compress(raw, compresslevel=6, mtime=0))
     tmp.replace(path)
+    return complete
 
 
 def main():
@@ -566,8 +573,13 @@ def main():
     args = parser.parse_args()
     args.cache.mkdir(exist_ok=True, parents=True)
     args.out.mkdir(exist_ok=True, parents=True)
+    partial = []
     for sport in ([args.sport] if args.sport else SPORTS):
-        build(sport, args.cache, args.out, args.download, args.refresh)
+        if not build(sport, args.cache, args.out, args.download, args.refresh):
+            partial.append(sport)
+    if partial and args.refresh:
+        print('Incomplete upstream reads:', *partial)
+        raise SystemExit(3)
 
 
 if __name__ == '__main__':

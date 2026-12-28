@@ -112,11 +112,16 @@ def refresh(public,scope,today):
                 shutil.copy2(dest/(k+'.json.gz'),out)
             result={}
             try:
-                subprocess.run([sys.executable,'-B',str(HERE/('free_'+script+'.py')),
-                               '--cache',str(folder/'cache'),'--out',str(out),*args],timeout=720,check=True)
+                check=subprocess.run([sys.executable,'-B',str(HERE/('free_'+script+'.py')),
+                               '--cache',str(folder/'cache'),'--out',str(out),*args],timeout=720,check=False)
+                partial=script=='america' and check.returncode==3
+                if not partial:check.check_returncode()
                 for k in keys:result[k]=stage(out,dest,k)
                 for k,state in result.items():
                     if state=='updated':(out/(k+'.json.gz')).replace(dest/(k+'.json.gz'))
+                if partial:
+                    result={k:'partial' for k in keys}
+                    print('::warning::Only some upstream feeds responded for '+','.join(keys),flush=True)
             except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
                 result={k:'review' if isinstance(e,(ValueError,KeyError,TypeError)) else 'retained' for k in keys}
                 print('::warning::Review '+','.join(keys)+' '+type(e).__name__,flush=True)
