@@ -34,6 +34,7 @@ def groups(code, year):
         "ita.1": {f"{year-1}-{year} Italian Serie A": 20},
         "por.1": {f"{year-1}-{year} Portuguese Liga": 18},
         "aus.1": {f"{short} A-League Men": 12},
+        "aus.w.1": {"Regular Season": 11},
         "bel.1": {"Champions Playoffs": 6, "Europe Playoffs": 6, "Relegation Playoffs": 4},
     }.get(code)
 
@@ -45,6 +46,9 @@ def closed_table(prior, code, year, now):
         return
     teams = table.get("teams")
     end, checked = stamp(table.get("end")), stamp(table.get("checkedAt"))
+    if code == "aus.w.1" and table.get("end") == f"{year}-07-01":
+        # This archive supplies a date only. Wait until it has ended worldwide.
+        end = dt.datetime(year, 7, 2, 12, tzinfo=dt.timezone.utc)
     url = (f"https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings"
            f"?season={year-1}&groups=50&limit=1000")
     seasons = {f"{year-1}-{year % 100:02} {name}" for name in TABLE["TITLES"][code]}
@@ -133,7 +137,7 @@ def bridge(row, source, day, now):
         return
     context = verified["sourceContexts"][0]
     fields = ("id", "aId", "bId", "a", "b", "start", "competition", "country", "source")
-    if (key != (context["leagueSlug"], stamp(source["start"]), source["a"], source["b"])
+    if (key != TABLE["espn_key"](source, context["leagueSlug"])
             or source.get("country") != row["country"] or source["status"] != row["status"]
             or proof.get("basis") != "verified_espn_fixture_exact_league_kickoff_ordered_names"
             or proof.get("dailyBinding") != {k: row[k] for k in fields}
@@ -202,7 +206,77 @@ def adjacent_rank(native, team, prior, verified, year):
                 checkedAt=table["checkedAt"], basis="closed_adjacent_espn_division")
 
 
-def apply(rows, form, prior, day, now, retained=None):
+def portuguese_rank(native, side, year, league, tables, now):
+    """Reviewed article IDs for clubs whose current table is already verified by ESPN."""
+    if (not league or not tables or native.get("country") != "Portugal"
+            or native.get("competition") != "Liga Portugal"
+            or native["sourceContexts"][0].get("leagueSlug") != ("portugal-primeira-liga" if native.get("provider")=="Scores24" else "por.1")):
+        return
+    k = ("a", "b")[side]
+    team = native[k+"Id"]
+    scores = native.get("provider")=="Scores24"
+    club = ({("3007","Maritimo Madeira"): ("C.S._Marítimo", "Marítimo")} if scores else {
+        ("552", "Maritimo"): ("C.S._Marítimo", "Marítimo"),
+        ("21607", "Académico de Viseu"): ("Académico_de_Viseu_F.C.", "Académico de Viseu"),
+    }).get((team, native[k]))
+    if not club:
+        return
+    key = ("Liga_Portugal_2", year, ("Standings", "League table"), ())
+    prior = league["snapshot"](key, tables, now, True)
+    if (not prior or len(prior["rows"]) != 18 or prior.get("asOf") is not None
+            or stamp(prior["checkedAt"]) >= stamp(native["start"])):
+        return
+    hits = [r for r in prior["rows"] if r["teamId"] == club[0] or r["name"] == club[1]]
+    if (len(hits) != 1 or (hits[0]["teamId"], hits[0]["name"]) != club
+            or any(r["played"] != 34 for r in prior["rows"])):
+        return
+    return dict(**league["attributes"](prior), rank=hits[0]["rank"], name=club[1],
+                teamId=club[0], sourceTeamId=club[0], sourceMatchId=native["id"], nativeTeamId=team,
+                country="Portugal", league="Liga Portugal 2", currentLeague="Liga Portugal",
+                priorTier=2, currentTier=1, basis="closed_adjacent_wikipedia_division")
+
+
+def scores_portugal(row, form, prior, year, league, tables, day, now):
+    """Bind the reviewed Marítimo club to the Scores24 namespace independently."""
+    if (row.get("country")!="Portugal" or row.get("competition")!="Liga Portugal"
+            or row.get("status")!="scheduled" or row.get("date")!=day or row.get("gender") not in (None,"","men")
+            or any(row.get(k) for k in ("sourceConflicts","competitionConflict","genderConflict","kickoffConflict","timeConflict"))
+            or row.get("identityVerified") is False or not stamp(row.get("checkedAt")) or stamp(row["checkedAt"])>now
+            or row.get("kickoffConfirmed") is False or not stamp(row.get("start")) or stamp(row["start"])<=now
+            or not re.fullmatch(r"https://scores24[.]live/en/soccer/m-[a-z0-9-]+",row.get("source",""))):
+        return 0
+    key = "Scores24|football|portugal-primeira-liga"
+    pair, contexts = row.get("standings"),row.get("sourceContexts")
+    ids = [row.get("aId"),row.get("bId")]
+    old = form["matches"].get(row["id"]) or {}
+    archive = prior.get(key) or {}
+    if (not isinstance(pair,list) or len(pair)!=2 or not all(ids) or ids[0]==ids[1]
+            or old.get("ids")!=ids or old.get("start")!=row["start"] or len(old.get("previous",[]))!=2
+            or not isinstance(contexts,list) or len(contexts)!=1 or contexts[0].get("tableKey")!=key
+            or contexts[0].get("leagueSlug")!="portugal-primeira-liga"
+            or contexts[0].get("provider")!="Scores24" or contexts[0].get("source")!=row["source"]
+            or contexts[0].get("sourceTeamIds")!=ids or contexts[0].get("teamIds")!=ids
+            or row["id"]!="scores24-football-"+str(contexts[0].get("providerMatchId"))
+            or archive.get("season")!=f"Primeira Liga {year-1}-{year}" or len(archive.get("teams",{}))!=18):
+        return 0
+    for i,k in enumerate(("a","b")):
+        team = pair[i]
+        if (not isinstance(team,dict) or team.get("provider")!="Scores24" or team.get("name")!=row[k]
+                or team.get("teamId")!=ids[i] or team.get("season")!=f"Primeira Liga {year}-{year+1}"
+                or team.get("source")!="https://scores24.live/en/soccer/l-portugal-primeira-liga/standings"
+                or not stamp(team.get("checkedAt")) or stamp(team["checkedAt"])>now):
+            return 0
+    for i,k in enumerate(("a","b")):
+        if (ids[i],row[k])!=("3007","Maritimo Madeira") or old["previous"][i] or ids[i] in archive["teams"]:
+            continue
+        result = portuguese_rank(row,i,year,league,tables,now)
+        if result:
+            old["previous"][i]=result
+            return 1
+    return 0
+
+
+def apply(rows, form, prior, day, now, retained=None, league=None, tables=None):
     """Add only missing slots, retaining both provider-specific ID namespaces."""
     stats = dict(previousRankSides=0, previousEspnSides=0, previousBridgedSides=0, priorDivisionSides=0)
     if (not isinstance(form, dict) or not isinstance(form.get("matches"), dict)
@@ -215,12 +289,15 @@ def apply(rows, form, prior, day, now, retained=None):
     verified = {code: closed_table(prior, code, year, now) for code in TABLE["TITLES"]}
     ids = Counter(r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str))
     sources, targets = defaultdict(list), defaultdict(list)
+    for row in rows:
+        if isinstance(row,dict) and row.get("provider")=="Scores24" and ids[row.get("id")]==1:
+            stats["priorDivisionSides"] += scores_portugal(row,form,prior,year,league,tables,day,now)
     valid = [r for r in rows if usable(r, day)]
     for row in valid:
         if row["provider"] == "ESPN":
             for code, _ in TABLE["BETA_LEAGUES"].values():
                 if row["competition"] in TABLE["TITLES"][code] | TABLE["DISPLAY"].get(code, set()):
-                    sources[code, stamp(row["start"]), row["a"], row["b"]].append(row)
+                    sources[TABLE["espn_key"](row, code)].append(row)
         else:
             key = TABLE["beta_key"](row, day, now)
             if key:
@@ -248,6 +325,19 @@ def apply(rows, form, prior, day, now, retained=None):
             if ids[source["id"]] != 1:
                 continue
             native = bridge(row, source, day, now)
+            # Independent current standings must survive the ESPN lookup.
+            # Rebuild a unique, verified fixture bridge on a disposable copy.
+            pair = row.get("standings")
+            if (not native and key[0] == "aus.1" and not row.get("standingsEvidence")
+                    and isinstance(pair, list) and len(pair) == 2
+                    and all(isinstance(s, dict) and s.get("provider") == "AiScore"
+                            and s.get("source") == "https://www.aiscore.com/tournament-australia-a-league/2j374oi184f4qo6/standings"
+                            and s.get("league") == "Australia A-League" and s.get("name") == row[k]
+                            and s.get("season") == f"{year%100:02}-{(year+1)%100:02}"
+                            for k, s in zip(("a", "b"), pair))):
+                probe = dict(row, standings=[None, None])
+                if TABLE["fill_same_fixture"]([probe, source], day, now):
+                    native = bridge(probe, source, day, now)
             counter = "previousBridgedSides"
         if native is None:
             continue
@@ -264,6 +354,9 @@ def apply(rows, form, prior, day, now, retained=None):
                 continue
             if team not in table["teams"]:
                 adjacent[i] = adjacent_rank(native, team, prior, verified, year)
+                if not adjacent[i] and ctx["leagueSlug"] == "por.1":
+                    result[i] = portuguese_rank(native, i, year, league, tables, now)
+                    stats["priorDivisionSides"] += int(result[i] is not None)
                 stats["priorDivisionSides"] += int(adjacent[i] is not None)
                 continue
             rank, scope = table["teams"][team][0]

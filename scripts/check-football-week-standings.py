@@ -184,6 +184,32 @@ class Standings(unittest.TestCase):
         self.assertNotIn("sourceContexts", beta)
         self.assertEqual(bridge([self.row, beta], self.day, self.now), 0)
 
+    def test_legacy_espn_clock_requires_exact_local_detail_and_native_metadata(self):
+        self.row.pop("kickoffConfirmed")
+        self.row["statusDetail"] = "Thu, December 31st at 12:30 PM EST"
+        for change in (dict(kickoffConfirmed=False), dict(statusDetail="Thu, December 31st at 1:30 PM EST"),
+                       dict(matchMetadata={}), dict(statusDetail="TBD")):
+            self.rejected(row={**self.row, **change})
+        self.assertEqual(apply([self.row], self.doc, self.day, self.now)["fixtures"], 1)
+
+    def test_women_fixture_has_a_separate_namespace(self):
+        self.scope("aus.w.1", "A-League Women", "Australian A-League Women", "Australia", "women")
+        self.row["a"] = self.table["rows"][1]["name"] = "Western Sydney "
+        self.row["b"] = self.table["rows"][0]["name"] = "Canberra United "
+        self.assertEqual(apply([self.row], self.doc, self.day, self.now)["fixtures"], 1)
+        sid = "a"*24
+        target = dict(provider="Betapilive", id="betapilive-football-" + sid, country="Australia",
+                      competition="Australia. A League. Women", countryBasis="league", discipline="teams",
+                      aId="b"*24, bId="c"*24, a="Western Sydney Wanderers (Women)", b="Canberra United (Women)",
+                      status="scheduled", gender="women", start="2027-01-01T00:30:00+07:00", time="00:30",
+                      date=self.day, source="https://stats.betapilive.com/football/match/women-" + sid,
+                      checkedAt=self.now.isoformat())
+        for change in (dict(gender="men"), dict(gender=""), dict(a="Western Sydney"),
+                       dict(competition="Australia. A League")):
+            self.assertEqual(W["fill_same_fixture"]([self.row, dict(target, **change)], self.day, self.now), 0)
+        self.assertEqual(W["fill_same_fixture"]([self.row, target], self.day, self.now), 1)
+        self.assertEqual(target["standingsEvidence"]["sourceTeamIds"], ["11", "22"])
+
 
 if __name__ == "__main__":
     unittest.main()

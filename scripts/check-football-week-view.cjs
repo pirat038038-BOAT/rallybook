@@ -163,3 +163,145 @@ for(const change of [{date:'2026-12-25'},{sport:'basketball'},{supplementalOnly:
 }
 assert.match(S.footballUpdateText({awaitingPrimary:true,date:fixture.date}),/รอตารางหลัก.*2026-12-26/);
 console.log('PASS Bangkok midnight, explicit dates, wake, two-minute refresh and supplemental identity');
+
+// Supplementary current tables are independent observations with their own identities.
+function reserveSample(country,competition,provider,url,checkedAt=fixture.checkedAt){
+ const row={...fixture,country,competition};
+ const standings=pair.map((s,i)=>({...s,teamId:String(400+i),name:row[i?'b':'a'],provider,
+  source:url,asOf:null,checkedAt,league:competition,seasonYear:2026,season:'2026/2027',basis:'published_league_table'}));
+ const previous=standings.map((s,i)=>({rank:3+i,provider:'RSSSF',source:'https://www.rsssf.org/tablesi/iraq2026.html',
+  checkedAt,attribution:'Karel Stokkermans / RSSSF',league:competition,teamId:s.teamId,sourceTeamId:s.teamId,
+  seasonYear:2025,season:'2025/2026',basis:'closed_same_league_verified_team'}));
+ return {row,record:{binding:{...observation.binding,country,competition},standings,sourceTeamIds:standings.map(s=>s.teamId),
+  previous,source:url,checkedAt}};
+}
+const iraq=reserveSample('Iraq','Iraq Stars League','FotMob','https://www.fotmob.com/leagues/524/overview/stars-league');
+const reserveView=({row,record}=iraq,patch={},at=now)=>S.footballTeamSeasons(row,{footballReserve:{[row.id]:{...record,...patch}}},at);
+const filled=reserveView(),[home,away]=iraq.record.standings,[oldHome,oldAway]=iraq.record.previous;
+assert.equal(S.rowCells(filled,'football').length,25);
+assert.match(S.rowCells(filled,'football').join(''),/Karel Stokkermans \/ RSSSF/);
+assert.equal(filled.standings[0].rank,1);
+assert.equal(filled.form.previous[1].rank,4);
+assert.deepEqual(iraq.row.standings,[null,null]);
+for(const patch of [{sourceTeamIds:['401','400']},{standings:[away,home]},{standings:[home,home]},
+ {standings:[null,away]},{standings:[{...home,wins:9},away]},{standings:[{...home,source:'https://bad.test/'},away]},
+ {checkedAt:fixture.start},{afterKickoff:true},{binding:{...iraq.record.binding,bId:'other'}},{priorOnly:true}]){
+ assert.equal(reserveView(iraq,patch),iraq.row);
+}
+for(const patch of [{attribution:''},{source:'https://www.rsssf.org/tablesi/iraq2025.html'},
+ {source:'https://www.rsssf.org.bad.test/tablesi/iraq2026.html'},{sourceTeamId:'401'},{checkedAt:fixture.start},{rank:0}]){
+ const result=reserveView(iraq,{previous:[{...oldHome,...patch},oldAway]});
+ assert.equal(result.form.previous[0],null);assert.equal(result.form.previous[1].rank,4);
+}
+const existing={...iraq.row,standings:[{rank:10,wins:8},{rank:9}],form:{previous:[{rank:20},null]}};
+const preserved=reserveView({...iraq,row:existing});
+assert.equal(preserved.standings,existing.standings);
+assert.equal(preserved.form.previous[0].rank,20);
+assert.equal(preserved.form.previous[1].rank,4);
+const observed='2026-12-26T12:00:00Z',later=Date.parse(observed)+1000;
+const finished=reserveSample('Iraq','Iraq Stars League','FotMob',iraq.record.source,observed);
+assert.equal(reserveView(finished,{afterKickoff:true}),finished.row);
+assert.equal(reserveView(finished,{},later),finished.row);
+const after=reserveView(finished,{afterKickoff:true},later);
+assert.equal(after.predictionEligible,false);
+const afterCells=S.rowCells(after,'football');
+assert.match(afterCells[7],/ข้อมูลหลังเริ่มแข่ง/);
+assert.match(afterCells[9],/ข้อมูลหลังเริ่มแข่ง/);
+assert.match(afterCells[23],/ไม่ใช้ข้อมูลหลังเริ่มแข่ง/);
+for(const spec of [
+ ['Gambia','Gambia GFA League','Gambia Football Federation','https://gambiaff.org/gff-division-one-men/'],
+ ['Rwanda','Rwanda. National League','Rwanda Premier League','https://rwandapremierleague.rw/table'],
+ ['Uganda','Uganda. Premier League','Uganda Premier League','https://upl.co.ug/table/2026-27-table-standings/'],
+ ['Tanzania','Tanzania. Premier League','SoccerSTATS.com','https://www.soccerstats.com/en-gb/leagues/tanzania/premier-league/tanzania'],
+ ['Mali','Mali. Premiere Division','FootyStats','https://footystats.org/mali/premiere-division'],
+ ['Jamaica','Jamaica. National Premier League','AiScore','https://www.aiscore.com/tournament-jamaica-premier-league/w34kgmiy96h1ko9/standings']
+]){
+ const sample=reserveSample(...spec);
+ assert.equal(reserveView(sample,{previous:[null,null]}).standings[0].provider,spec[2]);
+ const fake=reserveSample(...spec.slice(0,3),spec[3].replace('https://','https://bad.example/'));
+ assert.equal(reserveView(fake),fake.row);
+}
+const israel=reserveSample('Israel','Israel Premier League','FotMob','https://www.fotmob.com/leagues/127/overview/ligat-haal');
+const movedTeam={...israel.record.previous[0],provider:'FotMob',country:'Israel',league:'Israel Leumit League',
+ currentTier:1,priorTier:2,currentLeague:'Israel Premier League',basis:'closed_adjacent_league_verified_team',
+ source:'https://www.fotmob.com/leagues/128/overview/leumit-league?season=2025%2F2026'};
+assert.match(S.rowCells(reserveView(israel,{previous:[movedTeam,null]}),'football')[8],/ต่างดิวิชัน · Israel Leumit League/);
+const gaps=S.footballRecordReport([filled,fixture,{...filled,form:{previous:[null,oldAway]}}]);
+assert.match(gaps,/ขาดเฉพาะอันดับฤดูกาลก่อน <strong>1 คู่/);
+assert.match(gaps,/ข้อมูลฤดูกาลปัจจุบันยังไม่ครบ <strong>1 คู่/);
+console.log('PASS verified reserves, ordered teams, attributed archives, gaps and post-kickoff labels');
+
+function wikiSample(country,competition,article,club,name){
+ const season='2026–27 '+article,source='https://en.wikipedia.org/wiki/'+encodeURIComponent(season.replaceAll(' ','_'));
+ const standings=pair.map((s,i)=>({...s,teamId:i?s.teamId:club,name:i?fixture.b:name,league:competition,source,season}));
+ const row={...fixture,country,competition,a:name},record={...observation,standings,source,previous:[null,null],
+  binding:{...observation.binding,country,competition,a:name},sourceTeamIds:standings.map(s=>s.teamId)};
+ return {row,record};
+}
+const egypt=wikiSample('Egypt','Egypt. Premier League','Egyptian Premier League','El_Qanah_FC','El Qanah');
+const egyptPrevious={...egypt.record.standings[0],seasonYear:2025,season:'2025–26 Egyptian Second Division A',
+ league:'Egyptian Second Division A',asOf:null,currentLeague:egypt.row.competition,currentTier:1,priorTier:2,
+ sourceTeamId:'El_Qanah_FC',country:'Egypt',scope:'Teams',rank:1,basis:'documented_wikipedia_promotion'};
+const egyptView=patch=>project(egypt.row,{...egypt.record,previous:[{...egyptPrevious,...patch},null]});
+assert.equal(egyptView({}).form.previous[0].rank,1);
+assert.match(S.rowCells(egyptView({}),'football')[8],/ดูผลเลื่อนชั้น/);
+for(const patch of [{source:observation.source},{sourceTeamId:'unknown'},{country:'other'},{rank:2},
+ {scope:'Other'},{teamId:'Abou_Qir_Fertilizers_SC'},{priorTier:1},{seasonYear:2024}]){
+ assert.equal(egyptView(patch).form.previous[0],null);
+}
+const uae=wikiSample('United Arab Emirates','UAE. Pro League','UAE Pro League','Hatta_Club','Hatta');
+const fromRSSSF={...oldHome,league:'Division 1',country:uae.row.country,currentLeague:uae.row.competition,
+ currentTier:1,priorTier:2,teamId:'Hatta_Club',sourceTeamId:'Hatta_Club',basis:'closed_adjacent_league_verified_team',
+ source:'https://www.rsssf.org/tablesu/uae2026.html',attribution:'Hans Schöggl and Karel Stokkermans / RSSSF'};
+const uaeView=(prior,patch={})=>S.footballTeamSeasons(uae.row,{
+ footballTeamSeasons:{[uae.row.id]:uae.record},
+ footballReserve:{[uae.row.id]:{...uae.record,priorOnly:true,previous:[prior,null],...patch}}
+},now);
+assert.equal(uaeView(fromRSSSF).form.previous[0].rank,3);
+assert.equal(uaeView(fromRSSSF).standings,uae.record.standings);
+assert.match(S.rowCells(uaeView(fromRSSSF),'football')[8],/Hans Schöggl and Karel Stokkermans/);
+assert.equal(uaeView({...fromRSSSF,attribution:'Karel Stokkermans / RSSSF'}).form.previous[0],null);
+assert.equal(uaeView(fromRSSSF,{sourceTeamIds:uae.record.sourceTeamIds.slice().reverse()}).form.previous[0],null);
+assert.equal(uaeView(fromRSSSF,{source:'https://example.org/'}).form.previous[0],null);
+for(const country of ['India','France','Spain','Saudi Arabia','Portugal']){
+ const row={...fixture,country};
+ const prior={...moved,country,currentTier:2,priorTier:3};
+ assert.equal(project(row,{...observation,binding:{...observation.binding,country},previous:[prior,null]}).form.previous[0],prior);
+}
+console.log('PASS promotion evidence, independent UAE previous-only sources and additional league paths');
+const lateWiki={...egypt.row,provider:'MoviOdds',supplemental:true};
+const lateDoc={...egypt.record,binding:{...egypt.record.binding,provider:'MoviOdds'}};
+const latePrior={...lateDoc.standings[0],basis:'closed_same_league_verified_club_article',
+ source:'https://en.wikipedia.org/wiki/2025%E2%80%9326_Egyptian_Premier_League',seasonYear:2025,
+ season:'2025–26 Egyptian Premier League',sourceTeamId:'El_Qanah_FC',afterKickoff:true,
+ predictionEligible:false,checkedAt:observed,asOf:null};
+const lateView=(patch={},at=later)=>S.footballTeamSeasons(lateWiki,{footballTeamSeasons:{[lateWiki.id]:
+ {...lateDoc,previous:[{...latePrior,...patch},null]}}},at);
+assert.equal(lateView().predictionEligible,false);
+assert.equal(lateView().standings[0].checkedAt,fixture.checkedAt);
+assert.match(S.rowCells(lateView(),'football')[8],/ข้อมูลหลังเริ่มแข่ง/);
+assert.equal(lateView({},now).form.previous[0],null);
+for(const patch of [{afterKickoff:false},{predictionEligible:true},{teamId:'bad'},{source:'https://bad.test'}]){
+ assert.equal(lateView(patch).form.previous[0],null);
+}
+const iraqi={...oldHome,provider:'Wikipedia',league:'Iraqi Premier Division League',country:'Iraq',
+ source:'https://en.wikipedia.org/wiki/2025%E2%80%9326_Iraqi_Premier_Division_League',basis:'closed_adjacent_league_verified_team',
+ currentLeague:iraq.row.competition,currentTier:1,priorTier:2,license:pair[0].license,
+ attribution:'Wikipedia contributors · extracted standings · CC BY-SA 4.0'};
+assert.equal(reserveView(iraq,{previous:[iraqi,null]}).form.previous[0],iraqi);
+assert.equal(reserveView(iraq,{previous:[{...iraqi,license:''},null]}).form.previous[0],null);
+const jordan=reserveSample('Jordan','Jordan League','Jordan Football Association',
+ 'https://www.jfa.jo/ranking_tourn.php?id=1&title=%D8%A7%D9%84%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8');
+assert.equal(reserveView(jordan).standings[0].provider,'Jordan Football Association');
+assert.equal(fromOtherLeague({priorTier:9,currentTier:8}).form.previous[0].priorTier,9);
+console.log('PASS display-only closed ranks, Iraqi attribution, Jordan FA and tier 9');
+const jordanian={...iraqi,league:'Jordanian First Division League',country:'Jordan',currentLeague:jordan.row.competition,
+ source:'https://en.wikipedia.org/wiki/2025_Jordanian_First_Division_League'};
+assert.equal(reserveView(jordan,{previous:[jordanian,null]}).form.previous[0],jordanian);
+assert.equal(reserveView(jordan,{previous:[{...jordanian,source:iraqi.source},null]}).form.previous[0],null);
+const alef=reserveSample('Israel','Israel Liga Alef South','FootyStats','https://footystats.org/israel/liga-alef-south');
+const ifa={...movedTeam,league:'League B - South A',currentLeague:alef.row.competition,currentTier:3,priorTier:4,
+ provider:'Israel Football Association',attribution:'Israel Football Association',scope:'ตารางรอบที่ 23',
+ source:'https://www.football.org.il/en/Components.asmx/LeagueTable?league_id=73&season_id=27&box=20&round_id=23&componentTitle='};
+assert.equal(reserveView(alef,{previous:[ifa,null]}).form.previous[0],ifa);
+assert.equal(reserveView(alef,{previous:[{...ifa,source:ifa.source.slice(0,-1)},null]}).form.previous[0],null);

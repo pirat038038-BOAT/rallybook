@@ -17,6 +17,8 @@ TZ = ZoneInfo('Asia/Bangkok')
 OVERLAY = runpy.run_path(str(Path(__file__).with_name('football-week-overlay.py')))
 ROUNDS = runpy.run_path(str(Path(__file__).with_name('football-week-rounds.py')))
 ADDITIONS = runpy.run_path(str(Path(__file__).with_name('football-week-additions.py')))
+SPLITS = runpy.run_path(str(Path(__file__).with_name('football-week-splits.py')))
+ADJACENT = runpy.run_path(str(Path(__file__).with_name('football-week-adjacent.py')))
 LICENSE = 'https://creativecommons.org/licenses/by-sa/4.0/'
 ATTRIBUTION = 'Wikipedia contributors · extracted standings · CC BY-SA 4.0'
 DOMAIN = 'https://en.wikipedia.org/wiki/'
@@ -34,6 +36,7 @@ LEAGUES = {
     ('England', 'England National League North'): NORTH,
     ('England', 'England. National League South'): SOUTH,
     ('England', 'England National League South'): SOUTH,
+    ('England', 'England Northern Premier League'): ('Northern_Premier_League', 'Premier Division', 'Premier Division table', {}),
     ('England', 'England. Northern Premier League'): (
         'Northern_Premier_League', 'Premier Division', 'Premier Division table',
         {'Rylands': 'Warrington Rylands 1906', 'United of Manchester': 'FC United of Manchester',
@@ -155,6 +158,11 @@ def parse(raw, title, checked, now, *, previous=False):
             or root.xpath('//title/text()') != [title.replace('_',' ')+' - Wikipedia']
             or not any(v in (LICENSE,LICENSE+'deed.en') for v in license_urls)):
         return {}
+    if previous and match[2] in SPLITS['SLUGS']:
+        return SPLITS['closed'](root, title, parse_rows, dict(
+            provider='Wikipedia', source=source_url(title), checkedAt=checked.isoformat(),
+            license=LICENSE, attribution=ATTRIBUTION, asOf=None, seasonYear=year,
+            season=title.replace('_',' '), previous=True))
     found = defaultdict(list)
     finals = defaultdict(list)
     split = FINALS.get(match[2]) if previous else None
@@ -172,8 +180,10 @@ def parse(raw, title, checked, now, *, previous=False):
         if not parent or not heading or not notes:
             continue
         key = text(parent[0]), text(heading[0]) if heading[0].tag=='h3' else ''
-        found[key].append(None)  # Two tables under the same heading are ambiguous.
         info = text(notes[0])
+        if previous:
+            key, info = ADJACENT['closed_groups'](title, table, key, info, text)
+        found[key].append(None)  # Two tables under the same heading are ambiguous.
         if split and key in split[:2]:
             finals[key].append(rows[1:] if info.startswith('Source:') else [])
         try:
@@ -201,6 +211,8 @@ def parse(raw, title, checked, now, *, previous=False):
                               license=LICENSE, attribution=ATTRIBUTION, asOf=as_of, seasonYear=year,
                               season=title.replace('_',' '), scope=scope, rows=teams, previous=previous)
     result = {k:v[0] for k,v in found.items() if len(v)==1 and v[0]}
+    if not previous and title == '2026–27_Egyptian_Premier_League':
+        SPLITS['promotions'](root, result)
     if split:
         first, second, played, scope = split
         regular = result.get(('Regular season','League table'))
@@ -220,8 +232,7 @@ def parse(raw, title, checked, now, *, previous=False):
 BINDING = ('id','a','b','aId','bId','date','source','start','competition','country')
 BASIS = 'reviewed_league_ordered_club_articles'
 # The regular section alone does not establish a final standing in a split league.
-SPLIT = {'Belgian_Pro_League','Cambodian_Premier_League','Egyptian_Premier_League',
-         'Indian_Football_League','Jamaica_Premier_League'}
+SPLIT = {'Belgian_Pro_League','Cambodian_Premier_League','Jamaica_Premier_League'}
 INVALID = (HTTPException, OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
            IndexError, EOFError, ImportError)
 
@@ -237,7 +248,7 @@ def candidate(row, day, now):
             or any(row.get(k) for k in ROUNDS['CONFLICTS'] if k != 'supplemental')):
         return
     start, checked = (ROUNDS['instant'](row.get(k)) for k in ('start','checkedAt'))
-    if (not start or not checked or not checked <= now < start or start.second or start.microsecond
+    if (not start or not checked or not checked <= now < start or (start.second and row.get('provider')!='MoviOdds') or start.microsecond
             or start.astimezone(TZ).date().isoformat() != day
             or start.astimezone(TZ).strftime('%H:%M') != row.get('time')):
         return
@@ -297,6 +308,8 @@ def snapshot(key,tables,now,prior=False):
     if prior and slug in SPLIT:
         return
     year -= int(prior)
+    if prior:
+        heading = ADJACENT['prior_key'](slug,year,heading)
     if prior and slug=='National_League' and year==2025:
         heading = heading[0], 'Table'
     title = season_title(slug,year)
@@ -366,7 +379,7 @@ def previous_pair(row,tables,day,now):
                                teamId=club['teamId'],sourceTeamId=club['teamId'],league=row['competition'],
                                basis='closed_same_league_verified_club_article'))
         else:
-            result.append(None)
+            result.append(SPLITS['promotion'](current[0], row, club) if not hits else None)
     return result
 
 

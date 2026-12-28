@@ -947,7 +947,7 @@ function basketballDivisionNote(m,side,which,now=Date.now()){
   return '<span class="sports-unknown">นอกดิวิชัน 1</span><small>ไม่มีอันดับในตาราง NCAA ดิวิชัน 1 · '+season+'</small>'+
     sourceLink(proof.source,'รายชื่อทีมจาก ESPN');
 }
-function standingCell(m,side){const alt=m.footballDataStandings?.[side],s=m.standings?.[side]||alt;if(!s)return basketballDivisionNote(m,side,'current')||'<span class="sports-unknown">'+esc(footballTableNote(m)||m.standingsNote||'ยังไม่ยืนยันอันดับ / คะแนนลีก')+'</span>'+checkEvidence(m.rankChecks?.[side],'rank');const record=s.wins!=null&&s.losses!=null?'ชนะ '+s.wins+' · แพ้ '+s.losses+' (ฤดูกาล)':'';return '<b class="sports-rank">'+(s.rank!=null?'#'+esc(s.rank):'อันดับยังไม่ยืนยัน')+'</b><small>'+(s.points!=null?'<strong>'+esc(s.points)+' คะแนนลีก</strong>':esc(record||'ต้นทางไม่มีคะแนนสะสมลีก'))+'</small><small>'+esc(s.scope||s.league||'')+'</small><small>'+esc(s.season||'')+'</small><small><a target="_blank" rel="noopener" href="'+esc(s.source)+'">ตารางล่าสุดที่ตรวจ '+esc(new Date(s.checkedAt).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'}))+' ↗</a></small>'+footballLeagueCredit(s)+(s.provider==='Football-Data.org'?footballDataCredit(s):alt&&(s.rank==null||s.points==null)?'<small>ข้อมูลเสริม (ตารางแยก): '+(s.rank==null?'#'+esc(alt.rank)+' ':'')+(s.points==null?esc(alt.points)+' คะแนนลีก':'')+'</small>'+footballDataCredit(alt):'')}
+function standingCell(m,side){const alt=m.footballDataStandings?.[side],s=m.standings?.[side]||alt;if(!s)return basketballDivisionNote(m,side,'current')||'<span class="sports-unknown">'+esc(footballTableNote(m)||m.standingsNote||'ยังไม่ยืนยันอันดับ / คะแนนลีก')+'</span>'+checkEvidence(m.rankChecks?.[side],'rank');const record=s.wins!=null&&s.losses!=null?'ชนะ '+s.wins+' · แพ้ '+s.losses+' (ฤดูกาล)':'';return '<b class="sports-rank">'+(s.rank!=null?'#'+esc(s.rank):'อันดับยังไม่ยืนยัน')+'</b><small>'+(s.points!=null?'<strong>'+esc(s.points)+' คะแนนลีก</strong>':esc(record||'ต้นทางไม่มีคะแนนสะสมลีก'))+'</small><small>'+esc(s.scope||s.league||'')+'</small><small>'+esc(s.season||'')+'</small><small><a target="_blank" rel="noopener" href="'+esc(s.source)+'">ตารางล่าสุดที่ตรวจ '+esc(new Date(s.checkedAt).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok'}))+' ↗</a></small>'+footballLateLabel(s)+footballLeagueCredit(s)+(s.provider==='Football-Data.org'?footballDataCredit(s):alt&&(s.rank==null||s.points==null)?'<small>ข้อมูลเสริม (ตารางแยก): '+(s.rank==null?'#'+esc(alt.rank)+' ':'')+(s.points==null?esc(alt.points)+' คะแนนลีก':'')+'</small>'+footballDataCredit(alt):'')}
 function volleyballPriceNotice(m,sport){if((sport!=='volleyball'&&!String(m.id||'').includes('volleyball'))||!m.priceInfo)return '';const q=m.priceInfo,age=Date.now()-Date.parse(q.checkedAt),phase=String(q.phase||'').toLowerCase();const live=['live','inplay','in_play'].includes(phase)||q.inPlay===true;const pre=['prematch','pre_match','pregame'].includes(phase)||q.inPlay===false;const historical=['open','opening','previous','close','closing','final'].includes(phase);const label=historical?'ราคาประวัติ ไม่ใช่ราคาปัจจุบัน':!Number.isFinite(age)||age<0||age>3600000?'ราคาเดิม / เกิน 60 นาทีหรือเวลาไม่ยืนยัน':live&&pre?'ข้อมูลช่วงราคาไม่ตรงกัน':m.status==='live'&&!live?'ยังไม่ยืนยันราคา In-Play':m.status==='scheduled'&&live?'ราคา Live ไม่ตรงสถานะรอแข่งขัน':live?'ราคา In-Play ณ เวลาที่ตรวจ':pre?'ราคาก่อนแข่งขัน ณ เวลาที่ตรวจ':'ไม่ยืนยันช่วงก่อนแข่งหรือ Live';return '<small class="sports-price-note">'+label+'</small>';}
 function dailyPriceAge(info,now=Date.now()){
  const t=Date.parse(info?.checkedAt);if(!Number.isFinite(t)||t>now)return 'unknown';
@@ -1259,7 +1259,7 @@ function seasonRecord(m, sport, side, which) {
     const played = overall.played ?? standing.played ?? (complete ? totalCount(counts) : null);
     const rate = played >= count && (!complete || played === totalCount(counts)) ? percentage(count,played) : null;
     return '<b>' + esc(count) + (rate ? ' (' + rate + ')' : '') + '</b><small>' + esc(standing.season || 'ตารางฤดูกาล') +
-      (played != null ? ' · แข่ง ' + esc(played) + ' นัด' : ' · ไม่พบยอดแข่ง') + '</small>' + sourceLink(standing.source,'ดูตารางลีก');
+      (played != null ? ' · แข่ง ' + esc(played) + ' นัด' : ' · ไม่พบยอดแข่ง') + '</small>' + footballLateLabel(standing) + sourceLink(standing.source,'ดูตารางลีก');
   }
   const alt=m.footballDataStandings?.[side];
   if(sport==='football'&&alt){const v=[alt.wins,alt.draws,alt.losses][which];return '<b>'+esc(v)+(alt.played?' ('+percentage(v,alt.played)+')':'')+'</b>'+footballDataCredit(alt);}
@@ -1378,8 +1378,8 @@ function footballOverlayStandings(row,doc){
 function previousRank(m, side) {
   const r = m.form?.previous?.[side] || m.volleyballPrevious?.[side];
   if (!r) return basketballDivisionNote(m,side,'previous')||'<span class="sports-unknown">'+esc(footballTableNote(m)||'ยังไม่พบตารางฤดูกาลก่อนที่ยืนยันทีมได้')+'</span>';
-  const division=['closed_adjacent_espn_division','closed_adjacent_wikipedia_division'].includes(r.basis)?'<small><strong>ต่างดิวิชัน · '+esc(r.league)+'</strong></small>':'';
-  return '<b>#' + esc(r.rank) + '</b>'+division+'<small>' + esc(r.season) + (r.scope && r.scope!==r.season?' · '+esc(r.scope):'') + '</small>' + sourceLink(r.source,'ดูตารางฤดูกาลก่อน')+footballLeagueCredit(r);
+  const division=['closed_adjacent_espn_division','closed_adjacent_wikipedia_division','closed_adjacent_league_verified_team','closed_prior_group_verified_team','documented_wikipedia_promotion'].includes(r.basis)?'<small><strong>ต่างดิวิชัน · '+esc(r.league)+'</strong></small>':'';
+  return '<b>#' + esc(r.rank) + '</b>'+division+footballLateLabel(r)+'<small>' + esc(r.season) + (r.scope && r.scope!==r.season?' · '+esc(r.scope):'') + '</small>' + sourceLink(r.source,r.basis==='documented_wikipedia_promotion'?'ดูผลเลื่อนชั้น':'ดูตารางฤดูกาลก่อน')+footballLeagueCredit(r);
 }
 function sourceEvidence(m,now=Date.now()){
   const sources=[m,...(m.alsoReportedBy||[])],seen=new Set(),entries=[];
@@ -1520,6 +1520,121 @@ function footballReviewKey(m){
  const home=team(m.a),away=team(m.b);
  return !home||!away||home===away?'':JSON.stringify([scope,at,home,away]);
 }
+// Validate the dated reserve independently of both the provider and Wikipedia.
+function footballReserveSource(s,country,year,previous=false){
+ const url=s?.source;
+ if(typeof url!=='string'||/[\s\\#]/.test(url))return false;
+ if(s.provider==='Wikipedia'){
+  if(s.basis==='closed_prior_group_verified_team'){
+   const group={India:['Samaleswari_SC','I-League 3','Group B',4,2,'2025%E2%80%9326_I-League_3'],
+    Syria:['Qamishli_Sport','Syrian First Division','Group 2',2,1,'Qamishli_Sport']}[country];
+   return previous&&year===2026&&group&&s.teamId===group[0]&&s.league===group[1]&&s.scope===group[2]&&
+    s.priorTier===group[3]&&s.currentTier===group[4]&&s.source==='https://en.wikipedia.org/wiki/'+group[5]&&
+    s.license==='https://creativecommons.org/licenses/by-sa/4.0/'&&s.attribution==='Wikipedia contributors · extracted standings · CC BY-SA 4.0';
+  }
+  const articles={Iraq:['Iraqi Premier Division League','2025%E2%80%9326_Iraqi_Premier_Division_League'],
+   Jordan:['Jordanian First Division League','2025_Jordanian_First_Division_League']};
+  const archive=articles[country];
+  return previous&&year===2026&&archive&&s.league===archive[0]&&s.season==='2025/2026'&&
+   s.basis==='closed_adjacent_league_verified_team'&&s.source==='https://en.wikipedia.org/wiki/'+archive[1]&&
+   s.license==='https://creativecommons.org/licenses/by-sa/4.0/'&&s.attribution==='Wikipedia contributors · extracted standings · CC BY-SA 4.0';
+ }
+ if(s.provider==='Israel Football Association'){
+  const raised=s.basis==='closed_adjacent_league_verified_team',round=raised?23:22;
+  return previous&&country==='Israel'&&year===2026&&s.attribution===s.provider&&s.scope==='ตารางรอบที่ '+round&&
+   (!raised||s.league==='League B - South A')&&(raised?[73]:[61,62]).some(id=>
+     url==='https://www.football.org.il/en/Components.asmx/LeagueTable?league_id='+id+'&season_id=27&box=20&round_id='+round+'&componentTitle=');
+ }
+ if(s.provider==='RSSSF'){
+  const archives={Iraq:'iraq',Morocco:'maro',Nigeria:'nig','United Arab Emirates':'uae',
+   Gambia:'gamb',Senegal:'sene',Jamaica:'jam','Trinidad and Tobago':'trin',Ethiopia:'ethi',Mali:'mali',
+   'Ivory Coast':'ivo',Uganda:'oeg',Rwanda:'rwan',Tanzania:'tanz',Jordan:'jord'};
+  const code=archives[country],credit=['ivo','oeg','rwan','uae'].includes(code)?'Hans Schöggl and ':'';
+  return previous&&!!code&&url==='https://www.rsssf.org/tables'+code[0]+'/'+code+year+'.html'&&
+   s.attribution===credit+'Karel Stokkermans / RSSSF';
+ }
+ if(s.provider==='FotMob'){
+  const pages={Israel:['127/overview/ligat-haal','128/overview/leumit-league'],Iraq:['524/overview/stars-league'],
+   Nigeria:['533/overview/professional-football-league'],Morocco:['530/overview/botola-pro']};
+  const page=pages[country]?.[Number(previous&&s.basis==='closed_adjacent_league_verified_team')];
+  return !!page&&url==='https://www.fotmob.com/leagues/'+page+(previous?'?season='+(year-1)+'%2F'+year:'');
+ }
+ if(previous)return false;
+ if(s.provider==='FootyStats'){
+  const pages={Mali:['mali/premiere-division'],'Ivory Coast':['ivory-coast/ivory-coast-ligue-1'],
+   Ethiopia:['ethiopia/ethiopia-premier-league'],'Trinidad and Tobago':['trinidad-and-tobago/tt-pro-league'],
+   Israel:['israel/liga-alef-north','israel/liga-alef-south']};
+  return pages[country]?.some(page=>url==='https://footystats.org/'+page);
+ }
+ if(s.provider==='AiScore'){
+  const pages={Iraq:'iraq-stars-league/1edq09im0ofyqxg',Jamaica:'jamaica-premier-league/w34kgmiy96h1ko9',Senegal:'senegal-premier-league/w34kgmiyrob1ko9'};
+  return !!pages[country]&&url==='https://www.aiscore.com/tournament-'+pages[country]+'/standings';
+ }
+ const official={
+  'Jordan Football Association':['Jordan','https://www.jfa.jo/ranking_tourn.php?id=1&title=%D8%A7%D9%84%D8%AA%D8%B1%D8%AA%D9%8A%D8%A8'],
+  'Gambia Football Federation':['Gambia','https://gambiaff.org/gff-division-one-men/'],
+  'Rwanda Premier League':['Rwanda','https://rwandapremierleague.rw/table'],
+  'Uganda Premier League':['Uganda','https://upl.co.ug/table/'+year+'-'+String(year+1).slice(-2)+'-table-standings/'],
+  'Tanzania Premier League':['Tanzania','https://ligikuu.co.tz/'],
+  'SoccerSTATS.com':['Tanzania','https://www.soccerstats.com/en-gb/leagues/tanzania/premier-league/tanzania']
+ }[s.provider];
+ return official?.[0]===country&&official?.[1]===url;
+}
+function footballReserve(row,r,keys,now,year,rank){
+ if(!r?.binding||!keys.every(k=>(row[k]??null)===r.binding[k])||row.gender&&row.gender!=='men'||
+    !Array.isArray(r.standings)||r.standings.length!==2||!Array.isArray(r.sourceTeamIds)||r.sourceTeamIds.length!==2||
+    !Array.isArray(r.previous)||r.previous.length!==2)return row;
+ const stamp=v=>typeof v==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(v)?Date.parse(v):NaN;
+ const pair=r.standings,checked=stamp(r.checkedAt),start=Date.parse(row.start),late=r.afterKickoff===true;
+ const only=r.priorOnly===true;
+ if(!Number.isFinite(checked)||checked>now||late!==(checked>=start)||
+    Math.min(start,now)-checked>=15*86400000||pair[0]?.teamId===pair[1]?.teamId||
+    pair[0]?.rank===pair[1]?.rank||pair[0]?.provider!==pair[1]?.provider)return row;
+ const day=new Date(checked+7*3600000).toISOString().slice(0,10);
+ if(!pair.every((s,i)=>{
+  if(!s||typeof s.teamId!=='string'||!s.teamId.trim()||s.teamId!==r.sourceTeamIds[i]||
+      s.league!==row.competition||!rank(s.rank))return false;
+  if(only){
+   const native=row.standings?.[i];
+   const slug={'United Arab Emirates':'UAE_Pro_League',India:'Indian_Football_League',Syria:'Syrian_Premier_League'}[row.country];
+   return slug&&s.provider==='Wikipedia'&&native?.provider==='Wikipedia'&&
+    r.source===s.source&&r.checkedAt===s.checkedAt&&s.source==='https://en.wikipedia.org/wiki/'+year+'%E2%80%93'+String(year+1).slice(-2)+'_'+slug&&
+    native.teamId===s.teamId&&native.source===s.source&&native.checkedAt===s.checkedAt&&native.rank===s.rank&&
+    native.seasonYear===year&&native.basis==='reviewed_league_ordered_club_articles';
+  }
+  return s.basis==='published_league_table'&&s.seasonYear===year&&s.season===year+'/'+(year+1)&&
+   s.checkedAt===r.checkedAt&&s.source===r.source&&footballReserveSource(s,row.country,year)&&
+   (s.asOf==null||validBoardDay(s.asOf)&&s.asOf<=day&&checked-Date.parse(s.asOf+'T00:00:00+07:00')<22*86400000)&&
+   ['rank','played','wins','draws','losses'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0&&s.views?.overall?.[k]===s[k])&&
+   s.played>0&&s.played===s.wins+s.draws+s.losses;
+ }))return row;
+ const usePair=!only&&!row.standings?.some(Boolean)&&!row.footballDataStandings?.some(Boolean);
+ const prior=[row.form?.previous?.[0]||null,row.form?.previous?.[1]||null];
+ let changed=usePair;
+ for(let i=0;i<2;i++){
+  const p=r.previous[i],at=stamp(p?.checkedAt);
+  if(prior[i]||!p||!rank(p.rank)||p.seasonYear!==year-1||p.season!==(year-1)+'/'+year||
+     p.teamId!==r.sourceTeamIds[i]||p.sourceTeamId!==p.teamId||!Number.isFinite(at)||at>now||
+     (at>=start&&!late)||!footballReserveSource(p,row.country,year,true)||
+     only&&(row.country==='United Arab Emirates'?p.provider!=='RSSSF':p.basis!=='closed_prior_group_verified_team'))continue;
+  const same=p.basis==='closed_same_league_verified_team'&&p.league===row.competition;
+  const moved=p.basis==='closed_adjacent_league_verified_team'&&p.currentLeague===row.competition&&p.country===row.country&&
+    typeof p.league==='string'&&p.league.trim()&&p.league!==p.currentLeague&&
+    (p.provider==='Israel Football Association'?p.currentTier===3&&p.priorTier===4:p.currentTier===1&&p.priorTier===2);
+  const group=only&&p.provider==='Wikipedia'&&p.basis==='closed_prior_group_verified_team'&&
+   p.currentLeague===row.competition&&p.country===row.country;
+  if(same||moved||group){
+   prior[i]=at>=start?{...p,afterKickoff:true}:p;
+   changed=true;
+  }
+ }
+ if(!changed)return row;
+ const standings=usePair?(late?pair.map(s=>({...s,afterKickoff:true,predictionEligible:false})):pair):row.standings;
+ return {...row,standings,form:{...row.form,previous:prior},...(late?{predictionEligible:false}:{})};
+}
+function footballLateLabel(s){
+ return s?.afterKickoff===true?'<small><strong>ข้อมูลหลังเริ่มแข่ง</strong></small>':'';
+}
 // The stored forms are a second source. Never join them by team name alone.
 function footballTeamSeasons(row,doc,now=Date.now()){
  const start=Date.parse(row.start),id=row.id;
@@ -1552,7 +1667,10 @@ function footballTeamSeasons(row,doc,now=Date.now()){
  }
  const rec=doc?.footballTeamSeasons?.[id];
  const keys=['id','a','b','aId','bId','date','source','start','competition','country','provider','sourceMatchId','gender','discipline'];
- const validWiki=(s,y)=>s?.provider==='Wikipedia'&&s.seasonYear===y&&rank(s.rank)&&before(s.checkedAt)&&
+ const validWiki=(s,y)=>s?.provider==='Wikipedia'&&s.seasonYear===y&&rank(s.rank)&&
+    (before(s.checkedAt)||y===year-1&&s.afterKickoff===true&&s.predictionEligible===false&&s.asOf===null&&
+      row.supplemental===true&&row.provider==='MoviOdds'&&['Egypt','Portugal'].includes(row.country)&&
+      Date.parse(s.checkedAt)>=start&&Date.parse(s.checkedAt)<=now)&&
     s.license==='https://creativecommons.org/licenses/by-sa/4.0/'&&typeof s.season==='string'&&s.season.startsWith(y+'–'+String(y+1).slice(-2)+' ')&&
     s.source==='https://en.wikipedia.org/wiki/'+encodeURIComponent(s.season.replaceAll(' ','_')).replaceAll('(','%28').replaceAll(')','%29');
  const list=rec?.standings;
@@ -1572,12 +1690,27 @@ function footballTeamSeasons(row,doc,now=Date.now()){
   }
   for(let side=0;side<2;side++){
    const old=rec.previous?.[side];
-   if(prior[side]||!validWiki(old,year-1)||old.teamId!==list[side].teamId||old.sourceTeamId!==old.teamId)continue;
+   if(prior[side]||!old||old.teamId!==list[side].teamId||old.sourceTeamId!==old.teamId)continue;
+   // This article documents the exact top three finishers in the previous division.
+   if(old.basis==='documented_wikipedia_promotion'){
+    const team=list[side],clubs=['El_Qanah_FC','Asyut_Petroleum_SC','Abou_Qir_Fertilizers_SC'];
+    if(year===2026&&old.country==='Egypt'&&row.country===old.country&&old.currentLeague===row.competition&&
+       ['Egypt Division 1','Egypt. Premier League'].includes(row.competition)&&old.currentTier===1&&old.priorTier===2&&
+       old.provider==='Wikipedia'&&old.license===team.license&&old.checkedAt===rec.checkedAt&&old.source===rec.source&&
+       old.source==='https://en.wikipedia.org/wiki/2026%E2%80%9327_Egyptian_Premier_League'&&old.scope==='Teams'&&
+       old.league==='Egyptian Second Division A'&&old.seasonYear===2025&&old.season==='2025–26 '+old.league&&
+       old.asOf===null&&rank(old.rank)&&clubs[old.rank-1]===team.teamId&&old.name===team.name){
+     prior[side]=old;
+     changed=true;
+    }
+    continue;
+   }
+   if(!validWiki(old,year-1))continue;
    const same=old.basis==='closed_same_league_verified_club_article'&&old.league===row.competition;
    const adjacent=old.basis==='closed_adjacent_wikipedia_division'&&old.currentLeague===row.competition&&
      typeof old.league==='string'&&old.league.trim()&&old.league!==row.competition&&old.country===row.country&&
-     ['England','Scotland','Northern Ireland','Thailand'].includes(row.country)&&old.asOf===null&&
-     [old.currentTier,old.priorTier].every(t=>Number.isSafeInteger(t)&&t>=1&&t<=8)&&
+     ['England','Scotland','Northern Ireland','Thailand','Saudi Arabia','Spain','France','Portugal','India'].includes(row.country)&&old.asOf===null&&
+     [old.currentTier,old.priorTier].every(t=>Number.isSafeInteger(t)&&t>=1&&t<=9)&&
      Math.abs(old.currentTier-old.priorTier)<=1;
    if(same||adjacent){
     prior[side]=old;
@@ -1585,18 +1718,24 @@ function footballTeamSeasons(row,doc,now=Date.now()){
    }
   }
  }
- return changed?{...row,standings,form:{...f,previous:prior}}:row;
+ const projected=changed?{...row,standings,form:{...f,previous:prior},
+  ...(prior.some(v=>v?.afterKickoff)?{predictionEligible:false}:{})}:row;
+ return footballReserve(projected,doc?.footballReserve?.[id],keys,now,year,rank);
 }
 function footballLeagueCredit(s){
+ if(s?.provider==='RSSSF')return '<small>'+sourceLink(s.source,s.attribution)+'</small>';
+ if(s?.provider!=='Wikipedia'&&(s?.basis==='published_league_table'||s?.basis==='closed_same_league_verified_team'||s?.basis==='closed_adjacent_league_verified_team')){
+  return '<small>'+esc(s.provider)+(s.asOf?' · ข้อมูลถึง '+esc(s.asOf):'')+'</small>';
+ }
  if(s?.provider!=='Wikipedia')return '';
  return '<small>'+(s.asOf?'ข้อมูลถึง '+esc(s.asOf)+' · ':'')+
   sourceLink(s.source,'Wikipedia contributors')+' · '+sourceLink('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')+' · สถิติคัดจากตาราง</small>';
 }
 function footballRecordTotals(rows){
  const counts=[[0,0,0,0,0],[0,0,0,0,0]];
- let complete=0;
+ let complete=0,missingCurrent=0;
  for(const m of rows){
-  let full=true;
+  let full=true,currentPair=true;
   for(const [side,team] of counts.entries()){
    const s=m.standings?.[side]||m.footballDataStandings?.[side],v=s?.views?.overall||{};
    const wdl=['wins','draws','losses'].map(k=>v[k]??s?.[k]);
@@ -1607,21 +1746,24 @@ function footballRecordTotals(rows){
    if(current)team[0]++;
    if(previous)team[1]++;
    if(results)for(let i=2;i<5;i++)team[i]++;
+   if(!current||!results)currentPair=false;
    if(!current||!previous||!results)full=false;
   }
   if(full)complete++;
+  else if(!currentPair)missingCurrent++;
  }
- return {counts,complete};
+ return {counts,complete,missingCurrent,previousOnly:rows.length-complete-missingCurrent};
 }
 function footballRecordCoverage(rows){
  return footballRecordTotals(rows).counts;
 }
 function footballRecordReport(rows){
- const {counts,complete}=footballRecordTotals(rows);
+ const {counts,complete,missingCurrent,previousOnly}=footballRecordTotals(rows);
  const labels=['อันดับปัจจุบัน','อันดับฤดูกาลก่อน','ชนะ','เสมอ','แพ้'];
  const group=(values,side)=>'<section><strong>ทีม '+(side?'B':'A')+'</strong>'+values.map((n,k)=>
   '<div><span>'+labels[k]+'</span><b>'+n+' / '+rows.length+'</b></div>').join('')+'</section>';
  return '<details class="football-record-report"><summary>ตรวจข้อมูลอันดับและผลงานทั้ง 10 ช่อง · ครบ '+complete+' / '+rows.length+' คู่</summary>'+
+  '<p>ขาดเฉพาะอันดับฤดูกาลก่อน <strong>'+previousOnly+' คู่</strong><br>ข้อมูลฤดูกาลปัจจุบันยังไม่ครบ <strong>'+missingCurrent+' คู่</strong></p>'+
   '<div>'+counts.map(group).join('')+'</div><p>นับเฉพาะสถิติฤดูกาลที่ยืนยันได้จากรายการทั้งหมดของวันที่เลือก รวมรายการเสริม หากทีมย้ายลีกจะแสดงชื่อดิวิชันเดิม ส่วนฟอร์มย้อนหลังมีป้ายกำกับแยกต่างหาก</p></details>';
 }
 function footballBoardView(rows,now=Date.now()){
@@ -1907,7 +2049,7 @@ function rowCells(m,sport,showDraw=sport==='football') {
   const sides=sport==='badminton'?[0,1].flatMap(i=>[bwfCell(m,i),bwfCell(m,i,true)]):[0,1].flatMap(side=>[standingCell(m,side)+(sport==='football'?footballGoalCell(m,side):''),previousRank(m,side),...[0,1,2].map(k=>sport==='basketball'&&k===1?basketballWinRateCell(m,side):seasonRecord(m,sport,side,k))]);
   return ['<a href="'+link+'">'+esc(m.date)+'</a><small>'+esc(m.time||'รอประกาศเวลา')+'</small>',league,esc(type||'ยังไม่ยืนยัน'),team(m.a,'a')+(sport==='volleyball'?volleyballFormLine(m,0):''),team(m.b,'b')+(sport==='volleyball'?volleyballFormLine(m,1):''),state,total+halfDetail,
     ...sides, priceCell(m,0,sport), ...(showDraw&&sport!=='basketball'?[sport==='football'?footballDrawPrice(m):Number.isFinite(m.priceInfo?.draw)&&m.priceInfo.draw>1?'<b>'+Number(m.priceInfo.draw).toFixed(2)+'</b><small>ชุดราคาเดียวกับ A/B</small>':'—']:[]), priceCell(m,1,sport), ...(sport==='football'?['doubleChance','handicap','totals'].map(market=>footballMarketCell(m,market)):[]),
-    window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
+    sport==='football'&&m.predictionEligible===false?'<small>ไม่ใช้ข้อมูลหลังเริ่มแข่งในการวิเคราะห์</small>':window.RallybookHubCore?.pendingAnalysis?.() || 'รอวิเคราะห์',source];
 }
 function table(rows,sport) {
   const showDraw=sport==='football';
