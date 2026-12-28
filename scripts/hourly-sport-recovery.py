@@ -701,6 +701,48 @@ def direct_detail(sport, row):
             'bKey': native_key(sport, row, 'b'), 'tableKeys': []}
 
 
+def basketball_espn_detail(target, prior, row, published, history, reports, stamp, now):
+    """Advance today's direct detail only after merge_day verified the native ESPN event."""
+    mid, day = row['id'], row['date']
+    checked, score = instant(row['checkedAt']), score_pair(row.get('score'))
+    if (row['checkedAt'] != stamp or not instant(row['start']) < checked <= now
+            or not instant(target.get('checkedAt')) or row.get('kickoffConfirmed') is not True
+            or target.get('status') not in ('scheduled', 'live') or target.get('winner') is not None
+            or history['lookup'].get(mid) != mid or mid in history.get('reversedAliases', [])
+            or target.get('aliasIds', [mid]) != [mid] or target['id'] != mid
+            or target.get('discipline') not in (None, '', 'teams')
+            or not re.fullmatch(r'espn-basketball-[1-9][0-9]*', mid)
+            or not re.search(r'/gameId/' + mid.rsplit('-', 1)[1] + r'(/|$)', urlsplit(row['source']).path)
+            or not score or any(published.get(k) != row.get(k) for k in ('status', 'score', 'winner', 'checkedAt'))
+            or (row['status'] == 'live' and row.get('winner') is not None)
+            or (row['status'] == 'completed' and (min(score) <= 0 or not str(row.get('statusDetail')).startswith('Final')))):
+        return None
+    # Provider-only legacy receipts do not bind an observation to its teams and time.
+    scoped = [r for r in reports if r.get('provider') == 'ESPN' and r.get('scope') == 'bangkok_day'
+              and isinstance(r.get('observations'), dict) and mid in r['observations']]
+    if (len(scoped) != 1 or scoped[0].get('retainedObservation') or mid in scoped[0].get('conflicts', [])
+            or receipt(scoped[0], day) != ('ESPN', len(scoped[0]['observations']))):
+        return None
+    for record in (target, prior, row):
+        if (record.get('source') != row['source'] or record.get('supplemental') or record.get('sourceConflicts')
+                or record.get('periodScoreConflict') or record.get('halfScoreConflict') or record.get('genderConflict')
+                or record.get('sourceFinalScoreMissing') or any(not isinstance(p, dict) or p.get('mappingConflict')
+                                                                for p in record.get('alsoReportedBy', []))):
+            return None
+        if record.get('score') not in (None, [], [None, None]):
+            before = score_pair(record['score'])
+            if not before or any(a > b for a, b in zip(before, score)):
+                return None
+    # Old ESPN details may predate the daily board's explicit teams discipline.
+    base = dict(target, discipline='teams')
+    result = integrate(base, row, 'basketball')
+    if not result or result.get('score') != row['score'] or result.get('status') != row['status']:
+        return None
+    if row['status'] == 'live':
+        result['statusDetail'] = published.get('statusDetail')
+    return BASKETBALL_FINALS['result_only'](base, result)
+
+
 def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
     old, new = board_rows(prior, sport, day), board_rows(candidate, sport, day)
     entry = meta.get('dates', {}).get(day, {})
@@ -807,7 +849,7 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
                 or vb_checked and not VB_CALENDAR['proven'](row, proven_reports, stamp)
                 or vb_checked and row.get('status') in ('live', 'completed') and instant(row['start']) > instant(row['checkedAt'])
                 or future and not football_future_row(row, proven_reports, stamp)
-                or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports)):
+                or sport == 'basketball' and not BASKETBALL_WINDOW['proven'](row, proven_reports, stamp)):
             withheld += 1
             continue
         if sport == 'badminton' and day < str(now.astimezone(TZ).date()):
@@ -911,6 +953,14 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             added += 1
         if target is None:
             new_details[mid] = direct_detail(sport, merged[mid])
+        elif (sport == 'basketball' and day == str(now.astimezone(TZ).date()) and stamp == meta.get('lastAttemptAt')
+              and row['provider'] == 'ESPN' and row.get('discipline') == 'teams'
+              and (row['status'] == 'live' or (row['status'] == 'completed' and not target.get('discipline')))):
+            patch = basketball_espn_detail(target, prev, row, merged[mid], history, proven_reports, stamp, now)
+            if patch:
+                if mid in advanced and advanced[mid].get('standings'):
+                    patch['standings'] = advanced[mid]['standings']
+                advanced[mid] = patch
         elif (target['id'] == mid and row['status'] == 'completed'
               and target.get('source') == row.get('source')
               and instant(row['start']) < instant(row['checkedAt']) <= now
@@ -1207,6 +1257,8 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                     if divisions:
                         outcome['divisionEvidenceSides'] = BASKETBALL_DIVISION['apply'](doc['matches'], divisions, now)
                 new_meta['dates'][day] = entry
+                if sport == 'basketball':
+                    reports = BASKETBALL_WINDOW['public_reports'](reports)
                 new_meta['sources'] = [r for r in new_meta['sources'] if r.get('date') != day] + reports
                 outcomes[day] = outcome
                 if sport != 'badminton' and not past_basketball and not (sport in ('football','volleyball') and day < str(today)):
