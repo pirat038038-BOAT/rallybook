@@ -12,6 +12,11 @@ on:
       - 'scripts/tennis-net.py'
       - 'scripts/tennis-net-schedule-test.py'
       - 'scripts/check-tennis-links.py'
+      - 'scripts/tennis-entry-ranks.py'
+      - 'scripts/check-tennis-entry-ranks.py'
+      - 'scripts/tennis-free-evidence.py'
+      - 'dist/daily/tennis-free.json'
+      - 'dist/daily/entry-ranks.json.gz'
       - 'scripts/check-tennis-daily-quality.cjs'
       - 'dist/tennis-net/player-links.json'
       - 'scripts/check-tennis-profile-origin.cjs'
@@ -51,6 +56,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check lxml
       - run: python scripts/check-tennis-links.py
+      - run: python scripts/check-tennis-entry-ranks.py
       - run: node scripts/check-tennis-profile-origin.cjs
       - run: node scripts/check-tennis-daily-quality.cjs
       - run: node --check tests/tennis-daily-live.cjs

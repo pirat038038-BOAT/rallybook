@@ -570,6 +570,24 @@
       "surface": "HARD",
       "title": "HOBART",
       "venue": "O"
+    },
+    {
+      "country": "IND",
+      "currency": "USD",
+      "date": "2026-12-28",
+      "endDate": "2027-01-02",
+      "gender": "women",
+      "hostName": "India",
+      "id": "mslta:757",
+      "locationBasis": "official_calendar",
+      "metadataSource": "https://mslta.org/news/details/757",
+      "prize": 35000,
+      "publishedDate": "2026-12-25",
+      "qualifyingSource": "https://mslta.org/news/details/760",
+      "startDate": "2026-12-27",
+      "title": "W35 Pune",
+      "verificationNote": "Pune Open, Balewadi. The tournament director stated the total purse in USD. The opening day is qualifying for the week of 28 December.",
+      "verifiedAt": "2026-12-28T03:53:54+00:00"
     }
   ],
   "men": {

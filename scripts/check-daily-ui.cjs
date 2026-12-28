@@ -1337,6 +1337,37 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  ])assert.equal(bind(fixture,m).length,2);
  for(const f of [{...fixture,id:'lta-tennis-fixture-42'},{...fixture,competition:'W15 Hua Hin 2 - Qualification'},{...fixture,status:'cancelled'},{...fixture,a:'J. One'}])assert.equal(bind(f).length,2);
  assert.equal(api.bindTennisWinnerPrices([mk(fixture,'LiveTennisAPI'),mk(market),mk({...market,id:'mo-tennis-duplicate'})]).length,3);
+ const draw={...fixture,competition:'W15 Hua Hin 2 (Thailand)',isQualifying:true,roundLabel:'Qualifying: round of 32',matchFields:{tier:'itf_w15',draw:'singles'}};
+ const slip={...market,sourceSignature:{home:market.a,away:market.b,league:market.competition,kickoffUtc:start}};
+ const paired=bind(draw,slip);
+ assert.equal(paired.length,1);
+ assert.deepEqual(Array.from(paired[0].prices),[1.8,2.2]);
+ assert.equal(paired[0].round,draw.roundLabel);
+ assert(api.supplementalTennisCells(paired[0]).includes('id='+market.id));
+ assert.equal(bind(draw,market).length,2);
+ for(const patch of [{isQualifying:false},{roundCode:'F'},{time:'16:59'},{sourceSignature:{...slip.sourceSignature,away:'Other Player'}},
+  {priceInfo:{...proof,checkedAt:start}},{a:'R. Two'},{gender:'men'}]){
+  assert.equal(bind(draw,{...slip,...patch}).length,2,JSON.stringify(patch));
+ }
+ for(const patch of [{matchFields:null},{matchFields:{tier:'itf_w35',draw:'singles'}},{retained:true},
+   {competition:'W15 Hua Hin 3 (Thailand)'},{time:'17:30'},{roundLabel:''},{gender:'men'}]){
+  assert.equal(bind({...draw,...patch},slip).length,2,JSON.stringify(patch));
+ }
+ const extra=mk({...draw,id:'lta-tennis-73',isQualifying:false,roundLabel:null},'LiveTennisAPI');
+ const native=mk(draw,'LiveTennisAPI'),book=mk(slip);
+ assert.equal(api.bindTennisWinnerPrices([native,book,extra]).length,3);
+ const cells=api.supplementalTennisCells(mk({...slip,priceInfo:{...proof,checkedAt:start}}));
+ assert(!cells.includes('ราคาเก็บก่อนแข่ง')&&cells.includes('ยังไม่ยืนยันช่วง'));
+ const enrich=rows=>api.enrichSupplementRows(rows,[],[],{},day)[0];
+ const other=mk({...draw,id:'lta-tennis-74',competition:'W15 Hua Hin 2 (Vietnam)'},'LiveTennisAPI');
+ assert.equal(enrich([book,native]).event.country,'TH');
+ assert(!enrich([book,native,other]).event.country);
+ assert(!enrich([book,{...native,date:'2026-12-18'}]).event.country);
+ assert(!enrich([book,native]).round);
+ const utr=mk({...market,competition:'UTR Pro Test Women'});
+ assert(api.supplementalTennisCells(utr).includes('หญิง · เดี่ยว'));
+ assert(!utr.discipline&&!utr.event.gender);
+ console.log('PASS unmarked ITF price needs a unique timed full-name draw, native qualifying proof and an intact listing signature');
  console.log('PASS: tennis winner prices require one exact fixture, bookmaker, pair, phase, time, draw and edition; reversed prices align to A/B');
 }
 {
@@ -1364,6 +1395,31 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
 }
 
 {
+ const day='2026-12-28',sun='2026-12-27';
+ const event=JSON.parse(fs.readFileSync('dist/daily/tennis-free.json','utf8')).events.find(e=>e.id==='mslta:757');
+ assert(event&&event.prize===35000&&event.startDate===sun&&event.endDate==='2027-01-02');
+ const render=(date=day,qualifying=true,calendar=[event],patch={})=>{
+  const row=api.supplementalTennisRow({id:'lta-tennis-9',a:'Alpha Example',b:'Beta Example',competition:'W35 Pune (India)',gender:'women',
+   isQualifying:qualifying,start:date+'T04:00:00Z',time:'11:00',surface:'hard'},date,'LiveTennisAPI');
+  row.event={...row.event,...patch};
+  return api.enrichSupplementRows([row],[],calendar,{},date)[0];
+ };
+ assert.equal(render().event.prize,35000);
+ assert.equal(render(sun).event.prize,35000);
+ assert(!render(sun,false).event.prize);
+ assert(!render('2027-01-03').event.prize);
+ for(const patch of [{gender:'men'},{title:'W15 Pune'},{country:'USA'},{metadataSource:'https://mslta.org.example/news/details/757'}]){
+  assert(!render(day,true,[{...event,...patch}]).event.prize);
+ }
+ const conflict=render(day,true,[event],{prize:50000,currency:'USD'});
+ assert.equal(conflict.event.prize,50000);
+ assert(api.supplementalTennisCells(conflict).includes('รอยืนยัน'));
+ assert.equal(api.liveDailyFieldCoverage([conflict]).rows.find(x=>x.label==='เงินรางวัล').shown,0);
+ const html=api.supplementalTennisCells(render());
+ assert(html.includes('35,000 USD')&&html.includes(event.metadataSource)&&html.includes('data-export-country="อินเดีย"'));
+ console.log('PASS Pune opening qualifiers, final in previous edition, conflicting prize, source and export');
+}
+{
  const day='2026-12-21',title='M15 Example';
  const base=api.supplementalTennisRow({id:'mo-tennis-190',a:'Alpha One',b:'Beta Two',competition:title,time:'10:00',
     start:day+'T03:00:00Z',status:'scheduled',prices:[]},day);
@@ -1380,6 +1436,11 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert(!preview([{...itf,players:[['Alpha One',0],['Beta Two',null]]}]).includes('entry-draw'));
  assert(!preview([{...itf,title:'<script>bad</script>'}]).includes('<script>'));
  const enriched=fill();
+ const current={...base,event:{...base.event,title:'M15 Example (India)'}};
+ const retained={...itf,publishedAt:'2026-12-14T08:00:00Z',checkedAt:'2026-12-15T08:00:00Z'};
+ assert.equal(fill(current,{...list,events:[retained]}).a.entryRank.date,'2026-12-14');
+ assert(!fill(current,{...list,events:[{...retained,checkedAt:'2026-12-20T08:00:00Z'}]}).a.entryRank);
+ assert(!fill({...current,editionWeek:'2026-12-28'}).a.entryRank);
  assert.equal(enriched.a.entryRank.rank,19);assert.equal(enriched.b.entryRank.rank,106);
  assert.equal(fill({...base,a:base.b,b:base.a}).a.entryRank.rank,106);
  assert(!enriched.a.weeklyRank&&!enriched.a.providerRank);

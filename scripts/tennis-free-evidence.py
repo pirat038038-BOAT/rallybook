@@ -73,12 +73,18 @@ def calendar(payload, url):
     for item in payload['content']:
         group = item['tournamentGroup']
         start, end = (dt.date.fromisoformat(item[k]) for k in ('startDate', 'endDate'))
-        if not 0 <= (end-start).days <= 25 or not group.get('id'):
+        if (not 0 <= (end-start).days <= 25 or type(group.get('id')) is not int
+                or group['id'] < 1 or item.get('status') in ('cancelled', 'canceled', 'withdrawn')):
             continue
+        # WTA reuses an ITF group across different host cities and edition
+        # numbers. Its event title is scoped to the actual dates (e.g.
+        # MONASTIR 34 under the MONASTIR 35 group), unlike the group name.
         title = group['name'].strip()
-        tier = re.match(r'^WTT (W\d+) - ', item['title'])
+        tier = re.fullmatch(r'WTT\s+(W\d+)\s*-\s*([^,]+),\s*.+', item['title'].strip(), re.I)
         if tier:
-            title = tier[1] + ' ' + title
+            title = tier[1].upper() + ' ' + tier[2].strip()
+        elif item.get('level') == 'ITF' or group.get('level') == 'ITF' or not title:
+            continue
         currency, prize = item.get('prizeMoneyCurrency'), item.get('prizeMoney')
         event = dict(title=title, gender='women', id=group['id'], startDate=start.isoformat(),
                      endDate=end.isoformat(), date=(start-dt.timedelta(days=start.weekday())).isoformat(),
@@ -92,6 +98,36 @@ def calendar(payload, url):
         if type(prize) is int and prize > 0 and re.fullmatch('[A-Z]{3}', currency or ''):
             event.update(prize=prize, currency=currency)
         yield event
+
+
+def merge_calendar(saved, incoming):
+    """Merge individual calendar editions. Preserve reviewed association
+    announcements, and isolate contradictory receipts from unrelated events.
+    """
+    def key(event):
+        return event['id'], event['startDate']
+
+    index = {key(e): e for e in saved}
+    if len(index) != len(saved):
+        raise ValueError('Duplicate stored edition')
+    grouped = defaultdict(list)
+    for event in incoming:
+        grouped[key(event)].append(event)
+    conflicts = []
+    for edition, rows in grouped.items():
+        prior = index.get(edition, {})
+        event = rows[0]
+        if (any(row != event for row in rows[1:]) or
+                any(prior[k] != event[k] for k in prior.keys() & event.keys() if k != 'metadataSource')):
+            conflicts.append(dict(id=edition[0], startDate=edition[1]))
+            continue
+        # A refresh without a prize cannot be cited as the source of a
+        # previously confirmed prize. Keep its original source link too.
+        merged = {**prior, **event}
+        if prior.get('prize') and not event.get('prize'):
+            merged['metadataSource'] = prior['metadataSource']
+        index[edition] = merged
+    return list(index.values()), conflicts
 
 
 def refresh(read, now, request=fetch):
@@ -116,19 +152,20 @@ def refresh(read, now, request=fetch):
         checks.setdefault('ESPN', {})['lastFailure'] = now.isoformat()
         print('ESPN ranking retained:', type(exc).__name__)
     try:
-        url = WTA + f'from={day-dt.timedelta(days=21)}&to={day+dt.timedelta(days=14)}&pageSize=100'
-        incoming = list(calendar(request(url), url))
+        # The WTA endpoint caps page size at 100 and sorts older weeks
+        # first. Prioritize current dates after truncation without issuing
+        # another request or dropping the retained older calendar.
+        lookback = 7 if checks.get('WTA', {}).get('truncated') else 21
+        url = WTA + f'from={day-dt.timedelta(days=lookback)}&to={day+dt.timedelta(days=14)}&pageSize=100'
+        payload = request(url)
+        incoming = list(calendar(payload, url))
         if not incoming:
             raise ValueError('No events')
-        index = {(e['id'], e['startDate']): e for e in doc['events']}
-        for event in incoming:
-            key = event['id'], event['startDate']
-            prior = index.get(key, {})
-            if prior and prior['title'] != event['title']:
-                raise ValueError('Conflicting tournament')
-            index[key] = {**prior, **event}
-        doc['events'] = list(index.values())
-        checks['WTA'] = dict(checkedAt=now.isoformat(), events=len(incoming), source=url)
+        page = payload.get('pageInfo', {})
+        truncated = page.get('numEntries', 0) > len(payload['content'])
+        doc['events'], conflicts = merge_calendar(doc['events'], incoming)
+        checks['WTA'] = dict(checkedAt=now.isoformat(), events=len(incoming), source=url,
+                             truncated=truncated, conflictingEditions=conflicts)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         checks.setdefault('WTA', {})['lastFailure'] = now.isoformat()
         print('WTA calendar retained:', type(exc).__name__)
