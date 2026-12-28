@@ -1444,6 +1444,95 @@ def checked_draw_players(rules, registry, singles, bios):
     return checked
 
 
+def qualifier_links(public, boards, directory, reviews, entries, singles, bios, today):
+    """Resolve reviewed WTA registrations in one qualifying draw, for navigation only."""
+    rules = optional(Path(__file__).with_name('tennis-qualifier-identities.json'))
+    if not isinstance(rules, list):
+        return
+    for rule in rules:
+        week, title, label = rule['week'], rule['title'], rule['registration']
+        day = (dt.date.fromisoformat(week)-dt.timedelta(days=1)).isoformat()
+        if day > today or any(name_key(n) in directory['byName'] for n in (label,rule['name'])):
+            continue
+        if sum(r['event']==rule['event'] and (r['registration']==label or r['wta']==rule['wta'])
+               for r in rules)!=1:
+            continue
+        event = only(e for e in directory['events'] if e.get('id')==rule['event'])
+        entry = entries.get(('women',week,title.casefold()))
+        if (not event or (event.get('title'),event.get('date'),event.get('startDate'),event.get('gender'),
+                event.get('qualifyingSource'))!=(title,week,day,'women',rule['organizer'])
+                or not entry or not entry[3].get(name_key(label)) or entry[2].date().isoformat()>day):
+            continue
+        url = 'https://www.wtatennis.com/players/'+str(rule['wta'])+'/'
+        slug = 'wta-'+str(rule['wta'])
+        bio = bios.get(url,{})
+        person = only(p for p in singles if p.get('url')==url or name_key(p.get('name')) in
+                      (name_key(label),name_key(rule['name'])))
+        if (not person or bio.get('tour')!='women' or directory['byId'].get(slug,'women')!='women'
+                or any(p.get('url')!=url or p.get('nativeId')!=rule['wta'] or
+                       any(p.get(k)!=rule[k] for k in ('id','name','country','birthDate'))
+                       for p in (person,bio))):
+            continue
+        # Corroborate the opening fixture only. Never reuse this rank on the next day.
+        prior = (dt.date.fromisoformat(week)-dt.timedelta(days=7)).isoformat()
+        doc = optional(public/'official-ranking-history'/(prior+'-women-singles.json.gz'))
+        wta = doc.get('players',{}).get(url,{})
+        if (doc.get('date')!=prior or doc.get('provider')!='WTA Official' or doc.get('gender')!='women'
+                or doc.get('discipline')!='singles' or not doc.get('source','').startswith(
+                    'https://api.wtatennis.com/tennis/players/ranked?')
+                or wta.get('officialId')!=rule['wta'] or wta.get('country')!=rule['country']
+                or wta.get('name')!=rule['name'] or type(wta.get('rank'))!=int or wta['rank']<=0):
+            continue
+        for date in (day,week):
+            docs = boards.get(date,{})
+            competition = title+' ('+event.get('hostName','')+')'
+            row = only(m for m in docs.get('live-tennis-daily',{}).get('matches',[])
+                       if m.get('competition')==competition and label in (m.get('a'),m.get('b')))
+            if (not row or row.get('date')!=date or row.get('provider')!='LiveTennisAPI'
+                    or row.get('isQualifying') is not True or row.get('gender')!='women' or row.get('dateBasis')
+                    or (row.get('matchFields') or {}).get('draw')!='singles'):
+                break
+            key = date+'|'+row['id']
+            base = directory['fixtures'].get(key)
+            pos = int(row['b']==label)
+            if (not base or len(base['ids'])!=2 or base['ids'][pos] or not base['ids'][1-pos]
+                    or any(base[k]!=row[k] for k in ('date','start','a','b','gender'))
+                    or base['title']!=competition or key in directory['reviewedMembers']):
+                break
+            sources = [row]
+            if date==day:
+                ranks = row['matchFields'].get('ranks') or []
+                if (row['id']!=rule['anchor'] or base['ids'][1-pos]!=rule['opponent']
+                        or len(ranks)!=2 or (ranks[pos] or {}).get('rank')!=wta['rank']):
+                    break
+            else:
+                offer = only(m for m in docs.get('moviodds-daily',{}).get('matches',[])
+                             if m.get('competition')==title and label in (m.get('a'),m.get('b')))
+                if (not offer or not listing_identity(offer,date,'women') or offer['start']!=row['start']
+                        or {offer['a'],offer['b']}!={row['a'],row['b']}):
+                    break
+                market = directory['sourceMembers'].get(date+'|'+offer['id'])
+                if not market or market['ids']!=(base['ids'] if offer['a']==row['a'] else base['ids'][::-1]):
+                    break
+                sources.append(offer)
+            directory['byId'][slug]='women'
+            directory['cards'].setdefault(slug,{k:person[k] for k in ('name','country','birthDate')})
+            for src in sources:
+                k = date+'|'+src['id']
+                if k in directory['reviewedMembers']:
+                    continue
+                side = int(src['b']==label)
+                ids = [None,None]
+                ids[side] = slug
+                directory['reviewedMembers'][k] = dict(date=date,start=src['start'],title=src['competition'],
+                    a=src['a'],b=src['b'],gender='women',ids=ids,draw='singles',provider=src['provider'],
+                    method='wta-qualifying',anchor=rule['anchor'],source=rule['organizer'],registration=label)
+                reviews.setdefault(slug,[]).append(dict(id=src['id'],date=date,time=src['time'],
+                    event=src['competition'],a=src['a'],b=src['b'],side=side+1,member=0,draw='singles',
+                    gender='women',provider=src['provider'],checkedAt=src['checkedAt'],profileOnly=True,
+                    method='wta-qualifying'))
+
+
 def historical_profile_links(boards, schedules, directory, reviews, rules, checked, today):
     """Rebuild past profile navigation. No result, ranking or quote is recoverable here.
 
@@ -1912,6 +2001,7 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
             pairs = team_archive(registry)
             profiles = qualifier_profiles(public,registry,bios)
             draw_players = checked_draw_players(draw_rules,registry,wta_players,bios)
+            wta_bios = {p["url"]:bios.get(p["url"],{}) for p in wta_players}
             del bios
         for p in registry.get('players', {}).values():
             add(p.get('url'), p, p.get('gender') or (p.get('native') or {}).get('gender'))
@@ -2370,6 +2460,7 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
                 by_id.setdefault(slug,'women')
             if by_id.get(slug) in TOURS:
                 cards.setdefault(slug,dict(name=name))
+    qualifier_links(public,boards,result,reviews,entries,wta_players,wta_bios,today)
     historical_profile_links(boards,schedules,result,reviews,draw_rules,draw_players,today)
 
     def confirm_year(slug, gender, heading, year):
