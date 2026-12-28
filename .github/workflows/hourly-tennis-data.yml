@@ -115,6 +115,7 @@ on:
       - "scripts/recover-football-daily-columns.py"
       - "scripts/badminton-oddspapi-fixtures.py"
       - "scripts/oddspapi-preview.py"
+      - "scripts/the-odds-api-events.py"
       - "data/moviodds-verified-links.json"
       - "scripts/check-free-odds.py"
       - "scripts/api-football-supplement.py"
@@ -616,7 +617,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     outputs:
-      commit: ${{ steps.site_schedule.outputs.commit || steps.fixture_backup.outputs.commit || steps.odds.outputs.commit }}
+      commit: ${{ steps.the_odds_events.outputs.commit || steps.site_schedule.outputs.commit || steps.fixture_backup.outputs.commit || steps.odds.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -717,6 +718,28 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add -- dist/center/program.html
           git commit -m "Refresh the website-only daily schedule preview" -- dist/center/program.html
+          python scripts/push-verified-main.py
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Check free The Odds API events for today and tomorrow in Bangkok
+        id: the_odds_events
+        if: ${{ !cancelled() && (steps.odds.outcome == 'success' || steps.badminton_checkout.outcome == 'success') }}
+        continue-on-error: true
+        working-directory: ${{ steps.badminton_checkout.outcome == 'success' && 'badminton-retry' || '.' }}
+        env:
+          THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY || secrets.THE_ODDS_API_FREE_KEY }}
+          THE_ODDS_API_SITE_SCHEDULE: ${{ vars.THE_ODDS_API_SITE_SCHEDULE || 'display' }}
+          RALLYBOOK_API_LIFECYCLE_JSON: ${{ vars.RALLYBOOK_API_LIFECYCLE_JSON }}
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD -- dist/center/program.html
+          python scripts/the-odds-api-events.py
+          unset THE_ODDS_API_KEY RALLYBOOK_API_LIFECYCLE_JSON
+          if git diff --quiet -- dist/center/program.html; then exit 0; fi
+          git config user.name rallybook-hourly-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- dist/center/program.html
+          git commit -m "Update the Sports Center preview from The Odds API" -- dist/center/program.html
           python scripts/push-verified-main.py
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 

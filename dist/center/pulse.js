@@ -83,61 +83,88 @@ async function hydrate(items,index,api){
 }
 const unique=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'))
 
-// The on-page preview is deliberately separate from the timeline, totals and exports.
+// The on-page previews are deliberately separate from the timeline, totals and exports.
+const previewSources=[
+ {id:'rb-upcoming',provider:'OddsPapi',hours:8,limit:3},
+ {id:'rb-the-odds-events',provider:'The Odds API',hours:3,limit:20}
+]
 let previewTimer
-function upcoming(root,c,day,list,{p,sports,iso,time,stamp}){
+function upcoming(root,c,day,list,{p,sports,iso,time,stamp},open){
  clearTimeout(previewTimer)
- const template=document.getElementById('rb-upcoming')
- if(!template?.content||p.get('page')&&p.get('page')!=='1')return
+ if(p.get('page')&&p.get('page')!=='1')return
  if((p.get('sport')||'')!==c||p.has('day')&&p.get('day')!==day)return
  for(const [k,v] of p)if(v&&!['hub','sport','day','page','sort'].includes(k))return
+ const now=Date.now()
+ if(day!==iso(now)&&day!==iso(now+86400000))return
  const instant=t=>/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(t)&&safeDay(t.slice(0,10))?Date.parse(t):NaN
- const now=Date.now(),checked=instant(template.dataset.checked),expiry=checked+8*3600000
- if(!(checked<=now&&now<=expiry)||day!==iso(now)&&day!==iso(now+86400000))return
- const name=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]|[^\p{L}\p{N}\p{M}]/gu,'')
- const key=(code,a,b)=>code+':'+[name(a),name(b)].sort().join('|')
+ const name=(code,s)=>{
+  let value=String(s||'')
+  if(['TN','TT','BD','CH','SN','MMA','BOX','MT'].includes(code))value=value.replace(/^([^,]+),\s*([^,]+)$/,'$2 $1')
+  return value.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]|[^\p{L}\p{N}\p{M}]/gu,'')
+ }
+ const key=(code,a,b)=>code+':'+[name(code,a),name(code,b)].sort().join('|')
  const seen=new Set(list.map(r=>key(r.code,r.a,r.b)))
  const candidates=[]
- for(const row of template.content.querySelectorAll('p[data-sport]')){
-  const code=row.dataset.sport,start=instant(row.querySelector('time')?.dateTime)
-  if(!Object.hasOwn(sports,code)||c&&c!==code||!Number.isFinite(start)||iso(start)!==day)continue
-  if(/\b(?:srl|simulated|simulation|virtual|cyber\w*|e[- ]?sports?|e[- ]?cricket|e[- ]?boxing)\b/i.test(row.textContent))continue
-  const sides=row.querySelector('b')?.textContent.trim().split(' – ')
-  if(sides?.length!==2||!name(sides[0])||!name(sides[1])||name(sides[0])===name(sides[1]))continue
-  if(start<=now){seen.add(key(code,...sides));continue}
-  candidates.push({code,start,sides,league:row.querySelector('small')?.textContent.trim()||''})
+ let next=Infinity
+ for(const source of previewSources){
+  const template=document.getElementById(source.id)
+  if(!template?.content)continue
+  const checked=template.dataset.checked,at=instant(checked),expiry=at+source.hours*3600000
+  if(!(at<=now&&now<expiry))continue
+  next=Math.min(next,expiry)
+  for(const row of template.content.querySelectorAll('p[data-sport]')){
+   const code=row.dataset.sport,start=instant(row.querySelector('time')?.dateTime)
+   if(!Object.hasOwn(sports,code)||c&&c!==code||!Number.isFinite(start)||iso(start)!==day)continue
+   if(/\b(?:srl|simulated|simulation|virtual|cyber\w*|e[- ]?sports?|e[- ]?cricket|e[- ]?boxing)\b/i.test(row.textContent))continue
+   const sides=row.querySelector('b')?.textContent.trim().split(' – '),league=row.querySelector('small')?.textContent.trim()
+   if(!league||sides?.length!==2)continue
+   const a=name(code,sides[0]),b=name(code,sides[1])
+   if(!a||!b||a===b)continue
+   const id=key(code,...sides)
+   if(start<=now){seen.add(id);continue}
+   candidates.push({id,code,start,sides,league,source,checked})
+  }
  }
- const box=document.createElement('details'),counts=new Map()
+ // Show one next match per sport on the overview. A sport view includes both sources' full previews.
+ const shown=[],counts=new Map(),providers=new Map()
+ for(const match of candidates.sort((a,b)=>a.start-b.start)){
+  const {id,code,start,source,checked}=match
+  const group=c?source.provider:code,n=counts.get(group)||0
+  if(seen.has(id)||n>=(c?source.limit:1))continue
+  seen.add(id)
+  counts.set(group,n+1)
+  providers.set(source.provider,checked)
+  next=Math.min(next,start)
+  shown.push(match)
+ }
+ if(!shown.length)return
+ const box=document.createElement('details')
  box.className='box px-upcoming'
- box.open=!!c||!list.length
+ box.open=open??(shown.length<=3&&(!!c||!list.length))
  const add=(parent,tag,label)=>{
   const node=document.createElement(tag)
   node.textContent=label
   parent.append(node)
   return node
  }
- const heading=add(box,'summary','ตารางเสริมจาก OddsPapi · เวลาไทย')
- add(heading,'small','ตรวจเมื่อ '+stamp(template.dataset.checked)+' น. · แสดงเฉพาะบนเว็บ ไม่นับรวมและไม่ส่งออก')
- let next=expiry+1
- for(const {code,start,sides,league} of candidates.sort((a,b)=>a.start-b.start)){
-  const id=key(code,...sides),n=counts.get(code)||0
-  if(seen.has(id)||n>=(c?3:1))continue
-  seen.add(id)
-  counts.set(code,n+1)
-  next=Math.min(next,start)
+ const heading=add(box,'summary','ตารางเสริมจาก '+[...providers.keys()].join(' และ ')+' · '+shown.length+' คู่ · เวลาไทย')
+ add(heading,'small','แสดงเฉพาะบนเว็บ ไม่นับรวมและไม่ส่งออก')
+ for(const [provider,checked] of providers)add(heading,'small',provider+' ตรวจเมื่อ '+stamp(checked)+' น.')
+ for(const {code,start,sides,league,source} of shown){
   const match=add(box,'p','')
+  match.dataset.provider=source.provider
+  match.dataset.sport=code
   add(match,'time',time(start)).dateTime=new Date(start).toISOString()
   add(match,'b',sides.join(' – '))
-  add(match,'small',[sports[code][1],league].filter(Boolean).join(' · '))
+  add(match,'small',[sports[code][1],league,source.provider].join(' · '))
  }
- if(!counts.size)return
  root.querySelector('.px-caption').after(box)
  const empty=root.querySelector('.empty')
  if(empty)empty.textContent='ตารางหลักยังไม่มีรายการสำหรับวันที่เลือก'
  previewTimer=setTimeout(()=>{
   if(!box.isConnected)return
   box.remove()
-  upcoming(root,c,day,list,{p,sports,iso,time,stamp})
+  upcoming(root,c,day,list,{p,sports,iso,time,stamp},box.open)
  },Math.max(0,next-Date.now()))
 }
 

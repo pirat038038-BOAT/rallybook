@@ -34,7 +34,7 @@
 .px-day time:before{content:"";position:absolute;left:0;top:6px;height:7px;width:7px;background:#047668;box-shadow:0 0 0 4px #e2f4ef;border-radius:50%}
 .px-day time small:first-child{font-size:14px;font-weight:600;color:var(--pine)}
 .px-upcoming{overflow-wrap:anywhere}
-.px-upcoming summary{padding:10px 15px;background:var(--soft);color:var(--pine);font-size:14px;font-weight:600}
+.px-upcoming summary{cursor:pointer;padding:10px 15px;background:var(--soft);color:var(--pine);font-size:14px;font-weight:600}
 .px-upcoming small{display:block;color:var(--muted);font-weight:400;font-size:13px}
 .px-upcoming p{display:grid;grid-template-columns:4em minmax(0,1fr);gap:1px 8px;margin:0;padding:9px 15px;border-top:1px solid var(--line)}
 .px-upcoming time{grid-row:span 2;color:var(--pine);font-weight:600}
