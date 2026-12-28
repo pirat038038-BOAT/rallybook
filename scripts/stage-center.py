@@ -331,6 +331,9 @@ def build(public, capacity):
         result['supplement']=runpy.run_path(str(ROOT/'scripts/extra-center.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-series.py'))['build'](public)
         runpy.run_path(str(ROOT/'scripts/stage-seasons.py'))['build'](public)
+        for extension in ('observe-odds','world-rank','athletes'):
+            runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['stage'](public)
+        result['samples'].extend(['center/data/tour/meet-FB.json.gz','center/data/tour/observed.json.gz'])
         result['samples'].extend(['center/data/tour/index.json.gz','center/data/tour/seasons.json.gz'])
         result['samples'].append('center/data/supplement.json')
         result['addedFiles']+=1

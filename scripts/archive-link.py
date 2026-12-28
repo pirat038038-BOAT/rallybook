@@ -50,7 +50,11 @@ def process(code,meta,records,pending,linked,changes,now,api):
         for quote in grab('fiba-prices.json.gz',[]):
             fiba[signature(quote)].append(quote)
     seen=set()
-    for t in grab('new-'+code+'.json.gz',[]):
+    def combined(primary,kind):
+        yield from grab(primary+'-'+code+'.json.gz',[])
+        if code in ('FB','VB','BB'):
+            yield from grab('bonus-'+kind+'-'+code+'.json.gz',[])
+    for t in combined('new','games'):
         day=date.fromisoformat(t['date'])
         start=t.get('start')
         if start:
@@ -91,10 +95,15 @@ def process(code,meta,records,pending,linked,changes,now,api):
         records[uid].append(r)
         new[t['ref']]['added']+=1
         stats['newGames']+=1
-    for t in grab('tables-'+code+'.json.gz',[]):
+    for t in combined('tables','tables'):
         if not t.get('groups') or not all(g['rows'] and all(len(r)==10 and r[1] for r in g['rows']) for g in t['groups']):continue
         uid=resolve(t)
         if uid:
+            if t.get('partial')=='podium':
+                if uid in tables or records.get(uid):continue
+                meta[uid]['partial']='podium'
+                new[t['ref']]['partial']='podium'
+                new[t['ref']]['note']='เฉพาะแชมป์และรองแชมป์ · '+t['provider']
             if uid in tables:tables[uid]['groups'].extend(t['groups'])
             else:tables[uid]=dict(t,type='provider')
             records.setdefault(uid,[])

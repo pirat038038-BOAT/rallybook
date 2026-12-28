@@ -5,6 +5,7 @@ from urllib.parse import urlencode,urlsplit
 import json,gzip,runpy,re
 
 ROOT=Path(__file__).resolve().parents[1]
+add_chess=runpy.run_path(str(ROOT/'scripts/meeting-index.py'))['add_chess']
 TZ=timezone(timedelta(hours=7))
 CORE=('FB','BB','VB','BV','BS','IH','AF','TT')
 EXTRA={"FS":"futsal","SN":"snooker","CH":"chess","MMA":"mma","BOX":"boxing","MT":"muaythai","HB":"handball","RG":"rugby","CR":"cricket"}
@@ -47,7 +48,9 @@ def extra(public,code,since):
                start=m.get('start'),status=m['status'],provider=m['provider'],source=m['source'],matchCheckedAt=m['checkedAt'],
                url='/sports-center.html?'+urlencode(dict(sport=code,day=m['date'],game=m['id'])))
         if m.get('timeBasis')=='event':r['timeBasis']='event'
-        if code=='CH' and r.get('start'):r['timeBasis']='round'
+        if code=='CH':
+            add_chess(r,m)
+            if r.get('start'):r['timeBasis']='round'
         if m.get('score') and all(isinstance(v,(float,int,str)) for v in m['score']):r['score']=' - '.join(map(str,m['score']))
         if m.get('winner') in ('a','draw','b'):r['winner']=m['winner']
         if offers:
@@ -84,6 +87,9 @@ def compact(r,code,now):
     try:date.fromisoformat(r['date'])
     except (TypeError,ValueError):return
     out={k:r[k] for k in ('id','date','a','b','league','country','provider','timeBasis','score','winner') if r.get(k)}
+    if code=='CH':
+        for k in ('aId','bId','elo'):
+            if r.get(k):out[k]=r[k]
     out['code']=code
     out['id']=str(out['id'])
     if isinstance(out.get('score'),list):out['score']=' - '.join(map(str,out['score']))

@@ -107,7 +107,7 @@ function header(ms){
  $('scope').textContent=[opt.c,leagues.get(opt.l)?.[0].competition,opt.y,opt.g].filter(Boolean).join(' · ')||'ทุกรายการในคลัง · เวลาไทย'
  $('metrics').innerHTML=[['catalog',group(ms,league).size,'รายการ'],['archive',count(ms,ended),'ผลจบ'],['next',count(ms,upcoming),'ล่วงหน้า']].map(([k,n,t])=>`<a href="${esc(path(k))}"><strong>${amount(n)}</strong>${t}</a>`).join('')
  $('tabs').innerHTML=Object.entries(labels).map(([k,t])=>`<a href="${esc(path(k))}"${active(k===view)}>${t}</a>`).join('')
- $('tabs').insertAdjacentHTML('beforeend',`<a href="/sports-center.html?hub=seasons&amp;sport=${code}">รายฤดูกาล</a><a href="/sports-center.html?hub=fixtures&amp;sport=${code}">ปฏิทินทัวร์นาเมนต์</a><a href="/sports-center.html?hub=odds&amp;sport=${code}">ราคา A/B</a>`)
+ $('tabs').insertAdjacentHTML('beforeend',`<a href="/sports-center.html?hub=timeline&amp;sport=${code}">ไทม์ไลน์รายวัน</a><a href="/sports-center.html?hub=world&amp;sport=${code}">อันดับโลก</a><a href="/sports-center.html?hub=athletes&amp;sport=${code}">นักกีฬา</a><a href="/sports-center.html?hub=duel&amp;sport=${code}">เทียบ H2H</a><a href="/sports-center.html?hub=tracked&amp;sport=${code}">บันทึกราคา</a><a href="/sports-center.html?hub=seasons&amp;sport=${code}">รายฤดูกาล</a><a href="/sports-center.html?hub=fixtures&amp;sport=${code}">ปฏิทินทัวร์นาเมนต์</a><a href="/sports-center.html?hub=odds&amp;sport=${code}">ราคา A/B</a>`)
  focusTab('switch');focusTab('tabs')
 }
 function calendar(ms){
@@ -132,7 +132,16 @@ const score=m=>Array.isArray(m.score)&&m.score.every(x=>x!=null&&x!=='')?m.score
  ended(m)?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ',nc:'NC'})[m.winner]||'จบแล้ว':'VS'
 const badge=v=>v?`<span class="badge ${v}">${v}</span>`:''
 const outcome=(m,a)=>!eligible(m)?'':m.winner==='draw'?'D':m[m.winner]===a?'W':'L'
-const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}</a>`
+function eloBadge(m,k){
+ const value=Number(m.stats?.Elo?.[k==='a'?0:1])
+ return code==='CH'&&Number.isInteger(value)&&value>100?` <small>Elo ${value}</small>`:''
+}
+function profileLink(player,team=''){
+ const query=new URLSearchParams({hub:'athletes',sport:code,player})
+ if(team)query.set('team',team)
+ return `<a href="/sports-center.html?${esc(query)}">โปรไฟล์และสถิติรายปี · ${esc(player)} →</a>`
+}
+const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}${eloBadge(m,k)}</a>`
 const pair=(m,button=true)=>`<div class="pair">${sideLink(m,'a')}
  <${button?'button':'div'} class="score" data-open="${esc(m.id)}">${esc(score(m))}<small>${esc(combat?m.method||m.division:code==='SN'?'เฟรม':code==='CH'?'ขาว – ดำ':code==='CR'?'รัน':m.round)}</small></${button?'button':'div'}>
  ${sideLink(m,'b')}</div>`
@@ -238,7 +247,7 @@ function historyView(ms){
  const gamesAhead=matches.filter(m=>upcoming(m)&&fits(m,a)).reverse()
  const [shown,controls]=pageOf(past)
  exportRows=exportsFor(past)
- return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2><p class="note">มุมมองของ ${esc(a)} · นับสถิติจากผลยืนยัน ${known.length} / ${past.length} นัด</p>
+ return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2>${['CH','SN','MMA','BOX','MT'].includes(code)?[a,b].filter(Boolean).map(n=>profileLink(n)).join(' · '):''}<p class="note">มุมมองของ ${esc(a)} · นับสถิติจากผลยืนยัน ${known.length} / ${past.length} นัด</p>
  <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a,market:'ab'},'ดูราคา A/B')}</div></section>`+
  statBoxes([['ชนะ',wins],['เสมอ',draws],['แพ้',known.length-wins-draws],['อัตราชนะ',known.length?(100*wins/known.length).toFixed(1)+'%':'—']])+
  (playing.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(playing):'')+
@@ -507,7 +516,7 @@ function players(ms){
   $('count').textContent=(r?.squads.length||0)+' รายการที่มีชื่อในทีม'
   exportRows=games.length?[['ผู้เล่น',...head,'แหล่งข้อมูล'],...games.map(row=>[opt.who,...cols(row),row[0].lineupsSource||row[0].source])]:
    [['ชื่อ','ทีม','รายการ','ฤดูกาล','แหล่งข้อมูล'],...(r?.squads||[]).map(t=>[opt.who,t.team,t.competition,t.season,t.source])]
-  return `<section class="panel"><h2>${esc(opt.who)}</h2>${club?teamLink(club):''} · ${link('players',{who:''},'กลับไปรายชื่อ')}
+  return `<section class="panel"><h2>${esc(opt.who)}</h2>${profileLink(opt.who,club)} · ${club?teamLink(club):''} · ${link('players',{who:''},'กลับไปรายชื่อ')}
   ${(r?.squads||[]).map(t=>`<p>${leagueLink(t)} · ${esc(t.season)} · ${sourceLink(t)} · ${when(t.checkedAt)}</p>`).join('')}</section>`+
   (games.length?statBoxes([['มีรายชื่อ',games.length],...(keys.length?[['รัน',r?.totals.runs??'—'],['วิกเก็ต',r?.totals.wickets??'—'],['ผู้เล่นยอดเยี่ยม',r?.star]]:[['สำรอง',r?.bench]])])+
   tablePage(games,head,row=>cols(row).map((v,i)=>i===0?link('players',{game:row[0].id},v):i===1||i===2?teamLink(v):esc(v)),'นัด'):'<p class="hint">ยังไม่มีรายชื่อรายนัดสำหรับคนนี้ในช่วงที่เลือก</p>')

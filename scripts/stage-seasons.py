@@ -45,7 +45,7 @@ def normalize(r,code,now):
     if not row:return
     if cancelled:row['status']='cancelled'
     for field in ('country','league','code'):row.pop(field,None)
-    for field in ('rankA','rankB','rankSource','round','venue','referee','stage','matchProvider'):
+    for field in ('rankA','rankB','rankSource','round','venue','referee','stage','matchProvider','court'):
         v=r.get(field)
         if isinstance(v,(str,int,float)) and not isinstance(v,bool) and v:row[field]=v
     return row
@@ -131,6 +131,7 @@ def sport(public,code,items,now,dest):
             count+=max(1,len(block))
         catalog.append(dict(info,parts=parts))
     save()
+    runpy.run_path(str(HERE/'meeting-index.py'))['build'](dest,code,catalog,records,write,now)
     totals=dict(leagues=len({m['division'] for m in catalog}),seasons=len(catalog),
                 years=sum(m['basis']=='year' for m in catalog),empty=len(pending),packs=number,
                 duplicates=duplicates,rejected=rejected,expected=expected or None)

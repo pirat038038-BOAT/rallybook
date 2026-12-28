@@ -183,6 +183,7 @@ def supplement(code, meta, records, api):
             continue
         row = dict(id=mid,date=m['date'],dateBasis='source',a=a,b=b,status='completed',
                    provider=m['provider'],source=source,imported=True,**value)
+        if code=='CH':api['series']['add_chess'](row,m)
         if m.get('round'):
             row['round'] = str(m['round'])
         if code == 'BOX' and m.get('level'):

@@ -111,6 +111,8 @@ def records(public: Path, code: str, now: datetime):
                        season=display, basis='year' if by_year else 'catalog',
                        provider=g.get('provider') or d.get('provider') or 'Rallybook',
                        url='/sports-center.html?' + urlencode(dict(sport=code, day=day, game=mid)))
+            if g.get('neutral'):out['court']='neutral'
+            elif not g.get('unverifiedSides') and code in ('FB','BB','VB','BS','AF','IH'):out['court']='home'
             out['matchProvider'] = out['provider']
             if kick:
                 out['start'] = g['utc']

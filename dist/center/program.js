@@ -2,7 +2,7 @@
 ;(()=>{
 'use strict'
 const sports={FB:['football','ฟุตบอล'],TN:['tennis','เทนนิส'],BB:['basketball','บาสเกตบอล'],VB:['volleyball','วอลเลย์บอล'],BD:['badminton','แบดมินตัน'],BV:['beachvolleyball','วอลเลย์บอลชายหาด'],BS:['baseball','เบสบอล'],IH:['hockey','ฮอกกี้น้ำแข็ง'],AF:['americanfootball','อเมริกันฟุตบอล'],TT:['tabletennis','เทเบิลเทนนิส'],FS:['futsal','ฟุตซอล'],SN:['snooker','สนุกเกอร์'],CH:['chess','หมากรุก'],MMA:['mma','MMA'],BOX:['boxing','มวยสากล'],MT:['muaythai','มวยไทย'],HB:['handball','แฮนด์บอล'],RG:['rugby','รักบี้'],CR:['cricket','คริกเก็ต']}
-const views={fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',seasons:'คลังรายฤดูกาล',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B'}
+const views={timeline:'รายวัน',duel:'H2H',world:'อันดับโลก',athletes:'นักกีฬา',fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',seasons:'คลังรายฤดูกาล',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B',tracked:'บันทึกราคา'}
 const states={cancelled:'ยกเลิก',scheduled:'ยังไม่แข่ง',completed:'จบแล้ว',live:'กำลังแข่ง',unconfirmed:'รอยืนยัน',postponed:'เลื่อนแข่ง'}
 const phase={close:'ราคาปิด',pre:'ก่อนแข่ง',open:'ราคาเปิด',live:'ระหว่างแข่ง',archive:'ย้อนหลัง',unknown:'ไม่ระบุช่วง'}
 const $=s=>document.getElementById(s), codes=Object.keys(sports), num=n=>(n||0).toLocaleString('en-US')
@@ -24,7 +24,7 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
+const reset={a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
@@ -94,9 +94,19 @@ function otherBooks(r){
 function fixture(r){
  const s=state(r),kind=r.timeBasis==='event'?'เริ่มรายการ ':r.timeBasis==='round'?'เริ่มรอบ ':''
  const score=['live','completed'].includes(s)&&r.score?r.score:r.winner?({a:'A ชนะ',b:'B ชนะ',draw:'เสมอ'})[r.winner]:'VS'
- const teams=`<b class="${r.winner==='a'?'win':''}"><i>A</i> ${escape(participant(r.a))}</b><strong>${escape(score)}<small>${states[s]}</small></strong><b class="${r.winner==='b'?'win':''}"><i>B</i> ${escape(participant(r.b))}</b>`
- const pair=r.url?`<a class="versus" href="${escape(r.url)}">${teams}</a>`:`<div class="versus">${teams}</div>`
- return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${r.matchSource?'<small>'+ext(r.matchSource,r.matchProvider)+'</small>':!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}</div>${quotePanel(r)}${otherBooks(r)}</article>`
+ const side=k=>{
+  const name=participant(r[k]),label=escape(name),c=r.code
+  const solo=['CH','TN','BD','SN','MMA','BOX','MT','TT'].includes(c)
+  const route=solo?window.rbAthletes.url(c,r[k],'',r[k+'Id']||''):path({...reset,hub:'duel',sport:c,a:r[k]})
+  const rating=c==='CH'&&r.elo?.[k==='a'?0:1],id=r[k+'Id']
+  const mark=rating?`<small class="elo-note">Elo ${Number(rating)}</small>`:''
+  return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
+ }
+ const result=`${escape(score)}<small>${states[s]}</small>`
+ const pair=`<div class="versus">${side('a')}<strong>${r.url?`<a href="${escape(r.url)}">${result}</a>`:result}</strong>${side('b')}</div>`
+ const links=r.code?window.rbPulse.actions(r,{path,escape,reset}):''
+
+ return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${r.matchSource?'<small>'+ext(r.matchSource,r.matchProvider)+'</small>':!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}${links}</div>${quotePanel(r)}${otherBooks(r)}</article>`
 }
 function groups(rows){
  const map=new Map()
@@ -254,11 +264,35 @@ async function refresh(force=false,scroll=false){
  const code=codes.includes(p.get('sport'))?p.get('sport'):'',hub=Object.hasOwn(views,p.get('hub'))?p.get('hub'):'fixtures'
  const suffix=force?'?t='+Date.now():''
  $('results').setAttribute('aria-busy','true')
- if(force)window.rbYears?.clear()
+ if(force){window.rbYears?.clear();window.rbPulse.clear()}
+ const extended=['world','athletes','timeline','duel','tracked'].includes(hub)
+ document.body.dataset.hub=hub
+ document.body.classList.toggle('p-view',extended)
+ now=Date.now();today=iso(now)
+
  $('notice').textContent=''
  $('csv').disabled=$('xlsx').disabled=true
  $('update').textContent='กำลังโหลด…'
  try{
+  if(extended){
+   exportRows=[]
+   const c=code||(hub==='duel'||hub==='athletes'?'FB':hub==='world'?'CH':'')
+   $('railInfo').textContent='19 กีฬา'
+   $('sports').innerHTML=(['timeline','tracked'].includes(hub)?['',...codes]:codes).map(k=>select({...reset,sport:k,day:hub==='timeline'?p.get('day'):null},k?icon(k)+sports[k][1]:'รวมทุกกีฬา',k===c)).join('')
+   $('tabs').innerHTML=Object.entries(views).map(([key,t])=>select({...reset,sport:c,hub:key},t,key===hub)).join('')+(c?`<a href="${c==='TN'||c==='BD'?'/sport-center.html?sport='+sports[c][0]:'/sports-center.html?sport='+c}">ศูนย์กีฬา →</a>`:'')
+   $('heading').textContent=views[hub]+(c?' · '+sports[c][1]:' · รวมทุกกีฬา')
+   document.title=$('heading').textContent+' · Rallybook'
+   $('time').textContent=({world:'เปรียบเทียบสองสัปดาห์อ้างอิงตามวันที่ประกาศ',athletes:'ประวัติ · ฤดูกาล · รายการแข่งขัน',duel:'เลือกคู่แข่งเพื่อดูสถิติการพบกัน',timeline:'ไทม์ไลน์การแข่งขัน · เวลาไทย UTC+7',tracked:'เวลาประกาศและเวลาที่บันทึก · เวลาไทย UTC+7'})[hub]
+   for(const key of ['metrics','range','strip','total','pages'])$(key).replaceChildren()
+   const root=document.createElement('div')
+   root.className='p-root'
+   $('results').replaceChildren(root)
+   root.innerHTML='<div class="empty">กำลังโหลดข้อมูล…</div>'
+   const app=hub==='world'?window.rbWorld:hub==='athletes'?window.rbAthletes:window.rbPulse
+   const rows=await app.mount(root,c,{hub,p,now,today,iso,escape,sports,num,icon,data,fixture,card,date,time,stamp,quoteTime,phase,states,state,path,select,reset,navigate,force})
+   if(id!==generation)return
+   exportRows=rows||[]
+  }else{
   const prices=hub==='odds'&&code
   if(hub==='seasons'){
    const frame=await window.rbYears.load(p,data,suffix)
@@ -280,8 +314,9 @@ async function refresh(force=false,scroll=false){
   else if(body)schedule=body
   }
   render(p,hub,code)
+  }
   $('csv').disabled=$('xlsx').disabled=Array.isArray(exportRows)&&exportRows.length<2
-  if(scroll)$('total').scrollIntoView({block:'start'})
+  if(scroll)$(extended?'tabs':'total').scrollIntoView({block:'start'})
   for(const parent of ['sports','tabs']){
    const nav=$(parent),item=nav.querySelector('.selected')
    if(item)nav.scrollLeft=item.offsetLeft-nav.offsetLeft-20
@@ -333,7 +368,7 @@ for(const format of ['csv','xlsx'])$(format).onclick=()=>{
  window.saveRows('Rallybook-'+(p.get('sport')||'all')+'-'+p.get('hub')+(seasonal()?'-'+(p.get('division')||'all')+'-'+(p.get('season')||p.get('edition')||'all'):''),typeof exportRows==='function'?exportRows():exportRows,format)
 }
 async function poll(){
- if(document.hidden||$('results').getAttribute('aria-busy')==='true')return
+ if(['athletes','world','duel'].includes(document.body.dataset.hub)||document.activeElement.matches('input,select')||document.hidden||$('results').getAttribute('aria-busy')==='true')return
  try{
   const res=await fetch('/api/updates/status',{cache:'no-store'})
   const next=(await res.json()).commit
