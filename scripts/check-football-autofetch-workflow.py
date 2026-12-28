@@ -60,8 +60,9 @@ sequence = [
     'python scripts/enrich-football-week.py --fetch --write',
     'python scripts/football-week-overlay.py --write',
     'python scripts/football-week-team-records.py --fetch --write',
+    'python scripts/football-week-reserve.py --fetch --write',
     'git add -- dist/sports-daily/football dist/moviodds-daily/football dist/sports-detail/football/form data/sports-source-backoff.json',
-    'data/football-week-team-attempts.json data/football-week-table-cache.json.gz',
+    'data/football-week-team-attempts.json data/football-week-table-cache.json.gz data/football-week-reserve.json.gz',
     'git diff --cached --quiet -- dist', 'git commit -m', 'python scripts/push-verified-main.py',
     'if [[ "$publish" == yes ]]', '>> "$GITHUB_OUTPUT"'
 ]

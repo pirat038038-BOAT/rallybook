@@ -70,6 +70,11 @@ jobs:
       - run: python3 scripts/check-football-week-additions.py
       - run: python3 scripts/check-football-week-adjacent.py
       - run: python3 scripts/check-football-week-team-records.py
+      - run: python3 scripts/check-football-week-splits.py
+      - run: python3 scripts/check-football-week-alternative.py
+      - run: python3 scripts/check-football-week-archive.py
+      - run: python3 scripts/check-football-week-federations.py
+      - run: python3 scripts/check-football-week-reserve.py
       - run: python3 scripts/check-football-week-rounds.py
       - run: python3 scripts/check-enrich-football-week.py
       - run: python3 scripts/check-football-week-overlay.py

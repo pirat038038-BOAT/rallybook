@@ -43,7 +43,7 @@ define("Cambodia", ["Cambodia Premier League", "Cambodia. Metfone C-League"], "C
     "Visakha FC": "Visakha", "MOI Kompong Dewa FC": "MOI Kompong Dewa",
 }, "League table", "Regular season")
 define("Egypt", ["Egypt Division 1", "Egypt. Premier League"], "Egyptian_Premier_League", {
-    "Pyramids FC": "Pyramids", "El Zamalek": "Zamalek", "Al Moqawloon Al Arab": "Al Mokawloon Al Arab",
+    "Petrojet": "Montakhab El Suez Petrojet", "Pyramids FC": "Pyramids", "El Zamalek": "Zamalek", "Al Moqawloon Al Arab": "Al Mokawloon Al Arab",
     "Abu Qair Semad": "Abou Qir", "El Gounah": "El Gouna", "Ghazl El Mahallah": "Ghazl El Mahalla",
     "Al Ahly Cairo": "Al Ahly", "Al Ittihad Al Sakandary": "Al Ittihad", "Al Qanah": "El Qanah",
     "El Mokawloon": "Al Mokawloon Al Arab", "Al Ittihad Alexandria": "Al Ittihad",

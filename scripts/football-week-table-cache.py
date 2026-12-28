@@ -28,6 +28,8 @@ def unpack(saved, now, league):
     current = today.year - int(today.month < 7)
     eligible = {league['season_title'](slug, year): year for slug, *_ in league['LEAGUES'].values()
                 for year in (current, current - 1) if year == current or slug not in league['SPLIT']}
+    eligible.update({league['season_title'](slug, current-1): current-1
+                     for slug in league['ADJACENT']['PRIOR_ONLY']})
     result = {}
     for title, archive in saved['articles'].items():
         if title not in eligible or not isinstance(archive, dict):

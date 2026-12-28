@@ -86,6 +86,25 @@ class Adjacent(unittest.TestCase):
         sample.source['sourceConflicts']=True
         self.assertEqual(A['proposals'](sample.rows,sample.day,sample.now),sample.rows)
 
+    def test_dated_group_requires_exact_source_and_completed_schedule(self):
+        from lxml import html
+        title = '2025–26_Saudi_Second_Division_League'
+        key = ('Group A','League table')
+        status = 'Updated to match(es) played on 10 April 2026. Source: saff.com.saRules for classification:'
+        table = html.fromstring('<table><tr><th>Pos</th></tr>'+
+            '<tr><td>1</td><td>Club</td><td>30</td></tr>'*16+'</table>')
+        def check(note):
+            return A['closed_groups'](title, table, key, note, L['text'])[1]
+        self.assertTrue(check(status).startswith('Source:'))
+        self.assertFalse(check(status.replace('10 April','9 April')).startswith('Source:'))
+        self.assertFalse(check(status.replace('saff.com.sa','other')).startswith('Source:'))
+        table.xpath('./tr[last()]/td[last()]')[0].text = '29'
+        self.assertFalse(check(status).startswith('Source:'))
+
+    def test_archived_heading_overrides_only_the_reviewed_edition(self):
+        self.assertEqual(A['prior_key']('Saudi_Pro_League',2025,('Standings','')),('League table',''))
+        self.assertEqual(A['prior_key']('Saudi_Pro_League',2026,('Standings','')),('Standings',''))
+
 
 if __name__=='__main__':
     unittest.main()
