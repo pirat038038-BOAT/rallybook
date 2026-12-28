@@ -1662,6 +1662,9 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  # Keep explicit date replays and other sports within their original windows.
  volleyball_days=days
  if center is None and ahead==2 and back==2:
+  # Rotate only existing secondary volleyball slots. The current wave
+  # and the independently selected catch-up board retain precedence.
+  jobs=VB_CALENDAR['prioritize_beta'](jobs,today,now,lambda day:read(OUT/'volleyball'/(str(day)+'.json.gz')))
   volleyball_days=VB_CALENDAR['window'](jobs,FEEDS['volleyball'],days,today,volleyball_old,now)
  daily=center is None and ahead==2 and back==2 and basketball_ahead
  catchup=None
