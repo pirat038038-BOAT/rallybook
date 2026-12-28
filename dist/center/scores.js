@@ -152,8 +152,13 @@ function showThaiSchedule(vtl){
  const name=d=>d===now()?'วันนี้':fmt(d,{day:'numeric',month:'short'})
  const buttons=dates.map(d=>btn('day',d,name(d)+' · '+Number(vtl.dates[d])+' คู่',day===d)).join('')
  block.innerHTML='<strong>ไทยแลนด์ลีก</strong>'+buttons+
-  '<a target="_blank" rel="noopener noreferrer" href="https://vtl.in.th/">ตารางทางการ ↗</a>'+
+  '<a target="_blank" rel="noopener noreferrer" href="https://vtl.in.th/">ตารางทางการ ›</a>'+
   (vtl.stale?'<small>แสดงข้อมูลที่บันทึกไว้ '+esc(fmt(vtl.checkedAt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+' น.</small>':'')
+ if(!vtl.stale&&vtl.checkedAt){
+  const verified='ตรวจตารางไทยแลนด์ลีก '+fmt(vtl.checkedAt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.'
+  block.querySelector('a').title=verified
+  block.querySelector('a').setAttribute('aria-label','เปิดตารางทางการ · '+verified)
+ }
  if(/^https:\/\/vtl\.in\.th\/vtl\d{4}\/match-schedule$/.test(vtl.source))block.querySelector('a').href=vtl.source
 }
 let loadedBoardDay=''
@@ -185,6 +190,9 @@ async function load(refresh=false){
   if(data.feedReport?.received)$('#sync').textContent+=' · ได้รับข้อมูลจากแหล่งสด '+time(data.feedReport.at)+' น.'
   else if(data.feedReport?.status==='feed_unavailable'||data.feedReport?.status==='archive_unavailable')$('#sync').textContent+=' · ใช้ข้อมูลที่บันทึกล่าสุด'
   else if(data.pollTime&&!data.feedReport)$('#sync').textContent+=' · อยู่ระหว่างตรวจแหล่งสด'
+  if(sport==='VB'&&data.vtl?.rows?.length&&!data.vtl.stale&&data.vtl.checkedAt){
+   $('#sync').textContent+=' · ไทยแลนด์ลีก '+fmt(data.vtl.checkedAt,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.'
+  }
   const review=data.review||{},notice=$('#reviewDaily')
   if(notice){
    notice.hidden=!Object.keys(review).length
