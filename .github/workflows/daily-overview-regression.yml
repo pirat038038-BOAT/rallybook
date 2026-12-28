@@ -11,6 +11,7 @@ on:
       - 'tests/tournament-timeline.cjs'
       - 'dist/odds-history.js'
       - 'tests/daily-overview-regression.cjs'
+      - 'tests/daily-overview-courts.cjs'
       - 'tests/daily-overview-browser.cjs'
       - 'dist/excel-export.js'
       - 'dist/runtime-data.js'
@@ -23,6 +24,7 @@ on:
       - 'tests/tournament-timeline.cjs'
       - 'dist/odds-history.js'
       - 'tests/daily-overview-regression.cjs'
+      - 'tests/daily-overview-courts.cjs'
       - 'tests/daily-overview-browser.cjs'
       - 'dist/excel-export.js'
       - 'dist/runtime-data.js'
@@ -48,7 +50,9 @@ jobs:
         with:
           node-version: '22'
       - name: Run daily dashboard regression checks
-        run: node tests/daily-overview-regression.cjs
+        run: |
+          node tests/daily-overview-regression.cjs
+          node tests/daily-overview-courts.cjs
   browser:
     # Playwright 1.52 supports Ubuntu 24.04, not the new ubuntu-latest 26.04.
     runs-on: ubuntu-24.04

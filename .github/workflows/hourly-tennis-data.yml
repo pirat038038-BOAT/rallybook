@@ -50,6 +50,8 @@ on:
       - "scripts/basketball-previous-season.py"
       - "scripts/basketball-scores24-tables.py"
       - "scripts/basketball-past-finals.py"
+      - "scripts/basketball-tipoff-recovery.py"
+      - "scripts/check-basketball-tipoff-recovery.py"
       - "scripts/basketball-international-tables.py"
       - "scripts/basketball-espn-division.py"
       - "scripts/basketball-espn-moneyline.py"
@@ -510,6 +512,7 @@ jobs:
           python scripts/check-basketball-previous-season.py
           python scripts/check-basketball-scores24-tables.py
           python scripts/check-basketball-past-finals.py
+          python scripts/check-basketball-tipoff-recovery.py
           python scripts/check-basketball-international-tables.py
           python scripts/check-basketball-espn-division.py
           python scripts/check-basketball-espn-moneyline.py

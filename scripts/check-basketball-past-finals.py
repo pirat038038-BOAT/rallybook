@@ -37,6 +37,34 @@ def example(day='2026-12-25'):
     return day, NOW, old, new, meta, history
 
 
+def repeated(day='2026-12-25', *, retained=False):
+    day, _, old, new, meta, history = args = example(day)
+    mid, feed = 'espn-basketball-123', 'basketball/nba'
+    source = 'https://www.espn.com/nba/game/_/gameId/123'
+    context = dict(provider='ESPN', feed=feed, teamIds=['1', '2'], source=source)
+    base, = old['matches']
+    base.update(id=mid, provider='ESPN', source=source, sourceContexts=[context],
+                kickoffConfirmed=True, aId='1', bId='2')
+    detail = API['direct_detail']('basketball', base)
+    del detail['discipline']
+    history.update(lookup={mid: mid}, matches=[detail])
+    row = dict(base, checkedAt=STAMP, status='completed', statusDetail='Final', winner=2,
+               score=['82', '91'], periodScores=[[20,20,20,22], [20,24,24,23]], prices=[1.2, 2.8])
+    earlier = dict(row, checkedAt=day+'T22:30:00+07:00')
+    old['matches'] = [API['integrate'](base, earlier, 'basketball')]
+    old['attemptedAt'] = old['matches'][0]['checkedAt'] = day+'T23:00:00+07:00'
+    if retained:
+        row['fieldEvidence'] = {'periodScores': deepcopy(old['matches'][0]['fieldEvidence']['periodScores'])}
+    new['matches'] = [row]
+    report = dict(provider='ESPN', feed=feed, status='ok', date=day, accepted=1,
+                  source='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates='
+                         + day.replace('-', '') + '&limit=1000')
+    window = API['BASKETBALL_WINDOW']
+    window['observations']([row], report)
+    meta['sources'] = window['local_reports']([report], [dt.date.fromisoformat(day)])
+    return args
+
+
 class PastFinals(unittest.TestCase):
     def reject(self, args):
         before = deepcopy(args)
@@ -197,6 +225,75 @@ class PastFinals(unittest.TestCase):
             self.assertEqual(result['matches'][0]['halfScores'], [[40,44], [42,47]])
         meta['sources'][0]['observations'].clear()
         self.reject(args)
+
+    def test_repeat_only_repairs_direct_detail(self):
+        for day in ('2026-12-24', '2026-12-25'):
+            for retained in (True, False):
+                args = repeated(day, retained=retained)
+                original = deepcopy(args)
+                doc, index, history, reports, audit = recover(*args, API)
+                self.assertEqual(args, original)
+                self.assertEqual((doc, index, reports), (args[2], None, []))
+                self.assertEqual(audit['state'], 'detail_only')
+                self.assertEqual((audit['updated'], audit['updatedDetails'], audit['retained']), (0,1,1))
+                self.assertEqual(history['coverage']['completed'], 1)
+                final, = history['matches']
+                for field in ('score','status','winner','periodScores','halfScores'):
+                    self.assertEqual(final[field], doc['matches'][0][field])
+                self.assertEqual(final['checkedAt'], STAMP)
+                self.assertEqual(final['prices'], [1.5,2.1])
+                for key in ('periodScores', 'halfScores'):
+                    self.assertEqual(final['fieldEvidence'][key]['checkedAt'],
+                                     day+'T22:30:00+07:00' if retained else STAMP)
+                self.reject((*args[:5], history))
+        self.reject(repeated('2026-12-23'))
+
+    def test_repeated_final_rejects_disagreement_or_foreign_evidence(self):
+        for i, patches in (
+            (2, (dict(score=['81','91']), dict(winner=1), dict(sourceConflicts=True),
+                 dict(checkedAt=STAMP), dict(periodScoreConflict=True), dict(halfScores=[[40,43],[42,48]]))),
+            (3, (dict(score=['81','91']), dict(kickoffConfirmed=False), dict(statusDetail='Final/OT'),
+                 dict(periodScores=[[21,19,20,22],[20,24,24,23]]), dict(halfScores=[[40,45],[42,46]]))),
+            (5, (dict(source='https://www.espn.com/nba/game/_/gameId/456'), dict(aId='3'),
+                 dict(competition='Other'), dict(halfScores=[[40,41],[42,50]]), dict(status='cancelled'),
+                 dict(aliasIds=['other']), dict(discipline='singles'), dict(supplemental=True)))):
+            for patch in patches:
+                args = repeated()
+                args[i]['matches'][0].update(patch)
+                self.reject(args)
+        for patch in (dict(accepted=2), dict(retainedObservation=True), dict(observations={})):
+            args = repeated()
+            args[4]['sources'][0].update(patch)
+            self.reject(args)
+        for patch in (dict(sourceTeamIds=['2','1']), dict(sourceMatchId='other'), dict(checkedAt=PAGE)):
+            args = repeated(retained=True)
+            for i in (2,3):
+                args[i]['matches'][0]['fieldEvidence']['periodScores'].update(patch)
+            self.reject(args)
+
+    def test_detail_only_bundle_keeps_daily_index_and_old_receipts(self):
+        import gzip
+        day, now, old, new, meta, history = repeated(retained=True)
+        path = f'sports-daily/basketball/{day}.json.gz'
+        archive = 'sports-detail/basketball/history.json.gz'
+        prior = dict(dates={day:dict(matches=1, checkedAt=old['attemptedAt'])}, sources=[{'date':day}])
+
+        def reader(index, board):
+            sports = {s: dict(dates={}, sources=[]) for s in API['SPORTS']}
+            sports['basketball'] = index
+            files = {API['INDEX']: API['encoded'](dict(sports=sports)), path: gzip.compress(API['encoded'](board)),
+                     archive: gzip.compress(API['encoded'](history))}
+            def read(key):
+                if key not in files:
+                    raise FileNotFoundError(key)
+                return files[key]
+            return read
+
+        assets, status = API['bundle'](reader(prior, old), reader(meta, new), now, {})
+        self.assertEqual(status['sports']['basketball'][day]['state'], 'detail_only')
+        self.assertEqual(set(assets), {archive,API['HEALTH'],API['INDEX']})
+        self.assertEqual(API['load'](assets[API['INDEX']])['sports']['basketball'], prior)
+        self.assertEqual(API['load'](assets[archive], True)['matches'][0]['score'], ['82','91'])
 
     def test_scores24_and_aiscore_native_binding(self):
         for provider in ('Scores24', 'AiScore'):

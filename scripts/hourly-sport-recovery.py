@@ -42,6 +42,7 @@ FIXTURE_HOSTS = {
 }
 VB_CALENDAR = runpy.run_path(str(ROOT/'scripts/volleyball-calendar.py'))
 BASKETBALL_WINDOW = runpy.run_path(str(ROOT/'scripts/basketball-daily-window.py'))
+TIPOFFS = runpy.run_path(str(ROOT/'scripts/basketball-tipoff-recovery.py'))
 BASKETBALL_RECORDS = runpy.run_path(str(ROOT/'scripts/basketball-scoreboard-records.py'))
 BASKETBALL_PREVIOUS = runpy.run_path(str(ROOT/'scripts/basketball-previous-season.py'))
 BASKETBALL_SCORES24 = runpy.run_path(str(ROOT/'scripts/basketball-scores24-tables.py'))
@@ -727,7 +728,7 @@ def same_espn_game_links(records, mid, feed):
 
 
 def basketball_espn_detail(target, prior, row, published, history, reports, stamp, now):
-    """Advance today's direct detail only after merge_day verified the native ESPN event."""
+    """Advance a direct detail only after merge_day verified the native ESPN event."""
     mid, day = row['id'], row['date']
     checked, score = instant(row['checkedAt']), score_pair(row.get('score'))
     if (row['checkedAt'] != stamp or not instant(row['start']) < checked <= now
@@ -979,10 +980,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             added += 1
         if target is None:
             new_details[mid] = direct_detail(sport, merged[mid])
-        elif (sport == 'basketball' and day == str(now.astimezone(TZ).date()) and stamp == meta.get('lastAttemptAt')
+        elif (sport == 'basketball' and stamp == meta.get('lastAttemptAt')
               and row['provider'] == 'ESPN' and row.get('discipline') == 'teams'
-              and (row['status'] == 'live' or (row['status'] == 'completed' and (
-                  not target.get('discipline') or target.get('source') != row.get('source'))))):
+              and ((day == str(now.astimezone(TZ).date()) and (row['status'] == 'live' or (
+                  row['status'] == 'completed' and (not target.get('discipline') or target.get('source') != row.get('source')))))
+                  or (prev.get('status') == row['status'] == 'completed'
+                      and (now.astimezone(TZ).date() - dt.date.fromisoformat(day)).days in (1, 2)))):
             patch = basketball_espn_detail(target, prev, row, merged[mid], history, proven_reports, stamp, now)
             if patch:
                 if row['status'] == 'live':
@@ -1212,6 +1215,7 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
         history_path = f'sports-detail/{sport}/history.json.gz'
         history = initial_history = optional(read_old, history_path, True)
         outcomes = status['sports'][sport] = {}
+        schedules = {}
         days = [today.isoformat(), (today + dt.timedelta(days=1)).isoformat()]
         if sport == 'volleyball':
             # Only dates attempted by this run may be published. Never copy a
@@ -1260,6 +1264,9 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                         day, now, old, new, meta, history,
                         dict(TZ=TZ, BASKETBALL_WINDOW=BASKETBALL_WINDOW, merge_day=merge_day, receipt=receipt,
                              instant=instant, score_pair=score_pair, periods=periods))
+                    if outcome.get('state') == 'detail_only':
+                        outcomes[day] = outcome
+                        continue
                 else:
                     doc, entry, history, reports, outcome = merge_day(sport, day, now, old, new, meta, history, order)
 
@@ -1303,6 +1310,9 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                     except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError, IndexError) as error:
                         outcome['teamForm'] = {'state': 'retained', 'reason': type(error).__name__}
                 assets[path] = gzip.compress(encoded(doc), mtime=0)
+                if (sport == 'basketball' and day >= str(today) and outcome.get('state') == 'recovered'
+                        and doc['attemptedAt'] == meta.get('lastAttemptAt')):
+                    schedules[day] = new
             except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as error:
                 reason = str(error) if isinstance(error, ValueError) and re.fullmatch('[a-z_]+', str(error)) else 'invalid_or_missing_evidence'
                 outcomes[day] = {'state': 'retained', 'reason': reason}
@@ -1327,6 +1337,12 @@ def bundle(read_old, read_new, now, outage, previous=None, order=None, basketbal
                 latest = max(stamps, key=instant)
                 if not instant(old_meta.get('lastAttemptAt')) or instant(old_meta['lastAttemptAt']) < instant(latest):
                     new_meta.update(lastAttemptAt=latest, connectionStatus='partial')
+        if schedules:
+            try:
+                history = TIPOFFS['reconcile'](schedules, assets, outcomes, history, old_meta, meta, new_meta,
+                                               now, read_old, (BASKETBALL_WINDOW, BASKETBALL_RECORDS, load, encoded))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError) as exc:
+                print('Retaining original basketball tipoffs:', type(exc).__name__)
         if new_meta != old_meta:
             prior['sports'][sport] = new_meta
         if history != initial_history:
