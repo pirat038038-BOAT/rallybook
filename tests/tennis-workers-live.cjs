@@ -127,7 +127,30 @@ async function verify(day,deadline){
    const netPrice=n?.prices?.length===2&&row.prices.every((s,i)=>s.includes('TennisExplorer.net')&&s.includes(n.prices[i].toFixed(2)));
    assert(missing||retained||netPrice,'Expected missing price or two labeled pre-match quotes for '+match.id);
   }
-  console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,scope:doc.scope}));
+  // Check the rendered projection without publishing any player names.
+  // Resizing the same loaded page must preserve its identities and totals.
+  await page.waitForFunction(()=>document.querySelector('#daily-results')?.dataset.dailyLoadComplete==='true');
+  const measure=()=>page.evaluate(()=>{
+   const fields=Object.fromEntries(Array.from(document.querySelectorAll('#daily-live-field-coverage tbody tr'),
+    tr=>[tr.cells[0].textContent,tr.cells[1].textContent]));
+   const summary=document.querySelector('#daily-profile-summary');
+   const slots=summary?Object.fromEntries(['total','linked','external','pending'].map(k=>[k,Number(summary.dataset[k])])):null;
+   const ids=Array.from(document.querySelectorAll('#daily-results tr[data-fixture-id]'),tr=>tr.dataset.fixtureId).sort();
+   const reviewed=document.querySelectorAll('#daily-results [data-daily-profile][data-binding="reviewed"]').length;
+   return {fields,slots,ids,reviewed};
+  });
+  const desktop=await measure();
+  assert(Object.keys(desktop.fields).length>0,'Daily column coverage not rendered');
+  if(desktop.slots){
+   const {total,linked,external,pending}=desktop.slots;
+   assert.equal(linked+external+pending,total);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const mobile=await measure();
+  assert.deepEqual(mobile,desktop,'Tennis Daily changed data on mobile resize');
+  console.log(JSON.stringify({verified:true,url:page.url(),checkedAt:doc.checkedAt,rows:rows.length,
+   scope:doc.scope,fields:desktop.fields,slots:desktop.slots,reviewed:desktop.reviewed,mobileWidth:390}));
   return doc;
  }finally{await browser.close()}
 }
