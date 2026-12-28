@@ -101,10 +101,16 @@ async function timeline(root,c,api){
   list=await window.rbDesk.dayRows(meta,day,c,k=>file(k,api))
  }
  const area=p.get('country')||'',league=p.get('league')||'',k=p.get('range')||'',q=p.get('q')||''
- const rankTypes=[['','อันดับทุกประเภท'],['feed','อันดับจากต้นทาง'],['calc','คำนวณจากตาราง / FIDE'],['rb','ประเมิน RB'],['ref','อ้างอิงลีกอื่น'],['missing','ยังไม่มีอันดับ']]
+ const rankTypes=[['','อันดับทุกประเภท'],['verified-both','✓ ยืนยันทั้ง A และ B'],['verified','✓ ยืนยันอย่างน้อย 1 ฝ่าย'],['pending','ยังยืนยันไม่ครบ 2 ฝ่าย'],['feed','อันดับจากต้นทาง / ทีมวาง'],['calc','คำนวณจากตาราง / FIDE'],['rb','ประเมิน RB'],['ref','อ้างอิงลีกอื่น'],['missing','ยังไม่มีอันดับ']]
  const ranking=rankTypes.some(([v])=>v===p.get('ranking'))?p.get('ranking'):''
  const classOf=v=>!v?'missing':v[1]==='rb'?'rb':v[1]==='reference'?'ref':['calc','standard'].includes(v[1])?'calc':'feed'
- const eligible=r=>!ranking||(r.positions||[null,null]).some(v=>classOf(v)===ranking)
+ const confirmed=r=>(r.positions||[]).filter(v=>window.rbPositions?.verified(v)).length
+ const eligible=r=>{
+  if(ranking==='verified-both')return confirmed(r)===2
+  if(ranking==='verified')return confirmed(r)>0
+  if(ranking==='pending')return confirmed(r)<2
+  return !ranking||(r.positions||[null,null]).some(v=>classOf(v)===ranking)
+ }
  const countries=unique([area,...list.map(r=>r.country)])
  const leagues=unique([league,...list.filter(r=>!area||area===r.country).map(r=>r.league)])
  const rows=list.filter(r=>eligible(r)&&(!area||area===r.country)&&(!league||league===r.league)&&[r.a,r.b,r.country,r.league].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
@@ -128,11 +134,14 @@ async function timeline(root,c,api){
  const scope=window.rbDayStudio.resolve(rows.filter(r=>fits(r,k)),api)
  const results=scope.rows.sort((a,b)=>(byTime?0:title(a).localeCompare(title(b),'th'))||((Date.parse(a.start)||Infinity)-(Date.parse(b.start)||Infinity))||title(a).localeCompare(title(b),'th'))
  const [page,nav]=pager(results,api)
+ const verifiedSides=results.reduce((n,r)=>n+confirmed(r),0)
+ const checked=results.length?'<b class="rb-confirmed">ยืนยันอันดับ '+num(verifiedSides)+' / '+num(results.length*2)+' ฝ่าย · ครบสองฝ่าย '+num(results.filter(r=>confirmed(r)===2).length)+' นัด</b>':''
+ const tennis=c==='TN'?'<a href="/index.html?section=daily&amp;day='+day+'">เปิดหน้าเทนนิสเดิม · '+day+' ↗</a> · ':''
  const picks=`<form class="px-filters">
  <label>วันที่แข่งขัน<input name="day" type="date" value="${day}" data-choose></label>
  <label>ประเทศ<select name="country" data-choose><option value="">ทุกประเทศ</option>${opts(countries.map(t=>[t,t]),area,e)}</select></label>
  <label>ลีก / ทัวร์นาเมนต์<select name="league" data-choose><option value="">ทุกลีก</option>${opts(leagues.map(t=>[t,t]),league,e)}</select></label>
- <label>อันดับของฝ่ายใดก็ได้<select name="ranking" data-choose>${opts(rankTypes,ranking,e)}</select></label>
+ <label>สถานะอันดับ<select name="ranking" data-choose>${opts(rankTypes,ranking,e)}</select></label>
  <label>ค้นหาคู่แข่งขัน<input name="q" value="${e(q)}" placeholder="ชื่อทีม หรือนักกีฬา"></label><button>ค้นหา</button>${select({country:null,league:null,q:null,range:null,day:null,clubset:null,ranking:null},'ล้างตัวกรอง')}</form>`
  const sections=[]
  for(const row of page){
@@ -143,7 +152,7 @@ async function timeline(root,c,api){
  const head=([r])=>`<div class="card-h">${select({league:r.league,sport:r.code,country:r.country,clubset:null},e(title(r)))}<small>${r.edition?select({...api.reset,hub:'seasons',sport:r.code,country:r.country,division:r.division,edition:r.edition,carryDay:day},'ดูฤดูกาล →'):sports[r.code][1]}</small></div>`
  const empty=old&&!c?'เลือกกีฬาเพื่อดูวันย้อนหลังจากคลังรายฤดูกาล':'ไม่มีคู่แข่งขันที่ตรงกับตัวกรองในวันนี้'
  root.innerHTML=picks+'<div data-dcal></div>'+dates+`<nav class="px-options">${filters}</nav><div class="ds-studio"></div>
- <div class="rb-pos-guide">${window.rbPositions?.legend||''}</div><div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
+ <div class="rb-pos-guide">${checked}${tennis}${window.rbPositions?.legend||''}</div><div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
  ${sections.map(g=>`<section class="box px-day">${head(g)}${g.map(fixture).join('')}</section>`).join('')||`<p class="empty">${empty}</p>`}${nav}`
  if(!root.isConnected)return []
  window.rbDailyCal.mount(root.querySelector('[data-dcal]'),{api,day,code:c,meta,file:k=>file(k,api)})

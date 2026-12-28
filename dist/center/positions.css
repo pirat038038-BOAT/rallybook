@@ -29,3 +29,8 @@ body :is(.match .team,.versus b,.pair a) small.rb-pos:is(.rb-pos-national,.rb-po
 .rb-position-info .rb-line[aria-current]{background:#d9f4e9;color:#00564a}
 .rb-position-info a+a{margin-top:8px}
 .rb-position-info a[target]{background:#e0f3eb;color:#075548}
+
+body :is(.match .team,.versus b,.pair a) small.rb-pos[data-verified=true]{background:#d8f4e8;color:#006347}
+body :is(.match .team,.versus b,.pair a) small.rb-pos.rb-pos-none{color:#556968;font-weight:550;font-size:11px}
+.rb-pos-guide .rb-confirmed{font-weight:700;color:#006758;margin-inline-end:8px}
+.rb-pos-guide a{color:#005e54;text-decoration:underline}

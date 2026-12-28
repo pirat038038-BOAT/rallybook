@@ -1,4 +1,4 @@
-"""Dated national, world and Setka Cup singles lists, no estimates."""
+"""Dated national, world and Setka Cup lists, no estimates."""
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -153,9 +153,48 @@ def key(name):
     if len(w)<2 or any(len(v)<2 or re.search(r'[./_\d]',v) for v in w):return ''
     return ' '.join(sorted(w))
 
+def pair_key(name):
+    names=tuple(sorted(key(v.strip()) for v in re.split(r'[/&+]',name or '')))
+    return names if len(names)==2 and all(names) and names[0]!=names[1] else None
+
+def pairs(public):
+    """Use an ITTF pair, never a combination of two singles rankings."""
+    book=Path(public)/'center/data/world/TT.json.gz'
+    tables={}
+    if book.is_file():
+        for group,editions in json.loads(gzip.decompress(book.read_bytes())).items():
+            if not re.fullmatch(r'TT-(?:Youth-)?[MWX]D',group):continue
+            day=max((d for d in editions if d<=str(today())),default=None)
+            if not day:continue
+            doc=editions[day]
+            if doc.get('mode')!='official' or doc.get('date')!=day or doc.get('key')!=group:continue
+            table=tables[group]={}
+            for rank,pid,name,*_ in doc['rows']:
+                token=pair_key(name)
+                if not token or type(rank)!=int or rank<=0 or not str(pid).startswith('ittf-pair-'):continue
+                v=[rank,'world',group,day,'ITTF / WTT','',None,None,pid,doc['source']]
+                table[token]=v if token not in table else None
+    def get(r,side):
+        token=pair_key(r.get(side))
+        title=r.get('league') or r.get('competition') or ''
+        if not token or r.get('discipline') in ('teams','singles') or re.search(r'\b(?:teams?|singles|[MW]S)\b',title,re.I):return
+        youth=bool(re.search(r'\b(?:youth|junior|u\d{2})\b',title,re.I))
+        sexes={'MD':'men','WD':'women','XD':'mixed'}
+        labels={d for d,g in sexes.items() if re.search(r'\b(?:'+d+'|'+g+r')\b',title,re.I)}
+        gender=(r.get('gender') or '').casefold()
+        choices=[]
+        for d,g in sexes.items():
+            if labels and d not in labels or gender in sexes.values() and gender!=g:continue
+            group='TT-'+('Youth-' if youth else '')+d
+            table=tables.get(group,{})
+            if token in table:choices.append(table[token])
+        if len(choices)==1:return choices[0]
+    return get
+
 def resolver(public,code):
-    if code!='TT' or not (ROOT/FILE).exists():return lambda r,side:None
-    docs=json.loads(gzip.decompress((ROOT/FILE).read_bytes()))['docs']
+    if code!='TT':return lambda r,side:None
+    doubles=pairs(public)
+    docs=json.loads(gzip.decompress((ROOT/FILE).read_bytes()))['docs'] if (ROOT/FILE).is_file() else {}
     byname={}
     bynative={}
     for k,d in docs.items():
@@ -171,6 +210,7 @@ def resolver(public,code):
         if value and value[8]=='setka-'+str(pid):
             aliases[variant]=value
     def resolve(r,side):
+        if pair_key(r.get(side)):return doubles(r,side)
         token=key(r.get(side))
         league=r.get('league') or r.get('competition') or ''
         if not r.get(side) or r.get('discipline') in ('teams','doubles') or re.search(r'\b(XD|MD|WD|doubles)\b',league,re.I):return
@@ -187,7 +227,6 @@ def resolver(public,code):
             kinds.append('SC')
         if not token:return
         if league in ('Czech Liga Pro','TT Cup') and r.get('country')=='Czech Republic':kinds+=['CZ','CP']
-        if league=='TT Elite Series' and r.get('country')=='Poland':kinds.append('CZ')
         kinds.append('YOU' if re.search(r'\b(youth|junior|u19)\b',league,re.I) else 'SEN')
         for kind in kinds:
             choices=[index[token] for suffix,g in [('MS','men'),('WS','women')] if not gender or gender==g

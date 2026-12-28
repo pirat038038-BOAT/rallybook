@@ -163,8 +163,9 @@ async function overview(root,c,api){
    <div class="rd-head"><h2>${icon(code)}${goto('overview',sports[code][1])}</h2>${day(num(r.dayCount)+' นัด')}</div>
    <p class="rd-clock">${e(text)}</p>
    <div class="rd-nums">${goto('seasons','<strong>'+num(r.leagues)+'</strong>ลีกและถ้วย')}\n${goto('fixtures','<strong>'+num(r.next)+'</strong>ล่วงหน้า')}${goto('athletes','<strong>'+num(r.people)+'</strong>ระเบียนผู้เล่น')}</div>
+   ${r.verifiedBoth!=null?line('ยืนยันอันดับครบสองฝ่าย',r.verifiedBoth,r.dayCount):''}
    ${line('มีอันดับสองฝ่าย รวม RB',r.both,r.dayCount)}
-   ${r.rankKinds&&r.dayCount?`<div class="rd-jump">${[['feed','ต้นทาง',r.rankSource],['calc','คำนวณจากตาราง / Elo',r.rankCalc],['rb','ประเมิน RB',r.rankRb],['ref','อ้างอิงลีกอื่น',r.rankRef],['missing','ยังไม่มี',r.rankGap]].filter(a=>a[2]).map(([ranking,label,n])=>day(label+' '+num(n),{ranking})).join('')}</div><small>นับแยกแต่ละฝ่าย · แตะเพื่อดูคู่ที่เกี่ยวข้อง</small>`:''}
+   ${r.rankKinds&&r.dayCount?`<div class="rd-jump">${[['verified','✓ ยืนยันแล้ว',r.rankVerified],['feed','ต้นทาง',r.rankSource],['calc','คำนวณจากตาราง / Elo',r.rankCalc],['rb','ประเมิน RB',r.rankRb],['ref','อ้างอิงลีกอื่น',r.rankRef],['missing','ยังไม่มี',r.rankGap]].filter(a=>a[2]).map(([ranking,label,n])=>day(label+' '+num(n),{ranking})).join('')}</div><small>นับแยกแต่ละฝ่าย · ยืนยันแล้วเป็นส่วนหนึ่งของต้นทาง</small>`:''}
    ${line('มีราคาล่วงหน้า',r.nextPrices,r.next)}
    <div class="rd-jump">${goto('seasons','รอเชื่อม '+num(r.empty),{range:'empty'})}${timed}${rank.length?goto('world','อันดับโลก '+rank.length+' กลุ่ม'):''}</div>
    <details><summary>ตรวจความครบถ้วนและแหล่งข้อมูล</summary>
@@ -178,7 +179,7 @@ async function overview(root,c,api){
  root.innerHTML=`<div class="rd-intro"><b>ตรวจข้อมูลรายกีฬา</b><p>ตัวเลขนี้นับจากข้อมูลในคลัง อันดับรวมตารางต้นทาง การคำนวณ และอันดับโลก เวลาตรวจล่าสุดของบางคู่ไม่ได้ยืนยันความสดของทุกนัด</p>
  <div class="rd-jump">${c?select({...reset,hub:'overview',sport:null},'ทุกกีฬา'):''}${select({...reset,hub:'timeline',day:report.day},'ดูรายวัน')}${select({...reset,hub:'watch'},'รายการติดตาม')}${select({...reset,hub:'seasons',range:'empty'},'ยังไม่เชื่อม '+total('empty')+' รายการ')}</div></div>
  <div class="rd-grid">${rows.map(card).join('')}</div>`
- const fields={leagues:'ลีก',seasons:'ฤดูกาล',empty:'รอเชื่อม',total:'แมตช์ในคลัง',dayCount:'นัดรายวัน',linkedToday:'เชื่อมฤดูกาล',both:'อันดับสองฝ่าย',one:'อันดับฝ่ายเดียว',none:'ไม่มีอันดับ',rankSource:'ฝ่ายที่มีอันดับต้นทาง',rankCalc:'ฝ่ายที่คำนวณจากตารางหรือ FIDE',rankRb:'ฝ่ายที่ประเมินด้วย RB',rankRef:'ฝ่ายอ้างอิงลีกอื่น',rankGap:'ฝ่ายที่ยังไม่มีอันดับ',next:'ล่วงหน้า',nextPrices:'ล่วงหน้ามีราคา',priced:'มีราคา',timed:'มีเวลาเปิดปิด',checked:'ระบุเวลาตรวจ',lastCheck:'ตรวจล่าสุด UTC/ISO'}
+ const fields={leagues:'ลีก',seasons:'ฤดูกาล',empty:'รอเชื่อม',total:'แมตช์ในคลัง',dayCount:'นัดรายวัน',linkedToday:'เชื่อมฤดูกาล',both:'อันดับสองฝ่าย',one:'อันดับฝ่ายเดียว',none:'ไม่มีอันดับ',rankVerified:'ฝ่ายที่ยืนยันอันดับ',verifiedBoth:'นัดที่ยืนยันครบสองฝ่าย',rankSource:'ฝ่ายที่มีอันดับต้นทาง',rankCalc:'ฝ่ายที่คำนวณจากตารางหรือ FIDE',rankRb:'ฝ่ายที่ประเมินด้วย RB',rankRef:'ฝ่ายอ้างอิงลีกอื่น',rankGap:'ฝ่ายที่ยังไม่มีอันดับ',next:'ล่วงหน้า',nextPrices:'ล่วงหน้ามีราคา',priced:'มีราคา',timed:'มีเวลาเปิดปิด',checked:'ระบุเวลาตรวจ',lastCheck:'ตรวจล่าสุด UTC/ISO'}
  return [['กีฬา','วันที่ไทย',...Object.values(fields)],...rows.map(([code,r])=>[sports[code][1],report.day,...Object.keys(fields).map(k=>r[k])])]
 }
 function mount(root,c,api){

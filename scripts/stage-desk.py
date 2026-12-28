@@ -91,8 +91,9 @@ def stage(public):
         all_ed=[e for e in editions['seasons'] if e['code']==code]
         if sum(e['total'] for e in all_ed)!=s['total']:raise ValueError('Mismatch '+code)
         daily=priority[day,code]
-        ranks=Counter();kinds=Counter()
+        ranks=Counter();kinds=Counter();verified=Counter()
         for r in daily:
+            verified[sum(1 for v in r.get('positions',[]) if v and len(v)>16 and v[16] is True)]+=1
             ranks[sum(bool(v) for v in r.get('positions',[]))]+=1
             kinds.update(v[1] if v else 'missing' for v in r.get('positions',[None,None]))
         profiles=data/'athletes'/(code+'.json.gz')
@@ -106,6 +107,7 @@ def stage(public):
                 record['tables']=[{k:t.get(k) for k in ('country','competition','season','provider','checkedAt','groups')}
                                   for t in read(hb).get('tables',[]) if t.get('groups')]
         status['sports'][code]={**s,**day_coverage(daily,series['instant']),'both':ranks[2],'one':ranks[1],'none':ranks[0],
+            'rankVerified':2*verified[2]+verified[1],'verifiedBoth':verified[2],'verifiedOne':verified[1],
             'rankKinds':dict(kinds),'rankSource':sum(kinds[k] for k in ('source','world','national','series','seed')),
             'rankCalc':kinds['calc']+kinds['standard'],'rankRb':kinds['rb'],'rankRef':kinds['reference'],'rankGap':kinds['missing'],
             'linkedToday':sum(bool(r.get('edition')) for r in daily),'pricedToday':sum(bool(r.get('prices')) for r in daily),

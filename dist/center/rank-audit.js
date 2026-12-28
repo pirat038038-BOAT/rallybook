@@ -55,10 +55,11 @@ async function mount(host,{code,ctx,doc={},group}){
   if(team)Object.assign(fields,{t:'ทีมต้นสังกัด',p:'ตำแหน่ง',j:'หมายเลขเสื้อ'})
   if(code==='CH')fields.born='ปีเกิด'
   const total=line.dayCount*2
+  const proof=line.rankVerified==null?'':'<p>✓ ยืนยันอันดับ '+n(line.rankVerified)+' / '+n(total)+' ฝ่าย · '+link({hub:'timeline',sport:code,day:audit.day,ranking:'verified-both'},'ครบสองฝ่าย '+n(line.verifiedBoth)+' นัด')+' · '+link({hub:'timeline',sport:code,day:audit.day,ranking:'pending'},'รอยืนยันอย่างน้อยหนึ่งฝ่าย '+n(line.dayCount-line.verifiedBoth)+' นัด')+'</p>'
   const ranks=[['ต้นทาง / ทีมวาง',line.rankSource,'feed'],['คำนวณจากผลหรือคะแนน',line.rankCalc,'calc'],['ประเมินโดย Rallybook',line.rankRb,'rb'],['อ้างอิงลีกอื่น',line.rankRef,'ref'],['ยังไม่มีอันดับ',line.rankGap,'missing']]
   const pending=table(['ประเภทอันดับ','ตำแหน่งหน้าชื่อ','สัดส่วน','ดูคู่ที่เกี่ยวข้อง'],ranks.map(([label,value,key])=>[label,n(value),pct(value,total),value?link({hub:'timeline',sport:code,day:audit.day,ranking:key},'เปิดรายวัน →'):'—']))
   target.innerHTML='<p>ข้อมูลชุดวันที่ '+e(ctx.stamp(audit.built))+' น. เวลาไทย · '+nav+'</p>'+
-   panel('คุณภาพอันดับรายวัน · '+n(line.dayCount)+' นัด',pending+'<p>นับทั้งสองฝ่ายทุกนัด รวมคนที่แข่งขันหลายครั้งในวันเดียว</p>',true)+
+   panel('คุณภาพอันดับรายวัน · '+n(line.dayCount)+' นัด',proof+pending+'<p>นับทั้งสองฝ่ายทุกนัด รวมคนที่แข่งขันหลายครั้งในวันเดียว</p>',true)+
    panel('ความครบถ้วนของรายการย้อนหลัง · '+n(d.seasons)+' ฤดูกาล',coverage({league:'ชื่อรายการ',country:'ประเทศ / เขต',season:'ฤดูกาล',gender:'ประเภทเพศ',teams:'มีผู้แข่งขัน',first:'มีวันที่เริ่ม',last:'มีวันสุดท้ายในคลัง',scored:'มีผลอย่างน้อยหนึ่งนัด',priced:'มีราคาอย่างน้อยหนึ่งนัด'},d.competition,d.seasons))+
    panel('โปรไฟล์และการตรวจรหัสผู้เล่น · '+n(d.count)+' ระเบียน',coverage(fields,d.fields,d.count)+'<p>พบรหัสไม่ซ้ำ '+n(d.ids)+' รหัส · ระเบียนอาจแยกตามสโมสร รหัสเดียวจึงปรากฏหลายครั้งได้ จำนวนนี้เป็นข้อมูลที่บันทึกไว้ ไม่ใช่จำนวนคำขอ API</p>')+
    (code==='TN'?'<p><a href="/index.html?section=daily">ดูข้อมูลรายวันเฉพาะเทนนิส</a></p>':'')

@@ -3,6 +3,8 @@ from pathlib import Path
 import gzip,json,runpy,unicodedata,re
 from collections import defaultdict
 from fractions import Fraction
+from datetime import date,datetime
+from urllib.parse import urlsplit
 
 HERE=Path(__file__).parent
 series=runpy.run_path(str(HERE/'stage-series.py'))
@@ -14,6 +16,49 @@ def key(v):
 def put(d,k,v):
     if k in d and d[k]!=v:d[k]=None
     else:d[k]=v
+
+def public_link(link):
+    if not isinstance(link,str) or not link.startswith('https://'):return None
+    try:u=urlsplit(link)
+    except ValueError:return None
+    if not u.hostname or u.username or u.password or re.search(r'token|secret|auth|api[_-]?key|signature',link,re.I):return None
+    return link
+
+def verified(code,v,now):
+    """A dated participant position. Excludes ratings, seeding, inferred
+    positions and older or secondary standing references."""
+    if not v or len(v)<9 or type(v[0])!=int or v[0]<1:return False
+    _,kind,group,stamp,provider,season,_,_,pid=v[:9]
+    if kind not in ('source','world','national') or not provider or not stamp:return False
+    if any(k in provider.casefold() for k in ('คำนวณ','wikipedia','ประมาณ','คะแนนสะสม','derived')):return False
+    if re.search(r'\bseed(?:ing)?\b',group or '',re.I):return False
+    try:
+        if len(stamp)==10:
+            day=date.fromisoformat(stamp)
+            if day.isoformat()!=stamp:return False
+        else:
+            point=datetime.fromisoformat(stamp.replace('Z','+00:00'))
+            if not point.tzinfo or point>now:return False
+            day=point.astimezone(now.tzinfo).date()
+    except (TypeError,ValueError,AttributeError):return False
+    age=(now.date()-day).days
+    if age<0:return False
+    if code=='TN':
+        return bool(kind=='world' and pid and group in ('TN-MS','TN-WS') and
+                    provider.startswith('Rallybook Tennis · ') and age<14)
+    if kind=='source':
+        return bool((season or group) and age<=7 and len(v)>9 and public_link(v[9]))
+    if kind=='national':
+        return bool(code=='TT' and provider=='ČAST' and age<=365 and len(v)>9 and public_link(v[9]))
+    return bool(pid and group and group.startswith(code+'-') and age<=
+                (21 if code in ('BD','TT','BV','SN') else 62 if code in SOLO else 120))
+
+def certify(code,v,now):
+    # Slots 10–15 carry Elo and form statistics. Keep these indices stable.
+    if v and len(v)<=16 and verified(code,v,now):
+        v.extend([None]*(16-len(v))+[True])
+    return v
+
 
 def standing(code,m,table,rows):
     if not table or m.get('partial') or m.get('tableOnly'):return
@@ -49,7 +94,8 @@ def standing(code,m,table,rows):
             else:position=r[0]
             if type(position)!=int or position<=0 or not r[1]:continue
             group=(g.get('title') or '') if badge=='source' and (len(groups)>1 or 'Seed' in (g.get('title') or '')) else ''
-            put(index,key(r[1]),[position,badge,group,stamp,table.get('provider',''),m['season'],m.get('id'),m.get('division')])
+            category='seed' if badge=='source' and re.search(r'\bseed\b',group,re.I) else badge
+            put(index,key(r[1]),[position,category,group,stamp,table.get('provider',''),m['season'],m.get('id'),m.get('division'),None,public_link(table.get('source'))])
     return {k:v for k,v in index.items() if v} if len(index)>1 else None
 
 def supplement(doc):
@@ -61,7 +107,7 @@ def supplement(doc):
             for r in g['rows']:
                 rank=r.get('seed')
                 if not r.get('team') or type(rank)!=int or rank<1:continue
-                v=[rank,'source',g.get('division',''),t.get('checkedAt',''),t.get('provider',''),t.get('season','')]
+                v=[rank,'source',g.get('division',''),t.get('checkedAt',''),t.get('provider',''),t.get('season',''),None,None,r.get('id'),public_link(t.get('source'))]
                 if r.get('id'):put(lookup,(label,'id',str(r['id'])),v)
                 put(lookup,(label,'name',key(r['team'])),v)
     def get(m,s):
@@ -84,11 +130,12 @@ def national(public,code):
         latest=max((d for d in editions if d<=today),default=None)
         if not latest:continue
         doc=editions[latest]
+        if doc.get('date')!=latest:continue
         positions={}
         for row in doc['rows']:
             n,pid,name=row[:3]
             if type(n) is int and n>0:
-                put(positions,key(name),[n,'world',category,doc['date'],doc['source'].split('/')[2],'',None,None,pid])
+                put(positions,key(name),[n,'world',category,doc['date'],('Wikipedia' if doc.get('mode') in ('wiki','month','archive') else doc['source'].split('/')[2]),'',None,None,pid,public_link(doc.get('source'))])
         matrix[category]=positions
     def resolve(m,r):
         missing=[None,None]
@@ -120,7 +167,8 @@ def ranking(public,code):
         readers=[runpy.run_path(str(HERE/(name+'.py')))['resolver'](public,code) for name in sources]
         def get(m,r):
             gender=key((m or {}).get('gender'))
-            context=dict(r,gender=gender if gender in ('men','women') else '',kind=(m or {}).get('kind'))
+            context=dict(r,gender=gender if gender in ('men','women','mixed') else '',kind=(m or {}).get('kind'))
+            if not context.get('discipline'):context['discipline']=(m or {}).get('discipline')
             return [next((v for reader in readers if (v:=reader(context,s))),None) for s in 'ab']
         return get,{}
     return national(public,code),{}
@@ -128,7 +176,7 @@ def ranking(public,code):
 def current(provider,table):
     # A rate-derived form position is a statistic, not a league standing.
     if provider:return provider
-    if table and table[1] in ('source','calc'):return table
+    if table and table[1] in ('source','calc','seed'):return table
     return None
 
 
@@ -137,14 +185,16 @@ def build(public,code,editions,schedule,write):
     pick,pack=ranking(public,code)
     world=pack.get('world',{})
     racket=pack.get('native',{})
-    supplemental=runpy.run_path(str(HERE/'open-positions.py'))['resolver'](public,code)
+    now=datetime.now(series['TZ'])
+    feeds=[runpy.run_path(str(HERE/(name+'.py')))['resolver'](public,code)
+           for name in ('league-feed-fi','league-verified','open-positions') if code!='TN']
     elo=runpy.run_path(str(HERE/'form-positions.py'))
     needed=set()
     meta={m['id']:m for m in editions}
     native={};by_id=dict(pack.get('games',{}))
-    blocks=defaultdict(dict)
+    blocks=defaultdict(dict);by_edition={}
     core=code in series['CORE']
-    for m in editions:
+    for m in (editions if code!='TN' else ()):
         if not m.get('parts') or m.get('tableOnly') or m.get('partial'):continue
         if m.get('tableKind') not in ('computed','provider') and not (m.get('tableKind')=='summary' and code in ('BB','BS','TT','AF')):continue
         if m.get('imported') and not m.get('competition'):continue
@@ -158,6 +208,7 @@ def build(public,code,editions,schedule,write):
                 rows=rows+[r for part2 in m['parts'][1:] for r in read(tour/(part2+'.json.gz'))[uid]]
             index=standing(code,m,table,rows)
             if not index:continue
+            if core:by_edition[uid]=index
             if core and m.get('competition') and m.get('ref'):
                 put(native,m['competition']+'/'+str(m['ref']),index)
             if not core:
@@ -175,34 +226,44 @@ def build(public,code,editions,schedule,write):
                 by_id[m['id']]=[m['a'],m['b'],*values]
     for r in schedule:
         game=by_id.get(r['id'])
-        tab=native.get('/'.join(r['id'].split('/')[:2])) or {}
         m=meta.get(r.get('edition'))
+        # A joined fixture can have another provider's ID. Respect its resolved
+        # edition and never substitute another season when that table is missing.
+        tab=(by_edition.get(m['id']) if m else native.get('/'.join(r['id'].split('/')[:2]))) or {}
         primary=pick(m,r)
         for i,s in enumerate('ab'):
-            if not primary[i]:primary[i]=supplemental(m,r,s)
-        if primary[0] and primary[0]==primary[1] and primary[0][8]:primary=[None,None]
+            if not primary[i]:
+                primary[i]=next((v for feed in feeds if (v:=feed(m,r,s))),None)
+        if primary[0] and primary[0]==primary[1] and len(primary[0])>8 and primary[0][8]:primary=[None,None]
         values=[];form=[]
         for i,s in enumerate('ab'):
             v=game[i+2] if game and game[i]==r[s] else tab.get(key(r[s]))
-            chosen=current(primary[i],v)
+            # Tennis is exclusively resolved against the local player archive.
+            chosen=primary[i] if code=='TN' else current(primary[i],v)
             if chosen and (type(chosen[0])!=int or chosen[0]<1):raise ValueError('Invalid daily rank')
             values.append(chosen)
             form.append(v if not chosen and v and v[1]=='pct' else None)
         r['positions']=values
         if any(form):r['formPositions']=form
-        if m and not all(values) and not m.get('partial'):needed.add(m['id'])
+        if code!='TN' and m and not all(values) and not m.get('partial'):needed.add(m['id'])
     boards=elo['tables'](tour,code,needed)
     used=set()
     for r in schedule:
         m=meta.get(r.get('edition'))
         for i,s in enumerate('ab'):
-            if r['positions'][i] or not m:continue
+            if code=='TN' or r['positions'][i] or not m:continue
             estimate=elo['position'](boards,m,r,s)
             if estimate:
                 r['positions'][i]=estimate
                 used.add(m['id'])
-        if any(r['positions']) or r['id'] in by_id:
+        for v in r['positions']:certify(code,v,now)
+        if any(r['positions']) or r['id'] in by_id or code=='TN':
             by_id[r['id']]=[r['a'],r['b'],*r['positions']]
+    for table in [world,racket,*native.values()]:
+        for v in (table or {}).values():certify(code,v,now)
+    for game in by_id.values():
+        if game:
+            for v in game[2:]:certify(code,v,now)
     write(tour/('rating-'+code+'.json.gz'),{uid:boards[uid] for uid in sorted(used)})
     write(tour/('positions-'+code+'.json.gz'),dict(code=code,native=native,games=by_id,world=world,racket=racket))
     print('Daily positions',code,sum(bool(x) for r in schedule for x in r['positions']),'of',len(schedule)*2,flush=True)

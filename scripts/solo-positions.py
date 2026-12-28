@@ -53,7 +53,7 @@ def _current(book,code):
         if item.get('mode')=='derived':provider+=' · คำนวณ'
         for rank,pid,name,*_ in item.get('rows',[]):
             if type(rank)!=int or rank<=0 or not name or not pid:continue
-            yield name,[rank,'world',category,item['date'],provider,'',None,None,pid]
+            yield name,[rank,'world',category,item['date'],provider,'',None,None,pid,item.get('source')]
 
 def _beach(root,ranks):
     pairs=defaultdict(list)

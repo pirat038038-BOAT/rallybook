@@ -27,6 +27,8 @@ on:
       - 'scripts/world-beach.py'
       - 'data/tt-positions/*.json.gz'
       - 'scripts/tt-series.py'
+      - 'scripts/league-feed-fi.py'
+      - 'scripts/league-verified.py'
       - 'scripts/tt-poland.py'
       - 'scripts/racket-feed.py'
       - 'data/open-positions/*.json.gz'

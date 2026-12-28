@@ -182,7 +182,8 @@ def archives(read_committed):
 
 
 RANK_FEEDS={'tt-positions':'tt-positions','tt-series':'tt-positions','tt-poland':'tt-positions',
-            'racket-positions':'racket-ranks','open-positions':'open-positions'}
+            'racket-positions':'racket-ranks','open-positions':'open-positions',
+            'league-feed-fi':'open-positions','league-verified':'open-positions'}
 
 def refresh_ranks(read_committed):
     assets={}

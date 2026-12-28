@@ -1,10 +1,57 @@
-import unittest,runpy
+import unittest,runpy,tempfile
+from datetime import datetime,timezone
 from pathlib import Path
 lib=runpy.run_path(str(Path(__file__).with_name('daily-positions.py')))
 position=lib['standing']
 extra=lib['supplement']
 
 class DailyRanks(unittest.TestCase):
+    def test_provenance(self):
+        now=datetime(2026,12,28,8,tzinfo=timezone.utc)
+        table=[4,'source','Korisliiga','2026-12-28T05:00:00Z','Eurobasket','2026','league','division','team','https://www.eurobasket.com/Finland/']
+        verify=lib['verified']
+        self.assertTrue(verify('BB',table,now))
+        self.assertIs(lib['certify']('BB',table.copy(),now)[16],True)
+        for slot,value in [(0,0),(0,True),(3,'2026-12-28T12:00:00Z'),(3,'2026-12-20'),(3,'2026-12-28T03:23'),(3,None),(9,None),(9,'https://example.org/?api_key=test'),(2,'Eastern Seed')]:
+            v=table.copy();v[slot]=value
+            self.assertFalse(verify('BB',v,now))
+        for kind in ('calc','standard','pct','seed','reference','series','rb'):
+            v=table.copy();v[1]=kind
+            self.assertFalse(verify('BB',v,now))
+        self.assertFalse(verify('TN',table,now))
+        player=[33,'world','TN-MS','2026-12-28','Rallybook Tennis · TennisExplorer.net','','','','player-id']
+        self.assertTrue(verify('TN',player,now))
+        for slot,value in [(8,''),(3,'2026-12-14'),(4,'TennisExplorer.net'),(2,'TN-MD')]:
+            v=player.copy();v[slot]=value
+            self.assertFalse(verify('TN',v,now))
+
+    def test_no_other_rank_when_tennis_archive_is_empty(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows=[dict(id='one',a='Unknown A',b='Unknown B',edition='cup',date='2026-12-28')]
+            writes={}
+            lib['build'](Path(folder),'TN',[{'id':'cup','parts':['must-not-be-read']}],rows,
+                         lambda f,d:writes.update({f.name:d}))
+            self.assertEqual(rows[0]['positions'],[None,None])
+            self.assertEqual(writes['rating-TN.json.gz'],{})
+
+    def test_doubles(self):
+        tt=runpy.run_path(str(Path(__file__).with_name('tt-series.py')))
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            def group(cat,rank):
+                return {'2026-01-01':dict(mode='official',key=cat,date='2026-01-01',
+                        source='https://www.worldtabletennis.com/rankings',
+                        rows=[[rank,'ittf-pair-1+2','Ada Love / Bee Good']])}
+            lib['series']['write'](root/'center/data/world/TT.json.gz',
+                {cat:group(cat,n) for n,cat in enumerate(('TT-WD','TT-Youth-WD'),1)})
+            get=tt['pairs'](root)
+            row=dict(a='Bee Good / Love Ada',league='WTT WD',discipline='doubles')
+            self.assertEqual(get(row,'a')[:3],[1,'world','TT-WD'])
+            self.assertEqual(get(dict(row,league='WTT Youth WD'),'a')[0],2)
+            for patch in (dict(gender='men'),dict(league='WTT XD'),dict(discipline='teams'),
+                          dict(a='A. Love / Bee Good'),dict(a='Ada Love'),dict(a='Ada Love / Ada Love')):
+                self.assertIsNone(get(dict(row,**patch),'a'))
+
     def test_groups(self):
         a={'title':'East','rows':[[2,'A'],[1,'B'],[3,'Ambiguous']]}
         b={'title':'West','rows':[[1,'C'],[2,'D'],[3,'Ambiguous']]}
