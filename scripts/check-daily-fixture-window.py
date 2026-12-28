@@ -104,3 +104,58 @@ for target in ('basketball','volleyball'):
     assert retry(now.timestamp()-1,7)
     assert len(calls)==1
 print('PASS both sports respect Retry-After, existing hourly cap and deadline')
+
+# Exercise the real queue without a network. All priority first pages must
+# precede pagination, including when the UTC catch-up date wraps a year.
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
+today = dt.date(2027, 1, 1)
+current = [('beta', sport, None, None, today) for sport in D['FEEDS']]
+other = [('ai', sport, None, None, None) for sport in D['FEEDS']]
+following = ('beta', 'badminton', None, None, today + dt.timedelta(days=1))
+extra = ('espn', 'football', 'soccer/all', 'Football', today)
+for target in ('basketball', 'volleyball'):
+    overdue = ('beta', target, None, None, today - dt.timedelta(days=1))
+    jobs = current + other + [extra, following, overdue]
+    for hour in range(6):
+        primed = []
+        def fetch(job):
+            if job[0] == 'beta':
+                assert primed[-1] == overdue and set(current).issubset(primed[:-1])
+            return job
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            result = list(D['current_beta_wave'](jobs, today, fetch, pool, rotation=hour,
+                                                prime=primed.append, catchup=overdue))
+        assert sorted(map(str, result)) == sorted(map(str, jobs))
+        assert len(set(primed)) == len(primed) == 5 + (hour % 2 == 0)
+        if hour % 2 == 0:
+            assert primed[:2] == [current[-1], following]
+    # When a pause expires inside the batch the board may be resumed once.
+    reports = [dict(provider='Betapilive', date=str(overdue[4]), status='failed',
+                    error='Source frequency limit; retry after '+stamp)]
+    def resumed(job):
+        assert job == overdue
+        return target, [], dict(provider='Betapilive', date=str(overdue[4]), matches=0, status='ok')
+    attempt = (jobs, today, resumed, reports, [], lambda:{'stats.betapilive.com':dict(requests=7)},
+               dt.datetime(2027, 1, 1, 0, 0, 1, tzinfo=D['TZ']), 25)
+    assert not D['resume_daily_board'](*attempt, target=target, board_day=overdue[4])
+    reports[0]['error'] = 'Source frequency limit; retry after 2027-01-01T00:00:00+07:00'
+    assert D['resume_daily_board'](*attempt, target=target, board_day=overdue[4])
+    assert not D['resume_daily_board'](*attempt, target=target, board_day=overdue[4])
+
+# Prime consumes the first page exactly once. Only the original follow-up
+# goes through the provider guard and gets its own observation timestamp.
+beta = D['EXPANDED']['beta_fetch']
+wire = []
+def request(url):
+    wire.append(url)
+    return b'second', stamp
+def extract(body, sport, day, page=1):
+    assert body == (b'first' if page == 1 else b'second')
+    return dict(pageCount=2, gamesCount=0, stages=[])
+with patch.dict(beta.__globals__, request=request, beta_extract=extract, SOURCE_ERRORS={}):
+    rows, proof = beta('basketball', str(today), first_page=(b'first', previous))
+    assert len(wire) == 1 and wire[0].endswith('/2027-01-01?page=2')
+    assert [p['checkedAt'] for p in proof['pageProofs']] == [previous, stamp]
+print('PASS current first pages, bounded prior UTC catch-up, pause and pagination')

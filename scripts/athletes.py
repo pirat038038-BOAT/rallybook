@@ -265,13 +265,14 @@ def individual(code,doc,tour,edition_list,people,games,cats):
             for d in packet[uid]:
                 if d['status']!='completed' or d.get('winner') not in ('a','b','draw') or d['a']==d['b']:continue
                 origin=native.get(d['id'],{})
-                pair=[participant(d[s],scalar(origin.get(s+'Id')),scalar(origin.get(s+'Country'))) for s in 'ab']
+                def player_id(s):return scalar(origin.get(s+'Id') or d.get(s+'Id'))
+                pair=[participant(d[s],player_id(s),scalar(origin.get(s+'Country'))) for s in 'ab']
                 if pair[0]==pair[1]:continue
-                for s in 'ab':people[key(d[s],scalar(origin.get(s+'Id')))]['count']+=1
+                for s in 'ab':people[key(d[s],player_id(s))]['count']+=1
                 ci=cat_idx(cats,m['league'],m['season'],d.get('matchProvider') or d.get('provider') or 'Rallybook',uid)
                 row=[d['date'],ci,*pair,d.get('score') or d.get('stage') or '',d.get('winner')]
                 if code=='CH':
-                    elo=origin.get('stats',{}).get('Elo')
+                    elo=d.get('elo') or (origin.get('stats') or {}).get('Elo')
                     if isinstance(elo,list) and len(elo)==2:row.extend([None,*elo])
                 games.append(row)
     if code=='CH':

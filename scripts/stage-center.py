@@ -333,6 +333,8 @@ def build(public, capacity):
         runpy.run_path(str(ROOT/'scripts/stage-seasons.py'))['build'](public)
         for extension in ('observe-odds','world-rank','athletes'):
             runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['stage'](public)
+        runpy.run_path(str(ROOT/'scripts/daily-positions.py'))['stage'](public)
+        result['samples'].extend(['center/data/tour/positions-VB.json.gz','center/data/world/BV.json.gz'])
         result['samples'].extend(['center/data/tour/meet-FB.json.gz','center/data/tour/observed.json.gz'])
         result['samples'].extend(['center/data/tour/index.json.gz','center/data/tour/seasons.json.gz'])
         result['samples'].append('center/data/supplement.json')

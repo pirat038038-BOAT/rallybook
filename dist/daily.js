@@ -1266,9 +1266,51 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
  const [a,b]=positions.map(side=>side.members?{...side,members:side.members.map(distinct)}:distinct(side));
  return {...row,a,b};
 }
+// These badges use the newest published tour list independently of the
+// fixture date. The adjacent match-day and career-high columns stay intact.
+let dailyTourTask=null,dailyTourUntil=0,dailyTourQueued=false;
+function dailyTourIndex(book,today){
+ const index=new Map();
+ for(const key of ['TN-MS','TN-WS','TN-MD','TN-WD']){
+  const history=book?.[key],day=Object.keys(history||{}).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=today).sort().at(-1);
+  const list=history?.[day];
+  if(!day||list?.date!==day||list.key!==key||!Array.isArray(list.rows))continue;
+  for(const [rank,id] of list.rows){
+   if(!Number.isSafeInteger(rank)||rank<1||!id)continue;
+   const token=key+'|'+id;
+   index.set(token,index.has(token)?null:{day,rank});
+  }
+ }
+ return index;
+}
+function dailyTourBadge(p,tour,draw){
+ const category=({men:'M',women:'W'})[tour],type=({singles:'S',doubles:'D'})[draw];
+ const tag=category==='M'?'ATP':category==='W'?'WTA':'';
+ const unknown='<small>อันดับโลก '+tag+' #—</small>';
+ if(!category||!type||p.identityConflict||p.profileIssue||p.listingOnly||!p.url)return unknown;
+ if(!dailyTourQueued&&typeof document!=='undefined'){
+  dailyTourQueued=true;
+  // Coalesce the whole table and populate only badges still on screen.
+  Promise.resolve().then(async()=>{
+   if(!document.querySelector?.('[data-daily-tour]'))return;
+   const today=bangkokDay();
+   if(!dailyTourTask||Date.now()>=dailyTourUntil){
+    dailyTourUntil=Date.now()+3600000;
+    dailyTourTask=get('/api/data/center/data/world/TN.json.gz').then(data=>dailyTourIndex(data,today));
+   }
+   const index=await dailyTourTask;
+   for(const node of document.querySelectorAll('[data-daily-tour]')){
+    const key=node.dataset.dailyTour,found=index.get(key);
+    if(found)node.textContent='อันดับโลก '+(key.startsWith('TN-M')?'ATP':'WTA')+' #'+found.rank+' · '+found.day;
+   }
+  }).catch(()=>{dailyTourTask=null}).finally(()=>{dailyTourQueued=false});
+ }
+ return '<small data-daily-tour="'+esc('TN-'+category+type+'|'+p.url)+'">อันดับโลก '+tag+' #—</small>';
+}
 function dailyMemberHTML(p,date,gender,draw){
  const name=esc(p.displayName||p.name||'รอตรวจสอบชื่อผู้เล่น');
  const tour=p.profileTour||gender;
+ const currentWorld=dailyTourBadge(p,tour,draw);
  const countryLabel=p.country?'<small>'+esc(country(p.country))+(p.flagConflict?' · ประเทศในประกาศอันดับต่างกัน รอตรวจสอบ':p.netProfile?.countryConflict?' · ตาม TennisExplorer.net (ต่างจากคลัง)':'')+'</small>':'';
  let href='';
  const official=p.binding==='reviewed'&&tour==='women'&&/^https:\/\/www\.wtatennis\.com\/players\/([1-9]\d*)\/$/.exec(p.url||'');
@@ -1294,12 +1336,12 @@ function dailyMemberHTML(p,date,gender,draw){
   const action=url?'<a data-explorer-profile href="'+url+'" target="_blank" rel="noopener noreferrer"><strong>'+name+'</strong> ↗</a>':
    lookup?'<button type="button" data-explorer-search="'+esc(label)+'" aria-haspopup="dialog">'+name+'</button>':name;
   const note=url?'TennisExplorer.net · '+(p.explorerFixture?'จากคู่แข่งขัน':'ตรงตามชื่อเต็ม'):lookup?'ค้นที่ TennisExplorer.net':'';
-  return '<span data-tennis-member class="daily-player-name">'+action+'</span><small>'+
+  return '<span data-tennis-member class="daily-player-name">'+action+'</span>'+currentWorld+'<small>'+
    (url?note:(note?note+' · ':'')+esc(p.profileIssue||'ยังยืนยันตัวผู้เล่นไม่ได้'))+search+'</small>'+countryLabel;
  }
  const full=p.name&&p.name!==p.displayName&&p.displayName?'<small class="daily-full-name">'+esc(p.name)+'</small>':'';
  const bio=p.binding&&p.birthDate&&p.birthDate<=date?'<small data-member-age>'+esc(age(p,date).split(' ปี')[0])+' ปี ณ วันแข่ง</small>':'';
- return '<a class="daily-player-name" data-tennis-member data-binding="'+esc(p.binding||'id')+'" data-daily-profile href="'+esc(href)+'"><strong>'+name+'</strong></a>'+full+countryLabel+bio;
+ return '<a class="daily-player-name" data-tennis-member data-binding="'+esc(p.binding||'id')+'" data-daily-profile href="'+esc(href)+'"><strong>'+name+'</strong></a>'+currentWorld+full+countryLabel+bio;
 }
 // The provider's GET search returns JSON. Show candidates for an explicit user
 // choice; a manual search must never change an athlete's identity or ranks.
@@ -1389,7 +1431,7 @@ function supplementalTennisCells(r){
  const head='<td data-export-date="'+esc(r.date)+'" data-export-time="'+esc(r.time||'')+'">'+esc(r.date)+'<br>'+esc(r.time||'ยังไม่ยืนยันเวลา')+changedTimeHTML(r)+(r.dateBasis?'<small>วันที่ตามต้นทาง · ยังไม่ยืนยันวันเวลาไทย</small>':'')+'</td><td data-export-competition="'+esc(e.title)+'" data-export-country="'+esc(host)+'" data-export-level="'+esc(e.level==='ยังไม่ยืนยันระดับ'?'':levelLabel(e.level))+'">'+esc(e.title)+'<small>'+esc([host||'ยังไม่ยืนยันประเทศ',levelLabel(e.level),r.net?'':provider].filter(Boolean).join(' · '))+'</small>'+sourceLink+'</td><td data-export-gender="'+gender+'" data-export-discipline="'+draw+'" data-export-round="'+esc(r.round||'')+'">'+esc([gender,draw].filter(Boolean).join(' · ')||unknown)+'<small>'+esc(r.round||'ยังไม่ยืนยันรอบ')+'</small></td>';
  const prize=e.prize&&e.currency?esc(dailyPrizeFormat.format(e.prize)+' '+e.currency):'ยังไม่พบยอดยืนยัน';
  const metadata=e.metadataSource?.startsWith('https://tennisexplorer.net/')?'<small><a href="'+esc(e.metadataSource)+'" target="_blank" rel="noopener">เงินรางวัลตาม TennisExplorer.net ↗</a></small>':e.entrySource?'<small><a href="'+esc(e.entrySource)+'" target="_blank" rel="noopener">พื้นสนามตามใบสมัคร ↗</a></small>':e.metadataSource?'<small><a href="'+esc(e.metadataSource)+'" target="_blank" rel="noopener">ข้อมูลรายการจากคลัง ↗</a></small>':'';
- const sideCells=p=>r.teamTie?[esc(p.name),'<small>ไม่ใช้อันดับบุคคล</small>']:
+ const sideCells=p=>r.teamTie?[esc(p.name)+'<small>#—</small>','<small>ไม่ใช้อันดับบุคคล</small>']:
   [supplementalPlayerHTML(p,r.date,e.gender,r.discipline),supplementalRankHTML(p,r.discipline,e.gender)];
  const body=[prizeCourtHTML(prize,esc(court)+(e.venue==='I'?' · ในร่ม':e.venue==='O'?' · กลางแจ้ง':'')+metadata),...sideCells(r.a),...sideCells(r.b)].map(cell).join('');
  const linked=r.priceInfo?.fixtureSourceId||provider==='MoviOdds'&&r.priceInfo?.provider==='MoviOdds'&&r.priceInfo.sameBookmaker===true&&Number.isFinite(Date.parse(r.priceInfo.checkedAt))&&r.prices?.every(n=>typeof n==='number'&&n>1);
@@ -1633,7 +1675,7 @@ if(preferred&&(b.id===preferred||b.members?.some(m=>m.id===preferred))){[a,b]=[b
 const odds=prices?.every(x=>x>1)?{player:prices[0],opponent:prices[1],date:r.sourceDate,source:'tennisexplorer',kind:'source_display',url:source}:null;
 const cell=x=>'<td>'+x+'</td>';
 const analysis='hub.html?'+new URLSearchParams({view:'match',day:r.date,match:r.id});
-const profile=(p,playerAge)=>linkPlayer(p,r.date)+surfaceLink(p,r.date)+(p.birthDate||p.members?.length?'':'<small>'+age(p,r.date,playerAge)+'</small>');
+const profile=(p,playerAge)=>linkPlayer({...p,gender:p.gender||e.gender},r.date,r.discipline)+surfaceLink(p,r.date)+(p.birthDate||p.members?.length?'':'<small>'+age(p,r.date,playerAge)+'</small>');
 const ranksCell=(p,atMatch,side)=>{
  const key=(p.url||'').replace('https://www.tennisexplorer.com/','').replace(/\/$/,'');
  const proof=r.verification?.singlesRankingEvidence?.[key];
