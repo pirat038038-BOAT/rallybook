@@ -764,6 +764,10 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
     collecting=attempt('daily',due_in)
     if collecting:
         groups=defaultdict(dict)
+        listings={}
+        conflicts=set()
+        incomplete=set()
+        parsed=set()
         # Build a plan without claiming any of the optional requests. A denial
         # must not start a six-hour cooldown for a page that was never sent.
         source_today=now.astimezone(CET).date()
@@ -788,16 +792,27 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                 if key=='outlook':
                     state['outlook:'+local.isoformat()]=now.isoformat()
                 page=request(f'/{endpoint}/?type=all&year={local.year}&month={local.month}&day={local.day}')
-                batch=list(listing(page,local,now))
-                if len({r['id'] for r in batch})!=len(batch):
-                    raise ValueError('Conflicting fixture identifiers')
-                for row in batch:
-                    groups[row['date']][row['id']]=row
-                state['validated:'+local.isoformat()]=now.isoformat()
+                # A CET board spans two Bangkok dates. One duplicate must
+                # not discard unrelated matches on either side of midnight.
+                # Materialize first so a parse error cannot leak a partial page.
+                for row in list(listing(page,local,now)):
+                    mid=row['id']
+                    previous=listings.setdefault(mid,(local,row))
+                    if previous[1]!=row:
+                        conflicts.add(mid)
+                        incomplete.update((local,previous[0]))
+                parsed.add(local)
             except errors as exc:
                 print('::warning::Listing kept',local,type(exc).__name__)
                 if isinstance(exc,PermissionError):
                     break
+        for mid,(_,row) in listings.items():
+            if mid not in conflicts:
+                groups[row['date']][mid]=row
+        for local in parsed-incomplete:
+            state['validated:'+local.isoformat()]=now.isoformat()
+        if conflicts:
+            print('::warning::Conflicting tennis fixture IDs held for review',len(conflicts),sorted(conflicts)[:10])
         for day in missing_pages(now,state):
             print('::warning::Unverified priority tennis page',day,'CET. Keeping prior evidence.')
         # Spend the remaining tournament budget on Bangkok today, then
@@ -808,6 +823,9 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
         for day, fresh in sorted(groups.items(),key=lambda item:(item[0] not in priority,item[0])):
             path=BASE+day+'.json.gz'
             old=load(read,path)
+            if old.get('checkedAt') and dt.datetime.fromisoformat(old['checkedAt'])>now:
+                print('::warning::Newer tennis board retained',day)
+                continue
             records={r['id']:r for r in old.get('matches',[])}
             venues=old.get('venues',{})
             catalogue=retained_venues(staged_read if day==priority[1] else read,day)

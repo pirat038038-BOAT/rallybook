@@ -1208,7 +1208,14 @@ function reviewedPositions(row,base,dir){
  const receipt=dir?.reviewedMembers?.[row.date+'|'+row.id];
  if(!receipt||receipt.provider!==row.provider||!Array.isArray(receipt.ids))return [];
  const historical=receipt.method==='draw-history';
- if(historical){
+ if(receipt.method==='wta-qualifying'){
+  const slot=receipt.ids.findIndex(Boolean),id=receipt.ids[slot];
+  if(!base||!['LiveTennisAPI','MoviOdds'].includes(row.provider)||receipt.gender!=='women'||
+     receipt.draw!=='singles'||row.discipline&&row.discipline!=='singles'||receipt.ids.length!==2||
+     receipt.ids.filter(Boolean).length!==1||!/^wta-[1-9]\d*$/.test(id)||!dir.cards?.[id]?.birthDate||
+     !/^lta-tennis-[1-9]\d*$/.test(receipt.anchor)||!/^https:\/\/mslta\.org\/news\/details\/[1-9]\d*$/.test(receipt.source)||
+     receipt.registration!==base['ab'[slot]])return [];
+ }else if(historical){
   const prefix={'LiveTennisAPI':/^lta-tennis-(?:fixture-)?[1-9]\d*$/,'TennisExplorer.net':/^net-[1-9]\d*$/,
    MoviOdds:/^mo-tennis-[1-9]\d*-[a-f0-9]+$/}[row.provider];
   const width=receipt.draw==='doubles'?2:receipt.draw==='singles'?1:0;
