@@ -65,6 +65,7 @@ class Catalog(unittest.TestCase):
                     self.assertTrue(all((not r[1] or r[1]>=r[0]) and r[5].startswith('Q') for r in rows))
         self.assertEqual(sports,set(open_data.SERIES))
         history = {
+            'events': 'americanfootball baseball basketball chess cricket football hockey mma tennis',
             'extended': 'tennis badminton tabletennis snooker chess boxing muaythai futsal basketball volleyball beachvolleyball baseball hockey americanfootball handball rugby cricket',
             'consensus': 'tennis badminton tabletennis mma boxing basketball volleyball baseball hockey americanfootball',
             'center': 'tabletennis beachvolleyball'

@@ -309,6 +309,8 @@ function filterState(){
 function sync(){
  // Local file data and player names must not enter URLs, referrers or share links.
  const s=bank.local?new URLSearchParams({sport,archive:'1'}):filterState();
+ if(!bank.local)window.ResearchStudy.params(s);
+ window.ResearchStudy.syncLinks(s,bank.local);
  history.replaceState(null,'','?'+s);
 }
 function invalid(q){
@@ -606,6 +608,11 @@ function update(segment='',setLine=false){
  const no=!stats.n;
  hero(data,stats,q);
  const linkInfo={view:'club',sport,team:person.id,provider:bank.name};
+ for(const k of ['period','season','from','to','last','country','round','opponent'])if(q[k])linkInfo[k]=q[k];
+ if(q.role&&['home','away','neutral'].includes(q.role))linkInfo.venue=q.role;
+ if(q.surface&&!q.surface.includes(','))linkInfo.surface=q.surface;
+ if(q.year&&!q.from&&!q.to){linkInfo.yearStart=q.year;linkInfo.yearEnd=q.yearEnd||q.year;linkInfo.preset='year'}
+ $('advanced').title='ส่งเฉพาะเงื่อนไขที่ใช้ร่วมกันได้ ตรวจตัวกรองรายการและราคาบนหน้าปลายทาง';
  hide('advanced',!C.sports.includes(sport)||!original.has(JSON.stringify([bank.name,person.id])));
  if($('advanced').hidden)$('advanced').removeAttribute('href');
  else $('advanced').href='research-deep.html?'+new URLSearchParams(linkInfo);
@@ -617,6 +624,11 @@ function update(segment='',setLine=false){
   put('problem',error||'ไม่พบผลของ '+person.name+' ตามเงื่อนไขนี้ ลองเปลี่ยนช่วงเวลา รายการ หรือข้อกำหนดราคา');
   if(!error)$('problem').append(' ',button('ดูรายชื่อที่มีผลในรายการและช่วงเวลานี้',()=>browse(true)));
  }else report(data,stats,q,segment);
+ const state=filterState();
+ for(const key of [...drilling,'archive','arcPhase','arcMetric','focus','given','sliceBy','compare','by','priceBy'])state.delete(key);
+ const labels=[...$('active').children].map(a=>a.textContent.replace(/ ×$/,''));
+ if(courts.size)labels.push([...courts].map(P.label).join(', '));
+ window.ResearchStudy.render({sport,bank,person,data,q,stats,period:name('period'),unit:currentUnit(),labels,table,csv,sync,filter:state.toString()});
  sync();
 }
 function sources(){
@@ -768,7 +780,7 @@ async function load(init){
  const primary=pack==='main';
  sport=s;$('sport').value=s;
  const extra=E.sports.includes(s);
- $('hub').href='sports-research.html'+(!extra?'?sport='+s:'');
+ $('hub').href='research-hub.html?sport='+s;
  $('daily').href=extra?'sports-center.html?sport='+({futsal:'FS',snooker:'SN',chess:'CH',mma:'MMA',boxing:'BOX',muaythai:'MT',handball:'HB',rugby:'RG',cricket:'CR'})[s]:'sports-home.html?sport='+s;
  $('symbol').setAttribute('href','/center/sport-icons.svg#'+s);
  hide('app',true);hide('retry',true);hide('hits',true);$('share').disabled=true;$('find').value='';
@@ -828,6 +840,7 @@ async function load(init){
   if(warning||missing)put('notice',warning||'ไม่พบรหัสผู้แข่งขันในแหล่งนี้ กรุณาเลือกชื่ออีกครั้ง');
   hide('retry',!warning);
   $('share').disabled=false;hide('app',false);
+  if(init.study&&!missing&&$('results').hidden===false)$('studyPanel').scrollIntoView({block:'start'});
   if(missing){hide('app',false);browse()}
  }catch(err){
   if(controller!==active)return;

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ศูนย์วิจัย 19 กีฬา · Rallybook Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-hub.css?v=1">
+<script defer src="/api/data/research-markets.js?v=1"></script>
+<script defer src="/api/data/research-deep-core.js?v=1"></script>
+<script defer src="/api/data/research-team-odds.js?v=3"></script>
+<script defer src="/api/data/research-archive.js?v=2"></script>
+<script defer src="/api/data/research-archive-index.js?v=2"></script>
+<script defer src="/api/data/research-player-core.js?v=4"></script>
+<script defer src="/api/data/research-player-extra.js?v=2"></script>
+<script defer src="/api/data/research-tennis-meta.js?v=1"></script>
+<script defer src="/api/data/research-watch.js?v=1"></script>
+<script defer src="/api/data/research-hub.js?v=1"></script></head>
+<body>
+<header><div class="shell"><div class="brand">
+<div class="flex"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>Rallybook <span>Sport Research</span></b></div>
+<a id="home" href="sports-home.html">กลับหน้ากีฬา</a></div>
+<nav aria-label="งานวิจัย"><button data-view="start">เริ่มวิเคราะห์</button><button data-view="data">ข้อมูลและราคา</button><button data-view="modules">ค้นหาโมดูล</button><button data-view="saved">งานที่ติดตาม</button></nav>
+</div></header>
+<main class="shell">
+<div class="title hero"><div><div class="sectionlabel">ศูนย์วิจัย 19 กีฬา</div><h1 id="heading">เลือกงานที่ต้องการ</h1><div id="stamp" class="note"></div></div>
+<label class="filter">ชนิดกีฬา<select id="sport"></select></label></div>
+<div id="resume"></div>
+<section id="start">
+<div class="grid"><div class="card intro"><div class="sectionlabel">เปรียบเทียบ A/B</div>
+<h2 id="sportName"></h2><p>เลือกแหล่งและตัวอย่าง เริ่มจากฟอร์มสองช่วง หรือตรึงชุด A แล้วเปลี่ยนผู้แข่งขัน สนาม ฤดูกาล หรือราคาเป็นชุด B ในแหล่งเดียวกัน</p>
+<div class="twins"><label>แหล่งสถิติ<select id="provider"></select></label><label>นัดต่อช่วง<select id="size"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option></select></label></div>
+<p class="note full" id="preview"></p><div class="actions"><a id="openForm" class="link">เปิดการเปรียบเทียบ</a></div></div>
+<div class="card"><div class="title"><h2>ข้อมูลของกีฬานี้</h2><a id="quality">ตรวจแหล่ง</a></div><div id="counts"></div>
+<p class="note">นับแยกตามแหล่ง อาจมีคู่เดียวกันหลายแหล่ง ตรวจฐานข้อมูลเฉพาะรายก่อนวิเคราะห์</p>
+<button class="action ghost" data-view="data">เลือกตลาดและดูราคาที่มี</button></div></div>
+<h2>เลือกคำถาม</h2><div id="quick" class="quick"></div>
+</section>
+<section id="data" hidden>
+<div class="card"><div class="title"><h2>ราคาเปิดหรือชุดแรกเทียบราคาปิด</h2><a id="sourcePage">ข้อมูลและความครบถ้วน</a></div>
+<p class="note">ใช้เฉพาะฝั่ง ผู้ให้ราคา ตลาด หน่วย เส้น และช่วงเดียวกัน จำนวนในที่นี้เป็นของผู้แข่งขันตัวอย่าง ตรวจหลักฐานเวลาราคาก่อนทดสอบย้อนหลัง</p><div id="paired"></div></div>
+<div class="card"><div class="title"><h2>เลือกแหล่งตามข้อมูลที่ต้องใช้</h2><label class="filter">ข้อมูล<select id="need">
+<option value="">ทุกแหล่ง</option><option value="periods">สกอร์รายช่วง</option><option value="priced">มีราคา</option>
+<option value="ml">Moneyline</option><option value="1x2">1X2</option><option value="dc">Double Chance</option><option value="ah">A/H</option><option value="ou">O/U</option></select></label></div>
+<div id="dataList"></div></div></section>
+<section id="modules" class="card" hidden>
+<div id="catalog"><div class="twins"><label>เลือกกลุ่มงาน<select id="category"></select></label><label>ค้นหาตามหมายเลขหรือชื่อ<input type="search" id="keyword" placeholder="เช่น 15 · สกอร์ · Elo"></label></div>
+<p class="note">เครื่องมือเดิมแบ่งตามงาน 6 กลุ่ม บางโมดูลต้องเลือกวัน โหลดรายช่วง หรือนำเข้าข้อมูลก่อน หน้าปลายทางจะแจ้งสถานะตามตัวกรอง</p>
+<div class="flex"><a id="loadPeriod" class="link">เตรียมรายช่วง 7 วันให้ชุด 26–37</a><button id="reset" class="action ghost">แสดงทั้งหมด</button></div></div>
+<div id="moduleList"></div></section>
+<section id="saved" hidden class="card"><p>บันทึกเกณฑ์จากหน้าโปรไฟล์ในแท็บรายงานและแจ้งเตือน แล้วกดตรวจเพื่ออ่านคลังปัจจุบัน การติดตามนี้ใช้เบราว์เซอร์เครื่องเดิมเท่านั้น</p>
+<div id="savedList"></div></section>
+</main><footer class="shell foot">Rallybook Sport Research · เปิดดูได้โดยไม่ต้องเข้าสู่ระบบ · ไฟล์ CSV ส่วนตัวใช้เฉพาะในแท็บที่นำเข้า</footer></body></html>

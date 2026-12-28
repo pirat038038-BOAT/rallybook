@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="th"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>วิเคราะห์เหตุการณ์ 19 กีฬา · Rallybook Sport Research</title>
+<script src="/runtime-data.js?v=github-20261127"></script>
+<link rel="stylesheet" href="research-player.css?v=4">
+<link rel="stylesheet" href="research-events.css?v=1">
+<script defer src="/api/data/research-import-csv.js?v=1"></script>
+<script defer src="/api/data/research-events-core.js?v=1"></script>
+<script defer src="/api/data/research-events.js?v=1"></script>
+</head>
+<body>
+<header><div class="shell row">
+<a class="brand" id="brand" href="research-hub.html">Rallybook · Sport Research</a>
+<nav><a id="hub" href="research-hub.html">ศูนย์วิเคราะห์</a><a id="profile" href="research-player.html">นักกีฬาและทีม</a><a href="#importPanel">นำเข้า CSV</a></nav>
+</div></header>
+<main class="shell">
+<div class="mast row"><h1>วิเคราะห์เหตุการณ์รายกีฬา</h1><label>เลือกกีฬา<select id="sport"></select></label></div>
+<section class="banner">
+<div id="status" role="status"></div>
+<h2 id="question"></h2>
+<p id="basis"></p>
+</section>
+<section class="card" id="library"><h2>ชุดข้อมูลตัวอย่าง</h2>
+<div class="actions" id="samples"></div>
+<p class="hint" id="origin"></p>
+</section>
+<details class="card" id="importPanel">
+<summary>ข้อมูลที่ต้องใช้และการนำเข้า CSV</summary>
+<p class="hint">ไฟล์ UTF-8 ขนาดไม่เกิน 16 MB และ 30,000 แถว ข้อมูลจะอยู่ในแท็บนี้และล้างเมื่อเปลี่ยนกีฬา ใช้รหัสนัดเดียวกันสำหรับทุกหน่วยในนัดนั้น <span id="csvScope"></span></p>
+<div class="actions"><button id="template">แบบฟอร์ม CSV</button><label>เลือกไฟล์<input id="file" type="file" accept=".csv"></label><button class="ghost" id="remove" hidden>ล้างไฟล์</button></div>
+<p id="feedback" role="status" class="hint"></p>
+<div class="actions"><button id="apply" hidden>ใช้แถวที่ผ่านการตรวจ</button><button id="issues" class="ghost" hidden>ดาวน์โหลดแถวที่ต้องแก้</button></div>
+<div class="fields" id="columns"></div>
+</details>
+<section id="app" hidden>
+<div class="card">
+<div class="row"><h2>กำหนดตัวอย่าง</h2><div class="actions"><button class="ghost" id="reset">ล้างตัวกรอง</button><button class="ghost" id="share">คัดลอกลิงก์</button></div></div>
+<p id="dataset" class="hint"></p>
+<div class="egrid">
+<label>ทีม นักกีฬา หรือคู่<select id="subject"></select></label>
+<label>รายการ<select id="competition"></select></label>
+<label>ตั้งแต่วันที่<input type="date" id="from"></label><label>ถึงวันที่<input type="date" id="to"></label>
+<label>กรองด้วย<select id="where"></select></label><label>ค่าเงื่อนไข<select id="is"></select></label>
+<label>ย้อนหลัง<select id="last"></select></label><label>แบ่งกลุ่มผลตาม<select id="group"></select></label>
+</div>
+<p class="hint" id="notice" role="status"></p>
+</div>
+<div id="report">
+<div id="figures"></div>
+<section class="card">
+<div class="row"><h2>เปรียบเทียบตามกลุ่ม</h2><button id="download">ส่งออกผล CSV</button></div>
+<p class="hint">ตัวตั้งและตัวหารแสดงใต้ค่าสรุป ใช้ผลรวมก่อนหาร หากไม่มีฐานจะแสดง — หนึ่งรหัสอาจอยู่หลายกลุ่ม กดชื่อกลุ่มเพื่อดูแถวหลักฐาน</p>
+<div id="splits"></div>
+</section>
+<section class="card" id="evidence">
+<div class="row"><h2 id="evidenceTitle">เหตุการณ์ที่ใช้</h2><div class="actions"><button class="ghost" id="all">ทุกกลุ่ม</button><button class="ghost" id="rows">ส่งออกแถว CSV</button></div></div>
+<p id="evidenceNote" class="hint"></p>
+<div id="details"></div>
+</section>
+</div>
+</section>
+</main>
+</body></html>

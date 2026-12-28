@@ -1,0 +1,25 @@
+#question{font-size:clamp(20px,3vw,28px);margin:6px 0}
+#status{color:#b3f3d7;font-weight:600}
+#basis{color:#e2f8ef;max-width:920px}
+.banner{margin-bottom:14px}
+#samples{margin-top:10px}
+#samples [aria-current=true]{background:#d5f4e5;border-color:#76b6a4}
+#sport{min-width:216px}
+.egrid,#figures,.fields{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#figures{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+#figures strong{display:block;font-size:25px;margin:3px 0;color:var(--teal)}
+.fields{margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));font-size:14px}
+.fields div{background:var(--bg);border-radius:8px;padding:9px;overflow-wrap:anywhere}
+.fields b{display:block}
+#library p{margin-bottom:0}
+.pager{margin-top:11px}
+.scroll td{vertical-align:top;max-width:280px;white-space:normal;overflow-wrap:anywhere}
+#evidence .scroll td{min-width:96px}
+.scroll th{white-space:nowrap}
+.scroll td small{display:block}
+#feedback,#notice{color:#245f59}
+#file{max-width:100%}
+#importPanel .actions label{max-width:100%}
+.card,.banner{overflow-wrap:anywhere}
+@media(max-width:860px){.egrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:510px){.egrid{grid-template-columns:minmax(0,1fr)}.mast label{width:100%}#figures{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#figures strong{font-size:19px}#figures .card{margin-bottom:8px}}

@@ -200,6 +200,7 @@
       // The supplementary catalog lists five primary sports. Other sources are on the study page.
       const main=['football','tennis','basketball','volleyball','badminton'].includes(sport);
       $('together-link').href='sports-home.html?sport='+sport;
+      if($('research-hub-nav'))$('research-hub-nav').href='research-hub.html?sport='+sport;
       $('research-deep-link').href='research-deep.html?sport='+sport;
       $('research-player-link').href='research-player.html?sport='+sport;
       $('research-player-sport').textContent=$('sport').selectedOptions[0].textContent;
