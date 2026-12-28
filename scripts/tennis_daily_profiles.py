@@ -1682,8 +1682,8 @@ def explorer_candidates(rows, report, by_name, listings=None):
         yield gender+'|'+key, label
 
 
-def explorer_links(records, today):
-    """External navigation only. Never add search hits to cards, byId or history."""
+def explorer_links(records, today, *, confirm_year=None):
+    """External navigation only. Keep the provider's year in storage, never in a name key."""
     links = {}
     if not isinstance(records, dict):
         return links
@@ -1696,9 +1696,18 @@ def explorer_links(records, today):
             stamp = dt.date.fromisoformat(record.get('date'))
         except (TypeError, ValueError):
             continue
-        if (gender in TOURS and identity and isinstance(name, str) and name_key(name) == identity
-                and isinstance(slug, str) and re.fullmatch('[a-z0-9-]{1,100}', slug)
-                and 0 <= (today-stamp).days < 30):
+        if (gender not in TOURS or not identity or not isinstance(name, str)
+                or not isinstance(slug, str) or not re.fullmatch('[a-z0-9-]{1,100}', slug)
+                or not 0 <= (today-stamp).days < 30):
+            continue
+        if '(' in name or ')' in name:
+            match = re.fullmatch(r"([^()]+) \(((?:19|20)[0-9]{2})\)", name)
+            if not match or int(match[2]) >= stamp.year:
+                continue
+            name = match[1]
+            if confirm_year and not confirm_year(slug, gender, name, match[2]):
+                continue
+        if name_key(name) == identity:
             links[key] = slug
     return links
 
@@ -1767,7 +1776,54 @@ def profile_snapshot(public, strict):
     return optional(path)
 
 
-def build(public, today, *, stage=False, extra_board=None, extra_boards=(), check_profiles=False):
+def rolling_men_singles(rolling, today, by_id, labels, births, flags, people):
+    """Join the retained racket-feed publication by existing ID and full name only.
+    The snapshot has a publication date, not an in-play or pre-match clock.
+    It cannot create an identity or establish that someone is unranked.
+    """
+    packet = rolling.get('men') if isinstance(rolling, dict) else None
+    if not isinstance(packet, dict):
+        return
+    date = dt.date.fromisoformat(today)
+    week = (date - dt.timedelta(days=date.weekday())).isoformat()
+    rows = packet.get('players')
+    if (packet.get('date') != week or packet.get('gender', 'men') != 'men'
+            or packet.get('discipline', 'singles') != 'singles'
+            or not isinstance(rows, dict) or len(rows) < 750):
+        return
+    # Older packets have [rank, name], new releases also include points and flag.
+    parsed = {}
+    for url, row in rows.items():
+        match = PLAYER.fullmatch(url) if isinstance(url, str) else None
+        if (not match or not isinstance(row, list) or len(row) not in (2, 4)
+                or type(row[0]) is not int or not 0 < row[0] <= 10000
+                or not isinstance(row[1], str) or not row[1].strip()):
+            return
+        parsed[match[1]] = row
+    if not any(row[0] == 1 for row in parsed.values()):
+        return
+    codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
+    for slug, row in parsed.items():
+        key = name_key(row[1])
+        if (not key or by_id.get(slug) != 'men' or key not in labels.get(slug, {})
+                or len(births.get(slug, ())) > 1):
+            continue
+        person = people.get(slug, {})
+        if (not isinstance(person, dict) or person.get('countryConflict')
+                or person.get('gender') not in (None, 'men')
+                or person.get('birthDate') and births.get(slug) and person['birthDate'] not in births[slug]):
+            continue
+        points, flag = row[2:] if len(row) == 4 else (None, '')
+        if points is not None and (type(points) is not int or points < 0):
+            continue
+        countries = {codes.get(str(c).lower()) for c in
+                     (flag, flags.get(slug), person.get('country')) if c}
+        if None in countries or len(countries) > 1:
+            continue
+        yield slug, row[0], week, points
+
+
+def build(public, today, *, stage=False, extra_board=None, extra_boards=(), check_profiles=False, rolling=None):
     tours, names, weeks = defaultdict(set), defaultdict(set), {}
     saved = set()
     wanted = set()
@@ -2281,6 +2337,10 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
     for slug, v in extra.get('men', {}).items():
         if by_id.get(slug) == 'men' and name_key(v['name']) in labels[slug]:
             rank(slug, 'singles', v['rank'], v['date'], v['source'], v.get('points'))
+    # Last resort only. rank() keeps same-day and newer evidence unchanged.
+    for slug, value, week, points in rolling_men_singles(
+            rolling, today, by_id, labels, births, flags, people):
+        rank(slug, 'singles', value, week, 'TennisExplorer.net', points)
     for slug in set(history) | {i for i in by_name.values() if i} | set(extra.get('men', {})):
         born = next(iter(births[slug])) if len(births[slug]) == 1 else None
         try:
@@ -2311,7 +2371,36 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
             if by_id.get(slug) in TOURS:
                 cards.setdefault(slug,dict(name=name))
     historical_profile_links(boards,schedules,result,reviews,draw_rules,draw_players,today)
-    links = explorer_links(optional(public/'tennis-net/player-links.json'), current)
+
+    def confirm_year(slug, gender, heading, year):
+        # A qualified search hit needs the same exact local path, tour and
+        # unambiguous abbreviated registration. It authorizes navigation only.
+        if by_id.get(slug) != gender or labels.get(slug):
+            return False
+        short = short_names.get(slug)
+        if not short or not profile_initial_matches(short, heading):
+            return False
+        signature = tuple(sorted(tokens(short)))
+        if short_labels[slug] != {signature} or any(
+                other != slug and signature in variants and by_id.get(other) in (gender, '', None)
+                for other, variants in short_labels.items()):
+            return False
+        person = people.get(slug, {})
+        if (not isinstance(person, dict) or person.get('countryConflict')
+                or person.get('gender', gender) != gender
+                or person and person.get('source') != 'https://tennisexplorer.net/player/'+slug+'/'
+                or person.get('displayName') and (not isinstance(person['displayName'], str)
+                    or name_key(person['displayName']) != name_key(heading))):
+            return False
+        dates = set(births.get(slug, ()))
+        try:
+            if person.get('birthDate'):
+                dates.add(person['birthDate'])
+            return len(dates) <= 1 and all(dt.date.fromisoformat(d).year == int(year) for d in dates)
+        except (TypeError, ValueError):
+            return False
+
+    links = explorer_links(optional(public/'tennis-net/player-links.json'), current, confirm_year=confirm_year)
     result['explorerLinks'] = {key:slug for key,slug in links.items()
                                if key.split('|')[1] in wanted and key.split('|')[1] not in by_name}
     if check_profiles:

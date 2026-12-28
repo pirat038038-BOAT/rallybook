@@ -1360,6 +1360,17 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
  assert.deepEqual(Array.from(replayed[0].prices),[1.8,2.2]);
  assert.equal(replayed[0].status,'unconfirmed');
  assert.equal(replayed[0].verification.checkedAt,at);
+ const shown=api.supplementalTennisCells(replayed[0]);
+ assert(shown.includes('data-last-tennis-state')&&shown.includes('สถานะเดิม · อยู่ในตารางรอแข่ง ณ'));
+ assert.equal(api.liveDailyFieldCoverage(replayed).rows.find(r=>r.label==='สถานะ').shown,0);
+ const previousLive={...stored,matchEndpoint:'live',checkedAt:start,matchFields:{...stored.matchFields,observedAt:start}};
+ assert(api.supplementalTennisCells(mk(previousLive,'LiveTennisAPI')).includes('สถานะเดิม · กำลังแข่งขัน ณ'));
+ for(const patch of [{matchEndpoint:'live'},{originalStart:start},{status:'postponed'},{retained:false},
+    {matchFields:{...stored.matchFields,observedAt:start}},{matchFields:{...stored.matchFields,binding:'invalid'}},
+    {checkedAt:'invalid'},{checkedAt:at.slice(0,-1)},{start:'invalid'},{start:'2026-12-20T10:00:00Z'}]){
+  assert(!api.supplementalTennisCells(mk({...stored,...patch},'LiveTennisAPI')).includes('data-last-tennis-state'));
+ }
+ console.log('PASS retained schedule and live observations show their source time without counting as current');
  assert(api.supplementalTennisCells(replayed[0]).includes('ราคาเก็บก่อนแข่ง · ข้อมูลเดิม'));
  for(const patch of [{matchEndpoint:'live'},{originalStart:start},{status:'postponed'},
     {matchFields:{...stored.matchFields,observedAt:start}},{matchFields:{...stored.matchFields,binding:'invalid'}}]){
