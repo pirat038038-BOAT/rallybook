@@ -553,7 +553,10 @@ def recover_match_rows(report,batch,at,call,retained,upcoming=None,live_page=Non
         # alternate one existing detail slot with a two-day schedule read.
         # The untouched detail turns still rotate across all pending IDs.
         alternate=not empty and not all(days.values()) and upcoming is None
-        if pending and alternate and report['requests']<4 and at.astimezone(TZ).hour%2==0:
+        # A new archive can have neither a pending detail nor a rank queue.
+        # In that case use an idle slot only after a single fixture read.
+        idle = not pending and live_page is None and report['requests']==1
+        if (pending or idle) and alternate and report['requests']<4 and at.astimezone(TZ).hour%2==0:
             upcoming=call('/matches',priority_slate('upcoming',at),'upcoming',reserve=FIXTURE_RESERVE)
             if upcoming is None:
                 audit['state']='quota_reserved'
@@ -1787,7 +1790,7 @@ def self_test():
     assert len({next_pending([1,2,3,4],t+dt.timedelta(hours=h),2) for h in (0,2,4,6)})==4
     # A partial /fixtures response containing only today can otherwise
     # consume every discretionary slot on old detail checks.
-    def priority_replay(remaining):
+    def priority_replay(remaining, *, backlog=True):
         at=t+dt.timedelta(hours=1)
         class ReplayTime(dt.datetime):
             @classmethod
@@ -1801,7 +1804,7 @@ def self_test():
                 return {'data':[dict(future,id=505,match_id=505,status='cancelled',start_time=t.isoformat())]}
             assert path=='/matches' and params==bounds
             return {'data':[nxt,dict(nxt,id=902,scheduled_time='2026-12-02T17:00:00Z')]}
-        with patch.object(dt,'datetime',ReplayTime),patch(__name__+'.get',side_effect=limited),patch(__name__+'.retained_board',return_value=[existing]):
+        with patch.object(dt,'datetime',ReplayTime),patch(__name__+'.get',side_effect=limited),patch(__name__+'.retained_board',return_value=[existing] if backlog else []):
             res=collect('mock',at=at,daily_only=True,live_extra=True)
         assert res['requests']==len(attempts)<=2
         validator=runpy.run_path(str(ROOT/'scripts'/'tennis-workers-sidecar.py'))['validate_document']
@@ -1814,6 +1817,8 @@ def self_test():
     assert picked['matchRecovery']['detailSlot']=='priority_slate'
     assert len(picked['dailyNextMatches'])==1 and picked['dailyNextMatches'][0]['date']=='2026-12-02'
     assert [v['rank'] for v in picked['dailyNextMatches'][0]['matchFields']['ranks']]==[17,234]
+    idle=priority_replay(100,backlog=False)
+    assert idle['requests']==2 and idle['dailyNextMatches']==picked['dailyNextMatches']
     reserved=priority_replay(82)
     assert reserved['requests']==1 and reserved['matchRecovery']['state']=='quota_reserved'
     print('PASS partial priority day, bounded Bangkok window, shared detail slot and quota reserve')
