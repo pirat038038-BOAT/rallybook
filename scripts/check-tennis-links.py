@@ -1153,3 +1153,43 @@ def test_rolling_singles():
 
 
 test_rolling_singles()
+
+
+def test_completed_abbreviations():
+    instant = '2026-12-27T19:30:00+00:00'
+    date = '2026-12-28'
+    result = dict(sets=[2, 0], games=[[7, 6], [6, 3]], winnerSide=1)
+    fixture = dict(provider='LiveTennisAPI', id='lta-tennis-1', date=date, start=instant,
+                   time='02:30', gender='men', a='Alan One', b='Bob Two', competition='Event',
+                   matchFields={'draw': 'singles'}, finalResult=result, isQualifying=False, status='completed')
+    receipt = dict(id='net-2', title='Event', date=date, start=instant, time='02:30',
+                   gender='men', draw='singles', a='B. Two', b='A. One',
+                   playerIds=['two', 'one'], final=dict(sets=[0, 2], games=result['games'][::-1], winnerSide=2),
+                   prices=[4.1, 1.2], checkedAt='2026-12-28T04:20:00+07:00',
+                   source='https://tennisexplorer.net/live-match-detail/?id=2')
+    names = {'alan one':'one', 'bob two':'two-abc12'}
+    tours = {'one':'men', 'two-abc12':'men'}
+    people = {'one':{'name':'Alan One'}, 'two-abc12':{'name':'Bob Two'}}
+
+    def run(raw=receipt, live=fixture, ids=tours, more=(), extra=()):
+        rows = [dict(live), *more]
+        bindings = profiles['net_merge'](rows, dict(matches=[raw, *extra]), date, directory=(names,ids,people))
+        return [x for x in bindings if x['id'] == fixture['id']]
+
+    item, = run()
+    assert item['prices'] == [1.2, 4.1] and item['final'] == result
+    assert item['a'] == 'Alan One' and item['b'] == 'Bob Two' and item['originId'] == 'net-2'
+    assert item['playerIds'] == ['two', 'one'] and item['orderedPlayerIds'] == []
+    assert not run(ids=dict(tours,two='men'))
+    assert not run(more=[dict(fixture,id='lta-tennis-3',b='Bill Two')])
+    assert not run(extra=[dict(receipt,id='net-3',source=receipt['source'][:-1]+'3')])
+    for patch in (dict(final=result),dict(a='Ben Two'),dict(playerIds=['two','other']),
+                  dict(start='2026-12-27T19:31:00+00:00'),dict(title='Other'),dict(gender='women')):
+        assert not run(raw=dict(receipt,**patch))
+    for patch in (dict(finalResult=None),dict(status='live'),dict(isQualifying=True)):
+        assert not run(live=dict(fixture,**patch))
+    print('PASS unique completed singles pairing, reversed result and prices, conflicting paths and names')
+
+
+test_completed_abbreviations()
+runpy.run_path('scripts/check-tennis-net-collisions.py', run_name='__main__')
