@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../dist/daily.js'),'utf8').replace(
  "window.addEventListener('rallybook:view'",
- "window.quality={liveDailyFieldCoverage,liveDailyFieldCoverageHTML,liveTennisDailySummary,profileLinkSummary,setProfiles:dir=>index={tennisProfiles:dir}};window.addEventListener('rallybook:view'");
+ "window.quality={dailySupplementRequests,dailySupplementRows,loadSupplementEnrichment,bindTennisWinnerPrices,bindDailyProfiles,supplementalPlayerHTML,liveDailyFieldCoverage,liveDailyFieldCoverageHTML,liveTennisDailySummary,profileLinkSummary,setProfiles:dir=>index={tennisProfiles:dir}};window.addEventListener('rallybook:view'");
 const context={window:{addEventListener(){}},document:{getElementById(){return {value:'history'}},createElement(){return {dataset:{}}}},
  location:{search:''},URL,URLSearchParams,Intl,Date,setInterval(){}};
 vm.runInNewContext(source,context);
@@ -74,3 +74,55 @@ assert.equal(together.shown,9);
 assert.match(api.liveDailyFieldCoverageHTML(measured),/อันดับครบทั้ง A และ B 9\/10 .*ขาดอีก 1 แมตช์/);
 assert.doesNotMatch(api.liveDailyFieldCoverageHTML([tie]),/data-rank-progress/);
 console.log('PASS both-side ranking denominator and strict >90% gap');
+
+if(process.argv[2]==='--retained'){
+ // Replay the same bindings and HTML as Daily, with no network or production writes.
+ const folder=path.resolve(process.argv[3]);
+ function read(relative){
+  const file=path.resolve(folder,relative);
+  assert.ok(file.startsWith(folder+path.sep));
+  if(!fs.existsSync(file))return null;
+  const data=fs.readFileSync(file);
+  return JSON.parse(file.endsWith('.gz')?require('node:zlib').gunzipSync(data):data);
+ }
+ Object.assign(context,{setTimeout,clearTimeout,TextDecoder,fetch:async file=>{
+  const data=read(file);
+  return {ok:!!data,status:data?200:404,json:async()=>data,
+   arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer};
+ }});
+ context.window.RallybookHubCore={get:read};
+ const dir=read('profiles.json');
+ api.setProfiles(dir);
+ async function measure(day){
+  const overlays=await api.dailySupplementRequests(day);
+  const inputs=api.dailySupplementRows(overlays,day);
+  const rows=api.bindTennisWinnerPrices(await api.loadSupplementEnrichment(inputs,day));
+  const coverage=api.liveDailyFieldCoverage(rows);
+  const slots={members:0,internal:0,external:0,reviewed:0};
+  const ids=new Set();
+  for(const row of rows){
+   assert.equal(row.date,day);
+   assert.ok(!ids.has(row.id),'Repeated Daily identity');
+   ids.add(row.id);
+   if(row.teamTie)continue;
+   const bound=api.bindDailyProfiles(row);
+   for(const side of ['a','b']){
+    const html=api.supplementalPlayerHTML(bound[side],day,bound.event.gender,bound.discipline);
+    slots.members+=(html.match(/data-tennis-member/g)||[]).length;
+    slots.internal+=(html.match(/data-daily-profile/g)||[]).length;
+    slots.external+=(html.match(/data-explorer-profile/g)||[]).length;
+    slots.reviewed+=(html.match(/data-binding="reviewed"/g)||[]).length;
+   }
+  }
+  slots.pending=slots.members-slots.internal-slots.external;
+  assert.ok(slots.pending>=0);
+  const fields=Object.fromEntries(coverage.rows.map(r=>{
+   assert.ok(r.shown>=0&&r.shown<=r.eligible);
+   return [r.label,r.shown+'/'+r.eligible];
+  }));
+  console.log('Tennis Daily retained supplements',JSON.stringify({day,fixtures:coverage.fixtures,
+   listings:coverage.excluded,slots,fields}));
+ }
+ (async()=>{for(const day of process.argv.slice(4))await measure(day)})()
+  .catch(error=>{console.error(error);process.exitCode=1});
+}
