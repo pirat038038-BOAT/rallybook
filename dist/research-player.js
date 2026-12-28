@@ -74,7 +74,7 @@ function table(id,heads,list,row,limit=16){
 function csv(filename,headers,rows){
  const safe=v=>typeof v==='number'?String(v):'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
  const head=['sport','source','id','name','period','unit','metric','cut','filterLink'];
- const info=[sport,bank.name,person.id,person.name,name('period'),currentUnit(),name('metric'),num('cut'),bank.local?'':location.href];
+ const info=[sport,bank.name,person.id,person.name,name('period'),currentUnit(),name('metric'),num('cut'),bank.local||window.ResearchLens.privateMode()?'':location.href];
  const body=[head.concat(headers),...rows.map(r=>info.concat(r))].map(r=>r.map(safe).join(',')).join('\r\n');
  const a=link(null,'',URL.createObjectURL(new Blob(['\ufeff',body],{type:'text/csv;charset=utf-8'})));
  a.download='rallybook-'+sport+'-'+filename+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
@@ -309,7 +309,7 @@ function filterState(){
 function sync(){
  // Local file data and player names must not enter URLs, referrers or share links.
  const s=bank.local?new URLSearchParams({sport,archive:'1'}):filterState();
- if(!bank.local)window.ResearchStudy.params(s);
+ if(!bank.local){window.ResearchStudy.params(s);window.ResearchLens.params(s)}
  window.ResearchStudy.syncLinks(s,bank.local);
  history.replaceState(null,'','?'+s);
 }
@@ -628,7 +628,9 @@ function update(segment='',setLine=false){
  for(const key of [...drilling,'archive','arcPhase','arcMetric','focus','given','sliceBy','compare','by','priceBy'])state.delete(key);
  const labels=[...$('active').children].map(a=>a.textContent.replace(/ ×$/,''));
  if(courts.size)labels.push([...courts].map(P.label).join(', '));
- window.ResearchStudy.render({sport,bank,person,data,q,stats,period:name('period'),unit:currentUnit(),labels,table,csv,sync,filter:state.toString()});
+ const info={sport,bank,person,data,q,stats,period:name('period'),unit:currentUnit(),labels,table,csv,sync,filter:state.toString()};
+ window.ResearchStudy.render(info);
+ window.ResearchLens.render({...info,pack,prematch,error});
  sync();
 }
 function sources(){
@@ -696,7 +698,7 @@ function bindSupplement(init,signal){
  });
 }
 const Q=window.ResearchArchive,index=window.ResearchArchiveIndex;
-let pack='main';
+let pack='main',prematch=null;
 const packName={main:'ฐานหลัก',extended:'ประวัติเพิ่มเติม',center:'Sports Center',consensus:'TVEvents 2026'};
 function catalog(){
  const entries=index[sport],links=$('packLinks');
@@ -787,11 +789,13 @@ async function load(init){
  put('notice','กำลังตรวจผล'+P.profiles[s][0]+'และแยกรหัสผู้แข่งขัน…');
  archive=null;bank=banks=person=lastData=null;original=new Set();warning='';
  try{
-  const [raw,supplement]=await Promise.all([
+  const [raw,supplement,ranks]=await Promise.all([
    get(!primary?baseUrl+pack+'-'+s+'.json.gz':extra?E.url(s):baseUrl+'deep-'+s+'.json.gz',active.signal),
-   primary&&['tennis','badminton','chess','football'].includes(s)?get(baseUrl+'player-'+s+'.json.gz',active.signal).catch(()=>null):null
+   primary&&['tennis','badminton','chess','football'].includes(s)?get(baseUrl+'player-'+s+'.json.gz',active.signal).catch(()=>null):null,
+   window.ResearchPrematch.load(s,pack,active.signal)
   ]);
   if(controller!==active)return;
+  prematch=ranks;
   let doc=!primary?Q.normalize(raw,s):extra?Q.enrich(E.adapt(raw,s),raw):C.normalize(raw,s);
   if(primary&&!extra)for(const r of doc.rows){
    original.add(JSON.stringify([r.provider,r.ak]));original.add(JSON.stringify([r.provider,r.bk]));
@@ -839,8 +843,9 @@ async function load(init){
   choose(example,missing?{}:init);
   if(warning||missing)put('notice',warning||'ไม่พบรหัสผู้แข่งขันในแหล่งนี้ กรุณาเลือกชื่ออีกครั้ง');
   hide('retry',!warning);
-  $('share').disabled=false;hide('app',false);
-  if(init.study&&!missing&&$('results').hidden===false)$('studyPanel').scrollIntoView({block:'start'});
+  $('share').disabled=window.ResearchLens.privateMode();hide('app',false);
+  if(init.lens&&!missing)$('lens').scrollIntoView({block:'start'});
+  else if(init.study&&!missing&&$('results').hidden===false)$('studyPanel').scrollIntoView({block:'start'});
   if(missing){hide('app',false);browse()}
  }catch(err){
   if(controller!==active)return;
@@ -878,7 +883,7 @@ $('toggle').onclick=()=>{
 };
 $('browse').onclick=$('switch').onclick=()=>browse();
 $('close').onclick=()=>$('directory').close();
-$('reset').onclick=$('clear').onclick=()=>choose(person);
+$('reset').onclick=$('clear').onclick=()=>{window.ResearchLens.clear();choose(person)};
 $('returnFocus').onclick=backToQuestion;
 $('whole').onclick=()=>{$('period').value='ft';$('period').onchange()};
 for(const id of ['focus','given','sliceBy'])$(id).onchange=()=>update();

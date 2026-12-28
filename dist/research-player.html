@@ -28,7 +28,16 @@
 <script defer src="/api/data/research-watch.js?v=1"></script>
 <script defer src="/api/data/research-study-core.js?v=1"></script>
 <script defer src="/api/data/research-study.js?v=1"></script>
-<script defer src="/api/data/research-player.js?v=6"></script>
+<script defer src="/api/data/research-prematch.js?v=1"></script>
+<script defer src="/api/data/research-lens-core.js?v=1"></script>
+<script defer src="/api/data/research-common-core.js?v=1"></script>
+<script defer src="/api/data/research-common.js?v=1"></script>
+<script defer src="/api/data/research-specific-core.js?v=1"></script>
+<script defer src="/api/data/research-specific.js?v=1"></script>
+<script defer src="/api/data/research-lens-analysis.js?v=1"></script>
+<script defer src="/api/data/research-lens.js?v=1"></script>
+<link rel="stylesheet" href="research-lens.css?v=1">
+<script defer src="/api/data/research-player.js?v=7"></script>
 </head>
 <body>
 <header><div class="shell row">
@@ -41,6 +50,7 @@
 <div id="notice" role="status">กำลังตรวจข้อมูลการแข่งขัน…</div><button id="retry" hidden>ลองอีกครั้ง</button>
 <div id="app" hidden>
 <div class="actions" id="nationLinks" hidden></div>
+<div id="lxSaved" class="actions" hidden></div>
 <section id="library" class="card">
 <div class="row"><h2>คลังผลและราคาย้อนหลัง</h2><a href="research-coverage.html">ตรวจข้อมูล 19 กีฬา</a></div>
 <div id="packLinks" class="actions"></div>
@@ -155,6 +165,32 @@
 <div class="actions" id="active"></div>
 <div id="empty" class="card" hidden><p id="problem"></p><button id="clear">ดูข้อมูลทั้งหมดของชื่อนี้</button></div>
 <div id="watchHit" role="status"></div>
+<section class="card rb-lens" id="lens" aria-label="วิเคราะห์โปรไฟล์เจาะลึก">
+<div class="row"><div><div class="lx-tag">SPORT RESEARCH &nbsp; / &nbsp; โปรไฟล์เชิงลึก</div><h2 id="lxActor"></h2></div>
+<button id="lxFav" class="ghost">บันทึกโปรไฟล์</button></div>
+<div id="lxMessage" role="status" class="hint"></div>
+<nav id="lxNav" aria-label="12 มุมวิเคราะห์"></nav>
+<label id="lxMobile">เลือกมุมวิเคราะห์<select id="lxView"></select></label>
+<div class="lx-scope">
+<div id="lxBase"></div>
+<div class="actions"><button id="lxBuilder">ตั้งเงื่อนไขเพิ่ม</button><button id="lxMain" class="ghost">ตัวกรองหลัก</button>
+<button id="lxReset" class="ghost">ล้างเงื่อนไขเพิ่ม</button></div>
+<div id="lxChips" class="actions"></div>
+</div>
+<div id="lxHeading" class="row"></div>
+<div id="lxBody"></div>
+<details id="lxSupplement">
+<summary>เพิ่มอันดับ การเดินทาง และสถิติเฉพาะจาก CSV</summary>
+<p class="hint">ดาวน์โหลดรายนัดของโปรไฟล์นี้ เติมเฉพาะช่องที่มีหลักฐาน คงรหัสเดิมและชื่อคู่แข่งไว้ ระบบเติมเฉพาะค่าที่ขาดในแท็บนี้เท่านั้น เปลี่ยนโปรไฟล์หรือปิดหน้าเพื่อล้างข้อมูล</p>
+<div class="actions"><button id="lxTemplate" class="ghost">ดาวน์โหลดแบบรายนัด</button><label>ไฟล์ CSV เสริม<input id="lxUpload" type="file" accept=".csv,text/csv"></label></div>
+<div id="lxAudit" role="status"></div><div class="actions">
+<button id="lxApplyFile" disabled>ใช้แถวที่ผ่าน</button><button id="lxErrors" class="ghost" hidden>ดาวน์โหลดแถวที่ไม่ผ่าน</button><button id="lxClearFile" class="ghost" hidden>นำข้อมูลเสริมออก</button></div>
+<details><summary>ความหมายของคอลัมน์</summary><div id="lxSchema"></div></details>
+</details>
+<div class="actions lx-footer"><button id="lxProof" class="ghost">ดูนัดที่ใช้</button><button id="lxCSV" class="ghost">รายนัด CSV</button>
+<button id="lxReport" class="ghost">รายงานและทดสอบ</button><button id="lxJson" class="ghost">เก็บผล JSON</button></div>
+<div id="lxEvidence" hidden></div>
+</section>
 <div id="results">
 <section class="card rb-study" id="studyPanel">
 <div class="row"><h2>เทียบฟอร์มและเจาะปัจจัย</h2><a id="homeLab" href="research-hub.html">ศูนย์วิจัย 19 กีฬา</a></div>

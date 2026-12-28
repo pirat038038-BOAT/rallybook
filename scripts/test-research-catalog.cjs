@@ -230,6 +230,25 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     await page.locator('#splitResults strong').first().waitFor();
     assert.equal(await page.inputValue('#windowSize'),'5');
     assert.equal(await page.locator('#splitResults strong').count(),2);
+    const lenses=await page.locator('#lxView option').evaluateAll(nodes=>nodes.map(n=>n.value));
+    assert.equal(lenses.length,13);
+    for(const lens of lenses){
+      await page.selectOption('#lxView',lens);
+      assert.equal(new URL(page.url()).searchParams.get('lens'),lens);
+      await page.waitForFunction(()=>!document.getElementById('lxBody').innerText.includes('กำลังตรวจหลักฐาน'));
+      assert((await page.locator('#lxBody').innerText()).trim(),lens);
+      assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),lens);
+    }
+    await page.click('#lxBuilder');
+    await page.fill('#lx-rankMin','30');
+    await page.fill('#lx-rankMax','10');
+    await page.click('#lxBody form button[type=submit]');
+    assert((await page.locator('#lxBody [role=alert]').innerText()).trim());
+    await page.fill('#lx-rankMin','1');
+    await page.click('#lxBody form button[type=submit]');
+    assert.equal(new URL(page.url()).searchParams.get('lx_rankMax'),'10');
+    await page.click('#lxReset');
+    assert.equal(new URL(page.url()).searchParams.get('lx_rankMax'),null);
     assert.deepEqual(errors,[]);
     console.log('PASS catalog',manifest.sources.length,'feeds, mobile, search, paging, integration, failure handling, matches',expected);
   } finally {await browser.close();}

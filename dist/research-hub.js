@@ -33,6 +33,22 @@ function update(){
  $('preview').textContent='ตัวอย่าง '+entry.name+' · '+entry.start+' ถึง '+entry.end+' · ตรวจจำนวนรายบุคคลเมื่อเปิดหน้าโปรไฟล์';
  $('openForm').href=profile(entry,{study:'form',window:n});
  $('quick').replaceChildren();
+ $('lensOpen').href=profile(entry,{lens:'smart'});
+ const ex=$('lensExamples');ex.replaceChildren();
+ const jump=(title,link)=>node(ex,'a',title,'action ghost').href=link;
+ for(const [text,lens] of [['คู่แข่งเดิม','common'],['ตารางสี','matrix'],['ตั้งเงื่อนไข','scenario'],['สถิติเฉพาะ','specific']])jump(text,profile(entry,{lens}));
+ if(s==='football')jump('ไทย · เหย้าและเยือน',url('research-player',{team:'martj42|football|men|thailand',from:'2023-01-01',lens:'common'}));
+ if(s==='tennis'){
+  jump('Sabalenka · ฮาร์ด WTA 1000 พบอันดับ 11–30',url('research-player',{team:'player/sabalenka',level:'WTA 1000',surface:'HARD',discipline:'singles',lens:'strength',lx_rankMin:11,lx_rankMax:30}));
+  jump('Swiatek · คอร์ตดิน',url('research-player',{team:'player/swiatek',surface:'CLAY',discipline:'singles',lens:'smart'}));
+ }
+ if(s==='badminton')jump('กุลวุฒิ วิทิตศานต์ · ชายเดี่ยว',url('research-player',{pack:'consensus',provider:'TVEvents · 2026',team:'tv|badminton|unknown|singles||kunlavut vitidsarn',discipline:'singles',lens:'specific'}));
+ if(s==='tabletennis')jump('Satsuki Odo · เดี่ยว',url('research-player',{pack:'consensus',provider:'TVEvents · 2026',team:'tv|tabletennis|unknown|singles||satsuki odo',discipline:'singles',lens:'specific'}));
+ const savedBox=$('lensBookmarks');savedBox.replaceChildren();
+ try{for(const item of JSON.parse(localStorage.getItem('rallybook.profile.saved.v1')||'[]')){
+  if(!item||typeof item.query!=='string'||typeof item.label!=='string')continue;
+  if(new URLSearchParams(item.query).get('sport')===s)row(savedBox,item.label,'บันทึกในเครื่องนี้','research-player.html?'+new URLSearchParams(item.query))
+ }}catch{}
  const add=(label,note,href)=>{
   const a=node($('quick'),'a','');a.href=href;node(a,'b',label+' →');node(a,'small',note);
  };
