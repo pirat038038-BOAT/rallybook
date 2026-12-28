@@ -1025,3 +1025,49 @@ def check_upcoming_profiles():
 
 
 check_upcoming_profiles()
+
+
+def test_prior_winners():
+    import hashlib
+    day = '2026-12-28'
+    start = day+'T03:00:00+00:00'
+    sig = dict(home='Example One',away='Example Two',league='M25 Example',kickoffUtc=start)
+    digest = hashlib.sha256(json.dumps(sig,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16]
+    m = dict(id='mo-tennis-12-'+digest,sourceMatchId='12',a=sig['home'],b=sig['away'],competition=sig['league'],
+             sourceSignature=sig,provider='MoviOdds',source='https://moviodds.com/odds?sport=tennis',
+             supplemental=True,start=start,date=day,time='10:00',checkedAt=day+'T03:04:00Z',priceInfo=dict(checkedAt=start))
+    a = dict(matchId=m['id'],sourceMatchId='12',a=m['a'],b=m['b'],source=m['source'],provider='MoviOdds',
+             bookmaker='bet365',phase='source_display',market='moneyline',unit='winner',period='match',line='',
+             observationBasis='market_polled_at',timezone='UTC',quotedAt=day+'T02:30:00Z',checkedAt=day+'T02:50:00Z',
+             downloadedAt=day+'T02:51:00Z',selection='A',sourceSelectionId='91',price=1.75)
+    b = dict(a,selection='B',sourceSelectionId='92',price=2.25)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        def project(rows,listing=m,fixtures=()):
+            board = dict(sport='tennis',date=day,matches=[listing])
+            put('moviodds-daily/tennis/'+day,board,root)
+            put('odds-history/tennis/'+day,dict(sport='tennis',date=day,records=rows),root)
+            profiles['stage_prior_winners'](root,day,board,fixtures)
+            assert 'priorWinner' not in listing
+            return profiles['read'](root/'moviodds-daily/tennis'/(day+'.json.gz'))['matches'][0].get('priorWinner')
+        result = project([b,a])
+        assert [v['price'] for v in result['sides']]==[1.75,2.25] and result['checkedAt']==a['checkedAt']
+        assert project([a,b],dict(m,priceInfo=None))==result
+        assert not project([a,b],dict(m,priceInfo=dict(checkedAt=a['checkedAt'])))
+        draw = dict(m,provider='LiveTennisAPI',isQualifying=True,retained=True,
+                    checkedAt=day+'T02:52:00Z',a=m['b'],b=m['a'])
+        update = day+'T02:55:00Z'
+        newer = [dict(r,checkedAt=update,downloadedAt=update) for r in [a,b]]
+        price = dict(m,priceInfo=dict(checkedAt=update))
+        assert project([a,b]+newer,price,[draw]) == result
+        assert not project([a,b]+newer,price,[dict(draw,a='Different Player')])
+        assert not project(newer,price,[draw])
+        assert not project([a,b],dict(m,sourceSignature=dict(sig,league='Other')))
+        assert not project([a,b,dict(b,price=3.5)])
+        for patch in [dict(period='match-inplay'), dict(sourceSelectionId='91'),dict(price=0),
+                      dict(a=b['b'],b=b['a']),dict(sourceMatchId='42'),dict(bookmaker='elsewhere'),
+                      dict(quotedAt=day+'T02:33:00Z'),dict(downloadedAt=start),dict(checkedAt=day+'T02:49:00Z'),
+                      dict(timezone=None),dict(source='https://example.test'), dict(phase='inplay')]:
+            assert not project([a,dict(b,**patch)])
+    print('PASS retained bet365 paired pre-start quotes, exact signature, phase, ordered sides and clock')
+test_prior_winners()

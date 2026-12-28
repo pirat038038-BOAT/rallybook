@@ -1353,6 +1353,35 @@ assert(!api.rank(team,'2025-04-01').includes('daily-rank-number'));
    {competition:'W15 Hua Hin 3 (Thailand)'},{time:'17:30'},{roundLabel:''},{gender:'men'}]){
   assert.equal(bind({...draw,...patch},slip).length,2,JSON.stringify(patch));
  }
+ const stored={...draw,matchEndpoint:'upcoming',retained:true,status:'unconfirmed',
+  matchFields:{...draw.matchFields,binding:'d'.repeat(64),observedAt:at}};
+ const replayed=bind(stored,slip);
+ assert.equal(replayed.length,1);
+ assert.deepEqual(Array.from(replayed[0].prices),[1.8,2.2]);
+ assert.equal(replayed[0].status,'unconfirmed');
+ assert.equal(replayed[0].verification.checkedAt,at);
+ assert(api.supplementalTennisCells(replayed[0]).includes('ราคาเก็บก่อนแข่ง · ข้อมูลเดิม'));
+ for(const patch of [{matchEndpoint:'live'},{originalStart:start},{status:'postponed'},
+    {matchFields:{...stored.matchFields,observedAt:start}},{matchFields:{...stored.matchFields,binding:'invalid'}}]){
+  assert.equal(bind({...stored,...patch},slip).length,2);
+ }
+ const late={...slip,checkedAt:start,priceInfo:{...proof,checkedAt:start}};
+ const archive={...proof,quotedAt:at,downloadedAt:at,sides:[{price:1.7,bookmaker:'bet365'},{price:2.4,bookmaker:'bet365'}]};
+ const history=priorWinner=>bind(stored,{...late,priorWinner});
+ assert.equal(history().length,2);
+ const nextPoll={...slip,checkedAt:'2026-12-19T05:02:00Z',priorWinner:archive,
+  priceInfo:{...proof,checkedAt:'2026-12-19T05:02:00Z'}};
+ assert.deepEqual(Array.from(bind(stored,nextPoll)[0].prices),[2.4,1.7]);
+ assert.deepEqual(Array.from(bind(draw,nextPoll)[0].prices),[1.8,2.2]);
+ const historic=history(archive);
+ assert.equal(historic.length,1);
+ assert.deepEqual(Array.from(historic[0].prices),[2.4,1.7]);
+ assert(api.supplementalTennisCells(historic[0]).includes('ราคาเก็บก่อนแข่ง · คลังราคา'));
+ for(const patch of [{quotedAt:start},{downloadedAt:start},{phase:'live'},{checkedAt:start},{source:'https://example.org/'},
+     {checkedAt:'2026-12-19T05:01:00Z',downloadedAt:'2026-12-19T05:02:00Z'},{sides:archive.sides.slice(1)}]){
+  assert.equal(history({...archive,...patch}).length,2,JSON.stringify(patch));
+ }
+ console.log('PASS retained qualifier replay preserves status and excludes stale, late or unsupported quotes');
  const extra=mk({...draw,id:'lta-tennis-73',isQualifying:false,roundLabel:null},'LiveTennisAPI');
  const native=mk(draw,'LiveTennisAPI'),book=mk(slip);
  assert.equal(api.bindTennisWinnerPrices([native,book,extra]).length,3);

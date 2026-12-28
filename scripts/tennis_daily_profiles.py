@@ -1039,6 +1039,105 @@ def listing_identity(m, day, gender='men'):
         return False
 
 
+def stage_prior_winners(public, day, board, fixtures=()):
+    """Replay a complete pre-start observation only into the deployment copy."""
+    if board.get('sport') != 'tennis' or board.get('date') != day:
+        return
+    matches = board.get('matches', [])
+    # An odds poll may advance while the last fixture receipt stays put.
+    # This index only narrows the cutoff. The browser still has to verify
+    # draw, edition, source signature, orientation and uniqueness.
+    def scope(row):
+        return row['start'], tuple(sorted(name_key(row[k]) for k in 'ab'))
+    cutoffs = {}
+    for row in fixtures:
+        if (row.get('provider') != 'LiveTennisAPI' or row.get('date') != day
+                or not row.get('retained') or not row.get('isQualifying')):
+            continue
+        try:
+            stamp = dt.datetime.fromisoformat(row['checkedAt'])
+            if stamp.tzinfo:
+                key = scope(row)
+                cutoffs[key] = min(cutoffs.get(key, stamp), stamp)
+        except (TypeError, KeyError, ValueError):
+            continue
+    counts = Counter(str(m.get('sourceMatchId')) for m in matches)
+    candidates = {}
+    for m in matches:
+        sid, sig = m.get('sourceMatchId'), m.get('sourceSignature')
+        if (not isinstance(sid, str) or not isinstance(sig, dict) or len(sig) != 4 or counts[sid] != 1
+                or m.get('gender') not in (None, '', 'men', 'women', 'mixed')
+                or not listing_identity(m, day, m.get('gender'))
+                or not m['a'] or not m['b'] or m['a'] == m['b'] or not m['competition']):
+            continue
+        digest = hashlib.sha256(json.dumps(sig, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+        if m['id'] != f'mo-tennis-{sid}-{digest}':
+            continue
+        start = dt.datetime.fromisoformat(m['start'])
+        cutoff = cutoffs.get(scope(m), start)
+        current = m.get('priceInfo')
+        if current:
+            try:
+                polled = dt.datetime.fromisoformat(current['checkedAt'])
+                if polled < start and polled <= cutoff:
+                    continue
+            except (KeyError, TypeError, ValueError):
+                continue
+        candidates[m['id']] = m, start, cutoff
+    if not candidates:
+        return
+    data = optional(public / 'odds-history/tennis' / (day+'.json.gz'))
+    if (not isinstance(data, dict) or data.get('date') != day or data.get('sport') != 'tennis'
+            or not isinstance(data.get('records'), list)):
+        return
+    polls = defaultdict(lambda: defaultdict(list))
+    for r in data['records']:
+        if (not isinstance(r, dict) or not isinstance(r.get('matchId'), str) or r['matchId'] not in candidates
+                or r.get('market') != 'moneyline'
+                or r.get('period') != 'match' or r.get('unit') != 'winner' or r.get('line') != ''
+                or r.get('bookmaker') != 'bet365' or r.get('phase') != 'source_display'
+                or r.get('timezone') != 'UTC' or r.get('observationBasis') != 'market_polled_at'):
+            continue
+        mid = r['matchId']
+        m, start, cutoff = candidates[mid]
+        if any(m[k] != r.get(k) for k in ('a', 'b', 'sourceMatchId', 'provider', 'source')):
+            continue
+        try:
+            times = [dt.datetime.fromisoformat(r[k]) for k in ('quotedAt', 'checkedAt', 'downloadedAt')]
+            quoted, checked, downloaded = times
+            if (all(t.utcoffset() == dt.timedelta(0) for t in times) and quoted <= checked <= downloaded < start
+                    and checked <= cutoff and downloaded <= dt.datetime.fromisoformat(m['checkedAt'])):
+                polls[mid][checked].append(r)
+        except (KeyError, TypeError, ValueError):
+            continue
+    recovered = {}
+    for mid, observations in polls.items():
+        for stamp in sorted(observations, reverse=True):
+            pair = observations[stamp]
+            if len(pair) != 2:
+                if len(pair) > 2:
+                    break  # Conflicting or duplicate quote at one instant.
+                continue
+            a, b = sorted(pair, key=lambda r: str(r.get('selection')))
+            if ([a.get('selection'), b.get('selection')] != ['A','B']
+                    or a['quotedAt'] != b['quotedAt'] or a['downloadedAt'] != b['downloadedAt']
+                    or str(a.get('sourceSelectionId')) == str(b.get('sourceSelectionId'))
+                    or not all(re.fullmatch('[1-9][0-9]*', str(r.get('sourceSelectionId')))
+                               and type(r.get('price')) in (int, float) and 1 < r['price'] < 100000 for r in pair)):
+                break
+            recovered[mid] = dict(market='match_winner', phase='source_display', sameBookmaker=True,
+                provider=a['provider'], source=a['source'], checkedAt=a['checkedAt'], quotedAt=a['quotedAt'],
+                downloadedAt=a['downloadedAt'], sides=[dict(price=r['price'],bookmaker=r['bookmaker']) for r in (a,b)])
+            break
+    if recovered:
+        staged = dict(board, matches=[dict(m, priorWinner=recovered[m['id']]) if m.get('id') in recovered
+                                      else m for m in matches])
+        path = public / 'moviodds-daily/tennis' / (day+'.json.gz')
+        tmp = path.with_suffix('.stage')
+        tmp.write_bytes(gzip.compress(json.dumps(staged,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+        tmp.replace(path)
+
+
 def valid_anchor(public, boards, bindings, rule, player, person):
     """Replay a reviewed name variant against the original individual URL and match."""
     slug, anchor = player['slug'], player['anchor']
@@ -1950,6 +2049,10 @@ def build(public, today, *, stage=False, extra_board=None, extra_boards=(), chec
             board['bindings'] = receipts
             board['summary'] = previous+[[r.get(k) for k in ('id','time','competition','a','b','status')] for r in rows]
             path.write_bytes(gzip.compress(json.dumps(board,ensure_ascii=False,separators=(',',':')).encode(),mtime=0))
+        # Recheck the rolling week without loading the entire odds archive on every deployment.
+        if stage and (current-dt.timedelta(days=7)).isoformat() <= day <= today:
+            stage_prior_winners(public, day, docs.get('moviodds-daily', {}),
+                                docs.get('live-tennis-daily', {}).get('matches', []))
         odds = docs.get('moviodds-daily', {}).get('matches', [])
         if day<today:
             unique_rows = Counter(r['id'] for r in rows)
