@@ -1,27 +1,327 @@
 {
+  "men|abdelaziz guennouni": {
+    "date": "2026-12-28",
+    "name": "Guennouni Abdelaziz",
+    "slug": "guennouni"
+  },
+  "men|abduraufov samin": {
+    "date": "2026-12-28",
+    "name": "Abduraufov Samin",
+    "slug": "abduraufov"
+  },
+  "men|alaoui mehdi tahiri": {
+    "date": "2026-12-28",
+    "name": "Tahiri Alaoui Mehdi",
+    "slug": "tahiri-alaoui"
+  },
   "men|alfaro juan esteban inostroza": {
     "date": "2026-12-28",
     "name": "Inostroza Alfaro Juan Esteban",
     "slug": "inostroza-alfaro"
+  },
+  "men|amine fahim": {
+    "date": "2026-12-28",
+    "name": "Fahim Amine",
+    "slug": "fahim-a2a7a"
+  },
+  "men|amiryavari sohrob": {
+    "date": "2026-12-28",
+    "name": "Amiryavari Sohrob",
+    "slug": "amiryavari"
+  },
+  "men|anas ben youssef": {
+    "date": "2026-12-28",
+    "name": "Ben Youssef Anas",
+    "slug": "ben-youssef"
+  },
+  "men|anish ranjalkar": {
+    "date": "2026-12-28",
+    "name": "Ranjalkar Anish",
+    "slug": "ranjalkar"
+  },
+  "men|berdullas calvino saul": {
+    "date": "2026-12-28",
+    "name": "Berdullas Calvino Saul",
+    "slug": "berdullas-calvino"
+  },
+  "men|bezzaz marwan": {
+    "date": "2026-12-28",
+    "name": "Bezzaz Marwan",
+    "slug": "bezzaz-42752"
+  },
+  "men|brayden tallakson": {
+    "date": "2026-12-28",
+    "name": "Tallakson Brayden",
+    "slug": "tallakson-63aa6"
+  },
+  "men|caleb saltz": {
+    "date": "2026-12-28",
+    "name": "Saltz Caleb",
+    "slug": "saltz"
+  },
+  "men|chawki gharib": {
+    "date": "2026-12-28",
+    "name": "Gharib Chawki",
+    "slug": "gharib"
+  },
+  "men|cherkaoui mehdi": {
+    "date": "2026-12-28",
+    "name": "Cherkaoui Mehdi",
+    "slug": "cherkaoui"
+  },
+  "men|christopher rodi": {
+    "date": "2026-12-28",
+    "name": "Rodi Christopher",
+    "slug": "rodi"
+  },
+  "men|dhruv sharma": {
+    "date": "2026-12-28",
+    "name": "Sharma Dhruv",
+    "slug": "sharma-39a18"
+  },
+  "men|dilhan wasantha": {
+    "date": "2026-12-28",
+    "name": "Wasantha Dilhan",
+    "slug": "wasantha"
+  },
+  "men|drew hedgecoe": {
+    "date": "2026-12-28",
+    "name": "Hedgecoe Drew",
+    "slug": "hedgecoe"
+  },
+  "men|el qurneh malek": {
+    "date": "2026-12-28",
+    "name": "El-Qurneh Malek",
+    "slug": "el-qurneh"
+  },
+  "men|evan vasiliadis": {
+    "date": "2026-12-28",
+    "name": "Vasiliadis Evan",
+    "slug": "vasiliadis-4c114"
+  },
+  "men|frederik tandeter": {
+    "date": "2026-12-28",
+    "name": "Tandeter Frederik",
+    "slug": "tandeter"
+  },
+  "men|ghali komat": {
+    "date": "2026-12-28",
+    "name": "Komat Ghali",
+    "slug": "komat"
+  },
+  "men|gupte saahil": {
+    "date": "2026-12-28",
+    "name": "Gupte Saahil",
+    "slug": "gupte"
+  },
+  "men|ilyas kouchairi": {
+    "date": "2026-12-28",
+    "name": "Kouchairi Ilyas",
+    "slug": "kouchairi"
+  },
+  "men|kalabishka maksym": {
+    "date": "2026-12-28",
+    "name": "Kalabishka Maksym",
+    "slug": "kalabishka"
+  },
+  "men|kazanowski maciej": {
+    "date": "2026-12-28",
+    "name": "Kazanowski Maciej",
+    "slug": "kazanowski"
+  },
+  "men|khan meaizur rahman": {
+    "date": "2026-12-28",
+    "name": "Khan Meaizur Rahman",
+    "slug": "khan-81def"
+  },
+  "men|krishnakumar yashwin": {
+    "date": "2026-12-28",
+    "name": "Krishnakumar Yashwin",
+    "slug": "krishnakumar"
+  },
+  "men|ledesma santiago": {
+    "date": "2026-12-28",
+    "name": "Ledesma Santiago",
+    "slug": "ledesma-e926f"
+  },
+  "men|li siao": {
+    "date": "2026-12-28",
+    "name": "Siao Li",
+    "slug": "siao"
+  },
+  "men|maksim tikhomirov": {
+    "date": "2026-12-28",
+    "name": "Tikhomirov Maksim",
+    "slug": "tikhomirov"
+  },
+  "men|micah ward": {
+    "date": "2026-12-28",
+    "name": "Ward Micah",
+    "slug": "ward-ae22e"
+  },
+  "men|moundir yanis": {
+    "date": "2026-12-28",
+    "name": "Moundir Yanis",
+    "slug": "moundir-b8412"
+  },
+  "men|nathan walters": {
+    "date": "2026-12-28",
+    "name": "Walters Nathan",
+    "slug": "walters-920d2"
+  },
+  "men|nathaniel suh": {
+    "date": "2026-12-28",
+    "name": "Suh Nathaniel",
+    "slug": "suh-13553"
+  },
+  "men|oleksandr vysochenko": {
+    "date": "2026-12-28",
+    "name": "Vysochenko Oleksandr",
+    "slug": "vysochenko-105f2"
+  },
+  "men|patil ritesh": {
+    "date": "2026-12-28",
+    "name": "Patil Ritesh",
+    "slug": "patil-00c7a"
   },
   "men|saiga wilhelm": {
     "date": "2026-12-27",
     "name": "Saiga Wilhelm",
     "slug": "saiga"
   },
+  "men|sailesh shyam sundarr shri": {
+    "date": "2026-12-28",
+    "name": "Shri Sailesh Shyam Sundarr",
+    "slug": "shri-sailesh"
+  },
+  "men|svetlakou uladzimir": {
+    "date": "2026-12-28",
+    "name": "Svetlakou Uladzimir",
+    "slug": "svetlakou"
+  },
   "women|akansha ghosh": {
     "date": "2026-12-27",
     "name": "Ghosh Akansha",
     "slug": "ghosh-08bdf"
+  },
+  "women|ameia sorey": {
+    "date": "2026-12-28",
+    "name": "Sorey Ameia",
+    "slug": "sorey"
   },
   "women|amodini naik": {
     "date": "2026-12-27",
     "name": "Naik Amodini",
     "slug": "naik-0fc97"
   },
+  "women|amor aycha haj": {
+    "date": "2026-12-28",
+    "name": "Haj Amor Aycha",
+    "slug": "haj-amor"
+  },
   "women|arora rhea": {
     "date": "2026-12-27",
     "name": "Arora Rhea",
     "slug": "arora-7091a"
+  },
+  "women|ayadi zeinab": {
+    "date": "2026-12-28",
+    "name": "Ayadi Zeinab",
+    "slug": "ayadi-b5f52"
+  },
+  "women|barbulescu sofia maria": {
+    "date": "2026-12-28",
+    "name": "Barbulescu Sofia Maria",
+    "slug": "barbulescu-5ac54"
+  },
+  "women|bondarenko stefaniia": {
+    "date": "2026-12-28",
+    "name": "Bondarenko Stefaniia",
+    "slug": "bondarenko-091ee"
+  },
+  "women|cacace gismondi lavinia sophia": {
+    "date": "2026-12-28",
+    "name": "Cacace Gismondi Lavinia Sophia",
+    "slug": "cacace-gismondi"
+  },
+  "women|cheikh fredj sarra": {
+    "date": "2026-12-28",
+    "name": "Cheikh Fredj Sarra",
+    "slug": "cheikh-fredj"
+  },
+  "women|chimedza sasha natalie": {
+    "date": "2026-12-28",
+    "name": "Chimedza Sasha Natalie",
+    "slug": "chimedza"
+  },
+  "women|choi min young": {
+    "date": "2026-12-28",
+    "name": "Choi Min Young",
+    "slug": "choi-00fe3"
+  },
+  "women|choi soo young": {
+    "date": "2026-12-28",
+    "name": "Choi Soo Young",
+    "slug": "choi-a3ee1"
+  },
+  "women|elizaveta morozova": {
+    "date": "2026-12-28",
+    "name": "Morozova Elizaveta",
+    "slug": "morozova-7119d"
+  },
+  "women|emily morgan": {
+    "date": "2026-12-28",
+    "name": "Morgan Emily",
+    "slug": "morgan-9735f"
+  },
+  "women|frank reese": {
+    "date": "2026-12-28",
+    "name": "Frank Reese",
+    "slug": "frank-c21a7"
+  },
+  "women|gabrielle villegas": {
+    "date": "2026-12-28",
+    "name": "Villegas Gabrielle",
+    "slug": "villegas-e5a71"
+  },
+  "women|graham kinaa": {
+    "date": "2026-12-28",
+    "name": "Graham Kinaa",
+    "slug": "graham-1697f"
+  },
+  "women|jani vidhi": {
+    "date": "2026-12-28",
+    "name": "Jani Vidhi",
+    "slug": "jani-016ff"
+  },
+  "women|jiyun oh": {
+    "date": "2026-12-28",
+    "name": "Oh Jiyun",
+    "slug": "oh-800ea"
+  },
+  "women|kispotta nemha sarah": {
+    "date": "2026-12-28",
+    "name": "Kispotta Nemha Sarah",
+    "slug": "kispotta"
+  },
+  "women|kurz viktoria": {
+    "date": "2026-12-28",
+    "name": "Kurz Viktoria",
+    "slug": "kurz-4e123"
+  },
+  "women|lieberman shachf": {
+    "date": "2026-12-28",
+    "name": "Lieberman Shachf",
+    "slug": "lieberman-39893"
+  },
+  "women|lina youssef": {
+    "date": "2026-12-28",
+    "name": "Youssef Lina",
+    "slug": "youssef-879ed"
+  },
+  "women|riya sachdeva": {
+    "date": "2026-12-28",
+    "name": "Sachdeva Riya",
+    "slug": "sachdeva-74672"
   }
 }
