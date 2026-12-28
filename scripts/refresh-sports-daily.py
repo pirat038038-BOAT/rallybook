@@ -1524,13 +1524,15 @@ def priority_board_days(days,today):
  return sorted([days[0]-dt.timedelta(days=1),*days],
                key=lambda d:(0 if d==today else 1 if d==tomorrow else 2,abs((d-today).days),d))
 
-def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,target,checked=None):
+def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,target,checked=None,board_day=None):
  # Only a board deferred by another request's short pause can resume here.
  # All scheduled requests have run first. The same serialized wire guard
  # still enforces the shared budget and may refuse any subsequent page.
- checks=[(i,r) for i,r in enumerate(reports) if r.get('provider')=='Betapilive' and r.get('date')==str(today)]
+ day=board_day or today
+ if not 0<=(today-day).days<=3:return False
+ checks=[(i,r) for i,r in enumerate(reports) if r.get('provider')=='Betapilive' and r.get('date')==str(day)]
  if target not in ('basketball','volleyball'):return False
- queue=[j for j in jobs if j[0]=='beta' and j[1]==target and j[4]==today]
+ queue=[j for j in jobs if j[0]=='beta' and j[1]==target and j[4]==day]
  if len(queue)!=1 or len(checks)!=1 or remaining<12 or now.astimezone(TZ).date()!=today:return False
  i,first=checks[0]
  marker='Source frequency limit; retry after '
@@ -1547,7 +1549,7 @@ def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,targe
       or guard.get('retryAfter',0)>now.timestamp() or not 0<=guard['requests']<8):return False
  except (TypeError,ValueError,KeyError,AttributeError,OSError,OverflowError):return False
  sport,games,report=fetch(queue[0])
- if sport!=target or report.get('provider')!='Betapilive' or report.get('date')!=str(today):return False
+ if sport!=target or report.get('provider')!='Betapilive' or report.get('date')!=str(day):return False
  if sport=='volleyball':VB_CALENDAR['capture'](games,report,checked)
  reports[i]=dict(report,resumedAfter=until.isoformat())
  if report.get('status') in ('ok','partial'):rows.extend(games)
@@ -1556,12 +1558,12 @@ def resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,*,targe
 def resume_basketball_board(jobs,today,fetch,reports,rows,state,now,remaining):
  return resume_daily_board(jobs,today,fetch,reports,rows,state,now,remaining,target='basketball')
 
-def current_beta_wave(jobs,today,fetch,pool,rotation=None):
+def current_beta_wave(jobs,today,fetch,pool,rotation=None,*,prime=None,catchup=None):
  # Current-day Beta boards retain priority over every other Beta date.
  # The shared host wire guard is serialized; submitting all four boards
  # concurrently would let thread scheduling choose which board gets its
  # follow-up pages before a provider pause. Rotate the first board by
- # actual UTC hour and finish it before admitting the next current board.
+ # actual UTC hour. In the daily run, reserve first pages before pagination.
  # Independent hosts still run concurrently. No new job or budget slot.
  current=[j for j in jobs if j[0]=='beta' and j[4]==today]
  if not current:
@@ -1589,6 +1591,9 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
     ordered=priority+tomorrow+[j for j in ordered if j not in priority]
     for j in tomorrow:remaining.remove(j)
   independent=[pool.submit(fetch,j) for j in early]
+  if prime and catchup in remaining:
+   remaining.remove(catchup)
+   ordered.append(catchup)
   # Only one Beta board runs at a time. Start existing football requests
   # in the three spare workers without delaying other early jobs. The UTC
   # scoreboard for yesterday can contain this morning's Bangkok kickoffs.
@@ -1598,6 +1603,15 @@ def current_beta_wave(jobs,today,fetch,pool,rotation=None):
    if ((j[:3]==('espn','football','soccer/all') and j[4] is not None and (today-j[4]).days in (0,1))
        or (j[:2]==('scores24','football') and j[4]==today)):
     football_futures[i]=pool.submit(fetch,j)
+  if prime:
+   # One first page per priority board, then at most one outstanding UTC
+   # board, before any sport consumes the shared cap on pagination.
+   for job in ordered:prime(job)
+   # Give the selected board a turn at later pages. A busy current
+   # board can otherwise starve all finals beyond page one, every hour.
+   if catchup in ordered and rotation%3==0:
+    ordered.remove(catchup)
+    ordered.insert(0,catchup)
   for job in ordered:yield pool.submit(fetch,job).result()
  # Submit remaining original work after all current boards, even when
  # independent early jobs are still running.
@@ -1648,19 +1662,35 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
  # Keep explicit date replays and other sports within their original windows.
  volleyball_days=days
  if center is None and ahead==2 and back==2:
+  # Rotate only existing secondary volleyball slots. The current wave
+  # and the independently selected catch-up board retain precedence.
+  jobs=VB_CALENDAR['prioritize_beta'](jobs,today,now,lambda day:read(OUT/'volleyball'/(str(day)+'.json.gz')))
   volleyball_days=VB_CALENDAR['window'](jobs,FEEDS['volleyball'],days,today,volleyball_old,now)
+ daily=center is None and ahead==2 and back==2 and basketball_ahead
+ catchup=None
+ if daily:
+  selector=runpy.run_path(str(ROOT/'scripts/daily-board-catchup.py'))
+  catchup=selector['select'](jobs,today,now,OUT,read)
+  if catchup:print('Prioritized outstanding UTC board',catchup[1],catchup[4],flush=True)
+ first_pages={}
+ def prime(job):
+  if time.monotonic()>=deadline:return
+  try:first_pages[job]=EXPANDED['request'](EXPANDED['BETA']+'/'+job[1]+'/'+str(job[4]))
+  except Exception as exc:first_pages[job]=exc
  basketball_events={}
  def fetch(job):
   provider,sport,feed,label,day=job;url=None
   try:
-   if time.monotonic()>deadline:raise TimeoutError('Deferred to next hourly update: time budget reached')
+   if time.monotonic()>deadline and job not in first_pages:raise TimeoutError('Deferred to next hourly update: time budget reached')
    if provider=='ai':
     if sport=='badminton' and ai_cooldown:
      return sport,[],{'provider':'AiScore','date':None,'status':'deferred','scope':'board','matches':0,'error':'Access denied cooldown; retry after '+ai_cooldown['retryAt'],'cooldownReason':ai_cooldown['reason']}
     rows,report=EXPANDED['aiscore_fetch'](sport)
    elif provider=='beta':
-    if sport in ('volleyball','badminton','basketball'):rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,previous=beta_prior.get((sport,day.isoformat())))
-    else:rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline)
+    page=first_pages.pop(job,None)
+    if isinstance(page,Exception):raise page
+    rows,report=EXPANDED['beta_fetch'](sport,day.isoformat(),deadline,
+        previous=beta_prior.get((sport,day.isoformat())),first_page=page)
    elif provider=='scores24' and sport=='badminton':
     rows,report=badminton_scores24_fetch(day.isoformat(),checked,deadline)
    elif provider=='scores24' and sport=='football':
@@ -1701,9 +1731,13 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    if sport=='football' and day and today-dt.timedelta(days=2)<=day<today:
     report['footballFinals']=football_final_proofs(rows)
    if sport=='volleyball':VB_CALENDAR['capture'](rows,report,checked)
+   if sport=='basketball' and provider=='beta':BASKETBALL_WINDOW['beta_capture'](rows,report,checked)
    if sport=='badminton':BADMINTON_RECEIPTS['record_crossings'](rows,report)
    return sport,rows,report
-  except Exception as e:return sport,[],{'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+  except Exception as e:
+   failure={'provider':{'ai':'AiScore','beta':'Betapilive','scores24':'Scores24','espn':'ESPN'}[provider],'date':day.isoformat() if day else None,'feed':feed,'status':badminton_public_failure_status(e) if sport=='badminton' else 'failed','error':str(e),'source':url}
+   if sport=='basketball' and provider=='beta':BASKETBALL_WINDOW['beta_capture']([],failure,checked)
+   return sport,[],failure
  # Reserve independent workers for optional badminton providers. They have
  # their own bounded requests and share the existing overall refresh deadline.
  # This prevents the last public board task from starving their entire window.
@@ -1739,7 +1773,8 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
   sa_job=optional.submit(SPORTSAPI['collect'],optional_days,deadline=deadline,priority_date=history_priority)
   ba_job=optional.submit(BADMINTONAPI['collect_free'],dt.datetime.now(TZ),{day.isoformat() for day in days},player_names=prior_names)
   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-   for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool,rotation=int(now.timestamp()//3600)),1):
+   for i,(sport,rows,report) in enumerate(current_beta_wave(jobs,today,fetch,pool,rotation=int(now.timestamp()//3600),
+                                          prime=prime if daily else None,catchup=catchup),1):
     if sport=='basketball' and report.get('provider')=='ESPN':
      BASKETBALL_WINDOW['observations'](rows,report)
      for row in rows:
@@ -1762,7 +1797,6 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    except Exception as exc:
     reports['badminton'].append({'provider':provider,'date':None,'status':'failed','matches':0,'error':type(exc).__name__})
  results['badminton']=BADMINTON_RECEIPTS['reconcile_crossings'](results['badminton'],reports['badminton'])
- reports['basketball']=BASKETBALL_WINDOW['local_reports'](reports['basketball'],basketball_days)
  if basketball_ahead:
   BASKETBALL_WINDOW['refresh_standings'](results['basketball'],today,context_state,get,CONTEXT,deadline)
   if time.monotonic()<deadline:
@@ -1776,6 +1810,11 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
   resume_daily_board(jobs,today,fetch,reports['volleyball'],results['volleyball'],
                      EXPANDED['source_state'],dt.datetime.now(TZ),deadline-time.monotonic(),
                      target='volleyball',checked=checked)
+ if catchup:
+  sport=catchup[1]
+  resume_daily_board(jobs,today,fetch,reports[sport],results[sport],EXPANDED['source_state'],
+                     dt.datetime.now(TZ),deadline-time.monotonic(),target=sport,checked=checked,board_day=catchup[4])
+ reports['basketball']=BASKETBALL_WINDOW['local_reports'](reports['basketball'],basketball_days)
  reports['volleyball']=VB_CALENDAR['local_reports'](reports['volleyball'],volleyball_days,checked)
  # Authorized export is optional. It never marks an unavailable feed as successful.
  bwf,bwf_report=BWF_IMPORT['load'](ROOT/'data/badminton-order-of-play.json',now)
@@ -1909,6 +1948,7 @@ def refresh(center=None,back=3,ahead=7,seconds=150,basketball_ahead=0):
    if not any(r['status'] in ('ok','partial') and (r['provider']!='BWF import' or any(m.get('provider')=='BWF import' and m['date']==day.isoformat() for m in bwf)) and (r['provider']!='SportsAPI' or r.get('date')==day.isoformat() and r.get('scope')!='exact_fixture_detail') and (r['provider']!='Badminton API' or any(m.get('provider')=='Badminton API' and m['date']==day.isoformat() for m in results[sport])) for r in reports[sport]):doc['connectionStatus']='unavailable'
    if sport=='basketball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=basketball_day_health(day.isoformat(),reports[sport],results[sport])
+    doc['errors']=BASKETBALL_WINDOW['public_reports'](doc['errors'])
     if previous.get('supersededFixtures'):doc['supersededFixtures']=previous['supersededFixtures']
    if sport=='volleyball':
     doc['connectionStatus'],doc['errors'],doc['sourceHealth']=volleyball_day_health(day.isoformat(),reports[sport],results[sport])

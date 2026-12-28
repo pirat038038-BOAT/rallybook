@@ -1,6 +1,7 @@
 """Daily public volleyball fixtures. Source dates can differ from Thai dates."""
 import datetime as dt
 import re
+from zlib import error as ZlibError
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo('Asia/Bangkok')
@@ -68,6 +69,60 @@ def _native(row, provider, feed):
     return (provider == 'ESPN' and feed in FEEDS and row.get('gender') == FEEDS[feed]
             and bool(re.fullmatch(r'espn-volleyball-[1-9]\d*', mid))
             and url.startswith('https://www.espn.com/'))
+
+
+def prioritize_beta(jobs, today, now, read_day):
+    """Reorder only existing non-current volleyball Betapilive slots.
+
+    The Thai board for a given date can include games from the prior UTC
+    board. A retained fixture is a hint for scheduling, never a result.
+    """
+    slots = [i for i, job in enumerate(jobs)
+             if job[:2] == ('beta', 'volleyball') and job[4] != today]
+    if len(slots) < 2 or not now.tzinfo or now.astimezone(TZ).date() != today:
+        return jobs
+    available = {jobs[i][4] for i in slots}
+    pending = set()
+    for n in (0, 1, 2):
+        local_day = today - dt.timedelta(days=n)
+        try:
+            doc = read_day(local_day)
+        except (OSError, EOFError, ValueError, ZlibError):
+            continue
+        if (not isinstance(doc, dict) or doc.get('sport') != 'volleyball'
+                or doc.get('date') != str(local_day) or not isinstance(doc.get('matches'), list)):
+            continue
+        for row in doc['matches']:
+            if (not isinstance(row, dict) or row.get('date') != str(local_day)
+                    or row.get('status') not in ('scheduled', 'live', 'unconfirmed')
+                    or row.get('supplemental') or row.get('periodScoreConflict')):
+                continue
+            try:
+                if not _native(row, 'Betapilive', None) or _instant(row['checkedAt']) > now:
+                    continue
+                start = _instant(row['start'])
+                board = start.astimezone(dt.timezone.utc).date()
+            except (ValueError, OverflowError):
+                continue
+            if start <= now and board < today and board in available:
+                pending.add(board)
+    if not pending:
+        return jobs
+    # Cycle through overdue, +1, overdue, +2, overdue. Five hours avoids
+    # locking a date to either side of the shared four-sport rotation.
+    # The -3 board is eligible only for early Thai kickoffs on day -2.
+    phase = int(now.timestamp() // 3600) % 5
+    overdue = sorted(pending, reverse=True)
+    first = (overdue[(phase // 2) % len(overdue)] if phase % 2 == 0
+             else today + dt.timedelta(days=(phase + 1) // 2))
+    # Tomorrow stays in the first two non-current slots even on a backlog.
+    preference = [first, today + dt.timedelta(days=1), *overdue]
+    ordered = list(jobs)
+    def priority(job):
+        return preference.index(job[4]) if job[4] in preference else len(preference)
+    for index, job in zip(slots, sorted((jobs[i] for i in slots), key=priority)):
+        ordered[index] = job
+    return ordered
 
 
 def identity(row):

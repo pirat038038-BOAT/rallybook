@@ -28,6 +28,12 @@ def bound(row, reports, stamp, api):
     if len(relevant) != 1:
         return False
     report = relevant[0]
+    if provider == 'Betapilive' and report.get('scope') == 'bangkok_day':
+        # Validate the same native board, page and final as a direct day.
+        report = api['BASKETBALL_WINDOW']['beta_board'](row, report, stamp)
+        if not report:
+            return False
+        day = report['date']
     proof = api['receipt'](report, day)
     if (not proof or not proof[1] or report.get('scope', 'board') != 'board'
             or type(report.get('matches')) is not int or proof[1] != report['matches']
@@ -126,6 +132,16 @@ def recover(day, now, old, new, meta, history, api):
         raise ValueError('no_verified_basketball_past_final')
     for r in reports:
         provider = r.get('provider')
+        if provider == 'Betapilive' and r.get('scope') == 'bangkok_day' and counts[provider]:
+            # Two different UTC boards can supply a single Thai day. Enforce
+            # each board's completed count separately, including spillovers.
+            used = Counter(r['betaEvents'][mid][0] for mid in updates if updates[mid]['provider'] == provider)
+            for source_day, count in used.items():
+                board = r['betaBoards'][source_day]
+                limit = board['periodEvidence']['completedRows']
+                if type(limit) is not int or not count <= limit <= board['matches']:
+                    raise ValueError('inconsistent_basketball_final_count')
+            continue
         if provider in ('Betapilive', 'Scores24') and counts[provider]:
             evidence = r.get('periodEvidence', {})
             if not isinstance(evidence, dict):

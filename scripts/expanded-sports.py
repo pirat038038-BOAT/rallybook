@@ -498,8 +498,8 @@ def beta_volleyball_period_evidence(observations):
          'noCandidateRows':len(observations)-candidate_rows,'candidateFieldShapes':counts,
          'status':'schema_review_only' if candidate_rows else 'no_candidate_observed' if observations else 'no_completed_observations','verifiedSetRows':0}
 
-def beta_fetch(sport,day,deadline=None,previous=None):
- base=BETA+'/'+sport+'/'+day;body,checked=request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
+def beta_fetch(sport,day,deadline=None,previous=None,*,first_page=None):
+ base=BETA+'/'+sport+'/'+day;body,checked=first_page if first_page is not None else request(base);first=beta_extract(body,sport,day);pages=int(first['pageCount']);loaded={1:(first,checked)};failures=[]
  if pages>100:raise ValueError('Unexpected pagination bound')
  def next_page(page):
   try:

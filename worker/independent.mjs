@@ -31,7 +31,7 @@ export default {
   // The private ScheduleStore alarm handles Bangkok midnight and retries.
   // Keep the ten-minute cron as its heartbeat even when the site has no visitors.
   const publicCenter=event.cron==='*/2 * * * *'||event.cron==='42 * * * *'
-  ctx.waitUntil(publicCenter?refreshSports(env,event.scheduledTime):queueVolleyDay(env))
+  ctx.waitUntil(publicCenter?refreshSports(env,event.scheduledTime):queueVolleyDay(env,event.scheduledTime))
  },
  async fetch(request,env,ctx){try{
  const u=new URL(request.url);

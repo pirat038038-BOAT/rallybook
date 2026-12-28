@@ -134,6 +134,47 @@ class PastFinals(unittest.TestCase):
         report['checkedAt'] = PAGE
         self.reject(args)
 
+    def test_native_pages_across_bangkok_midnight(self):
+        window = API['BASKETBALL_WINDOW']
+        for hour, utc in [('06:59','2026-12-24'), ('07:00','2026-12-25')]:
+            day, _, old, new, meta, history = args = example()
+            for doc in (old, new, history):
+                doc['matches'][0].update(start=f'{day}T{hour}:00+07:00', time=hour)
+            source = meta['sources'][0]
+            source.update(date=utc, source=window['BETA']+utc)
+            window['beta_capture'](new['matches'], source, STAMP)
+            if day != utc:
+                failure = dict(date=day, provider='Betapilive', status='failed', error='deferred')
+                window['beta_capture']([], failure, STAMP)
+                meta['sources'].append(failure)
+            meta['sources'] = window['local_reports'](meta['sources'], [dt.date.fromisoformat(day)])
+            report, = meta['sources']
+            self.assertEqual(report['accepted'], 1)
+            self.assertEqual(recover(*args, API)[4]['pastFinals'], {'Betapilive': 1})
+            self.assertNotIn('betaEvents', window['public_reports']([report])[0])
+            for field, value in [('bId', '3'*24), ('score', ['84', '95']), ('start', day+'T04:01:00+07:00')]:
+                self.assertFalse(window['proven'](dict(new['matches'][0], **{field:value}), [report], STAMP))
+            for change in [dict(source=window['BETA']+'2026-12-20'), dict(calendarAt=PAGE),
+                           dict(periodEvidence=dict(completedRows=0)), dict(retainedPages=[1])]:
+                altered = deepcopy(args)
+                altered[4]['sources'][0]['betaBoards'][utc].update(change)
+                self.reject(altered)
+            self.assertFalse(window['proven'](new['matches'][0], [report], PAGE))
+            report['betaEvents'].clear()
+            self.reject(args)
+
+    def test_quarantine_duplicate_and_retained_beta_observations(self):
+        window = API['BASKETBALL_WINDOW']
+        day, _, _, new, meta, _ = example()
+        board = meta['sources'][0]
+        window['beta_capture'](new['matches'], board, STAMP)
+        prior = dict(board, date='2026-12-24', source=window['BETA']+'2026-12-24')
+        report, = window['local_reports']([prior, board], [dt.date.fromisoformat(day)])
+        self.assertEqual(report['accepted'], 0)
+        board['pageProofs'][0]['retainedObservation'] = True
+        window['beta_capture'](new['matches'], board, STAMP)
+        self.assertEqual(board['betaEvents'], {})
+
     def test_scoped_espn_result_with_periods(self):
         day, _, old, new, meta, history = args = example()
         mid, feed = 'espn-basketball-123', 'basketball/nba'
