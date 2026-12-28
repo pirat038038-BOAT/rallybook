@@ -2047,6 +2047,79 @@ function completeTeamGender(rows) {
     };
   }
 }
+function divisionGender(rows) {
+  const scope = (m) => m.raw.competitionId + "/" + m.raw.seasonNum;
+  const valid3 = (m) => m.source === "world" && !m.stale && m.raw.sportId === 8 && id(m.raw.seasonNum) && id(m.raw.competitionId) && sides4.every((k) => id(m.raw[k + ".id"]) && m.raw[k + ".type"] === 1) && m.raw["homeCompetitor.id"] !== m.raw["awayCompetitor.id"];
+  const groups2 = /* @__PURE__ */ new Map();
+  for (const m of rows) {
+    if (!valid3(m)) continue;
+    const k = scope(m);
+    if (!groups2.has(k)) groups2.set(k, { codes: /* @__PURE__ */ new Set(), games: /* @__PURE__ */ new Set() });
+    const bin = groups2.get(k);
+    const [h, a] = sides4.map((s) => m.raw[s + ".gender"]);
+    for (const v of [h, a]) if (v != null && v !== 0) bin.codes.add(v);
+    if (h === a && [1, 2].includes(h)) bin.games.add(m.id);
+  }
+  for (const m of rows) {
+    if (m.gender || !valid3(m) || m.raw.gender_evidence) continue;
+    const bin = groups2.get(scope(m));
+    const side = sides4.find((s) => [1, 2].includes(m.raw[s + ".gender"]));
+    if (!side || bin.codes.size !== 1 || bin.games.size < 2) continue;
+    const c = m.raw[side + ".gender"];
+    m.gender = c === 1 ? "M" : "F";
+    m.raw.gender_evidence = {
+      source: "365Scores",
+      basis: "division_team",
+      competitionId: m.raw.competitionId,
+      seasonNum: m.raw.seasonNum,
+      teamId: m.raw[side + ".id"],
+      genderCode: c,
+      examples: [...bin.games].slice(0, 2)
+    };
+  }
+}
+var teamProfilesUrl = (ids) => "https://webws.365scores.com/web/competitors/?competitors=" + ids.join(",") + "&langId=1&timezoneName=Asia%2FBangkok";
+async function teamProfiles(get, ids) {
+  if (!Array.isArray(ids) || ids.length > 100 || !ids.length || !ids.every(id)) throw Error("Invalid club IDs");
+  const result = [];
+  for (let i = 0; i < ids.length; i += 8) {
+    const batch = ids.slice(i, i + 8), url2 = teamProfilesUrl(batch);
+    try {
+      const clubs2 = JSON.parse(await get(url2)).competitors;
+      if (!Array.isArray(clubs2)) continue;
+      for (const teamId of batch) {
+        const hit = clubs2.filter((c2) => c2?.id === teamId);
+        const c = hit[0];
+        if (hit.length === 1 && c.sportId === 8 && [1, 2].includes(c.gender) && c.name)
+          result.push({ id: c.id, name: c.name, gender: c.gender, url: url2 });
+      }
+    } catch (e) {
+      if (/HTTP (401|403|429|503)/.test(String(e))) break;
+    }
+  }
+  return result;
+}
+async function identifyClubs(rows, read) {
+  divisionGender(rows);
+  const needs = rows.filter((m) => m.source === "world" && !m.gender && !m.stale && !m.raw.gender_evidence && m.raw.sportId === 8 && sides4.every((k) => id(m.raw[k + ".id"]) && m.raw[k + ".type"] === 1) && m.raw["homeCompetitor.id"] !== m.raw["awayCompetitor.id"]);
+  if (!needs.length) return;
+  const ids = [...new Set(needs.flatMap((m) => sides4.map((k) => m.raw[k + ".id"])))].slice(0, 100);
+  const data = await read(ids).catch(() => []);
+  const index = new Map(data.map((c) => [c.id, c]));
+  for (const m of needs) {
+    const h = index.get(m.raw["homeCompetitor.id"]), a = index.get(m.raw["awayCompetitor.id"]);
+    if (!h || !a || h.name !== m.home || a.name !== m.away || ![1, 2].includes(h.gender) || a.gender !== h.gender || sides4.some((k) => ![void 0, null, 0, h.gender].includes(m.raw[k + ".gender"]))) continue;
+    m.gender = h.gender === 1 ? "M" : "F";
+    m.raw.gender_evidence = {
+      source: "365Scores",
+      basis: "club_profiles",
+      homeId: h.id,
+      awayId: a.id,
+      genderCode: h.gender,
+      urls: [.../* @__PURE__ */ new Set([h.url, a.url])]
+    };
+  }
+}
 
 // worker/world.ts
 var api = "https://webws.365scores.com/web/";
@@ -5497,7 +5570,7 @@ function detail(m,n=10,stats=null) {
     info.push(['เวลาไม่ตรงกัน','แสดงเวลาเดิมของลีกไว้ก่อน · 365Scores ระบุ '+stampText(m.raw.time_conflict.alternate)+' ตามเวลาไทย']);
     info.push(['ตรวจเวลาอีกแหล่งล่าสุด',stampText(m.raw.time_conflict.checked)]);
   }
-  if(m.raw.gender_evidence)info.push(['ที่มาประเภททีม',m.raw.gender_evidence.basis==='game_detail'?'ตรวจประเภททีมทั้งสองจากหน้าการแข่งขันของ 365Scores':'ตรวจรหัสทั้งสองทีมจากนัดอื่นในลีกและฤดูกาลเดียวกันกับ 365Scores']);
+  if(m.raw.gender_evidence)info.push(['ที่มาประเภททีม',m.raw.gender_evidence.basis==='club_profiles'?'ตรวจชื่อและรหัสของทั้งสองสโมสรจาก 365Scores':m.raw.gender_evidence.basis==='division_team'?'ตรวจประเภททีมที่ระบุและเทียบกับคู่อื่นในรายการเดียวกันของฤดูกาลนี้':m.raw.gender_evidence.basis==='game_detail'?'ตรวจประเภททีมทั้งสองจากหน้าการแข่งขันของ 365Scores':'ตรวจรหัสทั้งสองทีมจากนัดอื่นในลีกและฤดูกาลเดียวกันกับ 365Scores']);
   if(m.raw.calendar_backup){
     info.push(['ตรวจเวลาและสถานะกับ',m.raw.calendar_backup+' · '+stampText(m.raw.backup_checked_at)]);
     if(m.raw.official_fetched_at)info.push(['ข้อมูลจากลีกล่าสุด',stampText(m.raw.official_fetched_at)]);
@@ -6018,6 +6091,7 @@ var LeagueFeed = class {
     const { code, first, last, older, day: day3, match: match3, items } = await req.json();
     const path = new URL(req.url).pathname;
     try {
+      if (path === "/team-profiles") return send(await teamProfiles(requestCalendar, items));
       if (path === "/uk-times") return send(await ukClocks(requestCalendar, items));
       if (path === "/uk-fixtures") return send(await english(
         requestCalendar,
@@ -6175,6 +6249,8 @@ var ScheduleStore = class {
   }
   async base(previous, first, days) {
     const data = await collect2(previous, days, (code, from, last, older) => this.upstream(code, code === "eng_nvl" ? "uk-fixtures" : code === "flash" ? "global-fixtures" : "fixtures", { code, first: from, last, older }), first);
+    if (data.matches.some((m) => m.source === "world" && !m.gender && !m.stale))
+      await identifyClubs(data.matches, (items) => this.upstream("team-profiles", "team-profiles", { items }));
     if (data.sources.every((s) => s.error && !("failedDays" in s))) throw Error("All calendars failed");
     return data;
   }
@@ -6445,8 +6521,8 @@ var ScheduleStore = class {
           meta.tables.status = "partial";
           meta.tablesAt = null;
         }
-        const catchUp = meta.collectionRevision !== 4 && Object.values(meta.windows).some((w) => w?.start);
-        meta.collectionRevision = 4;
+        const catchUp = meta.collectionRevision !== 5 && Object.values(meta.windows).some((w) => w?.start);
+        meta.collectionRevision = 5;
         const todo = new Set(meta.queue || []);
         if (catchUp) {
           todo.delete("tables");
@@ -6553,7 +6629,7 @@ var ScheduleStore = class {
       return send({ start, end, ...await this.autoStatus(meta, start, end, true), busy });
     }
     const last = this.sql.exec("SELECT MAX(rowid) AS n FROM verified_sets").one().n || 0;
-    const revision = "calendar-v4_coverage4_" + base3.updated + "_" + (meta?.version || 0) + "_" + period + "_" + last + "_" + (meta?.lastBatch?.at || 0);
+    const revision = "calendar-v4_coverage5_" + base3.updated + "_" + (meta?.version || 0) + "_" + period + "_" + last + "_" + (meta?.lastBatch?.at || 0);
     const windows2 = meta?.windows || {};
     if (path === "/api/schedule" && q.get("since") === revision)
       return send({ unchanged: true, busy, server_date: now(), windows: windows2 });
