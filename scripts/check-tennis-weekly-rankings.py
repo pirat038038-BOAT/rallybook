@@ -19,6 +19,11 @@ bios['4']['tour'] = 'men'
 bios['other'] = bios['8']
 bios['10']['name'] = '10 Player'
 store = {m['INDEX']:encode(index), m['BIOS']:gzip.compress(encode(bios)), m['MAPPING']:encode({'players':{}})}
+base_chart = dict(today='2026-12-16',expected=['2026-12-14'],calendarVerified=True,
+                  publications=[['2026-12-14','archive',True,'TennisExplorer']],
+                  players={'1':[[0,12]],'other':[[0,25]]})
+for kind in m['DISCIPLINES']:
+    store[f'dist/rank-chart-history/women-{kind}.json.gz'] = gzip.compress(encode(base_chart))
 def read(path):
     if path not in store:
         raise FileNotFoundError(path)
@@ -54,7 +59,7 @@ assert m['weekly'](read,now+dt.timedelta(days=1),forbidden)=={}
 del store[m['STATE']]
 assets=m['weekly'](read,now,request)
 updated=json.loads(assets[m['INDEX']])
-assert updated['weeks'][-1]==day and len(assets)==4
+assert updated['weeks'][-1]==day and len(assets)==6
 for kind in m['DISCIPLINES']:
     entry=updated['types']['women-'+kind]['publications']
     assert entry['2026-12-14']=={'path':'archive'}
@@ -63,6 +68,18 @@ for kind in m['DISCIPLINES']:
     assert snap['discipline']==kind and snap['players']['10']['rank']==10
     assert not {'3','4','8'} & snap['players'].keys()
     assert not m['append_release'](updated,snap,now,read)
+    chart=json.loads(gzip.decompress(assets[f'dist/rank-chart-history/women-{kind}.json.gz']))
+    assert chart['publications']==base_chart['publications']+[[day,snap['source'],False,'WTA Official']]
+    assert chart['players']['1']==[[0,12],[1,1]] and chart['players']['other']==[[0,25]]
+    assert chart['expected']==base_chart['expected'] and chart['calendarVerified']
+    for bad in (b'bad gzip',gzip.compress(encode(chart)),gzip.compress(encode(dict(base_chart,players={'7':[[1,9]]})))):
+        copy=json.loads(encode(index))
+        try:
+            m['append_release'](copy,snap,now,lambda path:bad if 'rank-chart-history' in path else read(path))
+        except (OSError, ValueError):
+            assert copy==index
+        else:
+            raise AssertionError('Bad chart must not advance the ranking index')
 store.update(assets)
 assert m['weekly'](read,now+dt.timedelta(days=2),forbidden)=={}
 for patch in [{'ranking':0},{'rankedAt':'2026-12-14T00:00:00Z'},{'rankedAt':'2026-12-22T00:00:00Z'},{'player':{'id':1}}]:

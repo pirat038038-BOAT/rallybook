@@ -122,6 +122,38 @@ def snapshot(kind, now, bios, links, request, pause=time.sleep):
                 checkedAt=now.isoformat(), totalOfficialPlayers=len(seen), repeatedBoundaryRows=repeats, players=players)
 
 
+def append_chart(doc, previous, now, read):
+    """Extend the published chart in the same transaction as the weekly receipt."""
+    draw = doc['discipline']
+    day = doc['date']
+    path = f'dist/rank-chart-history/women-{draw}.json.gz'
+    chart = json.loads(gzip.decompress(read(path)))
+    releases = chart['publications']
+    if (not releases or any(not isinstance(row, list) or len(row) != 4 for row in releases)
+            or [row[0] for row in releases] != sorted({row[0] for row in releases})
+            or releases[-1][0] != previous or previous >= day
+            or doc['source'] != endpoint(draw, 0) or doc['gender'] != 'women'
+            or doc['provider'] != 'WTA Official' or doc['complete'] is not False
+            or doc['positiveOnly'] is not True or not doc['players']):
+        raise ValueError('Inconsistent ranking chart or edition')
+    size = len(releases)
+    for points in chart['players'].values():
+        last = -1
+        for slot, rank in points:
+            if type(slot) is not int or not last < slot < size or type(rank) is not int or rank < 1:
+                raise ValueError('Invalid historical ranking point')
+            last = slot
+    # The calendar and prior point offsets must not change for a partial release.
+    releases.append([day,doc['source'],False,doc['provider']])
+    for url, row in doc['players'].items():
+        rank = row['rank']
+        if type(rank) is not int or rank < 1:
+            raise ValueError('Invalid weekly ranking point')
+        chart['players'].setdefault(url, []).append([size,rank])
+    chart['today'] = max(chart['today'],now.astimezone(TZ).date().isoformat())
+    return {path:gzip.compress(encode(chart), mtime=0)}
+
+
 def append_release(index, doc, now, read):
     group = index['types']['women-' + doc['discipline']]
     day = doc['date']
@@ -137,6 +169,7 @@ def append_release(index, doc, now, read):
     packed = gzip.compress(encode(doc), mtime=0)
     if json.loads(gzip.decompress(packed)) != doc:
         raise ValueError('Archive mismatch')
+    charts = append_chart(doc, max(group['publications'], default=''), now, read)
     group['publications'][day] = dict(path=path, count=len(doc['players']), date=day, positiveOnly=True,
                                       provider=doc['provider'], source=doc['source'])
     group['expected'] = sorted(set(group['expected']) | {day})
@@ -148,7 +181,7 @@ def append_release(index, doc, now, read):
         week += dt.timedelta(days=7)
         index['weeks'].append(week.isoformat())
     index['months'] = sorted(set(index['months']) | {day[:7]})
-    return {'dist/' + path: packed}
+    return {'dist/' + path: packed, **charts}
 
 
 def weekly(read, now, request=fetch):
@@ -190,7 +223,7 @@ def weekly(read, now, request=fetch):
                 except (ValueError, TypeError, OverflowError):
                     delay = now + dt.timedelta(days=7)
             break
-        except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, EOFError) as exc:
             state['results'][kind] = {'retained':True, 'reason':type(exc).__name__}
     state['nextAttempt'] = delay.isoformat()
     if assets:
