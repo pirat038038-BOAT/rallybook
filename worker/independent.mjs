@@ -4,7 +4,7 @@ import {sportAPI,refreshSports} from './center/database.mjs';
 export {SportCenter} from './center/database.mjs';
 import {serveVolleyDay,queueVolleyDay,refreshPublicThai,publicThaiApi} from './volleyday/serve.mjs';
 export {ScheduleStore,LeagueFeed} from './volleyday/serve.mjs';
-// VolleyDay accepts one-time activation links and remembers a private browser for 30 days.
+// VolleyDay allows public schedule reads. Updates require owner authorization.
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 export function assetPath(path){
  let p;try{p=decodeURIComponent(path)}catch{return null}

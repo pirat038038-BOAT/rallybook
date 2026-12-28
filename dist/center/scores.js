@@ -87,6 +87,17 @@ function controls(){
  $('#sub').textContent=fmt(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · เวลาไทย'
  $('#month').textContent=fmt(day,{month:'long',year:'numeric'})
  $('#date').value=day
+ const hint=$('#daily .daily-hint')
+ if(sport==='VB'&&hint){
+  let open=$('#volleydayOpen')
+  if(!open){
+   open=document.createElement('a')
+   open.id='volleydayOpen'
+   open.textContent='VolleyDay · ตารางและสถิติวอลเลย์บอล ›'
+   hint.append(' · ',open)
+  }
+  open.href='/api/volleyday/'+(day>=shift(now(),-90)&&day<=shift(now(),90)?'?date='+encodeURIComponent(day):'')
+ }
  $('#cal').innerHTML=Array.from({length:7},(_,i)=>shift(day,i-3)).map(d=>btn('day',d,(d===now()?'วันนี้':fmt(d,{weekday:'short'}))+'<b>'+Number(d.slice(8))+'</b>',day===d)).join('')
  document.title=sports[sport]+' '+day+' | Rallybook'
  history.replaceState(null,'',link()+location.hash)
