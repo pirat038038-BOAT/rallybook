@@ -15,6 +15,7 @@ def job(workflow, name):
 
 gate = job(hourly, 'schedule_gate')
 football = job(hourly, 'football_auto')
+records = job(hourly, 'football_records')
 deploy = job(hourly, 'deploy_independent')
 regression = job(quality, 'regression')
 assert 'scripts/*football-autofetch*.py' in hourly.split('  push:', 1)[1].split('  schedule:', 1)[0]
@@ -48,9 +49,29 @@ for suffix in ('-workflow', '-source', ''):
     assert f'python {check}' in football.split(apply, 1)[0]
     assert f'python3 {check}' in regression
 assert 'commit: ${{ steps.football.outputs.commit }}' in football
-assert 'needs: [refresh, football_auto, badminton_auto, daily_prices]' in deploy
+# Checkouts happen after odds publication, even when that job is skipped
+# at 00:05 or fails before publishing. No paid API can run in this job.
+assert 'needs: [schedule_gate, football_auto, daily_prices]' in records
+assert records.split('    if: ', 1)[1].splitlines()[0] == football.split('    if: ', 1)[1].splitlines()[0]
+assert 'permissions:\n      contents: write' in records and 'secrets.' not in records
+assert 'free-odds-supplement' not in records and 'project-priority-daily-odds' not in records
+sequence = [
+    'actions/checkout@v4', 'ref: main', 'python scripts/check-football-week-team-records.py',
+    'python scripts/enrich-football-week.py --fetch --write',
+    'python scripts/football-week-overlay.py --write',
+    'python scripts/football-week-team-records.py --fetch --write',
+    'git add -- dist/sports-daily/football dist/moviodds-daily/football dist/sports-detail/football/form data/sports-source-backoff.json',
+    'data/football-week-team-attempts.json data/football-week-table-cache.json.gz',
+    'git diff --cached --quiet -- dist', 'git commit -m', 'python scripts/push-verified-main.py',
+    'if [[ "$publish" == yes ]]', '>> "$GITHUB_OUTPUT"'
+]
+positions = [records.index(value) for value in sequence]
+assert positions == sorted(positions)
+assert 'commit: ${{ steps.records.outputs.commit }}' in records and 'id: records' in records
+assert 'needs: [refresh, football_auto, badminton_auto, daily_prices, football_records]' in deploy
+assert "needs.football_records.outputs.commit != ''" in deploy
 assert 'always() && !cancelled()' in deploy and "needs.football_auto.outputs.commit != ''" in deploy
-assert ('needs.daily_prices.outputs.commit || needs.badminton_auto.outputs.commit || '
+assert ('needs.football_records.outputs.commit || needs.daily_prices.outputs.commit || needs.badminton_auto.outputs.commit || '
         'needs.football_auto.outputs.commit || needs.refresh.outputs.verified_commit') in deploy
 assert 'git merge-base --is-ancestor "$VERIFIED_DATA_COMMIT" HEAD' in deploy
-print('PASS football Bangkok schedule, hourly fallback, writer order and verified deployment')
+print('PASS football Bangkok schedule, hourly fallback, independent team records and verified deployment')

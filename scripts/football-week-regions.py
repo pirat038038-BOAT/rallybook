@@ -21,7 +21,7 @@ define("Indonesia", ["Indonesia. Super League", "Indonesia Super League"], "Supe
     "Persijap Jepara": "Persijap", "PSM Makassar": "PSM", "PSS Sleman": "PSS",
     "Persija Jakarta": "Persija", "Garuda Yaksa": "Garudayaksa", "Bhayangkara FC": "Bhayangkara Lampung",
     "Persik Kediri": "Persik", "Persib Bandung": "Persib", "PSIM Yogyakarta": "PSIM",
-    "Arema FC": "Arema", "Persita Tangerang": "Persita", "Borneo FC": "Borneo Samarinda",
+    "Arema FC": "Arema", "Persita Tangerang": "Persita", "Borneo FC": "Borneo Samarinda", "Borneo": "Borneo Samarinda",
 }, "Standings")
 define("Tunisia", ["Tunisia. Ligue 1", "Tunisia League 1"], "Tunisian_Ligue_Professionnelle_1", {
     "Esperance de Tunis": "Espérance de Tunis", "Etoile du Sahel": "Étoile du Sahel",
@@ -42,19 +42,29 @@ define("Cambodia", ["Cambodia Premier League", "Cambodia. Metfone C-League"], "C
     "Naga World FC": "Nagaworld", "Angkor Tiger FC": "Angkor Tiger",
     "Visakha FC": "Visakha", "MOI Kompong Dewa FC": "MOI Kompong Dewa",
 }, "League table", "Regular season")
-define("Egypt", ["Egypt Division 1"], "Egyptian_Premier_League", {
+define("Egypt", ["Egypt Division 1", "Egypt. Premier League"], "Egyptian_Premier_League", {
     "Pyramids FC": "Pyramids", "El Zamalek": "Zamalek", "Al Moqawloon Al Arab": "Al Mokawloon Al Arab",
     "Abu Qair Semad": "Abou Qir", "El Gounah": "El Gouna", "Ghazl El Mahallah": "Ghazl El Mahalla",
     "Al Ahly Cairo": "Al Ahly", "Al Ittihad Al Sakandary": "Al Ittihad", "Al Qanah": "El Qanah",
+    "El Mokawloon": "Al Mokawloon Al Arab", "Al Ittihad Alexandria": "Al Ittihad",
+    "Tala'ea El-Gaish": "Tala'ea El Gaish", "Modern Sport FC": "Modern Sport", "ZED FC": "ZED",
+    "El Masry": "Al Masry",
 }, "Regular season")
 define("Algeria", ["Algeria Division 1","Algeria. Ligue 1"], "Algerian_Ligue_Professionnelle_1", {})
-define("United Arab Emirates", ["UAE Pro League"], "UAE_Pro_League", {
+define("United Arab Emirates", ["UAE Pro League", "UAE. Pro League"], "UAE_Pro_League", {
     "Sharjah SCC": "Sharjah", "Al Nasr SC": "Al Nasr", "Dubai United": "United",
-    "Al Ain SCC": "Al Ain", "Ajman SCC": "Ajman",
+    "Al Ain SCC": "Al Ain", "Ajman SCC": "Ajman", "Ajman Club": "Ajman",
+    "United FC": "United", "Al Sharjah": "Sharjah", "Al Nasr Dubai": "Al Nasr",
+    "Al Wahda Abu Dhabi": "Al Wahda", "Hatta Dubai": "Hatta", "Shabab Al Ahli Dubai": "Shabab Al Ahli",
+    "Al Ittihad Kalba": "Kalba", "Al Jazira SC": "Al Jazira", "Baniyas SC": "Baniyas",
 })
-define("Iraq", ["Iraq Stars League"], "Iraq_Stars_League", {
+define("Iraq", ["Iraq Stars League", "Iraq. Stars League"], "Iraq_Stars_League", {
     "Newroz SC": "Newroz", "Al Karkh": "Al-Karkh", "Al Talaba": "Al-Talaba", "Mosul FC": "Al-Mosul",
+    "Al-Karkh SC": "Al-Karkh", "Al Minaa": "Al-Minaa", "Al Shorta SC": "Al-Shorta",
+    "Al Naft SC": "Al-Naft", "Al Zawra'a": "Al-Zawraa", "Erbil SC": "Erbil",
+    "Al Quwa Al Jawiya": "Al-Quwa Al-Jawiya", "Al Jolan SC": "Al-Jolan",
 })
 define("Jordan", ["Jordan League"], "Jordanian_Pro_League", {
     "Al Faisaly Amman": "Al-Faisaly", "Al-Arabi Irbid": "Al-Arabi", "Al-Hussein SC": "Al-Hussein",
+    "Al Salt": "Al-Salt", "Shabab Al Ordon": "Shabab Al-Ordon",
 })

@@ -154,6 +154,60 @@ class Previous(unittest.TestCase):
         self.fixture.table["rows"][1]["teamId"] = "1001"
         self.assertFalse(any(self.apply([self.source]).values()))
 
+    def test_french_and_spanish_adjacent_editions(self):
+        for current, other, country, label, league in (
+                ("esp.1", "esp.2", "Spain", "LALIGA", "Spanish LALIGA"),
+                ("esp.2", "esp.1", "Spain", "LALIGA 2", "Spanish LALIGA 2"),
+                ("fra.1", "fra.2", "France", "Ligue 1", "French Ligue 1"),
+                ("fra.2", "fra.1", "France", "Ligue 2", "French Ligue 2")):
+            with self.subTest(division=current):
+                self.fixture.setUp()
+                self.fixture.scope(current, label, league, country, "men")
+                row, self.tables = self.fixture.row, self.fixture.doc
+                P["TABLE"]["apply"]([row], self.tables, self.day, self.now)
+                self.form = {"matches": {}}
+                closed = edition(other)
+                if other == "fra.2":
+                    for entries in closed["teams"].values():
+                        entries[0][1] += "\r\n"
+                self.prior = {f"ESPN|soccer/{current}|2026":edition(current, 100),
+                              f"ESPN|soccer/{other}|2026":closed}
+                self.assertEqual(self.apply([row])["priorDivisionSides"], 2)
+                result = self.form["matches"][row["id"]]["priorDivision"]
+                self.assertEqual([r["leagueSlug"] for r in result], [other,other])
+                self.assertNotIn("\r", result[0]["scope"])
+                self.form = {"matches": {}}
+                closed["teams"]["11"][0][1] += " Playoffs"
+                self.assertFalse(any(self.apply([row]).values()))
+
+    def test_indian_super_league_requires_all_fourteen_places(self):
+        self.fixture.setUp()
+        self.fixture.scope("ind.1", "Indian Super League", "Indian Super League", "India", "")
+        row, self.tables = self.fixture.row, self.fixture.doc
+        P["TABLE"]["apply"]([row], self.tables, self.day, self.now)
+        t = edition("ind.1")
+        self.prior = {"ESPN|soccer/ind.1|2026":t}
+        self.assertEqual(self.apply([row])["previousRankSides"], 2)
+        self.form = {"matches": {}}
+        del t["teams"]["24"]
+        self.assertFalse(any(self.apply([row]).values()))
+
+    def test_welsh_venue_requires_verified_english_home_club(self):
+        self.fixture.setUp()
+        self.fixture.scope("eng.2", "EFL Championship", "English League Championship", "Wales", "men")
+        row, self.tables = self.fixture.row, self.fixture.doc
+        row["a"] = self.fixture.table["rows"][1]["name"] = "Wrexham"
+        self.prior = {"ESPN|soccer/eng.2|2026":edition("eng.2", 100),
+                      "ESPN|soccer/eng.3|2026":edition("eng.3")}
+        wrong_id = copy.deepcopy(row)
+        P["TABLE"]["apply"]([wrong_id], self.tables, self.day, self.now)
+        self.assertFalse(any(self.apply([wrong_id]).values()))
+        row["aId"] = row["matchMetadata"]["teamIds"][0] = self.fixture.table["rows"][1]["teamId"] = "352"
+        P["TABLE"]["apply"]([row], self.tables, self.day, self.now)
+        self.assertEqual(self.apply([row])["priorDivisionSides"], 1)
+        rank = self.form["matches"][row["id"]]["priorDivision"][1]
+        self.assertEqual((rank["country"], rank["leagueSlug"]), ("Wales", "eng.3"))
+
 
     def test_short_name_requires_two_observations_of_the_native_id(self):
         self.fixture.setUp()

@@ -640,11 +640,6 @@ jobs:
           else
             echo 'Provider collection unavailable: free key or approval missing; project retained evidence only.'
           fi
-          python scripts/enrich-football-week.py --fetch --write
-          python scripts/football-week-overlay.py --write
-          python scripts/football-week-team-records.py --fetch --write
-          if [[ -f data/football-week-team-attempts.json ]]; then git add -- data/football-week-team-attempts.json; fi
-          git add -- dist/sports-detail/football/form data/sports-source-backoff.json
           python scripts/check-basketball-market-bindings.py
           python scripts/project-priority-daily-odds.py --self-test
           python scripts/project-priority-daily-odds.py
@@ -653,11 +648,11 @@ jobs:
           git add -A -- data/free-odds-last-attempt.json data/moviodds-mapping dist/moviodds-daily dist/odds-history dist/sports-daily
           if git diff --cached --quiet; then exit 0; fi
           if git diff --cached --name-only | grep -q '^dist/'; then publish=yes; else publish=no; fi
-          git commit -m "Publish verified football week and priority daily prices"
+          git commit -m "Publish verified priority daily prices"
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Isolate badminton from failed odds or football changes
+      - name: Isolate badminton from failed odds changes
         if: ${{ failure() && !cancelled() && steps.odds.outcome == 'failure' }}
         id: badminton_checkout
         uses: actions/checkout@v4
@@ -690,10 +685,62 @@ jobs:
           python scripts/push-verified-main.py
           if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
 
+  # Refresh football from the latest published boards, including any newly
+  # committed supplement. A skipped or failed odds job must not block this.
+  football_records:
+    needs: [schedule_gate, football_auto, daily_prices]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (needs.schedule_gate.result == 'success' && inputs.scope != 'publish_only' && needs.schedule_gate.outputs.scope != 'publish_only')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.records.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 40
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check lxml
+      - name: Verify football records and supplemental identities offline
+        run: |
+          python scripts/check-enrich-football-week.py
+          python scripts/check-football-week-overlay.py
+          python scripts/check-football-week-additions.py
+          python scripts/check-football-week-adjacent.py
+          python scripts/check-football-week-team-records.py
+      - name: Refresh team records and ranks for Bangkok today and the next seven days
+        id: records
+        run: |
+          set -euo pipefail
+          day=$(TZ=Asia/Bangkok date +%F)
+          python scripts/enrich-football-week.py --fetch --write
+          python scripts/football-week-overlay.py --write
+          python scripts/football-week-team-records.py --fetch --write
+          if [[ "$day" != "$(TZ=Asia/Bangkok date +%F)" ]]; then
+            echo 'Bangkok date changed during enrichment. Retain the previous publication.'
+            exit 1
+          fi
+          git add -- dist/sports-daily/football dist/moviodds-daily/football dist/sports-detail/football/form data/sports-source-backoff.json
+          for path in data/football-week-team-attempts.json data/football-week-table-cache.json.gz; do
+            if [[ -f "$path" ]]; then git add -- "$path"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          publish=no
+          if ! git diff --cached --quiet -- dist; then publish=yes; fi
+          git config user.name rallybook-hourly-bot
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git commit -m "Refresh verified football team records and ranks for $day and the week ahead"
+          python scripts/push-verified-main.py
+          if [[ "$publish" == yes ]]; then echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
+
   deploy_independent:
-    needs: [refresh, football_auto, badminton_auto, daily_prices]
+    needs: [refresh, football_auto, badminton_auto, daily_prices, football_records]
     # Roll out only independently validated commits to the Workers site.
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.football_auto.outputs.commit != '' || needs.badminton_auto.outputs.commit != '' || needs.daily_prices.outputs.commit != '') }}
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && (needs.refresh.outputs.verified_commit != '' || needs.refresh.outputs.recovery_commit != '' || needs.refresh.outputs.profile_commit != '' || needs.football_auto.outputs.commit != '' || needs.badminton_auto.outputs.commit != '' || needs.daily_prices.outputs.commit != '' || needs.football_records.outputs.commit != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Only the actual Worker deployment shares a queue with code deployments.
@@ -710,7 +757,7 @@ jobs:
           persist-credentials: false
       - name: Require verified data commit in latest main before deployment
         env:
-          VERIFIED_DATA_COMMIT: ${{ needs.daily_prices.outputs.commit || needs.badminton_auto.outputs.commit || needs.football_auto.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
+          VERIFIED_DATA_COMMIT: ${{ needs.football_records.outputs.commit || needs.daily_prices.outputs.commit || needs.badminton_auto.outputs.commit || needs.football_auto.outputs.commit || needs.refresh.outputs.verified_commit || needs.refresh.outputs.recovery_commit || needs.refresh.outputs.profile_commit }}
         run: |
           set -euo pipefail
           [[ "$VERIFIED_DATA_COMMIT" =~ ^[0-9a-f]{40}$ ]]

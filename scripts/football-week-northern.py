@@ -12,6 +12,9 @@ LEAGUES = {
         "Scottish_League_Two", "League table", "",
         {"Spartans FC": "The Spartans", "Stirling": "Stirling Albion"},
     ),
+    ("Scotland", "Scotland. Highland League"): (
+        "Highland_Football_League", "League table", "", {},
+    ),
     ("Scotland", "Scotland Highland League"): (
         "Highland_Football_League", "League table", "",
         {"Brora Rangers FC": "Brora Rangers"},
@@ -37,6 +40,9 @@ LEAGUES = {
             "FC Porto B": "Porto B",
             "Felgueiras 1932": "Felgueiras",
             "SC Farense": "Farense",
+            "Sporting B": "Sporting CP B",
+            "Lusitania Lourosa": "Lusitânia Lourosa",
+            "UD Leiria": "União de Leiria",
         },
     ),
     ("Belgium", "Belgium First Division A"): (

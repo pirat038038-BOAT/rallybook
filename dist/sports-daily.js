@@ -1378,7 +1378,7 @@ function footballOverlayStandings(row,doc){
 function previousRank(m, side) {
   const r = m.form?.previous?.[side] || m.volleyballPrevious?.[side];
   if (!r) return basketballDivisionNote(m,side,'previous')||'<span class="sports-unknown">'+esc(footballTableNote(m)||'ยังไม่พบตารางฤดูกาลก่อนที่ยืนยันทีมได้')+'</span>';
-  const division=r.basis==='closed_adjacent_espn_division'?'<small><strong>ต่างดิวิชัน · '+esc(r.league)+'</strong></small>':'';
+  const division=['closed_adjacent_espn_division','closed_adjacent_wikipedia_division'].includes(r.basis)?'<small><strong>ต่างดิวิชัน · '+esc(r.league)+'</strong></small>':'';
   return '<b>#' + esc(r.rank) + '</b>'+division+'<small>' + esc(r.season) + (r.scope && r.scope!==r.season?' · '+esc(r.scope):'') + '</small>' + sourceLink(r.source,'ดูตารางฤดูกาลก่อน')+footballLeagueCredit(r);
 }
 function sourceEvidence(m,now=Date.now()){
@@ -1534,13 +1534,13 @@ function footballTeamSeasons(row,doc,now=Date.now()){
   ['id','aId','bId','a','b','start','competition','country','source'].every(k=>proof.dailyBinding?.[k]===row[k])&&
   row.standings?.length===2&&row.standings.every((s,i)=>s?.provider==='ESPN'&&s.teamId===proof.sourceTeamIds?.[i]&&s.name===proof.sourceNames?.[i]);
  if((row.provider==='ESPN'||bridge)&&f.start===row.start&&f.ids?.[0]===row.aId&&f.ids?.[1]===row.bId){
-  const tiers={eng:5,sco:2,ita:2};
+  const tiers={eng:5,sco:2,ita:2,esp:2,fra:2};
   for(let side=0;side<2;side++){
    const item=f.priorDivision?.[side];
    if(!item||prior[side]||item.basis!=='closed_adjacent_espn_division'||!rank(item.rank)||!before(item.checkedAt)||
       item.sourceMatchId!==(bridge?proof.sourceMatchId:id)||item.sourceTeamId!==(bridge?proof.sourceTeamIds[side]:f.ids[side])||item.country!==row.country||
       !item.league||!item.season?.includes(item.league)||!item.season.startsWith(String(year-1)))continue;
-   const prev=/^(eng|sco|ita)\.([1-5])$/.exec(item.leagueSlug),current=/^(eng|sco|ita)\.([1-5])$/.exec(item.currentLeagueSlug);
+   const prev=/^(eng|sco|ita|esp|fra)\.([1-5])$/.exec(item.leagueSlug),current=/^(eng|sco|ita|esp|fra)\.([1-5])$/.exec(item.currentLeagueSlug);
    if(!prev||!current||prev[1]!==current[1]||Math.max(+prev[2],+current[2])>tiers[prev[1]]||
       Math.abs(prev[2]-current[2])!==1||row.sourceContexts?.some(c=>c.provider==='ESPN'&&c.leagueSlug&&c.leagueSlug!==item.currentLeagueSlug)||
       item.source!=='https://site.api.espn.com/apis/v2/sports/soccer/'+item.leagueSlug+'/standings?season='+(year-1)+'&groups=50&limit=1000')continue;
@@ -1570,8 +1570,14 @@ function footballTeamSeasons(row,doc,now=Date.now()){
   }
   for(let side=0;side<2;side++){
    const old=rec.previous?.[side];
-   if(!prior[side]&&validWiki(old,year-1)&&old.league===row.competition&&old.teamId===list[side].teamId&&
-       old.sourceTeamId===old.teamId&&old.basis==='closed_same_league_verified_club_article'){
+   if(prior[side]||!validWiki(old,year-1)||old.teamId!==list[side].teamId||old.sourceTeamId!==old.teamId)continue;
+   const same=old.basis==='closed_same_league_verified_club_article'&&old.league===row.competition;
+   const adjacent=old.basis==='closed_adjacent_wikipedia_division'&&old.currentLeague===row.competition&&
+     typeof old.league==='string'&&old.league.trim()&&old.league!==row.competition&&old.country===row.country&&
+     ['England','Scotland','Northern Ireland','Thailand'].includes(row.country)&&old.asOf===null&&
+     [old.currentTier,old.priorTier].every(t=>Number.isSafeInteger(t)&&t>=1&&t<=8)&&
+     Math.abs(old.currentTier-old.priorTier)<=1;
+   if(same||adjacent){
     prior[side]=old;
     changed=true;
    }
@@ -1584,29 +1590,36 @@ function footballLeagueCredit(s){
  return '<small>'+(s.asOf?'ข้อมูลถึง '+esc(s.asOf)+' · ':'')+
   sourceLink(s.source,'Wikipedia contributors')+' · '+sourceLink('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0')+' · สถิติคัดจากตาราง</small>';
 }
-function footballRecordCoverage(rows){
- const teams=[0,1].map(side=>{
-  const counts=[0,0,0,0,0];
-  for(const m of rows){
+function footballRecordTotals(rows){
+ const counts=[[0,0,0,0,0],[0,0,0,0,0]];
+ let complete=0;
+ for(const m of rows){
+  let full=true;
+  for(const [side,team] of counts.entries()){
    const s=m.standings?.[side]||m.footballDataStandings?.[side],v=s?.views?.overall||{};
    const wdl=['wins','draws','losses'].map(k=>v[k]??s?.[k]);
    const played=v.played??s?.played;
-   if(Number.isSafeInteger(s?.rank)&&s.rank>0)counts[0]++;
-   if(Number.isSafeInteger(m.form?.previous?.[side]?.rank)&&m.form.previous[side].rank>0)counts[1]++;
-   if(wdl.every(n=>Number.isSafeInteger(n)&&n>=0)&&(played==null||played===wdl[0]+wdl[1]+wdl[2])){
-    for(let i=2;i<5;i++)counts[i]++;
-   }
+   const current=Number.isSafeInteger(s?.rank)&&s.rank>0;
+   const previous=Number.isSafeInteger(m.form?.previous?.[side]?.rank)&&m.form.previous[side].rank>0;
+   const results=wdl.every(n=>Number.isSafeInteger(n)&&n>=0)&&(played==null||played===wdl[0]+wdl[1]+wdl[2]);
+   if(current)team[0]++;
+   if(previous)team[1]++;
+   if(results)for(let i=2;i<5;i++)team[i]++;
+   if(!current||!previous||!results)full=false;
   }
-  return counts;
- });
- return teams;
+  if(full)complete++;
+ }
+ return {counts,complete};
+}
+function footballRecordCoverage(rows){
+ return footballRecordTotals(rows).counts;
 }
 function footballRecordReport(rows){
- const counts=footballRecordCoverage(rows);
+ const {counts,complete}=footballRecordTotals(rows);
  const labels=['อันดับปัจจุบัน','อันดับฤดูกาลก่อน','ชนะ','เสมอ','แพ้'];
  const group=(values,side)=>'<section><strong>ทีม '+(side?'B':'A')+'</strong>'+values.map((n,k)=>
   '<div><span>'+labels[k]+'</span><b>'+n+' / '+rows.length+'</b></div>').join('')+'</section>';
- return '<details class="football-record-report"><summary>ตรวจข้อมูลอันดับและผลงานทั้ง 10 ช่อง</summary>'+
+ return '<details class="football-record-report"><summary>ตรวจข้อมูลอันดับและผลงานทั้ง 10 ช่อง · ครบ '+complete+' / '+rows.length+' คู่</summary>'+
   '<div>'+counts.map(group).join('')+'</div><p>นับเฉพาะสถิติฤดูกาลที่ยืนยันได้จากรายการทั้งหมดของวันที่เลือก รวมรายการเสริม หากทีมย้ายลีกจะแสดงชื่อดิวิชันเดิม ส่วนฟอร์มย้อนหลังมีป้ายกำกับแยกต่างหาก</p></details>';
 }
 function footballBoardView(rows,now=Date.now()){
