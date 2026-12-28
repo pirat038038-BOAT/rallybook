@@ -67,6 +67,19 @@ class DailyBoardCatchup(unittest.TestCase):
         self.assertIsNone(choose([chosen, chosen], docs))
         self.assertIsNone(choose([chosen], archive(BB, fixture(BB, 2, days=3))))
 
+    def test_bangkok_today_beats_older_backlogs_across_sports(self):
+        jobs = [job(BB, 2), job(VB, 2), job(VB, 1), job(BB, 1)]
+        docs = archive(BB, fixture(BB, 1, days=2), fixture(BB, 2, days=2))
+        docs.update(archive(VB, fixture(VB, 3, days=2), fixture(VB, 4, days=2),
+                            fixture(VB, 5, days=0, hour=6, status='live')))
+        for i in range(5):
+            self.assertIs(choose(jobs, docs, NOW + dt.timedelta(hours=i)), jobs[2])
+        # Both sports have current-day gaps now. Keep the normal rotation.
+        docs.update(archive(BB, fixture(BB, 6, days=0, hour=0), fixture(BB, 7, days=0, hour=3)))
+        chosen = [choose(jobs, docs, NOW + dt.timedelta(hours=i)) for i in range(5)]
+        self.assertEqual(chosen.count(jobs[2]), 2)
+        self.assertEqual(chosen.count(jobs[3]), 3)
+
     def test_conflicting_or_unverified_rows(self):
         valid = fixture(VB, 1)
         jobs = [job(VB, 1)]

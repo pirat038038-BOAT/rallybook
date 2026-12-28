@@ -106,6 +106,69 @@ def needed(boards, now, attempts, cached=None):
     return [s for _,_,s in sorted(priority)[:MAX_LEAGUES]]
 
 
+def closed_targets(row, old, day, now):
+    """Use the ordered club articles bound to a verified pre-match pair."""
+    if (not isinstance(old,dict) or old.get('binding') != binding(row) or row.get('provider')!='MoviOdds'
+            or row.get('supplemental') is not True or row.get('countryBasis')!='league'
+            or row.get('source')!='https://moviodds.com/odds?sport=soccer'
+            or row.get('date')!=day or row.get('kickoffConfirmed') is False
+            or row.get('identityVerified') is False or row.get('gender') not in (None,'','men')
+            or any(row.get(k) for k in LEAGUE['ROUNDS']['CONFLICTS'] if k!='supplemental')
+            or row.get('sourceSignature')!=dict(home=row['a'],away=row['b'],league=row['competition'],kickoffUtc=row['start'])):
+        return
+    rule = LEAGUE['LEAGUES'].get((row['country'],row['competition']))
+    if not rule or rule[0] not in ('Egyptian_Premier_League','Liga_Portugal_2'):
+        return
+    start, last, seen = instant(row['start']),instant(old.get('checkedAt')),instant(row.get('checkedAt'))
+    if not start or not seen or seen>now or not last or not last<start<=now or start.astimezone(TZ).date().isoformat()!=day:
+        return
+    year = int(day[:4])-int(day[5:7]<'07')
+    slug,h2,h3,aliases = rule
+    pair,ids,prior = old.get('standings'),old.get('sourceTeamIds'),old.get('previous')
+    if (not all(isinstance(v,list) and len(v)==2 for v in (pair,ids,prior)) or all(prior)
+            or not all(ids) or ids[0]==ids[1]
+            or old.get('source')!=LEAGUE['source_url'](LEAGUE['season_title'](slug,year))
+            or not all(isinstance(s,dict) and s.get('teamId')==ids[i] and s.get('provider')=='Wikipedia'
+                       and s.get('basis')==LEAGUE['BASIS'] and s.get('seasonYear')==year
+                       and s.get('checkedAt')==old['checkedAt'] and s.get('source')==old['source']
+                       and s.get('league')==row['competition'] and s.get('name')==aliases.get(row[k],row[k])
+                       for i,(k,s) in enumerate(zip(('a','b'),pair)))):
+        return
+    keys = [(slug,year,(h2,h3),())]
+    if slug=='Liga_Portugal_2':
+        keys.append(('Liga_3_(Portugal)',year,('Second stage','Promotion stage'),()))
+    return keys
+
+
+def close_missing(row, old, keys, tables, now):
+    editions = [LEAGUE['snapshot'](key,tables,now,True) for key in keys]
+    if not editions[0]:
+        return 0
+    filled = 0
+    for i, team in enumerate(old['standings']):
+        if old['previous'][i]:
+            continue
+        hits = [(j,edition,r) for j,edition in enumerate(editions) if edition for r in edition['rows']
+                if r['teamId']==team['teamId'] or r['name']==team['name']]
+        if len(hits)!=1:
+            continue
+        j,edition,club = hits[0]
+        if (club['teamId']!=team['teamId'] or not club['played'] or edition.get('asOf') is not None
+                or j and (len(edition['rows'])!=8 or any(t['played']!=14 for t in edition['rows']))):
+            continue
+        record = dict(**LEAGUE['attributes'](edition),name=club['name'],teamId=club['teamId'],
+                      sourceTeamId=club['teamId'],rank=club['rank'],league=row['competition'],
+                      basis='closed_same_league_verified_club_article')
+        if j:
+            record.update(league='Liga 3 Promotion stage',currentLeague=row['competition'],country='Portugal',
+                          priorTier=3,currentTier=2,basis='closed_adjacent_wikipedia_division')
+        if instant(edition['checkedAt'])>=instant(row['start']):
+            record.update(afterKickoff=True,predictionEligible=False)
+        old['previous'][i] = record
+        filled += 1
+    return filled
+
+
 def collect(boards, attempts, fetch, clock, delay, cached=None):
     """One serial, paced download per needed article, never per match."""
     slugs = needed(boards, clock(), attempts, cached)
@@ -143,6 +206,27 @@ def collect(boards, attempts, fetch, clock, delay, cached=None):
         attempts[slug] = clock().isoformat()
         if blocked or 'TimeoutError' in failures.values():
             return tables, errors
+    titles = set()
+    for day, board in boards.items():
+        for row in board['matches']:
+            old = board['form'].get('footballTeamSeasons',{}).get(row['id'])
+            for slug, year, *_ in closed_targets(row,old,day,clock()) or ():
+                titles.add(LEAGUE['season_title'](slug,year-1))
+    for title in sorted(titles - tables.keys() - errors.keys()):
+        last_prior = instant(attempts.get('prior:'+title))
+        if last_prior and dt.timedelta() <= clock()-last_prior < dt.timedelta(hours=6):
+            continue
+        try:
+            raw, checked = paced(LEAGUE['source_url'](title),43200)
+            sections = LEAGUE['parse'](raw,title,checked,clock(),previous=True)
+            if not sections:
+                raise ValueError('No closed standings')
+            tables[title] = sections
+        except LEAGUE['INVALID'] as exc:
+            attempts['prior:'+title] = clock().isoformat()
+            errors[title] = type(exc).__name__
+            if blocked or isinstance(exc,TimeoutError):
+                return tables,errors
     if tables and time.monotonic() - start < MAX_SECONDS:
         ADJACENT['supplement'](boards, tables, errors, LEAGUE, paced, clock, attempts)
     return tables, errors
@@ -152,12 +236,17 @@ def attach(board, tables, prior, retained, day, now):
     rows = copy.deepcopy(board['matches'])
     form = copy.deepcopy(board['form'])
     primary = [m for m in rows if not m.get('supplemental')]
-    stats = PREVIOUS['apply'](primary, form, prior, day, now, retained)
+    stats = PREVIOUS['apply'](primary, form, prior, day, now, retained, LEAGUE, tables)
     rows = ADJACENT['proposals'](rows, day, now)
     changes = LEAGUE['apply'](rows, tables, day, now)
     slots = form.get('footballTeamSeasons', {})
     counts = collections.Counter()
     for row in rows:
+        saved = slots.get(row['id'])
+        keys = closed_targets(row,saved,day,now)
+        if keys:
+            counts['closedPreviousSides'] += close_missing(row,saved,keys,tables,now)
+            continue
         evidence = row.get('standingsEvidence') or {}
         if evidence.get('basis') != LEAGUE['BASIS']:
             continue

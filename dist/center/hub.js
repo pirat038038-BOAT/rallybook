@@ -62,7 +62,7 @@ const more=(n,size=30)=>n>(page+1)*size?`<button id="more">แสดงเพิ
 const form=xs=>`<span class="form">${xs.map(x=>`<i class="${x}" title="${({W:'ชนะ',L:'แพ้',D:'เสมอ'})[x]}">${x}</i>`).join('')}</span>`
 const teamLink=(t,y=year)=>`<a class="tname" href="${url('team',code,y,t)}">${center.badge(t,code)}<span>${esc(t)}</span></a>`
 const tallyLabel={FB:'ประตู',BB:'แต้ม',VB:'เซต',BV:'เซต',BS:'รัน',IH:'ประตู',AF:'แต้ม',TT:'เกม'}[sport]
-const counts=['5','10','20','0']
+const counts=['5','10','15','20','25','0']
 const countLabel=n=>n==='0'?'ทุกนัด':n+' นัดล่าสุด'
 const countPick=(id,title,value)=>pick(id,title,counts.map(n=>[n,n==='0'?'ทั้งหมด':n+' นัด']),value)
 const grounds=[['all','รวมทุกสนาม'],['home','เหย้าเท่านั้น'],['away','เยือนเท่านั้น']]
@@ -89,11 +89,12 @@ const rank=(m,i)=>{
  if(!proof)return Number(m.rank?.[i])||'–'
  return '<span class="rb-witness" title="'+esc([proof.provider,proof.scope,dayLabel(proof.checkedAt),time(proof.checkedAt)].filter(Boolean).join(' · '))+'">'+Number(m.rank[i])+' ✓</span>'
 }
+const rateLabel=(n,total)=>total?n+' ('+(100*n/total).toFixed(1).replace(/\.0$/,'')+'%)':'—'
 function historyStats(ms){
  if(!ms.length)return ''
  const forms=ms.map(m=>result(m)),w=forms.filter(x=>x==='W').length,d=forms.filter(x=>x==='D').length
  const total=i=>ms.reduce((n,m)=>n+m.ft[(side(m)+i)%2],0)
- return `<div class="metrics">${[[w,'ชนะ'],[d,'เสมอ'],[ms.length-w-d,'แพ้'],[(w/ms.length*100).toFixed(1)+'%','อัตราชนะ'],[total(0)+' / '+total(1),tallyLabel+'ได้ / เสีย']].map(([v,t])=>`<div><small>${t}</small><strong>${v}</strong></div>`).join('')}</div><div id="teamTrends"></div>`
+ return `<div class="metrics">${[[rateLabel(w,ms.length),'ชนะ'],[rateLabel(d,ms.length),'เสมอ'],[rateLabel(ms.length-w-d,ms.length),'แพ้'],[ms.length,'นัดที่จบแล้ว'],[total(0)+' / '+total(1),tallyLabel+'ได้ / เสีย']].map(([v,t])=>`<div><small>${t}</small><strong>${v}</strong></div>`).join('')}</div><div id="teamTrends"></div>`
 }
 
 function matchCards(ms,team){
@@ -180,7 +181,7 @@ function mountHistory(box,games,l,choices,state,sync){
   const selected=+count.value?results.slice(0,+count.value):results
   const wins=selected.filter(m=>result(m,team)==='W').length
   const draws=selected.filter(m=>result(m,team)==='D').length
-  list.innerHTML=`<p class="scope"><b>${esc(team)}</b> · ${esc(periodPick.selectedOptions[0].textContent)} · ${venueNames[ground.value]} · ${selected.length} นัด · ชนะ ${wins}${sport==='FB'||draws?' · เสมอ '+draws:''} · แพ้ ${selected.length-wins-draws}</p>`
+  list.innerHTML=`<p class="scope"><b>${esc(team)}</b> · ${esc(periodPick.selectedOptions[0].textContent)} · ${venueNames[ground.value]} · ${selected.length} นัด · ชนะ ${rateLabel(wins,selected.length)} · เสมอ ${rateLabel(draws,selected.length)} · แพ้ ${rateLabel(selected.length-wins-draws,selected.length)}</p>`
   if(!selected.length){
    list.insertAdjacentHTML('beforeend',empty('ไม่พบผลการแข่งขันในสนามและช่วงที่เลือก'))
    return
@@ -488,16 +489,20 @@ async function view(){
     const past=round==='past'
     const source=!past||range==='one'?games:archive
     const inScope=m=>!past||!focus||(vs?period.contains(m):window.rbCompare.inPeriod(m,range))
-    let ms=source.filter(m=>!!m.ft===past&&inScope(m)&&check(m)&&(!focus||((m.home===a||m.away===a)&&(!vs||m.home===b||m.away===b)&&(where==='all'||where===venue(m)))))
-    ms.sort((x,y)=>x.date.localeCompare(y.date)||(x.utc||'~').localeCompare(y.utc||'~'))
-    if(past)ms.reverse()
+    let ms=source.filter(m=>(past?window.rbCompare.complete(m):!m.ft)&&inScope(m)&&check(m)&&(!focus||((m.home===a||m.away===a)&&(!vs||m.home===b||m.away===b)&&(where==='all'||where===venue(m)))))
+    ms.sort(past?window.rbCompare.newest:(x,y)=>x.date.localeCompare(y.date)||(x.utc||'~').localeCompare(y.utc||'~'))
     if(focus&&past&&+limit)ms=ms.slice(0,+limit)
     const scope=range==='one'?esc(l.seasons[year].label):range==='all'?(vs?'ข้ามฤดูกาล':'ทุกปีในรายการ'):esc($('#range')?.selectedOptions[0]?.textContent)
     box.innerHTML=(focus&&past?`<p class="scope">ผลจากมุมมองของ <b>${esc(a)}</b> · ${scope}${vs?` · H2H ย้อนหลังไม่เกิน 1 ปี · ${dayLabel(period.from)} – ${dayLabel(period.through)} (เวลาไทย)`:''}</p>`:'')+matches(ms,l,focus,past)
     if(vs&&past){
      const holder=document.createElement('div')
      box.prepend(holder)
-     window.rbCompare.render(holder,source,sport,a,b,{n:limit,venue:where,period})
+     window.rbCompare.render(holder,source,sport,a,b,{n:limit,venue:where,period,onLimit:n=>{
+      const selector=$('#last')
+      selector.value=n
+      selector.dispatchEvent(new Event('change'))
+      box.querySelector('[data-rc-limit]')?.focus({preventScroll:true})
+     }})
     }
     if(focus&&past&&ms.length)window.rbTrends.mount(box.querySelector('#teamTrends'),ms,a,l,sport)
     bindCards(box,ms,l,focus?a:'')

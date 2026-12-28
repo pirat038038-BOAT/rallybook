@@ -170,6 +170,59 @@ def daily_priority_cases():
 
 daily_priority_cases()
 
+
+def venue_priority():
+    at=dt.datetime(2026,12,26,12,0,tzinfo=net['TH'])
+    state={key:at.isoformat() for key in ('profiles','singles','doubles')}
+    details={}
+    calls=[]
+    def read(path):
+        if path==net['STATE']:
+            return json.dumps(state).encode()
+        raise FileNotFoundError(path)
+    def get(url):
+        params=parse_qs(urlsplit(url).query)
+        if url.startswith('/live-tournament/'):
+            title=params['name'][0]
+            calls.append(title)
+            return details[title]
+        day=dt.date(*(int(params[k][0]) for k in ('year','month','day')))
+        offset=(day-at.date()).days
+        titles={0:['Shared','Today'],1:['Shared']+['Next'+str(i) for i in range(10)]}.get(offset,['Other'])
+        rows=[]
+        for i,title in enumerate(titles):
+            mid=day.day*100+i
+            link=f'/live-match-detail/?id={mid}&amp;dt={day}&amp;turl=%2Flive-tournament%2F%3Fname%3D{title}%26flag%3Dfr'
+            rows.append(f'''<tr class="head"><td class="t-name"><a href="/live-tournament/?name={title}&amp;flag=fr"><span class="type-men2"></span>{title}</a></td></tr>
+            <tr id="m{mid}"><td class="time">12:00</td><td class="t-name">Player A</td><td><a href="{link}">detail</a></td></tr>
+            <tr id="m{mid}b"><td class="t-name">Player B</td></tr>''')
+            details.setdefault(title,f'<h1>{title} Open</h1><div>($1,000, clay, men)</div><a href="{link}">match</a>'.encode())
+        return f'<div id="center"><span class="tab">{day:%d. %m. %Y}</span><table>{"".join(rows)}</table></div>'.encode()
+
+    saved=net['refresh'](read,at,get,lambda _:None)
+    # Two of the twelve slots already went to tomorrow and the rolling outlook.
+    assert calls==['Shared','Today']+['Next'+str(i) for i in range(8)]
+    board=net['load'](saved.__getitem__,net['BASE']+'2026-12-27.json.gz')
+    assert len(board['matches'])==11 and len(board['venues'])==9
+    assert board['venues']['/live-tournament/?name=Shared&flag=fr']['verifiedOn']=='2026-12-26'
+
+    # A denial while enriching tomorrow must not discard either board.
+    calls.clear()
+    def denied(url):
+        if url.startswith('/live-tournament/?name=Next'):
+            calls.append('denied')
+            raise PermissionError()
+        return get(url)
+    saved=net['refresh'](read,at,denied,lambda _:None)
+    assert calls==['Shared','Today','denied']
+    assert json.loads(saved[net['STATE']])['access_limited']==at.isoformat()
+    for day,count in [('2026-12-26',2),('2026-12-27',11)]:
+        assert net['load'](saved.__getitem__,net['BASE']+day+'.json.gz')['accepted']==count
+    print('PASS bounded today/tomorrow tournament requests, same-week reuse and denial')
+
+
+venue_priority()
+
 for i in range(20):
     slug = 'next-' + str(i)
     directory['byId'][slug] = 'women'

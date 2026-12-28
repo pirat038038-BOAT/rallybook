@@ -5,10 +5,12 @@ import {vbDetail} from './vbdetail.mjs'
 const sports=['FB','BB','VB']
 const dayMs=86400000
 const dateOf=t=>new Date(t+25200000).toISOString().slice(0,10)
-const sportSlots=[-1,1,-2,2,-3,3,4,5,6,7]
+// The first six minutes of each Bangkok hour cover today and tomorrow
+// for all three sports. Keep the remaining nine dates in the same cycle.
+const sportSlots=[1,-1,-2,2,-3,3,4,5,6,7]
 export function plan(stamp){
  const index=Math.floor(stamp/120000),cycle=Math.floor(index/3)
- return {sport:sports[index%3],today:dateOf(stamp),secondary:dateOf(stamp+sportSlots[cycle%10]*dayMs),cycle}
+ return {sport:sports[index%3],today:dateOf(stamp),secondary:dateOf(stamp+sportSlots[cycle%sportSlots.length]*dayMs),cycle}
 }
 export function historicalDay(cat,today,cycle){
  // Only dates with identifiable events, rotating once through all available days.

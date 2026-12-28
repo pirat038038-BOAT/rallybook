@@ -396,6 +396,22 @@ def one_event(feed, url, body, stamp):
             continue
 
 
+def card_priority(feed):
+    # A single event page can include multiple bouts. Recheck its earliest
+    # priority date before rotating other pages with the same request budget.
+    today=now().astimezone(THAI).date()
+    dates={str(today):0,str(today+timedelta(days=1)):1}
+    ranks={}
+    for row in feed.rows.values():
+        if row['date'] in dates:
+            url=row['source']
+            ranks[url]=min(ranks.get(url,2),dates[row['date']])
+    return dates,ranks
+
+def prioritize_cards(links,work,ranks):
+    priority=sorted((url for url in links if ranks.get(url,2)<2),key=ranks.get)
+    return list(dict.fromkeys(priority+work))[:len(set(work))]
+
 def muaythai(feed):
     home=feed.read(ONE)
     if not home:
@@ -410,6 +426,8 @@ def muaythai(feed):
     else:
         offset=(now().toordinal()*24+now().hour)*3%max(len(links),1)
         work=links[:6]+recent[:4]+(links+links)[offset:offset+3]
+        _,ranks=card_priority(feed)
+        work=prioritize_cards(links,work,ranks)
     for url in dict.fromkeys(work):
         response=feed.read(url)
         if not response:
@@ -500,21 +518,33 @@ def boxing_card(feed, url, result, body, stamp):
 
 def boxing(feed):
     work=[]
+    dates,ranks=card_priority(feed)
     for route in ('results','schedule'):
         response=feed.read(BOX+'/'+route)
         if not response:
             continue
         try:
             listings=schema(response[0],'CollectionPage')['mainEntity']['itemListElement']
-            urls=[r['url'] for r in listings if r.get('sport')=='Boxing' and r.get('@type')=='SportsEvent'
-                  and re.fullmatch(r'https://www\.boxingscene\.com/events/[a-z0-9-]+',r.get('url',''))]
+            urls=[]
+            for r in listings:
+                if r.get('sport')!='Boxing' or r.get('@type')!='SportsEvent':continue
+                url=r.get('url','')
+                if not re.fullmatch(r'https://www\.boxingscene\.com/events/[a-z0-9-]+',url):continue
+                urls.append(url)
+                try:
+                    value=r['startDate']
+                    day=instant(value).astimezone(THAI).date() if 'T' in value else date.fromisoformat(value)
+                    ranks[url]=dates.get(str(day),2)
+                except SKIP:pass
             if not feed.full and urls:
                 offset=(now().toordinal()*24+now().hour)*2%len(urls)
-                urls=urls[:4]+(urls+urls)[offset:offset+2]
+                original=urls[:4]+(urls+urls)[offset:offset+2]
+                urls=prioritize_cards(urls,original,ranks)
             work.extend((url,route=='results') for url in urls)
         except SKIP:
             continue
     visited=set()
+    if not feed.full:work.sort(key=lambda item:ranks.get(item[0],2))
     for url,result in work:
         if url in visited:
             continue

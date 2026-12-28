@@ -42,6 +42,22 @@ class TeamRecords(unittest.TestCase):
     def update(self, fetch=None):
         return R['run'](self.root, online=True, write=True, clock=lambda: NOW, fetch=fetch or self.fetch, delay=0)
 
+    def test_closed_table_after_start_preserves_the_current_pair(self):
+        self.update()
+        slot = R['load'](self.form)['footballTeamSeasons'][self.extra['id']]
+        tables, _ = R['LEAGUE']['fetch_tables'](
+            {DAY:{'matches':[self.extra]}}, self.fetch, lambda:NOW)
+        slot['previous'][0]=None
+        saved = copy.deepcopy(slot)
+        row = dict(self.extra,start=(NOW-dt.timedelta(minutes=1)).isoformat())
+        keys = [R['LEAGUE']['candidate'](self.extra, DAY, NOW)]
+        self.assertEqual(R['close_missing'](row,slot,keys,tables,NOW),1)
+        self.assertEqual(dict(slot,previous=saved['previous']),saved)
+        self.assertEqual(slot['previous'][1],saved['previous'][1])
+        self.assertTrue(slot['previous'][0]['afterKickoff'])
+        self.assertFalse(slot['previous'][0]['predictionEligible'])
+        self.assertEqual(R['close_missing'](row,slot,keys,tables,NOW),0)
+
     def test_both_boards_once_per_bangkok_day(self):
         before = self.primary.read_bytes(), self.overlay.read_bytes()
         result = self.update()

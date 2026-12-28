@@ -113,12 +113,14 @@ from unittest.mock import patch
 today = dt.date(2027, 1, 1)
 current = [('beta', sport, None, None, today) for sport in D['FEEDS']]
 other = [('ai', sport, None, None, None) for sport in D['FEEDS']]
-following = ('beta', 'badminton', None, None, today + dt.timedelta(days=1))
+tomorrow = today + dt.timedelta(days=1)
+following = [('beta', sport, None, None, tomorrow) for sport in D['FEEDS']]
 extra = ('espn', 'football', 'soccer/all', 'Football', today)
 for target in ('basketball', 'volleyball'):
     overdue = ('beta', target, None, None, today - dt.timedelta(days=1))
-    jobs = current + other + [extra, following, overdue]
-    for hour in range(6):
+    jobs = current + other + [extra, overdue] + following
+    reserved = {j:0 for j in following}
+    for hour in range(12):
         primed = []
         def fetch(job):
             if job[0] == 'beta':
@@ -127,10 +129,14 @@ for target in ('basketball', 'volleyball'):
         with ThreadPoolExecutor(max_workers=8) as pool:
             result = list(D['current_beta_wave'](jobs, today, fetch, pool, rotation=hour,
                                                 prime=primed.append, catchup=overdue))
-        assert sorted(map(str, result)) == sorted(map(str, jobs))
-        assert len(set(primed)) == len(primed) == 5 + (hour % 2 == 0)
+        assert result == jobs
+        assert set(primed[:4]) == set(current)
+        assert len(set(primed)) == len(primed) == 5 + 2 + hour % 3
+        for job in primed[4:-1]:
+            reserved[job] += 1
         if hour % 2 == 0:
-            assert primed[:2] == [current[-1], following]
+            assert primed[0] == current[-1]
+    assert set(reserved.values()) == {9}
     # When a pause expires inside the batch the board may be resumed once.
     reports = [dict(provider='Betapilive', date=str(overdue[4]), status='failed',
                     error='Source frequency limit; retry after '+stamp)]
@@ -159,3 +165,27 @@ with patch.dict(beta.__globals__, request=request, beta_extract=extract, SOURCE_
     assert len(wire) == 1 and wire[0].endswith('/2027-01-01?page=2')
     assert [p['checkedAt'] for p in proof['pageProofs']] == [previous, stamp]
 print('PASS current first pages, bounded prior UTC catch-up, pause and pagination')
+
+# All independent priority dates must start while the serialized host is
+# blocked, even if a rotating D+14 slot was inserted before tomorrow.
+from threading import Event
+independent = [('scores24', sport, None, None, day)
+               for day in (today, tomorrow) for sport in D['FEEDS']]
+spill = (*extra[:4], today-dt.timedelta(days=1))
+distant = ('scores24', 'badminton', None, None, today+dt.timedelta(days=14))
+jobs = current + [distant] + following + independent[::-1] + [spill]
+release = Event()
+started = []
+def stalled(job):
+    assert release.wait(5), 'priority dates blocked by slow Betapilive page'
+def observe(job):
+    if job[0]!='beta':
+        started.append(job)
+        if job == distant:
+            release.set()
+    return job
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(D['current_beta_wave'](jobs,today,observe,pool,rotation=2,prime=stalled))
+assert results == jobs
+assert started == independent[:4][::-1] + [spill] + independent[4:][::-1] + [distant]
+print('PASS independent today, tomorrow and UTC spillover run during a stalled board without changing merge order')

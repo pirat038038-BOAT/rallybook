@@ -4,6 +4,7 @@ import datetime as dt
 from pathlib import Path
 import re
 import runpy
+from zoneinfo import ZoneInfo
 
 RULES = runpy.run_path(str(Path(__file__).with_name("football-daily-field-recovery.py")))
 TZ = RULES["TZ"]
@@ -98,6 +99,20 @@ def standing(table, year, team_id, name, gender):
                 views={"overall": {v: values[k] for k, v in METRICS.items()}})
 
 
+def espn_clock(row):
+    """Verify the native ESPN clock for legacy rows lacking a confirmation flag."""
+    if "kickoffConfirmed" in row:
+        return row["kickoffConfirmed"] is True
+    start = instant(row.get("start"))
+    if (not start or start.second or start.microsecond or row.get("provider") != "ESPN"
+            or row.get("status") != "scheduled" or row.get("statusType") in ("STATUS_TIME_TBD", "STATUS_POSTPONED")):
+        return False
+    local = start.astimezone(ZoneInfo("America/New_York"))
+    suffix = "th" if 11 <= local.day <= 13 else {1:"st", 2:"nd", 3:"rd"}.get(local.day % 10, "th")
+    detail = f"{local:%a, %B} {local.day}{suffix} at {local.hour % 12 or 12}:{local:%M %p %Z}"
+    return row.get("statusDetail") == detail
+
+
 def recover_pair(row, candidates, day, now, *, prior_only=False):
     if (len(candidates) != 1 or row.get("provider") != "ESPN" or row.get("date") != day
             or row.get("status") not in ("scheduled", "live", "completed")
@@ -105,7 +120,7 @@ def recover_pair(row, candidates, day, now, *, prior_only=False):
             or row.get("kickoffConflict") or row.get("timeConflict") or row.get("identityVerified") is False
             or row.get("discipline") not in (None, "", "teams") or row.get("roundConflict")
             or row.get("sourceConflicts") or row.get("supplemental")
-            or row.get("kickoffConfirmed") is not True
+            or not espn_clock(row)
             or row.get("standings") not in (None, [None, None])):
         return
     table, code, year, observed = candidates[0]
@@ -224,15 +239,30 @@ BETA_LEAGUES = {
         "Fylde": "AFC Fylde", "Halifax Town": "FC Halifax Town", "Hornchurch": "AFC Hornchurch"}),
     ("Belgium", "Belgium. Jupiler League"): ("bel.1", {
         "Kortrijk": "KV Kortrijk", "Cercle Brugge": "Cercle Brugge KSV", "R. Charleroi": "Royal Charleroi SC"}),
-    ("Australia", "Australia. A League"): ("aus.1", {"Western Sydney Wanderers": "Western Sydney Wanderers FC"}),
+    ("Australia", "Australia. A League"): ("aus.1", {"Western Sydney Wanderers": "Western Sydney Wanderers FC",
+                                                      "Sydney": "Sydney FC", "Macarthur Sydney": "Macarthur FC"}),
+    ("Australia", "Australia. A League. Women"): ("aus.w.1", {
+        "Western Sydney Wanderers (Women)": "Western Sydney", "Canberra United (Women)": "Canberra United",
+        **{name + " (Women)": name for name in ("Melbourne Victory", "Wellington Phoenix", "Melbourne City",
+            "Adelaide United", "Brisbane Roar", "Central Coast Mariners", "Newcastle Jets", "Perth Glory", "Sydney FC")},
+    }),
 }
+
+
+def espn_key(row, code):
+    # ESPN's A-League Women team labels sometimes include trailing spaces.
+    names = [row.get(k) for k in ("a", "b")]
+    if code == "aus.w.1":
+        names = [n.rstrip(" ") if isinstance(n, str) else n for n in names]
+    return code, instant(row.get("start")), *names
 
 
 def beta_key(row, day, now):
     league = BETA_LEAGUES.get((row.get("country"), row.get("competition")))
+    genders = ("women",) if league and league[0] == "aus.w.1" else ("men", "", None)
     if (not league or row.get("provider") != "Betapilive" or row.get("countryBasis") != "league"
             or row.get("date") != day or row.get("discipline") != "teams"
-            or row.get("gender") not in ("men", "", None) or row.get("kickoffConfirmed") is False
+            or row.get("gender") not in genders or row.get("kickoffConfirmed") is False
             or row.get("sourceContexts") not in (None, []) or row.get("identityVerified") is False
             or any(row.get(k) for k in ("sourceConflicts", "countryConflict", "competitionConflict",
                                        "genderConflict", "timeConflict", "roundConflict", "supplemental",
@@ -252,6 +282,8 @@ def beta_key(row, day, now):
     if not checked or checked > now or start.astimezone(TZ).strftime("%H:%M") != row.get("time"):
         return
     code, aliases = league
+    if code == "aus.w.1" and any(row[k] not in aliases for k in ("a", "b")):
+        return
     names = [aliases.get(row[k], row[k]) for k in ("a", "b")]
     return (code, start, *names)
 
@@ -272,7 +304,7 @@ def fill_same_fixture(rows, day, now):
             codes = [c for c, _ in BETA_LEAGUES.values()
                      if r.get("competition") in TITLES[c] | DISPLAY.get(c, set())]
             for code in codes:
-                sources[code, instant(r.get("start")), r.get("a"), r.get("b")].append(r)
+                sources[espn_key(r, code)].append(r)
     count = 0
     for key, candidates in targets.items():
         if len(candidates) != 1 or len(sources[key]) != 1:

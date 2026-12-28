@@ -176,8 +176,8 @@ def fiba(group):
 
 def tennis(public):
     archive={}
-    for folder in ('daily/rankings','official-ranking-history'):
-        for path in sorted((public/folder).glob('*.json.gz')):
+    for folder in ('daily/rankings','tennis-net','official-ranking-history'):
+        for path in sorted((public/folder).glob('????-??-??-*-*.json.gz')):
             try:
                 doc=json.loads(gzip.decompress(path.read_bytes()))
                 key={'men':'M','women':'W'}[doc['gender']]+{'singles':'S','doubles':'D'}[doc['discipline']]
@@ -193,6 +193,15 @@ def stage(public):
     target.mkdir(parents=True,exist_ok=True)
     groups={p.name.split('.')[0]:json.loads(gzip.decompress(p.read_bytes())) for p in (ROOT/PATH).glob('*.json.gz')}
     groups['TN']=tennis(public)
+    table=ROOT/'data/tt-positions/positions.json.gz'
+    if table.exists():
+        for d in json.loads(gzip.decompress(table.read_bytes())):
+            if d.get('scope')!='world':continue
+            cat='TT-'+d['discipline']
+            rows=[[n,'ttg-'+str(pid),name,points,country] for n,name,country,pid,points in d['rows']]
+            issue=release(cat,d['date'],d['source'],rows,'guide')
+            archive=groups.setdefault('TT',{}).setdefault(cat,{})
+            if len(archive.get(d['date'],{}).get('rows',[]))<len(rows):archive[d['date']]=issue
     beach=ROOT/'scripts/world-beach.py'
     if beach.is_file():
         import runpy

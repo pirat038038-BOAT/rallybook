@@ -1,6 +1,6 @@
 """Current positions on daily boards, independent of historical match ranks."""
 from pathlib import Path
-import gzip,json,runpy,unicodedata
+import gzip,json,runpy,unicodedata,re
 from collections import defaultdict
 from fractions import Fraction
 
@@ -49,7 +49,7 @@ def standing(code,m,table,rows):
             else:position=r[0]
             if type(position)!=int or position<=0 or not r[1]:continue
             group=(g.get('title') or '') if badge=='source' and (len(groups)>1 or 'Seed' in (g.get('title') or '')) else ''
-            put(index,key(r[1]),[position,badge,group,stamp,table.get('provider',''),m['season'],m['id'],m['division']])
+            put(index,key(r[1]),[position,badge,group,stamp,table.get('provider',''),m['season'],m.get('id'),m.get('division')])
     return {k:v for k,v in index.items() if v} if len(index)>1 else None
 
 def supplement(doc):
@@ -73,33 +73,70 @@ def supplement(doc):
         return lookup.get((label,'name',key(m[s])))
     return get
 
-def world_entries(public,code):
+# A national ranking can only be applied to the appropriate national competition,
+# not to a club with a similar name, junior selection or different sport format.
+def national(public,code):
     file=public/'center/data/world'/(code+'.json.gz')
-    if code not in ('TN','BD','TT','SN','MMA','CH','BV','MT','BOX') or not file.exists():return {}
-    book=read(file)
-    ranks={}
-    for category,editions in book.items():
-        if code=='CH' and category!='CH-open':continue
-        if code in ('TN','BD','TT') and category.split('-')[1] not in ['MS','WS']:continue
-        edition=editions[max(editions)]
-        for row in edition['rows']:
-            rank,pid,name=row[:3]
-            val=[rank,'world',category,edition['date'],edition['source'].split('/')[2],'']
-            put(ranks,pid if code=='CH' else key(name),val)
-    if code=='BV':
-        file=public/'center/data/athletes/BV.json.gz'
-        if not file.exists():return {}
-        teams=defaultdict(set)
-        for p in read(file)['people']:
-            if p.get('t') and p.get('count'):teams[key(p['t'])].add(key(p['n']))
-        pairs={tuple(sorted(k.split(' / '))):v for k,v in ranks.items() if v and ' / ' in k}
-        return {k:pairs[tuple(sorted(v))] for k,v in teams.items() if len(v)==2 and tuple(sorted(v)) in pairs}
-    return {k:v for k,v in ranks.items() if v}
+    if not file.exists() or code not in ('FB','VB','BB','FS','IH','BS','AF','CR','RG'):return lambda m,r:[None,None]
+    matrix={}
+    today=series['datetime'].now(series['TZ']).date().isoformat()
+    for category,editions in read(file).items():
+        latest=max((d for d in editions if d<=today),default=None)
+        if not latest:continue
+        doc=editions[latest]
+        positions={}
+        for row in doc['rows']:
+            n,pid,name=row[:3]
+            if type(n) is int and n>0:
+                put(positions,key(name),[n,'world',category,doc['date'],doc['source'].split('/')[2],'',None,None,pid])
+        matrix[category]=positions
+    def resolve(m,r):
+        missing=[None,None]
+        if not m:return missing
+        title=key(m.get('league') or '')
+        if re.search(r'\b(?:u[ -]?\d\d|under[ -]?\d\d|youth|junior|club|clubs|reserve|friendly clubs|sevens|7s|3x3|t20i?|test|u23)\b',title):return missing
+        if code=='AF' and 'flag' not in title:return missing
+        if code=='CR' and not re.search(r'\b(odi|one day|world cup|icc women.s championship)\b',title):return missing
+        if not re.search(r'\b(international|world cup|world championship|world baseball classic|premier12|eurobasket|european championship|nations league|nations cup|asian cup|africa cup|copa america|olympic|six nations|rugby championship|odi|euro hockey tour|eurovolley|fifa|fiba|fivb|iihf|icc|wbsc|ifaf)\b',title):return missing
+        gender=key(m.get('gender') or '')
+        if re.search(r'\bwomen',title):gender='women'
+        if gender not in ('men','women'):return missing
+        table=matrix.get(code+'-'+gender,{})
+        v=[table.get(key(r[s]).removesuffix(' (w)') if gender=='women' else key(r[s])) for s in 'ab']
+        return v if all(v) and v[0][8]!=v[1][8] else missing
+    return resolve
+
+SOLO={'CH','BV','SN','MMA','BOX','MT','TT'}
+def ranking(public,code):
+    if code in ('TN','BD'):
+        reader=runpy.run_path(str(HERE/'racket-positions.py'))
+        pack=reader['build'](public,code)
+        def get(m,r):
+            gender=key((m or {}).get('gender') or '')
+            return [reader['resolve'](dict(r,gender=gender),s,pack) for s in 'ab']
+        return get,pack
+    if code in SOLO:
+        pick=runpy.run_path(str(HERE/('tt-positions.py' if code=='TT' else 'solo-positions.py')))['resolver'](public,code)
+        def get(m,r):
+            gender=key((m or {}).get('gender'))
+            context=dict(r,gender=gender if gender in ('men','women') else '',kind=(m or {}).get('kind'))
+            return [pick(context,s) for s in 'ab']
+        return get,{}
+    return national(public,code),{}
+
+def current(provider,table):
+    # A rate-derived form position is a statistic, not a league standing.
+    if provider:return provider
+    if table and table[1] in ('source','calc'):return table
+    return None
+
 
 def build(public,code,editions,schedule,write):
     tour=public/'center/data/tour'
-    world=world_entries(public,code)
-    native={};by_id={}
+    pick,pack=ranking(public,code)
+    world=pack.get('world',{})
+    meta={m['id']:m for m in editions}
+    native={};by_id=dict(pack.get('games',{}))
     blocks=defaultdict(dict)
     core=code in series['CORE']
     for m in editions:
@@ -127,16 +164,26 @@ def build(public,code,editions,schedule,write):
         direct=supplement(doc)
         for m in doc['matches']:
             values=[direct(m,s) for s in 'ab']
-            if any(values):by_id[m['id']]=[m['a'],m['b'],*values]
+            if any(values):
+                old=by_id.get(m['id'])
+                if old and old[:2]==[m['a'],m['b']]:values=[v or old[i+2] for i,v in enumerate(values)]
+                by_id[m['id']]=[m['a'],m['b'],*values]
     for r in schedule:
         game=by_id.get(r['id'])
         tab=native.get('/'.join(r['id'].split('/')[:2])) or {}
-        values=[]
+        primary=pick(meta.get(r.get('edition')),r)
+        values=[];form=[]
         for i,s in enumerate('ab'):
             v=game[i+2] if game and game[i]==r[s] else tab.get(key(r[s]))
-            values.append(v or world.get(r.get(s+'Id','') if code=='CH' else key(r[s])))
+            chosen=current(primary[i],v)
+            if chosen and (type(chosen[0])!=int or chosen[0]<1):raise ValueError('Invalid daily rank')
+            values.append(chosen)
+            form.append(v if not chosen and v and v[1]=='pct' else None)
         r['positions']=values
-    write(tour/('positions-'+code+'.json.gz'),dict(code=code,native=native,games=by_id,world=world))
+        if any(form):r['formPositions']=form
+        if any(primary) or code in SOLO and any(values):
+            by_id[r['id']]=[r['a'],r['b'],*values]
+    write(tour/('positions-'+code+'.json.gz'),dict(code=code,native=native,games=by_id,world=world,racket=pack.get('native',{})))
     print('Daily positions',code,sum(bool(x) for r in schedule for x in r['positions']),'of',len(schedule)*2,flush=True)
 
 def stage(public):

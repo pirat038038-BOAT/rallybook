@@ -100,7 +100,7 @@ function fixture(r){
   const route=solo?window.rbAthletes.url(c,r[k],'',r[k+'Id']||''):path({...reset,hub:'duel',sport:c,a:r[k],aid:r[k+'Key']||r[k+'Id'],country:r.country,league:r.league})
   const rating=c==='CH'&&r.elo?.[k==='a'?0:1],id=r[k+'Id']
   const mark=rating?`<small class="elo-note">Elo ${Number(rating)}</small>`:''
-  return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label}${r.positions?window.rbPositions?.badge(c,r,k==='a'?0:1)||'':''} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
+  return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${r.positions?window.rbPositions?.badge(c,r,k==='a'?0:1)||'':''}${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
  }
  const stages=[r.ht&&'HT '+r.ht.join('–'),r.et&&'ET '+r.et.join('–'),r.pen&&'จุดโทษ '+r.pen.join('–'),r.periods?.map(pair=>pair.join('–')).join(' / ')].filter(Boolean)
  const result=`${escape(score)}<small>${states[s]}</small>${stages.length?'<small>'+escape(stages.join(' · '))+'</small>':''}`

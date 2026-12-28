@@ -64,6 +64,46 @@ class Previous(unittest.TestCase):
         self.assertFalse(any(self.apply().values()))
         self.assertEqual(self.form, saved)
 
+    def test_women_date_only_archive_must_have_already_ended(self):
+        code = "aus.w.1"
+        key = "ESPN|soccer/aus.w.1|2026"
+        table = dict(edition(code), end="2026-07-01")
+        self.assertEqual(P["closed_table"]({key: table}, code, 2026, self.now), table)
+        table["checkedAt"] = "2026-07-01T21:00:00Z"
+        self.assertIsNone(P["closed_table"]({key: table}, code, 2026, self.now))
+
+    def test_portuguese_prior_requires_both_native_id_and_article(self):
+        native = dict(country="Portugal", competition="Liga Portugal", sourceContexts=[{"leagueSlug":"por.1"}],
+                      id="espn-football-42", aId="552", a="Maritimo", start=self.source["start"])
+        rows = [dict(teamId=str(i), name=str(i), played=34, rank=i) for i in range(1,19)]
+        rows[0].update(teamId="C.S._Marítimo", name="Marítimo")
+        prior = dict(checkedAt=self.now.isoformat(), asOf=None, rows=rows)
+        league = dict(snapshot=lambda *args:prior, attributes=lambda t:{"checkedAt":t["checkedAt"]})
+        def rank():
+            return P["portuguese_rank"](native, 0, 2026, league, {"prior":prior}, self.now)
+        self.assertEqual(rank()["rank"], 1)
+        native["aId"] = "553"
+        self.assertIsNone(rank())
+        native["aId"] = "552"
+        rows[0]["teamId"] = "Marítimo"
+        self.assertIsNone(rank())
+        rows[0]["teamId"] = "C.S._Marítimo"
+        rows[-1]["played"] = 33
+        self.assertIsNone(rank())
+
+    def test_scores24_portugal_requires_its_own_provider_ids(self):
+        native = dict(provider="Scores24",country="Portugal",competition="Liga Portugal",
+                      sourceContexts=[{"leagueSlug":"portugal-primeira-liga"}],id="scores24-football-teams",
+                      aId="3007",a="Maritimo Madeira",start=self.source["start"])
+        rows = [dict(teamId=str(i),name=str(i),played=34,rank=i) for i in range(1,19)]
+        rows[0].update(teamId="C.S._Marítimo",name="Marítimo")
+        league = dict(snapshot=lambda *args:dict(checkedAt=self.now.isoformat(),asOf=None,rows=rows),attributes=lambda t:{})
+        def read():
+            return P["portuguese_rank"](native,0,2026,league,{"prior":1},self.now)
+        self.assertEqual(read()["rank"],1)
+        native.update(aId="552",a="Maritimo")
+        self.assertIsNone(read())
+
     def test_previous_evidence_must_be_complete(self):
         t = self.prior[self.key]
         teams = t["teams"]

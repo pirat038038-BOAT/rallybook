@@ -44,11 +44,11 @@
   if(!card.length)return '—'
   const nums=[0,0,0]
   for(const x of card)nums[x===0?1:x>0?0:2]++
-  return nums.join(' / ')
+  return nums.map(n=>n+' ('+(n*100/card.length).toFixed(1).replace(/\.0$/,'')+'%)').join(' / ')
  }
- function restPanel(m,history){
-  return `<section class="mc-card"><h3>ก่อนแข่ง · 5 นัดล่าสุด</h3><div class="mc-sides">${[m.home,m.away].map(t=>{
-   const list=history.filter(x=>matches(x,t)).slice(0,5)
+ function restPanel(m,history,n=5){
+  return `<section class="mc-card"><h3>ก่อนแข่ง · ${+n?+n+' นัดล่าสุด':'ทั้งหมด'}</h3><div class="mc-sides">${[m.home,m.away].map(t=>{
+   const list=history.filter(x=>matches(x,t)).slice(0,+n||Infinity)
    const net=list.map(x=>x.ft[side(x,t)]-x.ft[1-side(x,t)])
    return `<article><strong>${esc(t)}</strong>
      <div class="form">${net.slice().reverse().map(v=>`<i class="${v===0?'D':v>0?'W':'L'}">${v===0?'D':v>0?'W':'L'}</i>`).join('')}</div>
@@ -122,8 +122,12 @@
   }else if(tab==='odds'){
    el.innerHTML=window.markets.match(m,d)||empty('ราคา')
   }else if(tab==='form'){
-   el.innerHTML=ctx.season?restPanel(m,history)+'<div class="mc-comparison"></div>':ctx.loading?loading:missing('ฟอร์ม')
-   if(ctx.season)window.rbCompare.render(el.querySelector('.mc-comparison'),history,sport,m.home,m.away,{n:'10',venue:'all'})
+   el.innerHTML=ctx.season?restPanel(m,history,ctx.formN??10)+'<div class="mc-comparison"></div>':ctx.loading?loading:missing('ฟอร์ม')
+   if(ctx.season)window.rbCompare.render(el.querySelector('.mc-comparison'),history,sport,m.home,m.away,{n:ctx.formN??10,venue:'all',onLimit:n=>{
+    ctx.formN=n
+    render(ctx)
+    el.querySelector('[data-rc-limit]')?.focus({preventScroll:true})
+   }})
   }else if(tab==='h2h'){
    el.innerHTML=`<div class="mc-choice"><b>สถิติ H2H</b><label>ฤดูกาล <select aria-label="ฤดูกาล H2H" data-mc-scope><option value="one">ฤดูกาลนี้</option><option value="all" ${ctx.all?'selected':''}>ข้ามฤดูกาลในรอบ 1 ปี</option></select></label></div>`+
     (ctx.pending?loading:ctx.season?lists(ctx,ctx.all?ctx.previous:history):ctx.loading?loading:missing('นัดก่อนหน้า'))+
@@ -131,8 +135,8 @@
     (ctx.incomplete?message('โหลดบางฤดูกาลไม่สำเร็จ'):'' )
   }
  }
- const prior=(rows,m)=>rows.filter(g=>g.id!==m.id&&g.ft&&g.date<m.date&&(matches(g,m.home)||matches(g,m.away)))
-    .sort((a,b)=>b.date.localeCompare(a.date)||(b.utc||'').localeCompare(a.utc||''))
+ const prior=(rows,m)=>rows.filter(g=>g.id!==m.id&&window.rbCompare.complete(g)&&g.date<m.date&&(matches(g,m.home)||matches(g,m.away)))
+    .sort(window.rbCompare.newest)
  async function allMeetings(ctx){
   if(ctx.previous.length||ctx.pending)return render(ctx)
   ctx.pending=true;render(ctx)

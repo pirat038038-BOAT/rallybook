@@ -840,17 +840,28 @@ def daily_board(feed,url,body):
             feed.count['skipped']+=1
 
 def boards(feeds,full):
+    today=now().astimezone(THAI).date()
+    ranks={str(today+timedelta(days=n)):i for i,n in enumerate((0,1,-1))}
+    jobs=[]
     for sport,keys in COMP.items():
         if sport not in feeds:continue
         f=feeds[sport]
-        if not full:
-            today=now().astimezone(THAI).date()
-            near={m.get('competitionId') for m in list(f.rows.values())
-                  if str(today-timedelta(days=1))<=m['date']<=str(today+timedelta(days=1))}
-            keys=list(dict.fromkeys(list(rotate(keys,3))+[i for i in keys if i in near]))[:7]
-        for cid in keys:
-            f.collect(AI+sport+'/tournament-/'+cid,tournament,cid)
+        if full:
+            for cid in keys:f.collect(AI+sport+'/tournament-/'+cid,tournament,cid)
         f.collect(AI+'en/today-matches/'+sport,daily_board)
+        if full:continue
+        # Include competitions discovered by the daily board. Both sports
+        # share a deadline, so finish near dates before rotating either one.
+        priority={}
+        for m in list(f.rows.values()):
+            cid=m.get('competitionId')
+            if cid in keys and m['date'] in ranks:
+                priority[cid]=min(priority.get(cid,3),ranks[m['date']])
+        candidates=dict.fromkeys([*rotate(keys,3),*priority])
+        selected=sorted(candidates,key=lambda cid:priority.get(cid,3))[:7]
+        jobs.extend((priority.get(cid,3),sport,cid) for cid in selected)
+    for _,sport,cid in sorted(jobs,key=lambda job:job[0]):
+        feeds[sport].collect(AI+sport+'/tournament-/'+cid,tournament,cid)
 
 def ball_by_ball(f,full):
     # Fetch missing tournaments first, then the oldest eligible archives.

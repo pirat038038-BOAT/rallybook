@@ -40,7 +40,8 @@ def board(lt, day):
 
 
 def plan(sports, full, reader):
-    today = now().date()
+    priority_days = A['priority_days'](now())
+    today = priority_days[0]
     jobs = []
     if full:
         if 'AF' in sports:
@@ -83,15 +84,18 @@ def plan(sports, full, reader):
                         for entry in events.get('calendar',[]):
                             if isinstance(entry,str) and entry.startswith(str(year)):
                                 jobs.append(board('college-baseball',date.fromisoformat(entry[:10])))
-    for slug, (sport,_,_,_) in LEAGUES.items():
-        if sport not in sports or slug.startswith('olympics') or slug=='hockey-world-cup':
-            continue
-        if sport=='BS' and today.month not in range(2,8):
-            continue
-        if slug in ('ufl','cfl') and today.month not in (range(3,7) if slug=='ufl' else range(6,12)):
-            continue
-        jobs.extend(board(slug,today+timedelta(days=i)) for i in (-1,0,1))
-    jobs.extend(u.replace('groups=80', 'groups=81') for u in list(jobs) if 'groups=80' in u)
+    for day in priority_days:
+        for slug, (sport,_,_,_) in LEAGUES.items():
+            if sport not in sports or slug.startswith('olympics') or slug=='hockey-world-cup':
+                continue
+            if sport=='BS' and today.month not in range(2,8):
+                continue
+            if slug in ('ufl','cfl') and today.month not in (range(3,7) if slug=='ufl' else range(6,12)):
+                continue
+            url = board(slug,day)
+            jobs.append(url)
+            if slug=='college-football':
+                jobs.append(url.replace('groups=80','groups=81'))
     return list(dict.fromkeys(jobs))
 
 
@@ -161,8 +165,11 @@ def supplement(reader, rows, teams, full, deadline):
 def rosters(reader, rows, teams, full, deadline):
     # Current team rosters are seasonal profiles, not evidence of an appearance.
     candidates = {}
-    recent = sorted((g for g in rows.values() if g['leagueSlug']=='college-football'),
-                    key=lambda g:abs((date.fromisoformat(g['date'])-now().date()).days))
+    today = now().astimezone(A['THAI']).date()
+    def priority(game):
+        delta = (date.fromisoformat(game['date'])-today).days
+        return abs(delta), delta<0
+    recent = sorted((g for g in rows.values() if g['leagueSlug']=='college-football'), key=priority)
     for g in recent:
         for side in ('a','b'):
             member = teams.get(g[side])

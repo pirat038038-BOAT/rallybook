@@ -20,9 +20,10 @@
   const tied = m => Number(m.diff === 0)
   const sum = (list, fn) => list.reduce((total,m) => total + fn(m), 0)
   const points = p => p[0] + p[1]
-  const complete = m => pair(m?.ft) && !m.live && !m.liveScore && m.home && m.away && m.home !== m.away
+  const complete = m => !!(pair(m?.ft) && !m.live && !m.liveScore && m.home && m.away && m.home !== m.away &&
+    !/^(?:pre|live|scheduled|postponed|cancell?ed|suspended|abandoned|in[_ -]?progress)$/i.test(m.status || ''))
   const newest = (a,b) => String(b.date).localeCompare(String(a.date)) ||
-    String(b.utc || '~').localeCompare(String(a.utc || '~'))
+    (Date.parse(b.utc) || 0) - (Date.parse(a.utc) || 0)
 
   function perspective(game, team) {
     const i = game.home === team ? 0 : 1
@@ -89,6 +90,8 @@
     const unit = units[sport]
     const items = [
       share('อัตราชนะ',won),
+      share('อัตราเสมอ',tied),
+      share('อัตราแพ้',m => m.diff < 0),
       [unit+'ได้ต่อนัด','avg',m => m.scored],
       [unit+'เสียต่อนัด','avg',m => m.allowed],
       ['ผลต่างเฉลี่ย','signed',m => m.diff]
@@ -166,7 +169,7 @@
     const [a,b] = teams.map(esc)
     const scope = venue === 'all' || venue === 'neutral' ? venues[venue] : a+' เล่น'+venues[venue]
     if (!meetings.length) return `<div class="rc-h2h"><strong>H2H</strong> ไม่พบผลการพบกันในรอบ 1 ปี · ${scope}</div>`
-    const [w,d,l] = tally(meetings)
+    const [w,d,l] = tally(meetings).map(n => n+' ('+number(100*n/meetings.length,'%')+')')
     return `<section class="rc-h2h" aria-label="ผลการพบกันโดยตรง">
       <div><strong>H2H ในรอบ 1 ปี · ${meetings.length} นัด</strong><small>${scope}</small></div>
       <div class="rc-duel"><span>${a} <b>ชนะ ${w}</b></span><span>เสมอ <b>${d}</b></span><span>${b} <b>ชนะ ${l}</b></span></div>
@@ -198,8 +201,13 @@
       }
     })
     const pair=teams.join(' vs ')
-    tally(meetings).forEach((count,i) => rows.push([sport,pair,teams[0]+' · '+venues[venue],
-      cap===Infinity?'ทั้งหมด':cap+' นัดล่าสุด',`H2H · ${data.period.from} – ${data.period.through}`,[teams[0]+' ชนะ','เสมอ',teams[1]+' ชนะ'][i],count,meetings.length]))
+    const n=meetings.length
+    tally(meetings).forEach((count,i) => {
+      const prefix=[sport,pair,teams[0]+' · '+venues[venue],cap===Infinity?'ทั้งหมด':cap+' นัดล่าสุด',
+        `H2H · ${data.period.from} – ${data.period.through}`]
+      const label=[teams[0]+' ชนะ','เสมอ',teams[1]+' ชนะ'][i]
+      rows.push([...prefix,label,count,n],[...prefix,label+' (%)',n?+(100*count/n).toFixed(3):null,n])
+    })
     rows[0].push('ฤดูกาลในขอบเขต')
     for (const row of rows.slice(1)) row.push(data.seasons)
     return rows
@@ -224,7 +232,10 @@
     const counts=list=>list.length?tally(list).join(' / '):'—'
     container.innerHTML=`<section class="rb-compare" aria-label="เปรียบเทียบผลงานของสองทีม">
       <div class="rc-top"><div><h3>เปรียบเทียบฟอร์มรายทีม</h3>
-        <p>ทุกคู่แข่ง · ${count}ของแต่ละทีม · ${venues[venue]}</p></div>${files}</div>
+        <p>ทุกคู่แข่ง · ${count}ของแต่ละทีม · ${venues[venue]}</p></div>
+        <label>จำนวนแมตช์ <select data-rc-limit aria-label="จำนวนนัดเปรียบเทียบฟอร์มรายทีม">
+          ${[5,10,15,20,25,0].map(n=>`<option value="${n}" ${(n||Infinity)===cap?'selected':''}>${n?n+' นัด':'ทั้งหมด'}</option>`).join('')}
+        </select></label>${files}</div>
       <table aria-label="ผลงานแยกรายทีมกับทุกคู่แข่ง">
         <thead><tr>${teamHead(teamA,left,code)}<th scope="col">ผลงาน</th>${teamHead(teamB,right,code)}</tr></thead>
         <tbody>
@@ -241,6 +252,12 @@
       ${headToHead(teams,meetings,venue)}
       <p role="status" class="rc-message"></p>
     </section>`
+    container.querySelector?.('[data-rc-limit]')?.addEventListener('change',e=>{
+      const n=e.target.value
+      if(opts.onLimit) opts.onLimit(n)
+      else render(container,allGames,sport,teamA,teamB,{...opts,n})
+      container.querySelector('[data-rc-limit]')?.focus({preventScroll:true})
+    })
     for(const btn of container.querySelectorAll('[data-rc-file]')) {
       btn.addEventListener('click',()=>{
         try{
@@ -252,5 +269,5 @@
     }
   }
 
-  window.rbCompare={render,teamGames,inPeriod,h2hPeriod}
+  window.rbCompare={render,complete,newest,teamGames,inPeriod,h2hPeriod}
 })()

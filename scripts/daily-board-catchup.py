@@ -50,6 +50,7 @@ def select(jobs, today, now, folder, read):
                   and type(j[4]) is dt.date and 1 <= (today - j[4]).days <= 3]
     occurrences = Counter(candidates)
     gaps = Counter()
+    current = Counter()
     for sport in SPORTS:
         if not any(j[1] == sport and occurrences[j] == 1 for j in candidates):
             continue
@@ -71,8 +72,16 @@ def select(jobs, today, now, folder, read):
                 board = _board_day(row, sport, day, now)
                 if board is not None:
                     gaps[sport, board] += 1
+                    if day == today:
+                        current[sport, board] += 1
     eligible = [j for j in candidates if occurrences[j] == 1 and gaps[j[1], j[4]]]
+    # A Bangkok kickoff before 07:00 is on yesterday's UTC board. Give
+    # current-day results precedence over a larger, purely historical queue.
     # Two slots per sport and one for the largest backlog. A five-hour cycle
     # also serves both sports on two-, three-, six- or twelve-hour schedules.
     turn = (None, 'basketball', 'volleyball', 'basketball', 'volleyball')[int(now.timestamp()) // 3600 % 5]
-    return max(eligible, default=None, key=lambda j: (j[1] == turn, gaps[j[1], j[4]], j[4]))
+    def priority(job):
+        sport, date = job[1], job[4]
+        count = current[sport, date]
+        return count > 0, sport == turn, count, gaps[sport, date], date
+    return max(eligible, default=None, key=priority)

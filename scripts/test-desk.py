@@ -7,6 +7,33 @@ series=runpy.run_path(str(ROOT/'stage-series.py'))
 desk=runpy.run_path(str(ROOT/'stage-desk.py'))
 
 class Desk(unittest.TestCase):
+    def test_priority_days(self):
+        with tempfile.TemporaryDirectory() as path:
+            public=Path(path)
+            tour=public/'center/data/tour'
+            write=series['write']
+            stamp='2026-12-31T17:01:00Z'
+            sports={code:dict(upcoming=0,pricedNext=0) for code in series['CODES']}
+            write(tour/'index.json.gz',dict(built=stamp,sports=sports))
+            write(tour/'seasons.json.gz',dict(sports={s:dict(total=0) for s in sports},seasons=[]))
+            write(tour.parent/'world/index.json.gz',{})
+            base=dict(code='TN',status='scheduled',provider='test',checkedAt=stamp)
+            write(tour/'schedule.json.gz',dict(rows=[
+                dict(base,date='2026-12-31',id='old'),dict(base,date='2027-01-01',id='today'),
+                dict(base,date='2027-01-02',id='price',prices=[2,2]),
+                dict(base,date='2027-01-02',id='bad',checkedAt='invalid'),
+                dict(base,date='2027-01-02',id='match',prices=[2,2],matchCheckedAt='2026-12-31T16:50:00Z')]))
+            status=desk['stage'](public)
+            self.assertEqual(status,desk['read'](tour/'health.json.gz'))
+            self.assertEqual((status['day'],status['tomorrow']),('2027-01-01','2027-01-02'))
+            self.assertEqual(len(status['sports']),19)
+            tennis=status['sports']['TN']
+            self.assertEqual((tennis['dayCount'],tennis['checked'],tennis['lastCheck']),(1,1,stamp))
+            tomorrow=tennis['tomorrow']
+            self.assertEqual((tomorrow['dayCount'],tomorrow['checked'],tomorrow['lastCheck']),
+                             (3,1,'2026-12-31T16:50:00Z'))
+            self.assertIsNone(status['sports']['BD']['tomorrow']['lastCheck'])
+
     def test_alias(self):
         original=dict(id='G0416/2026/96',date='2026-12-09',a='Man United',b='RB Leipzig',
                       start='2026-12-08T20:00:00.000Z',status='completed',score='1 - 1')

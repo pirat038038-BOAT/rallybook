@@ -121,9 +121,9 @@ function render(){
    const st=classify(m)
    return `<article class="match ${st===1?'live':''}" data-id="${esc(m.id)}">
     <span class="when">${time(m.utc)}</span>
-    <a class="team home" href="${esc(teamPath(m,m.home))}"><span>${window.rbPositions?.badge(sport,m,0)||''}${esc(m.home)}</span>${center.badge(m.home,m.code)}</a>
+    <a class="team home" href="${esc(teamPath(m,m.home))}"><span>${window.rbPositions?.badge(sport,m,0,l.name)||''}${esc(m.home)}</span>${center.badge(m.home,m.code)}</a>
     <button type="button" class="score ${st>=2&&st!==3?'scheduled':''}" data-id="${esc(m.id)}" aria-label="ดูรายละเอียด ${esc(m.home)} พบ ${esc(m.away)}">${digits(m.ft||m.live)}</button>
-    <a class="team away" href="${esc(teamPath(m,m.away))}">${center.badge(m.away,m.code)}<span>${esc(m.away)}${window.rbPositions?.badge(sport,m,1)||''}</span></a>
+    <a class="team away" href="${esc(teamPath(m,m.away))}">${center.badge(m.away,m.code)}<span>${window.rbPositions?.badge(sport,m,1,l.name)||''}${esc(m.away)}</span></a>
     <span class="status">${st===1?'<i class="dot"></i>'+esc(m.clock||'สด'):labels[st]}</span>
    </article>`
   }).join('')}</details>`
@@ -230,7 +230,7 @@ document.addEventListener('click',e=>{
  if(card&&!e.target.closest('button,a'))return details(card.dataset.id)
  const b=e.target.closest('button');if(!b)return
  const d=b.dataset
- if(d.dayfile)return window.saveRows('Rallybook-'+sport+'-'+day,[['กีฬา','ประเทศ / เขต','รายการ','ฤดูกาล','วันที่ (ไทย)','เวลา','ทีมแรก','ทีมที่สอง','สถานะ','สกอร์ทีมแรก','สกอร์ทีมที่สอง','อันดับล่าสุด A','อันดับล่าสุด B','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','รอบ','คะแนนรายช่วง'],...filteredGames.map(m=>[sports[sport],leagues[m.code].country,leagues[m.code].name,m.season||m.id.split('/')[1],m.date||day,time(m.utc),m.home,m.away,labels[classify(m)],(m.ft||m.live)?.[0],(m.ft||m.live)?.[1],window.rbPositions?.lookup(sport,m,0)?.[0],window.rbPositions?.lookup(sport,m,1)?.[0],m.rank?.[0],m.rank?.[1],m.stage,m.periods?.map(p=>p.join('-')).join(' / ')||m.ht?.join('-')])],d.dayfile)
+ if(d.dayfile)return window.saveRows('Rallybook-'+sport+'-'+day,[['กีฬา','ประเทศ / เขต','รายการ','ฤดูกาล','วันที่ (ไทย)','เวลา','ทีมแรก','ทีมที่สอง','สถานะ','สกอร์ทีมแรก','สกอร์ทีมที่สอง','อันดับล่าสุด A','อันดับล่าสุด B','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','รอบ','คะแนนรายช่วง','ที่มาอันดับ A','ที่มาอันดับ B'],...filteredGames.map(m=>[sports[sport],leagues[m.code].country,leagues[m.code].name,m.season||m.id.split('/')[1],m.date||day,time(m.utc),m.home,m.away,labels[classify(m)],(m.ft||m.live)?.[0],(m.ft||m.live)?.[1],window.rbPositions?.lookup(sport,m,0)?.[0],window.rbPositions?.lookup(sport,m,1)?.[0],m.rank?.[0],m.rank?.[1],m.stage,m.periods?.map(p=>p.join('-')).join(' / ')||m.ht?.join('-'),...[0,1].map(i=>window.rbPositions?.describe(window.rbPositions.lookup(sport,m,i)))])],d.dayfile)
  if(b.id==='share'||b.classList.contains('copy'))return share(b.id==='share'?'':modal.dataset.id)
  if(b.classList.contains('close'))return modal.close()
  if(d.id)return details(d.id)
