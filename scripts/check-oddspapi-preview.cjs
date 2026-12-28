@@ -30,9 +30,9 @@ vm.runInNewContext(source,{window,document,Date:class extends Date{static now(){
  setTimeout(fn,delay){timer={fn,delay}},clearTimeout(){timer=null}})
 const root={isConnected:true,querySelector:k=>k==='.px-caption'?{after(el){box=el}}:k==='.empty'?empty:null}
 const main=Object.freeze({code:'HB',a:'Café F.C.',b:'Beta',league:'Cup',status:'completed'})
-const api={hub:'timeline',today,escape:String,select:()=>'',num:String,date:String,fixture:()=>'',time:t=>new Date(t+25200000).toISOString().slice(11,16),
+const api={hub:'timeline',today,escape:String,select:()=>'',num:String,date:String,fixture:()=>'',time:t=>new Date(+new Date(t)+25200000).toISOString().slice(11,16),
  iso:t=>new Date(t+25200000).toISOString().slice(0,10),data:async()=>({fromDay:today}),stamp:()=> '12.00',
- sports:{HB:['hb','แฮนด์บอล'],CR:['cr','คริกเก็ต'],TN:['tn','เทนนิส'],FB:['fb','ฟุตบอล']},state:r=>r.status,states:{},quoteTime:()=>'',priceHistory:{fields:[],cells:()=>[]}}
+ sports:{IH:['ih','ฮอกกี้น้ำแข็ง'],BB:['bb','บาสเกตบอล'],HB:['hb','แฮนด์บอล'],CR:['cr','คริกเก็ต'],TN:['tn','เทนนิส'],FB:['fb','ฟุตบอล']},state:r=>r.status,states:{},quoteTime:()=>'',priceHistory:{fields:[],cells:()=>[]}}
 async function show(params='',list=[]){
  box=null;empty=list.length?null:{}
  const p=new URLSearchParams(params)
@@ -93,6 +93,18 @@ async function show(params='',list=[]){
  assert.deepEqual(box.children.slice(1).map(n=>n.children[1].textContent),['Red – Blue','Third – Game','Later – First'])
  now=Date.parse(noon)
  extra.dataset.checked=noon
+ const slot=today+'T14:15+07:00'
+ for(const [code,a,b,variant] of [
+  ['FB','Porto','Nacional','Nacional – FC Porto'],
+  ['IH','K-Espoo','Tappara Tampere','Kiekko-Espoo – Tappara'],
+  ['BB','Kentucky Wildcats',"Gardner-Webb Runnin' Bulldogs",'Kentucky Wildcats – Gardner-Webb Bulldogs']
+ ]){
+  extraRows=[entry(code,variant,slot)]
+  const row={...main,code,a,b,start:today+'T07:15:00Z'}
+  assert.equal(await show('sport='+code,[row]),undefined)
+  for(const delta of [{start:today+'T07:16Z'},{start:null},{b:b+' II'},{code:'HB'}])
+   assert.deepEqual(await show('sport='+code,[{...row,...delta}]),[variant])
+ }
  extraRows=Array.from({length:21},(_,i)=>entry('HB','League '+i+' – Opponent',today+'T14:15+07:00'))
  assert.equal((await show('sport=HB',[main])).length,23)
  template.dataset.checked='invalid'

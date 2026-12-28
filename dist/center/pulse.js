@@ -88,6 +88,25 @@ const previewSources=[
  {id:'rb-upcoming',provider:'OddsPapi',hours:8,limit:3},
  {id:'rb-the-odds-events',provider:'The Odds API',hours:3,limit:20}
 ]
+// Only reviewed club aliases. A short label alone (e.g. St) is ambiguous.
+// Alias matches require both sides, the sport and the same kickoff minute.
+const previewAliases={
+ FB:new Map([
+  ['csmaritimo','maritimo'],['spbraga','braga'],['fcporto','porto'],
+  ['wellingtonphoenixfc','wellingtonphoenix']
+ ]),
+ BB:new Map([
+  ['gardnerwebbrunninbulldogs','gardnerwebbbulldogs'],['jacksonsttigers','jacksonstatetigers'],
+  ['mississippistbulldogs','mississippistatebulldogs'],['missvalleystdeltadevils','mississippivalleystatedeltadevils'],
+  ['washingtonstcougars','washingtonstatecougars']
+ ]),
+ IH:new Map([
+  ['kiekkoespoo','kespoo'],['tapparatampere','tappara'],['lukkorauma','lukko'],['kalpahockey','kalpa'],
+  ['karpatoulu','karpat'],['saipalappeenranta','saipa'],['lahtipelicans','pelicans'],
+  ['djurgardensif','djurgardenhockey'],['farjestadkarlstad','farjestadbk'],['linkopinghc','linkopinghockey'],
+  ['luleahf','luleahockey'],['timraaik','timraik'],['tpsturku','tps']
+ ])
+}
 let previewTimer
 function upcoming(root,c,day,list,{p,sports,iso,time,stamp},open){
  clearTimeout(previewTimer)
@@ -104,6 +123,13 @@ function upcoming(root,c,day,list,{p,sports,iso,time,stamp},open){
  }
  const key=(code,a,b)=>code+':'+[name(code,a),name(code,b)].sort().join('|')
  const seen=new Set(list.map(r=>key(r.code,r.a,r.b)))
+ const timedPair=(code,start,a,b)=>{
+  const aliases=previewAliases[code]
+  if(!aliases||!Number.isFinite(start))return null
+  const sides=[name(code,a),name(code,b)].map(x=>aliases.get(x)||x).sort()
+  return code+':'+Math.floor(start/60000)+':'+sides.join('|')
+ }
+ const timedSeen=new Set(list.map(r=>timedPair(r.code,instant(r.start),r.a,r.b)).filter(Boolean))
  const candidates=[]
  let next=Infinity
  for(const source of previewSources){
@@ -120,18 +146,19 @@ function upcoming(root,c,day,list,{p,sports,iso,time,stamp},open){
    if(!league||sides?.length!==2)continue
    const a=name(code,sides[0]),b=name(code,sides[1])
    if(!a||!b||a===b)continue
-   const id=key(code,...sides)
-   if(start<=now){seen.add(id);continue}
-   candidates.push({id,code,start,sides,league,source,checked})
+   const id=key(code,...sides),timed=timedPair(code,start,...sides)
+   if(start<=now){seen.add(id);if(timed)timedSeen.add(timed);continue}
+   candidates.push({id,timed,code,start,sides,league,source,checked})
   }
  }
  // Show one next match per sport on the overview. A sport view includes both sources' full previews.
  const shown=[],counts=new Map(),providers=new Map()
  for(const match of candidates.sort((a,b)=>a.start-b.start)){
-  const {id,code,start,source,checked}=match
+  const {id,timed,code,start,source,checked}=match
   const group=c?source.provider:code,n=counts.get(group)||0
-  if(seen.has(id)||n>=(c?source.limit:1))continue
+  if(seen.has(id)||timedSeen.has(timed)||n>=(c?source.limit:1))continue
   seen.add(id)
+  if(timed)timedSeen.add(timed)
   counts.set(group,n+1)
   providers.set(source.provider,checked)
   next=Math.min(next,start)
