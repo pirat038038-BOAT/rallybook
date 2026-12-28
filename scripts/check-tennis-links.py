@@ -701,6 +701,44 @@ with tempfile.TemporaryDirectory() as temp:
     assert not replay(conflict)[0]
     print('PASS scoped alias, registration and history, three prior wins, side, provider, country, date, duplicates, daily checks')
 
+    # A Sunday final crosses into Monday. The alias belongs to that match,
+    # not every later edition in the same city with the same opponent.
+    sunday,monday='2026-12-27','2026-12-28'
+    carry=deepcopy(boards)
+    carry.pop(d)
+    idx=deepcopy(directory)
+    for date in (sunday,monday):
+        moved_start=date+'T08:00:00Z'
+        moved=dict(raw,date=date,start=moved_start,time='15:00',checkedAt=date+'T07:30:00Z',
+                   source=raw['source'].replace(d,date),playerIds=['smith','black'])
+        carry[date]={'tennis-net':{'matches':[moved]}}
+    final=dict(m,date=monday,start=moved_start,time='15:00',checkedAt=moved['checkedAt'],roundCode='F')
+    quote=offer(monday,28,'James Black','M15 Example')
+    carry[monday].update({'live-tennis-daily':{'matches':[final]},'moviodds-daily':{'matches':[quote]}})
+    for field,r in [('fixtures',final),('sourceMembers',quote)]:
+        idx[field][monday+'|'+r['id']]=dict(date=monday,title=r['competition'],gender='men',
+            a=r['a'],b=r['b'],start=moved_start,ids=[None,'black'])
+    def delayed(docs=carry):
+        return replay(docs,idx=idx,as_of=monday)[0]
+    renewed=delayed()
+    assert set(renewed)=={monday+'|'+r['id'] for r in (final,quote)}
+    assert all(v['ids']==['smith',None] and v['rescheduledFrom']==sunday and
+               v['priorRounds']==['net-22','net-23','net-24'] for v in renewed.values())
+    for affected_day,source,patch in [
+            (sunday,'tennis-net',dict(final={'winnerSide':1})),
+            (monday,'tennis-net',dict(source=moved['source'].replace('p2=25','p2=29'))),
+            (monday,'tennis-net',dict(playerIds=['black','smith'])),
+            (monday,'tennis-net',dict(checkedAt=sunday+'T07:00:00Z')),
+            (monday,'live-tennis-daily',dict(roundCode='QF')),
+            (monday,'live-tennis-daily',dict(start=monday+'T08:30:00Z'))]:
+        changed=deepcopy(carry)
+        changed[affected_day][source]['matches'][0].update(patch)
+        assert not delayed(changed)
+    duplicate=deepcopy(carry)
+    duplicate[monday]['tennis-net']['matches'].append(dict(moved,id='net-26'))
+    assert not delayed(duplicate)
+    print('PASS reviewed final rescheduled into next week, ordered participants, dates, duplicates and conflicts')
+
 
 def test_historical_navigation():
     """Archived identities survive an empty base without becoming score evidence."""
@@ -865,3 +903,48 @@ def check_rescheduled_match():
         assert not moves(**change)
 check_rescheduled_match()
 print('PASS Thai-day reschedule evidence and original fixture isolation')
+
+
+def check_upcoming_profiles():
+    full = 'Aya Marie De Silva'
+    expected = dict(name='De Silva A.', country='IND')
+    source = 'https://moviodds.com/odds?sport=tennis'
+    opening = dict(live, a=full, b='Local Player')
+    quote = dict(odds, a=full, b='Other Player', source=source, competition='UTR Pro Test Women',
+                 gender='', id='mo-tennis-12-a', time='11:30', checkedAt=start)
+    key = profiles['name_key'](full)
+    match = profiles['profile_initial_matches']
+    assert match(expected['name'],'De Silva Aya Marie')
+    for wrong in ['Silva Aya Marie', 'De Silva Bea', 'De Silva A.', 'De Wolf Aya']:
+        assert not match(expected['name'],wrong)
+    scope = profiles['explorer_tour']
+    assert scope(quote,{})=='women' and not scope(quote,dict(gender='men'))
+    assert not scope(dict(quote,competition='UTR Pro Test'),{})
+    assert scope(dict(quote,competition='UTR Pro Test'),dict(gender='men'))=='men'
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp)
+        def save(key, data):
+            put(key, data, root)
+        save('singles-data/women',dict(players=[dict(player('silva',expected['name']),country='IND')]))
+        save('live-tennis-daily/tennis/'+day,dict(date=day,matches=[opening]))
+        save('moviodds-daily/tennis/'+day,dict(date=day,matches=[quote]))
+        save('careers/index',dict(players={}))
+        before = profiles['build'](root,day,check_profiles=True)
+        assert key not in before['byName'] and 'silva' in before['probes']
+        assert 'women|'+key in before['explorerQueue']
+        raw=b'<table class="plDetail"><tr><td><h3>De Silva Aya Marie</h3><div class="date">Age: 25 (1. 1. 2001)</div><div class="date">Sex: woman</div><div class="date">Country: India</div></td></tr></table>'
+        person,_=net['profile'](raw,'silva',expected,'women',now)
+        assert person['country']=='IN'
+        save('tennis-net/profiles',{'silva':person})
+        after = profiles['build'](root,day,stage=True,check_profiles=True)
+        assert after['byName'][key]=='silva' and 'women|'+key not in after['explorerQueue']
+        assert after['fixtures'][day+'|'+opening['id']]['ids']==['silva',None]
+        assert after['sourceMembers'][day+'|'+quote['id']]['ids']==['silva',None]
+        assert after['linkAudit']['fixtures']==after['linkAudit']['sourceMembers']==1
+        save('tennis-net/profiles',{'silva':dict(person,country='US')})
+        conflict = profiles['build'](root,day)
+        assert key not in conflict['byName'] and not conflict['fixtures']
+    print('PASS multi-part verified profile expansion, local history and scoped UTR searches')
+
+
+check_upcoming_profiles()

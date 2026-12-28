@@ -8,6 +8,12 @@ from urllib.parse import parse_qs, urlsplit
 net = runpy.run_path(str(Path(__file__).with_name('tennis-net.py')))
 
 
+codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
+assert all(net['compatible_country'](label,'US',codes) for label in ('US','USA','United States'))
+assert not net['compatible_country']('Canada','US',codes)
+print('PASS equivalent country labels and conflicting ATP flags')
+
+
 def refresh_at(now):
     requests = []
     state = {key: now.isoformat() for key in ('profiles', 'singles', 'doubles')}

@@ -81,6 +81,13 @@ def ranking_page(raw, day, draw):
     return output
 
 
+def compatible_country(saved, flag, codes):
+    if not saved or not flag:
+        return True
+    code = re.sub('[^a-z]', '', saved.lower())
+    return codes.get(code, saved.upper()) == flag
+
+
 def publication(day, draw, now, bios, request=fetch, pause=time.sleep):
     source = f'/ranking/atp-men/?date={day}&t={draw}'
     rows = []
@@ -101,13 +108,14 @@ def publication(day, draw, now, bios, request=fetch, pause=time.sleep):
         raise ValueError('Truncated or invalid publication')
     catalog = {u.split('/')[-2]: (u, p) for u, p in bios.items() if p.get('tour') == 'men'}
     counts = Counter(r[1] for r in rows)
+    codes = json.loads(Path(__file__).with_name('data').joinpath('country-codes.json').read_text())
     players = {}
     for rank, slug, label, country, points in rows:
         if not slug or counts[slug] != 1 or slug not in catalog:
             continue
         url, person = catalog[slug]
         if (not name_key(label) or name_key(label) != name_key(person['name'])
-                or country and person.get('country') and person['country'] != country):
+                or not compatible_country(person.get('country'),country,codes)):
             continue
         players[url] = dict(rank=rank, name=person['name'], country=person.get('country') or country, points=points)
     if len(players) < len(rows) // 2 or not any(p['rank'] == 1 for p in players.values()):
@@ -334,10 +342,7 @@ def profile(raw, slug, expected, gender, now):
     if not key or key not in accepted:
         # Only expand the exact slug's retained initial after confirming the
         # entire surname. An unrelated full name may not be replaced.
-        short=names['tokens'](expected['name'])
-        parts=names['tokens'](heading)
-        if (not key or accepted or len(short)!=2 or len(short[1])!=1 or
-                len(parts)!=2 or parts[0]!=short[0] or parts[1][0]!=short[1]):
+        if accepted or not names['profile_initial_matches'](expected['name'],heading):
             raise ValueError('Profile name mismatch')
     fields = {}
     for detail in table[0].xpath('.//div[@class="date"]'):
@@ -517,7 +522,7 @@ def profile_queue(directory, profiles, today, *, now=None, attempt=None):
     probes = directory.get('probes',{})
     def priority(slug):
         day = probes[slug].get('archiveDay')
-        return (1,-dt.date.fromisoformat(day).toordinal(),slug) if day else (0,0,slug)
+        return (1,-dt.date.fromisoformat(day).toordinal(),slug) if day else (0,0 if probes[slug].get('exactPath') else 1,slug)
     for slug in sorted(probes,key=priority):
         if checks==2:
             break
