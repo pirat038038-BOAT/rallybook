@@ -137,7 +137,7 @@ def main():
     if os.getenv('GITHUB_REPOSITORY') != 'pirat038038-BOAT/rallybook' or os.getenv('GITHUB_REF') != 'refs/heads/main':
         raise SystemExit('Requires trusted main')
     path = ROOT/'dist/center/program.html'
-    if path.is_symlink() or path.stat().st_size > 100_000:
+    if path.is_symlink() or path.stat().st_size > 512_000:
         raise SystemExit('Unexpected program page')
     page = path.read_text(encoding='utf-8')
     try:
