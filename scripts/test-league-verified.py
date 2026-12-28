@@ -84,4 +84,19 @@ for bad in (dict(seasonId='2'), dict(positionTotal=2), dict(matchesTotal=0), dic
     except ValueError:
         continue
     raise AssertionError('Accepted invalid table')
+# Only published overall NFL positions, scoped to the season of the match.
+nfl = dict(code='AF', kind='League', division='AF-AFNFL', id='af', country='USA',
+           gender='Men', season='2026', ref='2026', league='NFL')
+nfl_row = dict(row, code='AF', division='AF-AFNFL', edition='af', a='Team 2', b='Team 7')
+nfl_table = dict(checkedAt=now.isoformat(), season='NFL 26/27',
+                 source=api['PROVIDERS']['Scores24']+'american-football/l-usa-nfl/standings',
+                 rows={str(i):dict(name=f'Team {i}',gender='men',rank=i,scope='NFL 26/27') for i in range(1,33)})
+with TemporaryDirectory() as tmp:
+    get=lookup(tmp, 'AF', now=now, tables={'AF-AFNFL':nfl_table})
+    assert get(nfl,nfl_row,'a')[:3]==[2,'source','NFL 26/27']
+    assert get(nfl,nfl_row,'b')[0]==7
+    assert not get(dict(nfl,season='2025',ref='2025'),nfl_row,'b')
+    assert not get(nfl,dict(nfl_row,b='Unknown team'),'a')
+    nfl_table['rows'].pop('32')
+    assert not get(nfl,nfl_row,'b')
 print('League schedule verification passed')

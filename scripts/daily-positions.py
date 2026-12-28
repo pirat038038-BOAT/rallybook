@@ -98,6 +98,22 @@ def standing(code,m,table,rows):
             put(index,key(r[1]),[position,category,group,stamp,table.get('provider',''),m['season'],m.get('id'),m.get('division'),None,public_link(table.get('source'))])
     return {k:v for k,v in index.items() if v} if len(index)>1 else None
 
+def futsal_pair(game,edition,lookup):
+    # Scores24 fixtures omit the season. Require the exact season from the
+    # resolved archive edition, the league URL, both team IDs and both names.
+    if (not edition or edition.get('code')!='FS' or not game.get('leagueSlug')
+            or game.get('provider')!='Scores24' or game.get('season')
+            or game.get('country')!=edition.get('country') or game.get('competition')!=edition.get('league')
+            or not game.get('aId') or not game.get('bId') or game['aId']==game['bId']):return
+    source='https://scores24.live/en/futsal/l-'+game['leagueSlug']+'/standings'
+    fixture=dict(game,season=edition['season'])
+    pair=[]
+    for side in 'ab':
+        v=lookup(fixture,side)
+        if not v or v[9]!=source or v!=lookup(dict(fixture,**{side+'Id':None}),side):return
+        pair.append([*v[:5],edition['season'],edition['id'],edition['division'],*v[8:]])
+    return pair
+
 def supplement(doc):
     lookup={}
     for t in doc.get('tables',[]):
@@ -218,8 +234,10 @@ def build(public,code,editions,schedule,write):
     if code in series['EXTRA']:
         doc=read(public/'center-feeds'/('EX-'+series['EXTRA'][code]+'.json.gz'))
         direct=supplement(doc)
+        linked={r['id']:meta.get(r.get('edition')) for r in schedule} if code=='FS' else {}
         for m in doc['matches']:
-            values=[direct(m,s) for s in 'ab']
+            values=futsal_pair(m,linked[m['id']],direct) if m['id'] in linked else None
+            if not values:values=[direct(m,s) for s in 'ab']
             if any(values):
                 old=by_id.get(m['id'])
                 if old and old[:2]==[m['a'],m['b']]:values=[v or old[i+2] for i,v in enumerate(values)]

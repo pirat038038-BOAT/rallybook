@@ -52,6 +52,21 @@ class DailyRanks(unittest.TestCase):
                           dict(a='A. Love / Bee Good'),dict(a='Ada Love'),dict(a='Ada Love / Ada Love')):
                 self.assertIsNone(get(dict(row,**patch),'a'))
 
+    def test_futsal_season_link(self):
+        teams=[dict(seed=i,id=str(i),team=name) for i,name in enumerate(('Alpha','Beta'),1)]
+        table=dict(provider='Scores24',country='Spain',competition='Primera Division',season='26/27',
+                   source='https://scores24.live/en/futsal/l-spain-primera-division/standings',
+                   groups=[dict(division='Primera 26/27',rows=teams)])
+        lookup=extra({'tables':[table]})
+        row=dict(provider='Scores24',country='Spain',competition='Primera Division',
+                 leagueSlug='spain-primera-division',a='Beta',b='Alpha',aId='2',bId='1')
+        edition=dict(code='FS',country='Spain',league='Primera Division',season='2026/27',id='one',division='FS-one')
+        pair=lib['futsal_pair']
+        self.assertEqual([v[0] for v in pair(row,edition,lookup)],[2,1])
+        for patch in (dict(a='Alpha'),dict(leagueSlug='other'),dict(aId='4'),dict(provider='other')):
+            self.assertIsNone(pair(dict(row,**patch),edition,lookup))
+        self.assertIsNone(pair(row,dict(edition,season='2025/26'),lookup))
+
     def test_groups(self):
         a={'title':'East','rows':[[2,'A'],[1,'B'],[3,'Ambiguous']]}
         b={'title':'West','rows':[[1,'C'],[2,'D'],[3,'Ambiguous']]}

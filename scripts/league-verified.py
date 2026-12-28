@@ -8,7 +8,7 @@ import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 TZ = timezone(timedelta(hours=7))
-SPORTS = {'FB': 'football', 'BB': 'basketball', 'VB': 'volleyball'}
+SPORTS = {'FB': 'football', 'BB': 'basketball', 'VB': 'volleyball', 'AF': 'american-football'}
 # Equivalent names within one competition only, never join by city or surname.
 ALIASES = {
     'B1': {'kaa gent': 'gent', 'kv mechelen': 'mechelen', 'zulte-waregem': 'waregem'},
@@ -44,6 +44,7 @@ COMPETITIONS = {
     'FB-EC': ('National League', 'soccer/eng.5'),
     'FB-G0254': ('A-League Men', 'soccer/aus.1'),
     'FB-G0255': ('A-League Women', 'soccer/aus.w.1'),
+    'AF-AFNFL': ('NFL', 'american-football/l-usa-nfl'),
     'BB-NBA': ('National Basketball Association', 'basketball/nba'),
     'BB-BX0005': ('NBA G League', 'basketball/nba-development'),
     'BB-XBB0003': ("NCAA Men's Basketball", 'basketball/mens-college-basketball'),
@@ -146,12 +147,12 @@ def resolver(public, code, *, now=None, archive=None, tables=None):
         archive = Path(public) / 'sports-daily'
         if not (archive / SPORTS[code]).is_dir():
             archive = ROOT / 'dist/sports-daily'
-    if code in ('BB','VB') and tables is None and (ROOT/CACHE).is_file():
+    if code in ('BB','VB','AF') and tables is None and (ROOT/CACHE).is_file():
         with gzip.open(ROOT/CACHE) as stream:
             tables = json.load(stream)
     tables = tables or {}
     by_start = {}
-    for offset in range(-2, 8):
+    for offset in (range(-2, 8) if code != 'AF' else ()):
         day = str(now.date() + timedelta(days=offset))
         path = archive / SPORTS[code] / (day + '.json.gz')
         if not path.is_file():
@@ -178,9 +179,9 @@ def resolver(public, code, *, now=None, archive=None, tables=None):
         kickoff = stamp(row.get('start'))
         if not kickoff or row.get('date') != str(kickoff.date()):
             return
-        if (meta['division'] == 'BB-NBA' and tables.get('BB-NBA')
+        if (meta['division'] in ('BB-NBA', 'AF-AFNFL') and tables.get(meta['division'])
                 and -2 <= (kickoff.date() - now.date()).days <= 7):
-            values = nba_positions(tables['BB-NBA'], meta, row, now)
+            values = league_positions(tables[meta['division']], meta, row, now)
             if values:
                 return values[side]
         if kickoff not in by_start:
@@ -231,14 +232,22 @@ def published_table(body, sport, slug, source, now):
             or board['uniqueTournament'] != slug or board['season'] != season['year']):
         raise ValueError('Foreign season')
     nba = sport == 'basketball' and slug == 'usa-nba'
-    if nba:
+    nfl = sport == 'american-football' and slug == 'usa-nfl'
+    selected = board['tables']
+    if nfl:
+        # Overall rank is explicitly published separately from the conference,
+        # division and ESPN playoff seed. Require all 32 teams in that table.
+        selected = [g for g in selected if g['leagueTableName'] == season['name']]
+        if len(selected) != 1 or len(selected[0]['items']) != 32:
+            raise ValueError('Incomplete NFL overall table')
+    elif nba:
         groups = {'Regular season Eastern Conference','Regular season Western Conference'}
         if len(board['tables']) != 2 or {g['leagueTableName'] for g in board['tables']} != groups:
             raise ValueError('Expected NBA conferences')
     elif len(board['tables']) != 1:
         raise ValueError('Multiple groups')
     rows = {}
-    for group in board['tables']:
+    for group in selected:
         places = []
         for entry in group['items']:
             if (entry['leagueSlug'] != slug or entry['sportSlug'] != sport
@@ -248,7 +257,7 @@ def published_table(body, sport, slug, source, now):
             team = entry['team']
             team_id = str(team['id'])
             name = team['name']
-            rank = entry['position'] if nba else entry['positionTotal']
+            rank = entry['position'] if nba or nfl else entry['positionTotal']
             played = entry['matchesTotal']
             if (not team_id.isdigit() or int(team_id) <= 0 or team_id in rows or not key(name)
                     or type(rank) is not int or type(played) is not int or played < 1):
@@ -262,15 +271,22 @@ def published_table(body, sport, slug, source, now):
     return dict(source=source, season=season['name'], checkedAt=now.isoformat(), rows=rows)
 
 
-def nba_positions(table, meta, row, now):
-    # Exact NBA roster, unique names in both conferences. Never translate an
-    # ESPN playoff seed into a league rank, or join two providers by numeric ID.
+def league_positions(table, meta, row, now):
+    # Team IDs differ across providers. Require an exact, unambiguous team
+    # name on a complete roster for this league and season.
     checked = stamp(table.get('checkedAt'))
-    if (not checked or not timedelta(0) <= now-checked <= timedelta(hours=72)
-            or not season_matches(table['season'], meta['season'])
+    if not checked or not timedelta(0) <= now-checked <= timedelta(hours=72) or key(meta.get('gender'))!='men':
+        return
+    if meta['division'] == 'AF-AFNFL':
+        year = meta.get('season','')
+        if (not re.fullmatch(r'20[0-9]{2}',year) or meta.get('ref') != year
+                or table['season'] != f'NFL {year[-2:]}/{(int(year)+1)%100:02d}'
+                or table['source'] != PROVIDERS['Scores24']+'american-football/l-usa-nfl/standings'
+                or meta.get('country') != 'USA' or meta.get('league') != 'NFL' or len(table['rows']) != 32):
+            return
+    elif (not season_matches(table['season'], meta['season'])
             or table['source'] != PROVIDERS['Scores24']+'basketball/l-usa-nba/standings'
-            or key(meta.get('gender')) != 'men' or meta.get('country') != 'USA / Canada'
-            or meta.get('league') != 'NBA' or len(table['rows']) != 30):
+            or meta.get('country') != 'USA / Canada' or meta.get('league') != 'NBA' or len(table['rows']) != 30):
         return
     values = {}
     for side in 'ab':
@@ -304,7 +320,7 @@ def refresh(read_committed):
     for division, (_, path) in COMPETITIONS.items():
         if division == 'BB-NBA':
             path = 'basketball/l-usa-nba'
-        elif not division.startswith('VB-'):
+        elif division != 'AF-AFNFL' and not division.startswith('VB-'):
             continue
         source = PROVIDERS['Scores24'] + path + '/standings'
         try:
