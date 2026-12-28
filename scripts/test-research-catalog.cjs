@@ -226,6 +226,8 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'research-data/sources.
     }
     assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.selectOption('#size','5');
+    assert(await page.locator('#freeFeeds .free-row').count()>=8);
+    assert(await page.locator('#freeCsv').isEnabled());
     await page.click('#openForm');
     await page.locator('#splitResults strong').first().waitFor();
     assert.equal(await page.inputValue('#windowSize'),'5');

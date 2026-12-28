@@ -650,6 +650,7 @@ function sources(){
    }else line.textContent=item.name;
   }catch{line.textContent=item.name}
   if(item.note)line.append(' · '+item.note);
+  if(item.license){const d=el('details',line);el('summary',d,'เงื่อนไขการใช้งาน');el('p',d,item.license)}
  }
  if(sport==='tennis')el('p',host,'คอร์ตดิน ฮาร์ดคอร์ต และคอร์ตหญ้าใช้ชนิดพื้นที่แหล่งระบุ M25 เป็นรายการชายของ ITF รุ่น W25 และ W35 เป็นคนละระดับ ระบบไม่แทนกัน การนับเกมรวมจะเว้นแมตช์ที่มีเซตถึง 10 เพราะกติกาไทเบรกอาจต่างกัน');
  el('p',host,'ตัวเลขในวงเล็บของตัวกรองนับทุกนัดของผู้แข่งขันก่อนกรอง เส้นเปรียบเทียบเริ่มจากค่าเฉลี่ยของชื่อนั้นตามหน่วยและช่วงแข่งขัน ปัดทีละครึ่งหน่วย แก้ไขเส้นได้เอง');
@@ -699,7 +700,7 @@ function bindSupplement(init,signal){
 }
 const Q=window.ResearchArchive,index=window.ResearchArchiveIndex;
 let pack='main',prematch=null;
-const packName={main:'ฐานหลัก',extended:'ประวัติเพิ่มเติม',center:'Sports Center',consensus:'TVEvents 2026'};
+const packName={vig:'VigArchive รักบี้',free:'คลังฟรี',europe:'ยุโรป',americas:'อเมริกา',asia:'เอเชียและทีมชาติ',clubuk:'สถิติสโมสร UK',clubeu:'สถิติสโมสรยุโรป',league:'ผลหลายฤดูกาล',egypt:'อียิปต์',main:'ฐานหลัก',extended:'ประวัติเพิ่มเติม',center:'Sports Center',consensus:'TVEvents 2026'};
 function catalog(){
  const entries=index[sport],links=$('packLinks');
  links.replaceChildren();
@@ -746,7 +747,7 @@ function periodReport(data,q){
 }
 function movements(data,q){
  const offers=quoteCatalog.filter(x=>x.market===q.odds?.market&&x.period===q.period);
- const possible=offers.some(x=>['archive','archiveOpen','open'].includes(x.phase))&&offers.some(x=>['archiveClose','close'].includes(x.phase));
+ const possible=offers.some(x=>['archive','archiveOpen','open','archiveFirst'].includes(x.phase))&&offers.some(x=>['archiveClose','close','archiveLast'].includes(x.phase));
  hide('movements',!possible);
  $('moveResults').replaceChildren();put('moveNote','');
  if(!possible)return;
@@ -758,8 +759,9 @@ function movements(data,q){
   const [from,to]=change;
   counts[from>to?'lower':from===to?'level':'higher']++;n++;sum+=from;end+=to;
  }
- put('moveNote','ใช้เฉพาะราคาเปิดหรือชุดแรกและราคาปิดที่ตรงกันทั้งผู้ให้ราคา ตลาด หน่วย ฝั่งและเส้น · '+fmt(n)+' จาก '+fmt(data.selected.length)+' นัด');
- table('moveResults',['เทียบได้','เฉลี่ยชุดแรก','เฉลี่ยปิด','ลดลง','เท่าเดิม','เพิ่มขึ้น'],n?[counts]:[],v=>
+ const tracked=Q.observed(q.odds?.phase);
+ put('moveNote',(tracked?'ราคาแรกและสุดท้ายที่พบก่อนแข่ง ไม่ยืนยันราคาเปิดหรือปิด · ':'ใช้เฉพาะราคาเปิดหรือชุดแรกและราคาปิดที่ตรงกันทั้งผู้ให้ราคา ตลาด หน่วย ฝั่งและเส้น · ')+fmt(n)+' จาก '+fmt(data.selected.length)+' นัด');
+ table('moveResults',['เทียบได้','เฉลี่ยชุดแรก',tracked?'เฉลี่ยครั้งสุดท้าย':'เฉลี่ยปิด','ลดลง','เท่าเดิม','เพิ่มขึ้น'],n?[counts]:[],v=>
   [fmt(n),dec(sum/n),dec(end/n),rate(v.lower,n),rate(v.level,n),rate(v.higher,n)]);
 }
 
@@ -791,6 +793,7 @@ async function load(init){
  try{
   const [raw,supplement,ranks]=await Promise.all([
    get(!primary?baseUrl+pack+'-'+s+'.json.gz':extra?E.url(s):baseUrl+'deep-'+s+'.json.gz',active.signal),
+   s==='rugby'&&pack==='vig'?get('/api/data/research-rugby-players.json.gz',active.signal).catch(()=>null):
    primary&&['tennis','badminton','chess','football'].includes(s)?get(baseUrl+'player-'+s+'.json.gz',active.signal).catch(()=>null):null,
    window.ResearchPrematch.load(s,pack,active.signal)
   ]);
@@ -815,12 +818,20 @@ async function load(init){
     doc=P.attachArchive(doc,addition,supplement,s);
    }catch{warning='เปิดข้อมูลเสริมไม่ได้ แสดงเฉพาะชุดหลักของกีฬานี้'}
   }
-  if(s==='football'){
+  if(primary&&s==='football'){
    try{
     const internationals=C.normalize(supplement,s);
     if(!internationals.rows.length||internationals.invalid||!internationals.rows.every(r=>r.provider.startsWith('martj42 · ')))throw Error();
     doc={...doc,rows:doc.rows.concat(internationals.rows),sources:doc.sources.concat(internationals.sources)};
    }catch{warning='โหลดคลังทีมชาติไม่ได้ แสดงเฉพาะแหล่งฟุตบอลเดิม'}
+  }
+  if(s==='rugby'&&pack==='vig'){
+   if(supplement?.schema===1&&supplement.rows){
+    for(const r of doc.rows){
+     const sides=supplement.rows[r.id];
+     if(Array.isArray(sides)&&sides.length===2&&sides.every(Array.isArray))r.players=sides;
+    }
+   }else warning='เปิดสถิติรายบุคคลไม่ได้ ยังดูผลจบและสถิติทีมได้';
   }
   archive=doc;catalog();
   banks=P.build(doc.rows,s);

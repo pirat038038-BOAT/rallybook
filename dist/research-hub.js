@@ -64,12 +64,66 @@ function update(){
  }
  if(s==='football'||s==='mma')add(s==='football'?'ฟุตบอล 12 ลีก':'ผล UFC',s==='football'?'ครึ่งแรก ครึ่งหลัง เต็มเวลา และผลตามราคา':'ชนะน็อก ซับมิชชัน และคะแนนรายปี',url('research-player',{archive:1}));
 }
+const isFree=e=>!['main','extended','consensus','center'].includes(e.pack);
+const total=(entries,k)=>entries.reduce((sum,e)=>sum+(e[k]||0),0);
+const countsText=(n,d)=>fmt(n)+' จาก '+fmt(d)+' · '+(n&&100*n/d<.01?'<0.01':(100*n/d).toFixed(2))+'%';
+function statusFor(sport,e){
+ const item=window.ResearchFreeStatus?.packs?.[e.pack+'-'+sport];
+ const label={partial:'ตรวจได้บางแหล่ง เก็บข้อมูลเดิมส่วนที่ขาด',updated:'อัปเดต',same:'ตรวจแล้ว ข้อมูลเดิม',retained:'อ่านต้นทางไม่ได้ ใช้รุ่นเดิม',review:'ข้อมูลเปลี่ยนมาก รอตรวจ',initial:'นำเข้าครั้งแรก'};
+ return item?(label[item.state]||'ยังไม่ทราบสถานะ')+' · '+item.checked.slice(0,10)+(['partial','review','retained'].includes(item.state)?' · ผ่านครบล่าสุด '+item.lastOK:''):'ไม่มีบันทึกการตรวจ';
+}
+function newFeeds(){
+ const entries=index[s].filter(isFree);
+ const box=$('freeFeeds');box.hidden=!entries.length;
+ if(!entries.length)return;
+ $('freeTitle').textContent='คลังย้อนหลังฟรี · '+sportName(s);
+ const n=total(entries,'n'),pairs=total(entries,'reported');
+ const kpis=$('freeCounts');kpis.replaceChildren();
+ for(const [label,k]of [['ผลจบตามแหล่ง','n'],['มีราคา','priced'],['มีคู่เปิด–ปิด','reported'],['คู่แรก–สุดท้ายที่พบ','observations']]){
+  const cell=node(kpis,'div',''),v=total(entries,k);
+  node(cell,'span',label);node(cell,'strong',fmt(v));
+  node(cell,'small',k==='n'?fmt(entries.length)+' แหล่งหรือชุดย่อย':v?(100*v/n).toFixed(2)+'% ของผลจบ':'ยังไม่มีในชุดนี้')
+ }
+ const line=$('freeNote');
+ line.textContent='นับตามแหล่ง อาจมีเกมเดียวกันในหลายชุด · '+(pairs?'เทียบราคาเปิดและปิดเมื่อเจ้ามือ ตลาด ช่วง ฝั่ง และเส้นตรงกัน':'ยังไม่มีราคาเปิด–ปิดที่ยืนยันได้ในคลังเพิ่มของกีฬานี้')+' · ราคาแรกและสุดท้ายที่พบใช้เฉพาะเวลาก่อนแข่งขัน';
+ const list=$('freeList');list.replaceChildren();
+ for(const e of entries){
+  const tr=node(list,'div','','free-row'),info=node(tr,'div',''),buttons=node(tr,'div','','free-links');
+  node(info,'b',e.provider);
+  node(info,'div',e.start+' ถึง '+e.end+' · '+fmt(e.n)+' นัด','free-small');
+  const summary=[];
+  if(e.periods)summary.push('รายช่วง '+fmt(e.periods));
+  if(e.details)summary.push('มีสถิติเสริม '+fmt(e.details));
+  if(e.priced)summary.push('มีราคา '+countsText(e.priced,e.n));
+  if(e.reported)summary.push('เปิด–ปิด '+fmt(e.reported)+' นัด · '+e.pairMarkets.map(k=>market[k]).join(' / '));
+  if(e.observations)summary.push('แรก–สุดท้ายที่พบ '+fmt(e.observations)+' นัด');
+  if(summary.length)node(info,'div',summary.join(' · '),'free-small');
+  node(info,'small',statusFor(s,e),'free-stamp');
+  const link=(title,q)=>{const a=node(buttons,'a',title,'action ghost');a.href=profile(e,q);a.setAttribute('aria-label',title+' · '+e.provider)};
+  link('เจาะ '+e.name,{lens:'specific'});
+  if(e.pairedExample)link('เปิด–ปิด',{...e.pairedExample,lens:'odds'});
+  if(e.observations)link('ราคาที่พบ',{lens:'odds',market:['football','rugby'].includes(s)?'1x2':'ml',phase:'archiveFirst',priced:'1',...(e.observedTeam?{team:e.observedTeam}:{})});
+  else if(e.priced&&!e.pairedExample)link('ดูราคา',{...Object.values(e.examples)[0],lens:'odds',priced:'1'});
+ }
+}
+$('freeCsv').onclick=()=>{
+ const rows=[['กีฬา','ชุด','แหล่ง','เริ่ม','สิ้นสุด','ผลจบ','รายช่วง','มีราคา','มีราคา (%)','เปิด–ปิดตามแหล่ง','เปิด–ปิด (%)','ครั้งแรก–สุดท้ายที่พบ','สถิติเสริม','ตลาด','สถานะ','ตัวอย่าง']];
+ for(const [key,items]of Object.entries(index))for(const e of items.filter(isFree)){
+  const u=new URL('research-player.html',location.href);
+  u.search=new URLSearchParams({sport:key,pack:e.pack,team:e.sample,provider:e.provider,lens:'specific'});
+  rows.push([sportName(key),e.pack,e.provider,e.start,e.end,e.n,e.periods,e.priced,(100*e.priced/e.n).toFixed(2),e.reported,(100*e.reported/e.n).toFixed(2),e.observations,e.details,e.markets.join(' / '),statusFor(key,e),u.href]);
+ }
+ const encode=v=>'"'+String(v).replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',rows.map(row=>row.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ a.download='rallybook-free-sources.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+
 function sport(){
  const entries=index[s];$('sport').value=s;
  $('home').href=C.sports.includes(s)?url('sports-home'):'sports-center.html?sport='+({futsal:'FS',mma:'MMA',boxing:'BOX',muaythai:'MT',snooker:'SN',chess:'CH',cricket:'CR',handball:'HB',rugby:'RG'})[s];
  $('sportName').textContent=sportName(s)+' · เทียบฟอร์มสองช่วง';
  $('provider').replaceChildren(...entries.map((e,i)=>new Option(e.provider+' · '+fmt(e.n)+' นัด',i)));
- const best=entries.reduce((a,b)=>a.n>=b.n?a:b);
+ const best=entries.filter(e=>!isFree(e)).reduce((a,b)=>a.n>=b.n?a:b);
  const selected=entries.find(e=>back.get('provider')===e.provider&&e.pack===(back.get('pack')||'main'))||best;
  $('provider').value=entries.indexOf(selected);
  $('counts').replaceChildren();
@@ -84,7 +138,7 @@ function sport(){
   const a=node($('resume'),'a','กลับไปยังโปรไฟล์และตัวกรองเดิม →','link');
   a.href='research-player.html?'+back;
  }
- $('need').value='';update();prices();modules();saved();nav();
+ $('need').value='';newFeeds();update();prices();modules();saved();nav();
 }
 function nav(){
  for(const [k]of Object.entries(views))$(k).hidden=view!==k;

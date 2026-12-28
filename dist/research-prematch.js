@@ -153,10 +153,10 @@ function leagueOrder(bank){
  }
  return orders;
 }
-function lookup(doc,e,sport,bank){
+function rankLookup(doc,e,sport,bank){
  const r=e?.r,flip=e?.x?.flip;
  if(!r||typeof flip!=='boolean')return {};
- if(sport==='football'&&leagueProviders.has(bank?.name)&&Array.isArray(bank.rows)){
+ if(sport==='football'&&(leagueProviders.has(bank?.name)||/^(VigArchive · |Club Football · |OpenFootball · หลายฤดูกาล)/.test(bank?.name))&&Array.isArray(bank.rows)){
   if(!tables.has(bank))tables.set(bank,leagueOrder(bank));
   const ranks=tables.get(bank).get(r);
   if(!ranks||(!ranks[0]&&!ranks[1]))return {};
@@ -167,11 +167,31 @@ function lookup(doc,e,sport,bank){
   return result;
  }
  if(r.localArchive||bank?.local)return {};
- if(sport==='chess'&&['TWIC','FIDE','Lichess','Lichess · Broadcast Dec 2024'].includes(r.provider)&&Array.isArray(r.stats?.Elo)&&
+ if(sport==='chess'&&(['TWIC','FIDE','Lichess','Lichess · Broadcast Dec 2024'].includes(r.provider)||/^Lichess · /.test(r.provider))&&Array.isArray(r.stats?.Elo)&&
    r.stats.Elo.length===2&&r.stats.Elo.every(v=>positive(v)&&v<=4000))
   return {elo:r.stats.Elo[flip?1:0],oppElo:r.stats.Elo[flip?0:1],originLabel:r.provider+' · Elo ที่ระบุในเกม'};
  if(sport!=='tennis'||r.discipline!=='singles'||!['men','women'].includes(r.gender)||!doc)return {};
  return doc.pack==='main'?tennisMain(doc,r,flip):doc.pack==='extended'?tennisExtended(doc,r,flip):{};
+}
+// Only verified, published fields can enter a profile. Leave the original actor orientation intact.
+function lookup(doc,e,sport,bank){
+ const base=rankLookup(doc,e,sport,bank);
+ if(!e?.r||typeof e?.x?.flip!=='boolean'||bank?.local)return base;
+ const {r}=e,i=+e.x.flip;
+ if(!r.historical||!r.stats&&!r.profileStats)return base;
+ const values={...r.profileStats?.[i]};
+ const map={football:{shots:'Shots',onTarget:'Target'},basketball:{possessions:'possessions'},
+  baseball:{outs:'outs',earnedRuns:'earnedRuns'},hockey:{powerGoals:'powerGoals'},
+  americanfootball:{redZoneTrips:'redZoneTrips',redZoneTD:'redZoneTD'},
+  chess:{moves:'Moves'},cricket:{deathRuns:'deathRuns',deathWickets:'deathWickets',deathBalls:'deathBalls'}};
+ for(const [field,key] of Object.entries(map[sport]||{})){
+  const value=r.stats?.[key]?.[i];
+  if(Number.isFinite(value)&&value>=0)values[field]=value
+ }
+ if(sport==='basketball'&&Number.isFinite(r.stats?.possessions?.[1-i]))values.oppPossessions=r.stats.possessions[1-i];
+ if(sport==='chess'&&r.stats?.Moves&&r.detail)values.opening=r.detail;
+ if(values.oppRank&&!values.origin)values.origin='source';
+ return Object.keys(values).length?{originLabel:r.provider,...values,...base}:base
 }
 const api={load,lookup,prepare};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;

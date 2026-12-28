@@ -16,7 +16,7 @@ const choices={prevDay:['mon','tue','wed','thu','fri','sat','sun'],relative:['st
 function fieldName(key){return detail[key]||describe[key.replace(/(Min|Max)$/,'')]+(key.endsWith('Min')?' ตั้งแต่':' ถึง')}
 const display=(k,v)=>k==='rankEvidence'?({any:'ต้องมีอันดับ',weekly:'ประกาศก่อนวันแข่ง',estimated:'ประมาณการจากผลลีก',source:'ตามบันทึกการแข่งขัน',csv:'CSV'})[v]||v:L.label(v);
 const extras=new Set([...Object.keys(L.filters),...L.exact]);
-const isOption=k=>/^co[A-Z][A-Za-z0-9]{0,24}$/.test(k)||['axisX','axisY','heat','group','windowN','floor','rankBy','variation','priceBy','momentBy','loadBy','compareBy'].includes(k);
+const isOption=k=>/^co[A-Z][A-Za-z0-9]{0,24}$/.test(k)||['axisX','axisY','heat','group','windowN','floor','rankBy','variation','priceBy','momentBy','loadBy','compareBy','squadId'].includes(k);
 const savedKey='rallybook.profile.saved.v1';
 let ctx,origin,view='smart',visible=false,options=Object.create(null),filters={},uploaded=new Map(),preview=null,badInput='',fileRun=0,initial=true;
 const version=()=>root.ResearchArchiveVersion||root.ResearchArchiveDate;
@@ -115,7 +115,7 @@ function rebuild(){
  const changed=new URLSearchParams(location.search).get('lxRev');
  $('Actor').textContent=person.name+' · '+origin.period;
  $('Message').textContent=[privateMode()?'ข้อมูลส่วนตัวในแท็บนี้ ปิดการบันทึกโปรไฟล์และแชร์':changed&&changed!==version()?'รุ่นข้อมูลเปลี่ยนแล้ว คำนวณจาก '+version():'',
-  sport==='tennis'&&!prematch&&origin.pack!=='consensus'&&!bank.local?'ไม่พบชุดอันดับเสริม โปรดลองโหลดใหม่':'',badInput].filter(Boolean).join(' · ');
+  sport==='tennis'&&!prematch&&['main','extended'].includes(origin.pack)&&!bank.local?'ไม่พบชุดอันดับเสริม โปรดลองโหลดใหม่':'',badInput].filter(Boolean).join(' · ');
  $('Base').textContent='ตามตัวกรองหลัก '+fmt(origin.data.all.length)+' นัด → ผ่านเงื่อนไขเพิ่ม '+fmt(data.all.length)+' → ใช้ '+fmt(series.length)+' นัด · '+(q.last?'ล่าสุด '+q.last+' นัด':'ทั้งหมด')+' · ชนะ '+pct(ctx.stats.rate);
  $('Chips').replaceChildren();
  for(const [k,v]of Object.entries(filters)){
@@ -140,9 +140,9 @@ function proofRow(e){
  const m=ctx.context(e),x=m.extra,q=e.quote;
  const move=q&&ctx.q.odds?root.ResearchArchive.movement(e,ctx.sport,ctx.q.odds):null;
  return [e.r.date,e.other,L.label(e.result),e.sc?.join('–'),L.label(e.role),e.r.league,x.oppRank,x.rank,m.gap,L.label(m.prev),m.n7,m.minutes7,m.segments7,x.travelKm,
-  Number.isFinite(m.strength)?+(100*m.strength).toFixed(2):null,L.label(m.relative),L.label(m.using),x.oppElo,x.oppHand,x.indoor,q?.price,q?.q?.book,q?.q?.market,q?.q?.line,q?.grade,move?.[0],move?.[1],e.r.id,x.originLabel||x.origin,x.rankDate,x.rankTeams,L.label(m.tableHalf),L.label(m.prevDay),x.added?'CSV':'']
+  Number.isFinite(m.strength)?+(100*m.strength).toFixed(2):null,L.label(m.relative),L.label(m.using),x.oppElo,x.oppHand,x.indoor,q?.price,q?.q?.book,q?.q?.market,q?.q?.line,q?.grade,move?.[0],move?.[1],e.r.id,x.originLabel||x.origin,x.rankDate,x.rankTeams,L.label(m.tableHalf),L.label(m.prevDay),x.added?'CSV':'',root.ResearchArchive.archived[q?.q?.phase]||root.ResearchArchive.times[q?.q?.phase],q?.q?.observedAt||q?.q?.at]
 }
-const columns=['วันที่','คู่แข่ง','ผล','คะแนน','สนาม','รายการ','อันดับคู่แข่ง','อันดับตน','วันห่าง','นัดก่อน','แข่งใน 7 วัน','นาทีใน 7 วัน','ช่วงใน 7 วัน','กม.','คู่แข่งชนะก่อนพบ (%)','ระดับ','จาก','Elo คู่แข่ง','ถนัด','สนามในร่ม/กลางแจ้ง','ราคา','เจ้ามือ','ตลาด','เส้น','ผลตามราคา','เปิดหรือชุดแรก','ปิด','รหัสนัด','ที่มาอันดับและสถิติเสริม','วันที่อ้างอิงอันดับ','ทีมสะสมในตาราง','ครึ่งตาราง','วันแข่งนัดก่อน','ข้อมูลนำเข้า'];
+const columns=['วันที่','คู่แข่ง','ผล','คะแนน','สนาม','รายการ','อันดับคู่แข่ง','อันดับตน','วันห่าง','นัดก่อน','แข่งใน 7 วัน','นาทีใน 7 วัน','ช่วงใน 7 วัน','กม.','คู่แข่งชนะก่อนพบ (%)','ระดับ','จาก','Elo คู่แข่ง','ถนัด','สนามในร่ม/กลางแจ้ง','ราคา','เจ้ามือ','ตลาด','เส้น','ผลตามราคา','เปิดหรือชุดแรก','ปิดหรือชุดสุดท้าย','รหัสนัด','ที่มาอันดับและสถิติเสริม','วันที่อ้างอิงอันดับ','ทีมสะสมในตาราง','ครึ่งตาราง','วันแข่งนัดก่อน','ข้อมูลนำเข้า','ชนิดราคา','เวลาที่บันทึก'];
 function evidence(rows=ctx.series,title='นัดที่ใช้',scroll=true){
  const h=$('Evidence');h.hidden=false;h.replaceChildren();
  const bar=add(h,'div',null,'row');
