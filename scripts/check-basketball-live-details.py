@@ -97,6 +97,37 @@ class LiveDetails(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no_verified_fixture_advance'):
             merge(args)
 
+    def test_espn_game_link_changes_only_refresh_scores_and_clock(self):
+        for league, feed, suffix in [('nba','nba','?gameId=123'), ('nba-g-league','nba-development','/_/gameId/123')]:
+            args = example()
+            prefix = 'https://www.espn.com/' + league + '/game'
+            old = prefix + '/_/gameId/123/b-a'
+            for i in (0, 1, 3):
+                row = args[i]['matches'][0]
+                row['source'] = prefix + suffix if i == 1 else old
+                row['sourceContexts'] = [dict(provider='ESPN', source=row['source'], feed='basketball/'+feed, teamIds=['1','2'])]
+            report = args[2]['sources'][0]
+            report['feed'] = 'basketball/' + feed
+            for part in report['boards']:
+                if part.get('source'):
+                    part['source'] = part['source'].replace('/nba/', '/'+feed+'/')
+                    part['feed'] = report['feed']
+            board, detail, _ = merge(args)
+            for item in (board, detail):
+                self.assertEqual((item['status'], item['score'], item['statusDetail']), ('live', ['42','38'], 'Q2'))
+                self.assertEqual(item['source'], old)
+            self.assertEqual(detail['prices'], [1.75, 2.3])
+
+    def test_reject_ambiguous_espn_game_links(self):
+        for suffix in ['nba/game?gameId=1234', 'nba/game?gameId=123&gameId=456', 'nba/game?gameId=123#x',
+                       'wnba/game?gameId=123', 'nba/game/_/gameId/123/other', 'nba/summary?gameId=123']:
+            args = example()
+            for i in (0, 1, 3):
+                row = args[i]['matches'][0]
+                row['source'] = 'https://www.espn.com/' + (suffix if i == 1 else 'nba/game/_/gameId/123/b-a')
+                row['sourceContexts'] = [dict(row['sourceContexts'][0], source=row['source'])]
+            self.assertEqual(merge(args)[1], args[3]['matches'][0])
+
     def test_no_start_or_timestamp_override(self):
         args = example()
         args[2]['lastAttemptAt'] = PRIOR
