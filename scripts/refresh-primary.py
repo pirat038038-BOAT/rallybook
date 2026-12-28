@@ -160,7 +160,7 @@ def archives(read_committed):
     # Run these in sequence to avoid simultaneous traffic to the same host.
     merged={}
     now=int(time.time())
-    for name in ('season-free','archive-fb','archive-vb','archive-bb','archive-markets','archive-fiba-prices'):
+    for name in ('season-free','archive-fb','archive-vb','archive-bb','archive-markets','archive-fiba-prices','archive-bonus'):
         try:
             script=ROOT/'scripts'/(name+'.py')
             if not script.exists():continue
@@ -188,6 +188,8 @@ def refresh(read_committed):
         jobs = {pool.submit(collect, group, read_committed): group[0] for group in GROUPS}
         jobs.update({pool.submit(world['lane'],name,read_committed,validate):name for name in world['LANES'] if name!='espn'})
         historical=pool.submit(archives,read_committed)
+        extensions={pool.submit(lambda s:runpy.run_path(str(ROOT/'scripts'/(s+'.py')))['refresh'](read_committed),name):name
+                    for name in ('world-rank','world-beach','athletes','observe-odds')}
         calendar=pool.submit(runpy.run_path(str(ROOT/'scripts/refresh-racket-calendar.py'))['refresh'],read_committed)
         supplements=pool.submit(runpy.run_path(str(ROOT/'scripts/extra-center.py'))['refresh'],read_committed)
         espn=None
@@ -203,6 +205,14 @@ def refresh(read_committed):
             try:assets.update(espn.result())
             except Exception as error:
                 print('::warning::Retained international ESPN archives',type(error).__name__)
+        for job,name in extensions.items():
+            try:
+                extra=job.result()
+                prefix='data/'+('season-gaps/observations' if name=='observe-odds' else name)+'/'
+                if any(not k.startswith(prefix) or '..' in k or not isinstance(v,bytes) or len(v)>LIMIT for k,v in extra.items()):
+                    raise ValueError('Invalid stage input')
+                assets.update(extra)
+            except Exception as exc:print('::warning::Keeping previous data for',name,type(exc).__name__)
         try:assets.update(historical.result())
         except Exception as exc:print('::warning::Keeping previous historical data',type(exc).__name__)
         try:assets.update(calendar.result())

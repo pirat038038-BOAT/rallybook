@@ -19,7 +19,7 @@ function standings({table,m,banner,matches,e,select,num,$,country,sports,stamp,b
  const source=validSource(table?.source)?table.source:''
  const checked=table?.checkedAt&&Number.isFinite(Date.parse(table.checkedAt))?stamp(table.checkedAt):''
  const who=source?`<a href="${e(source)}" target="_blank" rel="noopener noreferrer">${e(provider)} ↗</a>`:e(provider)
- const note=tableOnly(m)?'มีเฉพาะตารางที่ต้นทางเผยแพร่ ยังไม่มีข้อมูลผลการแข่งขันรายนัดสำหรับฤดูกาลนี้':type==='provider'?'ลำดับและคะแนนตามตารางของต้นทาง อาจต่างจากผลรายนัดในคลัง':
+ const note=m.partial==='podium'?'มีเฉพาะแชมป์และรองแชมป์ตามที่ต้นทางเผยแพร่':tableOnly(m)?'มีเฉพาะตารางที่ต้นทางเผยแพร่ ยังไม่มีข้อมูลผลการแข่งขันรายนัดสำหรับฤดูกาลนี้':type==='provider'?'ลำดับและคะแนนตามตารางของต้นทาง อาจต่างจากผลรายนัดในคลัง':
   type==='computed'?'คำนวณจากผลที่มีในคลัง ข้อมูลอาจไม่ครบหรือใช้เกณฑ์ตัดสินต่างจากผู้จัด จึงไม่ใช่ตารางทางการ':
   'สรุปเฉพาะผลที่มีในคลัง อาจไม่ครบทุกรอบและไม่ใช่อันดับทางการ'
  const heads=[type==='summary'?'ลำดับ':'อันดับ','ทีม / ผู้แข่งขัน','แข่ง','ชนะ','เสมอ','แพ้','ได้','เสีย','คะแนน','ชนะ %']
@@ -141,7 +141,7 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
   if(!['scheduled','live'].includes(range))view.reverse()
   const native=!tableOnly(m)&&!m.imported&&m.competition&&/^\d{4}$/.test(m.ref)?`<a href="/sports-center.html?sport=${m.code}#league/${encodeURIComponent(m.competition)}/${encodeURIComponent(m.ref)}">รายละเอียดลีก →</a>`:''
   $('total').innerHTML=select(entry(m),'← ทุกฤดูกาลของลีกนี้')+' · '+e(basis[m.basis])+' · '+num(view.length)+' จาก '+num(m.total)+' นัด'
-  const seasonDetails=tableOnly(m)?'ตารางจากต้นทาง · ไม่มีผลรายนัดในคลัง':`${date(m.first)} – ${date(m.last)} · ${num(m.teams)} ทีม / ผู้แข่งขัน · มีสกอร์จบ ${num(m.scored)} จาก ${num(m.finished)} นัดที่จบแล้ว`
+  const seasonDetails=m.partial==='podium'?'เฉพาะแชมป์และรองแชมป์':tableOnly(m)?'ตารางจากต้นทาง · ไม่มีผลรายนัดในคลัง':`${date(m.first)} – ${date(m.last)} · ${num(m.teams)} ทีม / ผู้แข่งขัน · มีสกอร์จบ ${num(m.scored)} จาก ${num(m.finished)} นัดที่จบแล้ว`
   const banner=`<div class="season-head"><div><small>${e(title(m))}</small><h2>${e(m.league)} · ${e(label(m))}</h2><small>${seasonDetails}</small></div><div class="sn-actions">${tableOnly(m)?'':range==='table'?select(open(m),'ดูรายนัด →'):m.tableKind||table?tableLink(m):''}${native}</div></div>`
   if(range==='table')return standings({table,m,banner,matches,e,select,num,$,country,sports,stamp,built,open,entry})
   const sourceDay=view.some(r=>r.dateBasis==='source')
@@ -150,7 +150,7 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
   const matchLink=r=>m.imported||r.imported?'':r.url||''
   $('results').innerHTML=banner+note+priceHint+(view.length?`<section class="box">${paginate(view,30).map(r=>{
    const tags=[r.dateBasis==='source'?'วันที่ตามต้นทาง':'',r.round,r.stage!==r.round?r.stage:'',r.venue,r.referee?'กรรมการ '+r.referee:'',r.rankA||r.rankB?'อันดับก่อนแข่ง A '+(r.rankA?'#'+r.rankA:'—')+' · B '+(r.rankB?'#'+r.rankB:'—'):'',r.rankSource,r.matchProvider||r.provider]
-   return `<div class="season-match"><div class="season-round">${e(tags.filter(Boolean).join(' · '))}</div>${fixture({...r,url:matchLink(r),start:r.dateBasis==='source'?null:r.start})}</div>`
+   return `<div class="season-match"><div class="season-round">${e(tags.filter(Boolean).join(' · '))}</div>${fixture({...r,code:m.code,country:m.country,league:m.league,url:matchLink(r),start:r.dateBasis==='source'?null:r.start})}</div>`
   }).join('')}</section>`:`<div class="empty">ไม่มีนัดตามตัวกรอง${select({...open(m),range:null},'แสดงทุกนัดในฤดูกาลนี้')}</div>`)
   if(!view.length)return []
   return ()=>[['กีฬา','ประเทศ','ลีก','ประเภท','ฤดูกาล / ปี','เกณฑ์','วันที่แข่งขัน','เกณฑ์วันที่','เวลาไทย','รอบ','A','B','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','ที่มาอันดับ','สนาม','กรรมการ','สถานะ','สกอร์','ราคา A','X','ราคา B','เจ้ามือ','ช่วงราคา','ประกาศ (ไทย)','เปลี่ยน (ไทย)','ตรวจราคา (ไทย)','ตรวจผล (ไทย)','ที่มา','รหัสการแข่งขัน','ลิงก์','ข้อมูล ณ เวลาไทย',...priceHistory.fields],...view.map(r=>[sports[m.code][1],country(m),m.league,describe(m),m.season,basis[m.basis],r.date,matchBasis(r),r.dateBasis!=='source'&&r.start?time(r.start):'',r.round||'',r.a,r.b,r.rankA||'',r.rankB||'',r.rankSource||'',r.venue||'',r.referee||'',states[state(r)],r.score||'',r.prices?.[0]??'',r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1)??'',r.book||'',phase[r.phase]||'',priceHistory.stamp(r.at),priceHistory.stamp(r.tickAt),r.prices?priceHistory.stamp(r.checkedAt):'',stamp(r.matchCheckedAt),r.provider||'',r.id,matchLink(r)?location.origin+matchLink(r):r.source||'',stamp(built),...priceHistory.cells(r)])]
@@ -201,7 +201,7 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
     <span>${e(title(r))} · ${e(r.ref)}</span>
     <span>${e(methods[r.method]||'เชื่อมกับฤดูกาลแล้ว')}${different?' · '+e(dest.league):''}</span>
     ${r.note?'<details><summary>หลักฐานการเชื่อมโยง</summary><small>'+e(r.note)+'</small></details>':''}</div></div>
-    <div class="sn-added">${r.method==='table'?'<b>มีเฉพาะตาราง</b><span>ยังไม่มีผลรายนัด</span>':`<b>เพิ่ม ${num(r.added)} นัด</b><span>เพิ่มราคา ${num(r.quotes)} รายการ</span>`}</div>
+    <div class="sn-added">${r.partial==='podium'?'<b>แชมป์และรองแชมป์</b><span>ตารางบางส่วน</span>':r.method==='table'?'<b>มีเฉพาะตาราง</b><span>ยังไม่มีผลรายนัด</span>':`<b>เพิ่ม ${num(r.added)} นัด</b><span>เพิ่มราคา ${num(r.quotes)} รายการ</span>`}</div>
     <div class="sn-actions">${dest&&(!tableOnly(dest)||editions.length>1)?select(entry(dest),num(editions.length)+' ฤดูกาล →'):''}${latest?select(tablePath(latest),(latest.tableKind==='summary'?'สรุป ':'ตาราง ')+e(label(latest))+' →'):''}</div></article>`
   }).join(''):noData())
   return linkedRows.length?()=>[['กีฬา','ประเทศ','ชื่อในทะเบียน','ประเภท','รหัสทะเบียน','วิธีเชื่อม','ชื่อในคลัง','ฤดูกาล','นัดที่เพิ่ม','ราคาที่เพิ่ม','หลักฐาน','ลิงก์ฤดูกาล','ลิงก์ตารางล่าสุด','ข้อมูล ณ เวลาไทย'],...linkedRows.map(r=>{
@@ -233,7 +233,7 @@ function draw({p,code,$,num,escape:e,sports,select,fixture,date,time,stamp,state
   const count=(k,i)=>`<td data-title="${headings[i]}">${tableOnly(r)?'—':num(r[k])}</td>`
   return `<tr><td><div class="sn-league">${icon(r.code)}<div>${directoryLink(r)}<small>${e(title(r))}</small></div></div></td>
     <td>${tableOnly(r)?e(label(r)):link(r,e(label(r))+' →')}${badge(r)}${r.tableKind?'<div class="sn-to-table">'+tableLink(r)+'</div>':''}</td>
-    <td><small>${tableOnly(r)?'เฉพาะตารางคะแนน':`${date(r.first)} <br>ถึง ${date(r.last)}`}</small></td>
+    <td><small>${r.partial==='podium'?'เฉพาะแชมป์และรองแชมป์':tableOnly(r)?'เฉพาะตารางคะแนน':`${date(r.first)} <br>ถึง ${date(r.last)}`}</small></td>
     <td data-title="นัด">${tableOnly(r)?'—':link(r,num(r.total))}</td>
     ${count('finished',4)}${count('upcoming',5)}${count('live',6)}${count('pending',7)}${count('cancelled',8)}
     <td data-title="ราคา A/B">${tableOnly(r)?'—':`<b>${num(r.priced)}</b><meter value="${r.priced}" max="${r.total}" aria-label="นัดที่มีราคา"></meter>`}

@@ -41,7 +41,7 @@ function check(raw,source){
  if(file==='sports-center.html'){
   const sport=url.searchParams.get('sport');
   if(url.searchParams.has('hub')){
-   assert(['fixtures','odds','results','calendar','live','pending','seasons'].includes(url.searchParams.get('hub')),raw+' invalid program');
+   assert(['fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'].includes(url.searchParams.get('hub')),raw+' invalid program');
    assert(!url.hash && (sport===null||[...Object.values(unified),...Object.values(secondary),'TN','BD'].includes(sport)),raw+' invalid program sport');
    checked.add(source+' -> '+raw);return
   }
@@ -62,7 +62,7 @@ for(const id of ids)check('sport-center.html?sport='+id,'sports-home.html');
 console.log('PASS: '+ids.length+' sport centers; '+checked.size+' static navigation references');
 
 for(const code of [...Object.values(unified),...Object.values(secondary),'TN','BD']){
- for(const hub of ['fixtures','odds','results','calendar','live','pending','seasons'])check('sports-center.html?hub='+hub+'&sport='+code,'sports-home.html');
+ for(const hub of ['fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'])check('sports-center.html?hub='+hub+'&sport='+code,'sports-home.html');
  assert(read('center/program.js').includes(code+':['),code+' missing program entry')
 }
 for(const m of read('center/program.html').matchAll(/(?:href|src)="([^"]+)"/g))check(m[1],'center/program.html');

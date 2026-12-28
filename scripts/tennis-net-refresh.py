@@ -19,6 +19,12 @@ def read(path):
 
 def verify(files):
     for path,raw in files.items():
+        if path==feed['LINKS']:
+            links = json.loads(raw)
+            today = dt.datetime.now(feed['TH']).date()
+            if not isinstance(links, dict) or len(feed['names']['explorer_links'](links, today)) != len(links):
+                raise ValueError('Invalid external tennis player links')
+            continue
         if path==feed['STATE']:
             for stamp in json.loads(raw).values():
                 assert dt.datetime.fromisoformat(stamp).tzinfo

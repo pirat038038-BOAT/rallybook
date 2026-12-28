@@ -1674,3 +1674,142 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  }
  console.log('PASS exact Daily source listing, side/member links, conflicting roster, unlinked search and rank isolation');
 }
+
+{
+ const day='2026-12-27',start=day+'T06:00:00Z';
+ const raw={id:'lta-tennis-1',date:day,start,time:'13:00',competition:'W15 Test',gender:'women',
+  a:'Rhea Arora',b:'Saily Prashantkumar Thakkar'};
+ const row=api.supplementalTennisRow(raw,day,'LiveTennisAPI');
+ const dir={byId:{},byName:{},explorerLinks:{'women|arora rhea':'arora-7091a'}};
+ const render=(r,d=dir)=>api.supplementalTennisCells(api.bindDailyProfiles(r,d));
+ const html=render(row);
+ assert(html.includes('href="https://tennisexplorer.net/player/arora-7091a/" target="_blank" rel="noopener noreferrer"'));
+ assert(html.includes('data-explorer-search="'+raw.b+'"'));
+ assert(!html.includes('data-daily-profile')&&!api.bindDailyProfiles(row,dir).a.url);
+ const updated={...dir,byId:{local:'women'},byName:{'arora rhea':'local'}};
+ const local=render(row,updated);
+ assert(local.includes('source=rb%3Alocal')&&!local.includes('arora-7091a'));
+ assert(!render(row,{...dir,byName:{'arora rhea':null}}).includes('data-explorer-profile'));
+ assert(!render(row,{...dir,explorerLinks:{'women|arora rhea':'../unsafe'}}).includes('data-explorer-profile'));
+ const pair=api.supplementalTennisRow({...raw,a:'Alice West / Rhea Arora',b:'J. North / Ana East'},day,'LiveTennisAPI');
+ assert.equal((render(pair).match(/data-explorer-profile/g)||[]).length,1);
+ assert.equal((render(pair).match(/data-explorer-search/g)||[]).length,3);
+ const net={...raw,checkedAt:start,draw:'singles',source:'https://tennisexplorer.net/live-match-detail/?id=123',
+  playerIds:['right','left'],orderedPlayerIds:['left','right']};
+ const ordered=render({...row,net});
+ const evidence={...updated,cards:{local:{name:'Rhea Arora',birthDate:'2000-01-02',country:'IN',ranks:{singles:{rank:23,date:day}}}}};
+ for(const mismatch of [{country:'THA'},{birthDate:'2000-02-01'},{gender:'men'},
+                        {url:'https://www.tennisexplorer.com/player/different/'}]){
+  const rejected=api.bindDailyProfiles({...row,a:{...row.a,...mismatch}},evidence);
+  const again=api.bindDailyProfiles(rejected,evidence);
+  assert(again.a.profileIssue&&!again.a.url&&!again.a.localRank&&!again.a.explorerSlug);
+ }
+ const oldFlag=api.bindDailyProfiles({...row,a:{...row.a,country:'IND',publicationCountry:'TH'}},evidence);
+ assert(oldFlag.a.url&&oldFlag.a.flagConflict);
+ const conflicting=api.bindDailyProfiles({...row,net},{...evidence,byId:{...updated.byId,left:'women'}});
+ assert(!conflicting.a.url&&!conflicting.a.explorerSlug&&!conflicting.a.localRank);
+ assert.equal(conflicting.b.explorerSlug,'right');
+ const conflictIndex={...evidence,linkConflicts:{[day+'|'+row.id]:['left']}};
+ const blocked=api.bindDailyProfiles({...row,net},conflictIndex);
+ assert(!blocked.a.url&&!blocked.a.explorerSlug&&blocked.a.identityConflict);
+ assert.equal(blocked.b.explorerSlug,'right');
+ const searchOnly=render(blocked,conflictIndex);
+ assert(searchOnly.includes('data-explorer-search="Rhea Arora"')&&!searchOnly.includes('/player/left/'));
+ assert(searchOnly.includes('ข้อมูลผู้เล่นขัดกัน รอยืนยัน'));
+ assert(!render({...row,net:{...net,originId:'net-999'}},{byId:{},byName:{}}).includes('data-explorer-profile'));
+ const repeated={...dir,explorerLinks:{...dir.explorerLinks,'women|prashantkumar thakkar saily':'arora-7091a'}};
+ assert.equal((render(row,repeated).match(/data-explorer-search/g)||[]).length,2);
+ const mixed={...pair,event:{...pair.event,gender:'mixed'}};
+ mixed.net={...net,a:pair.a.name,b:pair.b.name,draw:'doubles',gender:'mixed',orderedPlayerIds:['one','two','three','four']};
+ const links=render(mixed,{byId:{},byName:{}});
+ assert.deepStrictEqual([...links.matchAll(/tennisexplorer\.net\/player\/([a-z]+)\//g)].map(m=>m[1]),mixed.net.orderedPlayerIds);
+ assert(ordered.indexOf('/player/left/')>=0&&ordered.indexOf('/player/left/')<ordered.indexOf('/player/right/'));
+ for(const change of [{a:raw.b},{orderedPlayerIds:undefined},{orderedPlayerIds:['same','same']},{source:'https://other.test/'}])
+  assert(!render({...row,net:{...net,...change}},{byId:{},byName:{}}).includes('data-explorer-profile'));
+ // Reuse the SAME previously rendered rows, including the old fallback,
+ // when only the directory changes. External cache entries may still exist.
+ for(const initial of [row,pair,{...row,net}]){
+  const old=api.bindDailyProfiles(initial,dir);
+  const current=api.bindDailyProfiles(old,updated);
+  const member=current.a.members?.[1]||current.a;
+  assert(!member.profileIssue&&!member.explorerSlug&&!member.explorerFixture);
+  assert.equal(member.url,'https://www.tennisexplorer.com/player/local/');
+  const markup=api.supplementalTennisCells(current);
+  assert.equal((markup.match(/data-daily-profile/g)||[]).length,1);
+  assert(markup.includes('source=rb%3Alocal')&&!markup.includes('arora-7091a')&&!markup.includes('/player/left/'));
+  assert.equal(current.b.name,initial.b.name);
+  assert((old.a.members?.[1]||old.a).profileIssue);
+ }
+ const addedAfterSearch=api.bindDailyProfiles(api.bindDailyProfiles(row,dir),
+  {...updated,byId:{second:'women'},byName:{'prashantkumar thakkar saily':'second'}});
+ assert(api.supplementalTennisCells(addedAfterSearch).includes('source=rb%3Asecond'));
+ assert(!api.supplementalTennisCells(addedAfterSearch).includes('data-explorer-search'));
+ console.log('PASS daily external links, internal precedence, search, doubles and ordered fixture guards');
+}
+
+{
+ const date='2026-12-24',start=date+'T05:00:00Z',checkedAt=date+'T08:00:00Z';
+ const final={games:[[6,6],[3,4]],sets:[2,0],winnerSide:1};
+ const raw={id:'lta-tennis-24',a:'A. One',b:'B. Two',competition:'W35 Pune',date,start,time:'12:00',
+  gender:'women',status:'completed',checkedAt,provider:'LiveTennisAPI',finalResult:{...final,observedAt:checkedAt,version:1}};
+ const link={...raw,source:'https://tennisexplorer.net/live-match-detail/?id=123',sourceTime:'13:00',
+  draw:'singles',liveStart:start,start:date+'T06:00:00Z',time:'13:00',final,orderedPlayerIds:['one','two']};
+ const merge=changes=>api.dailySupplementRows([{date,sport:'tennis',provider:raw.provider,matches:[raw]},
+  {date,provider:'TennisExplorer.net',bindings:[{...link,...changes}]}],date)[0];
+ const r=merge({}),html=api.supplementalTennisCells(r);
+ assert.equal(r.a.name,raw.a);assert.equal(r.b.name,raw.b);
+ assert(html.includes('เวลาเริ่มต่างกัน')&&html.includes('ผลและสกอร์ตรงกัน'));
+ assert(html.includes('เริ่ม 12:00')&&html.includes('เริ่ม 13:00'));
+ for(const change of [{final:null,resultConflict:true},{final:{...final,games:[[7,6],[5,4]]}}]){
+  const conflict=merge(change);
+  assert.equal(conflict.status,'unconfirmed');assert(!conflict.finalResult);
+  assert(api.supplementalTennisCells(conflict).includes('สกอร์จากสองแหล่งไม่ตรงกัน'));
+ }
+ const archive={...r,id:'te-1',supplemental:false,
+  a:{name:raw.b,url:'https://www.tennisexplorer.com/player/two/'},
+  b:{name:raw.a,url:'https://www.tennisexplorer.com/player/one/'},
+  net:{...link,archiveId:'te-1',archiveFlip:true,archiveTime:'13:00',archiveSides:['player/two','player/one']}};
+ const bound=api.bindDailyProfiles(archive,{byId:{},byName:{}});
+ assert.equal(bound.a.explorerSlug,'two');assert.equal(bound.b.explorerSlug,'one');
+ console.log('PASS keep Rallybook order, archive orientation, source times and disputed scores');
+}
+
+// A profile-only publication should change the link in an open Daily tab,
+// even when the fixture timestamp and cached TennisExplorer link are unchanged.
+(async()=>{
+ const day='2026-12-27',updatedAt=day+'T03:00:00Z';
+ const fields={'section-select':{value:'history'},'daily-date':{value:day},'daily-range':{},'daily-results':{dataset:{}}};
+ const old={version:'v1',byId:{},byName:{},explorerLinks:{'women|arora rhea':'arora-7091a'}};
+ const board={dates:{},updatedAt,tennisProfiles:old};
+ const next={...board,tennisProfiles:{...old,version:'v2',byId:{local:'women'},byName:{'arora rhea':'local'}}};
+ const calls=[],renders=[];
+ const env={window:{addEventListener(){}},document:{hidden:false,getElementById:id=>fields[id]},
+  location:{search:'?day='+day},Intl,Date,URLSearchParams,setInterval(){},board,day,renders,
+  fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({...next})}}};
+ const probe=source.replace("window.addEventListener('rallybook:view'",`
+  index=board;lastLoadedDailyDate=day;
+  const fixture=supplementalTennisRow({id:'lta-tennis-12',a:'Rhea Arora',b:'Player Two',competition:'W15 Test',gender:'women'},day,'LiveTennisAPI');
+  lastRows=[bindDailyProfiles(fixture)];
+  refreshCareerHigh=()=>{};refreshDailySupplement=async()=>{};
+  drawDaily=()=>renders.push(table(lastRows));
+  drawDaily();
+  window.addEventListener('rallybook:view'`);
+ vm.runInNewContext(probe,env);
+ fields['section-select'].value='daily';
+ const now=Date.parse(updatedAt);
+ assert(renders[0].includes('https://tennisexplorer.net/player/arora-7091a/'));
+ await env.window.dailyTest.refreshDailyAssets(now);
+ assert(renders[1].includes('source=rb%3Alocal')&&!renders[1].includes('arora-7091a'));
+ await env.window.dailyTest.refreshDailyAssets(now+119999);
+ assert.equal(calls.length,1);
+ for(const [i,dir] of [undefined,{version:'empty',byId:{},byName:{}},{version:'malformed',byId:[],byName:{}}].entries()){
+  next.tennisProfiles=dir;
+  await env.window.dailyTest.refreshDailyAssets(now+120000*(i+1));
+ }
+ next.updatedAt='2026-12-26T23:00:00Z';
+ next.tennisProfiles=old;
+ await env.window.dailyTest.refreshDailyAssets(now+480000);
+ assert.equal(renders.length,2);
+ assert.deepStrictEqual(calls,Array(5).fill('daily/index.json'));
+ console.log('PASS open Daily tab reverts to Rallybook after profile-only publication and retains it during a partial refresh');
+})().catch(e=>{console.error(e);process.exitCode=1});

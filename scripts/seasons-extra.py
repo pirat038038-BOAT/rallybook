@@ -160,6 +160,8 @@ def records(public: Path, code: str, now: datetime):
                    gender=(m.get('gender') or 'Unknown').capitalize(),
                    kind=m.get('kind') or division or 'Unknown',
                    url='/sports-center.html?'+urlencode(dict(sport=code, day=day, game=m['id'])))
+        if m.get('homeAwayVerified'):out['court']='home'
+        if code == 'CH':_SERIES['add_chess'](out,m)
         if code == 'CH' and m.get('start'):
             out['timeBasis'] = 'round'
         if m.get('round'):

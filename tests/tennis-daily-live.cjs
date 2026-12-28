@@ -110,13 +110,14 @@ function checkMemberLinks(rows,profiles,summary,day=today){
  const status=unresolvedPositions.length?'PARTIAL':total?'ALL_LINKED':'NO_POSITIONS';
  return {counts:{status,total,linked,distinct:unique.size,verified,reviewed,unresolvedPositions},candidate};
 }
-function profileReport({status,total,linked,distinct,verified,reviewed,unresolvedPositions},day=today){
+function profileReport({status,total,linked,distinct,verified,reviewed,unresolvedPositions,external,pending,search},day=today){
  const lines=['## Tennis Daily profile links · '+day+' (Bangkok)',''];
  if(!total)return lines.join('\n')+'\nNo individual player positions to assess.\n';
  lines.push('Linked **'+linked+'/'+total+'** displayed player positions, including supplemental listings. Distinct players '+distinct+'.',
   '', 'Matched to ordered receipts **'+verified+'/'+total+'**, including **'+reviewed+'** reviewed links.');
+ if(external!==undefined)lines.push('', 'External TennisExplorer.net links '+external+'. Unconfirmed '+pending+' (search available '+search+').');
  if(status==='PARTIAL'){
-  lines.push('','> [!WARNING]','> Partial coverage. '+unresolvedPositions.length+'/'+total+' positions still require identity verification.',
+  lines.push('','> [!WARNING]','> Partial coverage. '+unresolvedPositions.length+'/'+total+' positions without an internal profile.',
    '', '| Fixture ID | Side | Member (zero-based) |','|---|---|---:|');
   // Keep the job summary bounded. The JSON artifact always contains every gap.
   for(const {id,side,member} of unresolvedPositions.slice(0,200))lines.push('| '+id+' | '+side+' | '+member+' |');
@@ -124,15 +125,41 @@ function profileReport({status,total,linked,distinct,verified,reviewed,unresolve
  }
  return lines.join('\n')+'\n';
 }
+function checkFallbacks(rows,counts,summary){
+ const links=new Set();
+ let external=0,search=0;
+ for(const {sides} of rows){
+  const used=new Set();
+  for(const member of sides.flat()){
+   assert(Number(!!member.link)+Number(!!member.direct)+Number(!!member.search)<=1,'Multiple player destinations');
+   if(member.direct){
+    assert.match(member.direct,/^https:\/\/tennisexplorer\.net\/player\/[a-z0-9-]{1,100}\/$/);
+    assert(!used.has(member.direct),'External player repeated on one fixture');
+    used.add(member.direct);links.add(member.direct);external++;
+   }
+   if(member.search)search++;
+  }
+ }
+ const pending=counts.total-counts.linked-external;
+ assert(pending>=search&&Number(summary.external)===external&&Number(summary.pending)===pending&&
+        Number(summary.distinctExternal)===links.size,'TennisExplorer counters differ from visible links');
+ return {external,distinctExternal:links.size,pending,search};
+}
 async function verifyProfileJourney(page,table,profiles,result,day=today){
  const rows=await table.locator('tbody tr').evaluateAll(list=>list.map(r=>({
   id:r.dataset.fixtureId,
   sides:[4,6].map(i=>Array.from(r.cells[i].querySelectorAll('[data-tennis-member]'),el=>({
-   link:el.hasAttribute('data-daily-profile'),href:el.getAttribute('href')
+   link:el.hasAttribute('data-daily-profile'),href:el.getAttribute('href'),
+   direct:el.querySelector('[data-explorer-profile]')?.getAttribute('href'),
+   search:!!el.querySelector('[data-explorer-search]')
   })))
  })));
  const summary=await page.evaluate(()=>document.getElementById('daily-profile-summary')?.textContent);
  const {counts,candidate}=checkMemberLinks(rows,profiles,summary,day);
+ if(counts.total&&profiles.explorerLinks){
+  const stats=await page.locator('#daily-profile-summary').evaluate(el=>({...el.dataset}));
+  Object.assign(counts,checkFallbacks(rows,counts,stats));
+ }
  result.profileLinks=counts;
  result.profileReturnVerified=null;
  if(!candidate)return;
@@ -344,6 +371,12 @@ if(process.argv.includes('--self-test')){
  assert.equal(checkMemberLinks([{id:'tie',sides:[[],[]]}],profiles,null).candidate,null);
  const partial=check().counts;
  assert.deepEqual(partial.unresolvedPositions,[{id:row.id,side:'a',member:1},{id:row.id,side:'b',member:0}]);
+ const sample={direct:'https://tennisexplorer.net/player/test-athlete/'};
+ const stats={external:'1',pending:'1',distinctExternal:'1'};
+ const verify=cell=>checkFallbacks([{sides:[[cell,sample]]}],partial,stats);
+ assert.equal(verify({search:true}).search,1);
+ for(const bad of [sample,{direct:'https://example.org/player/test/'},{...sample,link:true}])assert.throws(()=>verify(bad));
+ assert.throws(()=>checkFallbacks([],partial,stats));
  const warning=profileReport(partial);
  assert.match(warning,/WARNING[\s\S]*2\/4 positions/);
  assert(warning.includes('| '+row.id+' | b | 0 |'));

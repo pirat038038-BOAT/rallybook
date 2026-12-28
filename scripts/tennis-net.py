@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from itertools import islice
 import datetime as dt
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import re
 import runpy
 import subprocess
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 from lxml import html, etree
 
@@ -19,12 +20,16 @@ TH = ZoneInfo('Asia/Bangkok')
 CET = ZoneInfo('Europe/Berlin')
 BASE = 'dist/tennis-net/'
 STATE = 'data/tennis-net-state.json'
+LINKS = BASE+'player-links.json'
+SEARCH = '/res/ajax/search.php?s='
+PROFILE_BUDGET = 12
+SEARCH_LIMIT = 4
 names = runpy.run_path(str(Path(__file__).with_name('tennis_daily_profiles.py')))
 name_key = names['name_key']
 
 
 def fetch(path):
-    if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/')):
+    if not path.startswith(('/results/?', '/matches/?', '/ranking/', '/live-tournament/?', '/player/', SEARCH)):
         raise ValueError('Unexpected resource')
     # No redirects, no credentials and no paid API requests.
     response=subprocess.run(['curl','--silent','--show-error','--compressed','--max-time','16',
@@ -189,6 +194,48 @@ def historical(doc, local, now):
                    source=NET+link,final=result(tr,other,archive=True))
 
 
+def listing_players(cell, label, draw):
+    """Use only explicit player paths in the visible member order, never p1/p2 team IDs."""
+    members = [part.strip() for part in label.split('/')]
+    anchors = cell.xpath('./a[@href]')
+    if draw == 'doubles' and len(anchors) == 1:
+        pair = re.fullmatch(r'/doubles-team/([a-z0-9-]+)/([a-z0-9-]+)/', anchors[0].get('href'))
+        if pair and text(anchors[0]) == label:
+            return list(pair.groups())
+    ids = [None] * len(members)
+    for anchor in anchors:
+        player = re.fullmatch(r'/player/([a-z0-9-]+)/', anchor.get('href'))
+        name = text(anchor).lstrip('● ').strip()
+        if player and name and members.count(name) == 1:
+            pos = members.index(name)
+            if ids[pos]:
+                return [None] * len(members)
+            ids[pos] = player[1]
+    return ids
+
+
+def retain_player_ids(prior, row):
+    """Retain known member paths only for an unchanged ordered fixture."""
+    width = 4 if row['draw'] == 'doubles' else 2
+    previous = prior.get('playerIds') or [None] * width
+    fresh = row['playerIds']
+    # Older live doubles receipts carried one null per team.
+    if not any(previous):
+        return True
+    if not any(fresh):
+        fresh = [None] * width
+    if len(previous) != width or len(fresh) != width:
+        return False
+    if any(a and b and a != b for a, b in zip(previous, fresh)):
+        return False
+    combined = [a or b for a, b in zip(previous, fresh)]
+    members = list(filter(None, combined))
+    if len(members) != len(set(members)):
+        return False
+    row['playerIds'] = combined
+    return True
+
+
 def listing(raw, local, now):
     doc = html.fromstring(raw)
     if local.strftime('%d. %m. %Y') not in [text(x) for x in doc.xpath('//*[@id="center"]//span[@class="tab"]')]:
@@ -234,11 +281,11 @@ def listing(raw, local, now):
         a,b = (text(s[0]).lstrip('● ').strip() for s in slots)
         if any(len(s.split('/'))!=(2 if event['draw']=='doubles' else 1) for s in (a,b)):
             continue
-        players=[]
-        for cell in slots:
-            href = cell[0].xpath('string(./a/@href)')
-            m = re.fullmatch(r'/player/([a-z0-9-]+)/',href)
-            players.append(m[1] if m and event['draw']=='singles' else None)
+        players = [pid for slot, label in zip(slots, (a,b))
+                   for pid in listing_players(slot[0], label, event['draw'])]
+        known = list(filter(None, players))
+        if not known or len(set(known)) != len(known):
+            players = [None, None]  # preserve old empty-team receipt fingerprints
         outcome=result(tr,other) if moment<=now else None
         # These ITF draws are best-of-three. Do not turn a malformed third
         # straight set into an invented final score.
@@ -500,12 +547,68 @@ def report_profile_checks(checks):
             print('\n'.join(lines),file=summary)
 
 
+def search_player(raw, key, today):
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get('nodata') or data.get('toomuch'):
+        return
+    hits = data.get('links')
+    if not isinstance(hits, list) or len(hits) != 1 or not isinstance(hits[0], dict):
+        return
+    hit = hits[0]
+    gender = {'man':'men', 'woman':'women'}.get(hit.get('sex'))
+    if hit.get('type') != 'p' or gender != key.partition('|')[0]:
+        return
+    record = dict(name=hit.get('name'), slug=hit.get('url'), date=today.isoformat())
+    if names['explorer_links']({key:record}, today):
+        return record
+
+
+def refresh_links(read, today, queue, request, pause, attempt, staged):
+    """Return the remaining budget, stopping on a provider denial."""
+    if not queue:
+        return PROFILE_BUDGET
+    try:
+        previous = load(read, LINKS)
+    except (ValueError, OSError):
+        return PROFILE_BUDGET
+    if not isinstance(previous, dict):
+        return PROFILE_BUDGET
+    valid = names['explorer_links'](previous, today)
+    links = {key:previous[key] for key in valid}
+    remaining = PROFILE_BUDGET
+    for key, label in queue.items():
+        if remaining == PROFILE_BUDGET - SEARCH_LIMIT:
+            break
+        if key in links or not attempt('search:'+hashlib.sha256(key.encode()).hexdigest(), 24):
+            continue
+        remaining -= 1
+        try:
+            pause(1)
+            raw = request(SEARCH+quote(label, safe='')+'&t=p&all=1')
+            match = search_player(raw, key, today)
+            if match:
+                links[key] = match
+        except PermissionError:
+            # Respect the provider pause for the rest of this batch.
+            remaining = 0
+            break
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            continue
+    if links != previous:
+        staged[LINKS] = (json.dumps(links, ensure_ascii=False, sort_keys=True, indent=2)+'\n').encode()
+    return remaining
+
+
 def refresh_profiles(read,now,request,pause,attempt,staged,*,audit=False,collect=True):
     today = now.astimezone(TH).date()
     day = today.isoformat()
-    board = staged.get(BASE+day+'.json.gz')
+    boards = []
+    for date in (today, today+dt.timedelta(days=1)):
+        board = staged.get(BASE+date.isoformat()+'.json.gz')
+        if board:
+            boards.append(json.loads(gzip.decompress(board)))
     directory = names['build'](Path(__file__).resolve().parents[1]/'dist',day,
-                               extra_board=json.loads(gzip.decompress(board)) if board else None,check_profiles=True)
+                               extra_boards=boards,check_profiles=True)
     # Only the production collector opts in. Offline replays also run in
     # Actions with GITHUB_STEP_SUMMARY set, sometimes for unrelated dates.
     if audit:
@@ -522,9 +625,11 @@ def refresh_profiles(read,now,request,pause,attempt,staged,*,audit=False,collect
     if receipts!=previous:
         staged[proof_path]=packed(receipts)
     batches = {}
+    # Searches share the existing twelve-request profile budget.
+    remaining = refresh_links(read,today,directory.get('explorerQueue'),request,pause,attempt,staged)
     queue=profile_queue(directory,profiles,today,now=now,attempt=attempt)
     # Never mark a thirteenth player attempted without a budgeted request.
-    for slug, aliases, _ in islice(queue,12):
+    for slug, aliases, _ in islice(queue,remaining):
         try:
             pause(1)
             prior=profiles.get(slug,{})
@@ -699,6 +804,9 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                     print('::warning::Provider ID changed participants or event. Previous row kept',mid)
                     continue
                 if prior:
+                    if not retain_player_ids(prior, row):
+                        print('::warning::Provider player ID conflict. Previous row kept',mid)
+                        continue
                     row['firstStart']=prior.get('firstStart',prior['start'])
                     if prior.get('start')!=row['start'] and prior.get('final') and not row['final']:
                         continue
