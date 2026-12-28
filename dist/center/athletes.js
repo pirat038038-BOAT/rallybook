@@ -113,12 +113,20 @@ function profile(host,d,index,p){
    })]
  }
  const notes=`<p class="ap-sub">สถิติเฉพาะนัดที่ยืนยันการลงเล่นและมีข้อมูล · คะแนนและผลเป็นของฝ่ายที่ลงแข่งขัน · ขีดหมายถึงไม่มีข้อมูลยืนยัน${code==='CH'?' · Elo ใช้ค่าที่บันทึก ณ นัดแข่งขัน อาจต่างจากอันดับมาตรฐานของ FIDE':''}</p>`
+ // Keep clubs separate and show only observed dates. Roster dates are not transfer dates.
  const squads=(r.entries||[]).map(entry=>entry.map(e))
+ const peers=!individual&&r.t?people.filter(t=>t.t&&norm(t.n)===norm(r.n)&&(!t.d||!r.d||t.d===r.d)):[]
+ const spells=peers.map(t=>{
+  const dates=(t.x||[]).filter(x=>['p','s'].includes(x[2])).map(x=>games[x[0]][0]).sort()
+  const verified=t===r||t.k&&t.k===r.k&&t.bio&&r.bio&&/^[a-z]+\//.test(t.bio)&&t.bio.split('/')[0]===r.bio.split('/')[0]
+  return [t===r?e(t.t):nav(url(code,t.n,t.t,t.k),e(t.t)),e(t.roster||'—'),num(dates.length),date(dates[0]),date(dates.at(-1)),t===r?'กำลังดู':verified?'รหัสต้นทางตรงกัน':'ชื่อเดียวกัน · แยกสถิติ']
+ })
+ const affiliations=spells.length?`<section class="ap-card"><h3>สังกัดและช่วงที่พบการลงเล่น</h3>${table(['ทีม','ฤดูกาลในรายชื่อ','ลงเล่น','นัดแรกในคลัง','นัดล่าสุดในคลัง','สถานะ'],spells)}<p class="ap-sub">แยกสถิติรายสังกัด ช่วงวันที่นับจากนัดที่ลงเล่นในคลังเท่านั้น ไม่ยืนยันวันย้ายทีม หรือยืนยันตัวบุคคลจากชื่อเพียงอย่างเดียว</p></section>`:''
  host.innerHTML=`<div class="ap-top">${nav(routes({hub:'athletes',sport:code,apq:p.get('apq'),apt:p.get('apt'),apfilter:p.get('apfilter')}),'← รายชื่อนักกีฬา')}<small>ข้อมูล ณ ${date(d.built)}</small></div>
  <section class="ap-card"><div class="ap-title"><div><small>${e(r.t||'ผู้แข่งขัน')}</small><h2>${e(r.n)}</h2></div><div class="ap-count"><strong>${num(played.length)}</strong> นัดที่ลงเล่น</div></div>
  <dl class="ap-facts">${facts.map(([title,v])=>`<div><dt>${title}</dt><dd>${e(v||'—')}</dd></div>`).join('')}</dl>
  <div class="ap-actions">${links.join('')}${played.length?nav(routes({hub:'duel',sport:code,a:played[0].team,aid:played[0].aid,league:played[0].league}),'เปรียบเทียบ H2H'):''}</div></section>
- ${squads.length?`<section class="ap-card"><h3>รายชื่อประจำการแข่งขัน</h3>${table(['ปี','รายการ','แหล่งข้อมูล'],squads)}</section>`:''}
+ ${affiliations}${squads.length?`<section class="ap-card"><h3>รายชื่อประจำการแข่งขัน</h3>${table(['ปี','รายการ','แหล่งข้อมูล'],squads)}</section>`:''}
  ${played.length?`<section class="ap-card"><h3>สถิติรายปี</h3>${table(['ปี','ลงเล่น','ชนะ','เสมอ','แพ้',...summaryCols.map(([k])=>k==='Elo'?'Elo ล่าสุด':labels[k])],years.map(summary))}${notes}</section>`:
  '<div class="ap-card">มีข้อมูลรายชื่อ แต่ยังไม่มีหลักฐานยืนยันการลงเล่นรายนัด</div>'}
  ${log.length?`<section class="ap-card"><h3>ประวัติรายนัด</h3>

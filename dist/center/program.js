@@ -102,7 +102,8 @@ function fixture(r){
   const mark=rating?`<small class="elo-note">Elo ${Number(rating)}</small>`:''
   return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label}${r.positions?window.rbPositions?.badge(c,r,k==='a'?0:1)||'':''} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
  }
- const result=`${escape(score)}<small>${states[s]}</small>`
+ const stages=[r.ht&&'HT '+r.ht.join('–'),r.et&&'ET '+r.et.join('–'),r.pen&&'จุดโทษ '+r.pen.join('–'),r.periods?.map(pair=>pair.join('–')).join(' / ')].filter(Boolean)
+ const result=`${escape(score)}<small>${states[s]}</small>${stages.length?'<small>'+escape(stages.join(' · '))+'</small>':''}`
  const pair=`<div class="versus">${side('a')}<strong>${r.url?`<a href="${escape(r.url)}">${result}</a>`:result}</strong>${side('b')}</div>`
  const links=r.code?window.rbPulse.actions(r,{path,escape,reset})+window.rbDesk.button(r,escape):''
 
@@ -324,7 +325,7 @@ async function refresh(force=false,scroll=false){
   const blocks=prices&&idx.sports[code].blocks
   const year=Number(p.get('day')?.slice(0,4)||p.get('block'))
   const file=(blocks&&p.get('range')!=='next'&&blocks.find(b=>year>=b.first&&year<=b.last)?.file)||code
-  const body=prices?(!force&&archive?.file===file?archive:{...await data(file,suffix),file}):hub!=='odds'?(!force&&schedule||await data('schedule',suffix)):null
+  const body=prices?(!force&&idx.built===index?.built&&archive?.file===file?archive:{...await data(file,suffix),file}):hub!=='odds'?(!force&&idx.built===index?.built&&schedule||await data('schedule',suffix)):null
   if(id!==generation)return
   if(force||idx.built!==index?.built){schedule=null;archive=null}
   index=idx

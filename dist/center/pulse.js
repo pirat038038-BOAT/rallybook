@@ -9,7 +9,7 @@ function actions(r,{path,escape:e,reset}){
  const line=r.prices||r.history?.closing
  let save=''
  if(line){
-  const row={code:r.code,id:r.id,a:r.a,b:r.b,date:r.date,league:r.league,start:r.start,prices:line,provider:r.provider||r.history?.provider,book:r.prices?r.book:r.history.book,at:r.prices?r.at:r.history.closeAt,tickAt:r.tickAt,checkedAt:r.checkedAt,phase:r.prices?r.phase:'close'}
+  const row={code:r.code,id:r.id,a:r.a,b:r.b,aKey:r.aKey,bKey:r.bKey,date:r.date,league:r.league,start:r.start,prices:line,provider:r.prices?r.provider:r.history.provider,book:r.prices?r.book:r.history.book,at:r.prices?r.at:r.history.closeAt,tickAt:r.prices?r.tickAt:r.history.lastAt,checkedAt:r.prices?r.checkedAt:null,phase:r.prices?r.phase:'close'}
   save=`<button type="button" data-save-price="${e(JSON.stringify(row))}">☆ บันทึกราคา</button>`
  }
  return `<div class="px-links">${compare}${save}</div>`
@@ -56,7 +56,7 @@ function bind(root,api){
 const opts=(options,k,e)=>options.map(([v,t])=>`<option value="${e(v)}"${k===v?' selected':''}>${e(t)}</option>`).join('')
 const title=r=>[r.country,r.league].filter(Boolean).join(' · ')
 function report(rows,api){
- return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','อันดับล่าสุด A','อันดับล่าสุด B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','ที่มาราคาหลัก',...api.priceHistory.fields],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.positions?.[0]?.[0],r.positions?.[1]?.[0],r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),r.source,...api.priceHistory.cells(r)])]:[]
+ return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','อันดับล่าสุด A','อันดับล่าสุด B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','ที่มาราคาหลัก',...api.priceHistory.fields,'รหัสนัด','รหัส A','รหัส B','สกอร์รายช่วง','ที่มาอันดับก่อนแข่ง','ตลาดราคาหลัก','แหล่งราคาหลัก'],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.positions?.[0]?.[0],r.positions?.[1]?.[0],r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),r.source,...api.priceHistory.cells(r),r.id,r.aKey,r.bKey,r.periods?.map(p=>p.join('-')).join(' / '),r.rankSource,r.prices?(r.prices.length===3?'1X2':'A/B'):'',r.prices?r.provider:''])]:[]
 }
 async function hydrate(items,index,api){
  const requests=new Map(),rows=new Array(items.length)
@@ -74,7 +74,7 @@ async function hydrate(items,index,api){
     const r=pack[id]?.[pos%index.block]
     const valid=(side,key)=>r[side+'Key']&&index.keys?index.keys[key]===r[side+'Key']:index.teams[key]===r[side]||index.aliases?.[key]?.includes(r[side])
     if(!r||r.date!==day||!valid('a',a)||!valid('b',b)){cache.clear();throw Error('Season changed')}
-    rows[i]={...r,aKey:index.keys?.[a],bKey:index.keys?.[b],code:index.code,country,league,season,url:api.path({...api.reset,hub:'seasons',sport:index.code,edition:id,division,q:r.id})}
+    rows[i]={...r,aKey:index.keys?.[a],bKey:index.keys?.[b],edition:id,division,code:index.code,country,league,season,url:api.path({...api.reset,hub:'seasons',sport:index.code,edition:id,division,q:r.id})}
    }
   }
  }
@@ -237,6 +237,8 @@ async function duel(root,c,api){
  const list=(A<0?popular:opponents)
  const sorted=[...list].sort((x,y)=>y[1]-x[1]).slice(0,18)
  const suggest=`<section class="box px-panel"><h3>${A<0?'เลือกทีม / นักกีฬา':'คู่แข่งที่พบ'}</h3><div class="px-grid">${sorted.map(([id,count])=>select({...reset,a:A<0?teams[id]:a,aid:keys[A<0?id:A],b:A<0?null:teams[id],bid:A<0?null:keys[id],n},e(shown(id))+(A<0?'':' · '+count))).join('')}</div></section>`
+ const history=[A,B].filter(id=>id>=0).flatMap(id=>(idx.observed?.[id]||[]).map(([source,name,first,last,clubCountry])=>`<p><b>${id===A?'A':'B'} · ${e(name)}</b> · ${e(clubCountry||'')} ${e(source||'ไม่ระบุแหล่ง')} · ${api.date(first)} – ${api.date(last)}</p>`))
+ const namesPanel=history.length?`<details><summary>ชื่อที่พบตามแหล่งข้อมูลและช่วงการแข่งขัน</summary>${history.join('')}<small>ใช้วันที่แข่งขันนัดแรกและนัดสุดท้ายที่พบในคลัง</small></details>`:''
  const codes=games.map(([,r])=>perspective(r,A))
  const [w,d,l]=['W','D','L'].map(k=>codes.filter(v=>v===k).length)
  const rate=w+d+l?(100*w/(w+d+l)).toFixed(1)+'%':'—'
@@ -244,8 +246,8 @@ async function duel(root,c,api){
  root.innerHTML=selectors+picks('a',left)+picks('b',right)+(blocked?(!a||A>=0&&!b?suggest:''):
   filters+`<section class="box px-panel"><div class="px-caption"><b>${e(shown(A))}${b?' พบ '+e(shown(B)):''}</b><b>อัตราชนะ A · ${rate}</b></div>
   <div class="px-split">${[[w,'W'],[d,'D'],[l,'L']].map(([v,k])=>`<span class="px-${k}" style="flex:${v}"></span>`).join('')}</div>
-  <p>ผลยืนยัน ${num(w+d+l)} จาก ${num(games.length)} นัด · ฟอร์มแยกฝ่าย นัดล่าสุดอยู่ซ้ายสุด</p>
-  <div class="rd-jump">${window.rbDesk.participant(c,keys[A],a,e)}${b?window.rbDesk.participant(c,keys[B],b,e):''}</div>${form('A · '+a,formsA)}${b?form('B · '+b,formsB):''}
+  <p>ผลยืนยัน ${num(w+d+l)} จาก ${num(games.length)} นัด · ฟอร์มแยกฝ่าย นัดล่าสุดอยู่ซ้ายสุด · ในวันเดียวกันนัดที่ไม่ระบุเวลาจะอยู่ท้ายวัน ลำดับของนัดเหล่านี้ยังไม่ยืนยัน</p>
+  <div class="rd-jump">${window.rbDesk.participant(c,keys[A],a,e)}${b?window.rbDesk.participant(c,keys[B],b,e):''}</div>${namesPanel}${form('A · '+a,formsA)}${b?form('B · '+b,formsB):''}
   <small>ฟอร์มแต่ละฝ่ายรวมคู่แข่งทุกทีม สูงสุด 25 นัด · สนามใช้มุมมองของแต่ละฝ่าย ส่วนผลพบกันใช้สนามของ A · W ชนะ D เสมอ L แพ้</small>
   <small>แยกรายการตามรหัสและบริบทที่มี ชื่อที่ไม่มีรหัสยืนยันอาจมีประวัติไม่ครบ</small></section>
   ${upcoming.length?'<h3>นัดถัดไป</h3><section class="box">'+upcoming.map(fixture).join('')+'</section>':''}
@@ -297,7 +299,7 @@ async function tracked(root,c,api){
  const [page,nav]=pager(all,api,22)
  const heading=['บันทึก (ไทย)','ตรวจจากฟีด','ออกราคา','ปรับราคาล่าสุด','ช่วง','A','X','B']
  const cells=q=>[t(q.savedAt),t(q.checkedAt),t(q.at),t(q.tickAt),phase[q.phase]||'',q.prices[0],q.prices.length===3?q.prices[1]:'',q.prices.at(-1)]
- const rows=page.map(({meta:m,quotes})=>`<section class="box"><div class="card-h"><div><small>${e(m.league)} · ${e(m.date)}</small><br>${select({...api.reset,hub:'duel',sport:m.code,a:m.a,b:m.b},e(m.a)+' – '+e(m.b))}</div><b>${e(m.book)} · ${m.prices?.length===3||quotes[0].prices.length===3?'1X2':'A/B'}</b></div>
+ const rows=page.map(({meta:m,quotes})=>`<section class="box"><div class="card-h"><div><small>${e(m.league)} · ${e(m.date)}</small><br>${select({...api.reset,hub:'duel',sport:m.code,a:m.a,b:m.b,aid:m.aKey,bid:m.bKey,league:m.league,country:m.country},e(m.a)+' – '+e(m.b))}</div><b>${e(m.book)} · ${m.prices?.length===3||quotes[0].prices.length===3?'1X2':'A/B'}</b></div>
  <div class="px-scroll"><table><thead><tr>${heading.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${quotes.slice().reverse().map(q=>`<tr>${cells(q).map((v,i)=>`<td>${v===''?'—':e(i>=5?Number(v).toFixed(2):v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`)
  root.innerHTML=`<nav class="px-options">${select({mode:null,book:null},'ระบบเก็บล่วงหน้า',!mine)}${select({mode:'mine',book:null},'ที่บันทึกในเครื่อง',mine)}${select({...api.reset,hub:'fixtures',range:'priced'},'ดูราคาก่อนแข่ง →')}</nav>
  <form class="px-filters">${mine?'':`<label>เดือนที่บันทึก<select name="month" data-choose>${opts(index.map(r=>[r[0],r[0]]),key,e)}</select></label>`}
@@ -305,7 +307,7 @@ async function tracked(root,c,api){
  <p class="px-note">${mine?'บันทึกส่วนตัวเก็บในเบราว์เซอร์เครื่องนี้ กด ☆ ที่ราคาเพื่อเก็บพร้อมเวลา':'เก็บเฉพาะราคาก่อนเริ่มที่ฟีดให้มาเมื่อพบครั้งแรกหรือราคาเปลี่ยน'} · เวลาบันทึกเป็นคนละค่ากับเวลาเปิดและปิดตลาด · เวลาไทย UTC+7</p>
  ${rows.join('')||'<div class="empty">ยังไม่มีราคาที่บันทึกในตัวกรองนี้</div>'}${nav}`
  summary(root,api,[[all.length,'ชุดราคา'],[all.reduce((n,r)=>n+r.quotes.length,0),'บันทึก'],[new Set(all.map(r=>r.meta.book)).size,'เจ้ามือ']])
- return all.length?()=>[['กีฬา','รายการ','วันที่แข่ง','A','B','เจ้ามือ','ผู้ให้ข้อมูล',...heading],...all.flatMap(({meta:m,quotes})=>quotes.map(q=>[sports[m.code][1],m.league,m.date,m.a,m.b,m.book,m.provider,...cells(q)]))]:[]
+ return all.length?()=>[['กีฬา','รายการ','วันที่แข่ง','A','B','เจ้ามือ','ผู้ให้ข้อมูล','รหัสนัด','ตลาด',...heading],...all.flatMap(({meta:m,quotes})=>quotes.map(q=>[sports[m.code][1],m.league,m.date,m.a,m.b,m.book,m.provider,m.id,q.prices.length===3?'1X2':'A/B',...cells(q)]))]:[]
 }
 async function mount(root,c,api){
  bind(root,api)

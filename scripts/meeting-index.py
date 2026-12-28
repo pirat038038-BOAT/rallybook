@@ -95,6 +95,15 @@ def build(dest,code,catalog,records,write,now):
     ids={};names=[];labels=[];aliases=defaultdict(set);native={}
     events=defaultdict(list)
     editions=[]
+    # Observed spellings are evidence, not inferred dates of a legal name change.
+    scope={}
+    def record_alias(token,provider,name,day):
+        k=(token,provider,name)
+        if k not in scope:scope[k]=[day,day]
+        else:
+            span=scope[k]
+            if day<span[0]:span[0]=day
+            if day>span[1]:span[1]=day
     for edition,m in enumerate(catalog):
         editions.append([m[k] for k in ('id','division','country','league','season','parts','gender')])
         ctx=_context(m)
@@ -116,6 +125,8 @@ def build(dest,code,catalog,records,write,now):
                 # also plays abroad. The event still points to its real league.
                 if code=='FB' and _CLUBS.get(_norm(name),('',))[0]==ctx[0] and ctx[0] and editions[labels[pos]][2]!=m['country']:
                     labels[pos]=edition
+                if token.startswith('fide-') or code=='FB' and _norm(name) in _CLUBS:
+                    record_alias(pos,r.get('matchProvider') or r.get('provider') or '',name,r['date'])
                 pair.append(pos)
             result={'a':1,'b':2,'draw':3}.get(r.get('winner'),0) if r['status']=='completed' else -1
             events[r['date']].append([*pair,edition,index,result,{'home':1,'neutral':2}.get(r.get('court'),0)])
@@ -123,6 +134,11 @@ def build(dest,code,catalog,records,write,now):
         # Sorting the index leaves season offsets unchanged. Equal clocks keep
         # the upstream order, and undated kickoffs follow confirmed times.
         rows.sort(key=lambda entry:_time(records[editions[entry[2]][0]][entry[3]]),reverse=True)
+    mapped=defaultdict(list)
+    for (pos,provider,name),span in scope.items():
+        club=_CLUBS.get(_norm(name)) if code=='FB' and _context(catalog[labels[pos]])[0] in ('england','germany','europe','uefa') else None
+        area=club[0].title() if club else ''
+        mapped[str(pos)].append([provider,name,*span,area])
     write(dest/('meet-'+code+'.json.gz'),dict(code=code,built=now.isoformat(),teams=names,
-          keys=list(ids),labels=labels,native=native,aliases={str(k):sorted(v) for k,v in aliases.items()},
+          keys=list(ids),labels=labels,observed=mapped,native=native,aliases={str(k):sorted(v) for k,v in aliases.items()},
           editions=editions,events=events,block=6500))

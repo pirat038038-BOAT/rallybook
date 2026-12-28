@@ -92,7 +92,7 @@ async function mount(root,code,ctx={}){
   root.innerHTML=`<section class="box wr-box"><div class="wr-head"><h2>${tour[code]} · ${label(group)}</h2><span>${dates.length} ฉบับ · ${fmt(dates[0],monthly)} – ${fmt(dates.at(-1),monthly)}</span></div>
    ${combat?`<div class="wr-picks"><label>เพศและรุ่นน้ำหนัก<select data-wr-division>${opt(keys.map(k=>[k,label(k)]),group)}</select></label></div>`:`<div class="wr-tabs">${keys.map(k=>`<button data-wr-group="${k}" aria-pressed="${k===group}">${label(k)}</button>`).join('')}</div>`}
    <div class="wr-picks"><label>สัปดาห์อ้างอิง #1<select data-wr-first>${opt(options,d1)}</select></label><button data-wr-swap aria-label="สลับสัปดาห์">⇄</button><label>สัปดาห์อ้างอิง #2<select data-wr-second>${opt(options,d2)}</select></label><label>ค้นหา<input type="search" placeholder="ชื่อ หรือประเทศ" data-wr-find value="${esc(q)}"></label></div>
-   ${code==='BV'?`<p>คู่แข่งขัน · #1 มี ${a.rows.length} คู่ · #2 มี ${b.rows.length} คู่ · คำนวณเฉพาะคู่เดิมที่พบทั้งสองฉบับ</p>`:''}
+   <p>${[a,b].map((s,i)=>`#${i+1} มี ${s.rows.length} ${code==='BV'?'คู่':'รายการ'} ถึงอันดับ ${Math.max(...s.rows.map(r=>r[0]))}${s.collectedAt?' · เก็บ '+esc(new Date(s.collectedAt).toLocaleString('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok'}))+' น.':''}`).join('　|　')}<br>เทียบเฉพาะ${code==='BV'?'คู่เดิม':'รหัสที่ตรงกัน'}ทั้งสองฉบับ · นอกขอบเขตตารางไม่ถือว่าอันดับตก</p>
    <p>${note} · การเปลี่ยนแปลง = อันดับเดิม (#1) ลบอันดับใหม่ (#2)</p>
    <div class="wr-head"><span>#1 ${source(a)}　#2 ${source(b)}</span><span class="wr-total"></span></div>
    ${dates.length===1?'<p>พบเพียงฉบับเดียว ยังเปรียบเทียบการเปลี่ยนแปลงไม่ได้</p>':a.date===b.date?'<p>ทั้งสองช่วงอ้างอิงฉบับเดียวกัน</p>':''}
@@ -110,11 +110,11 @@ async function mount(root,code,ctx={}){
   const a=maps.get(refs.get(d1)),b=maps.get(refs.get(d2)),same=refs.get(d1)===refs.get(d2)
   const names=[...new Set([...b.keys(),...a.keys()])].filter(id=>[id,...(b.get(id)||a.get(id)).slice(2,5)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
   const heads=['อันดับ #2','ชื่อ / ทีม','อันดับ #1','เปลี่ยน',unit+' #1',unit+' #2','ผลต่าง']
-  summary=[[...heads,'ประเทศ / สหพันธ์','วันที่อ้างอิง #1','วันที่อ้างอิง #2','ฉบับ #1','ฉบับ #2','แหล่ง #1','แหล่ง #2','รายการ','ประเภท']]
+  summary=[[...heads,'ประเทศ / สหพันธ์','วันที่อ้างอิง #1','วันที่อ้างอิง #2','ฉบับ #1','ฉบับ #2','แหล่ง #1','แหล่ง #2','รายการ','ประเภท','เก็บฉบับ #1 (UTC)','เก็บฉบับ #2 (UTC)','รหัส']]
   const body=names.map(id=>{
    const x=a.get(id),y=b.get(id),r=y||x,delta=!same&&x&&y?x[0]-y[0]:null
    const diff=!same&&Number.isFinite(y?.[3])&&Number.isFinite(x?.[3])?+(y[3]-x[3]).toFixed(3):null
-   summary.push([y?.[0],r[2],x?.[0],delta,x?.[3],y?.[3],diff,r[4],d1,d2,monthly?refs.get(d1).slice(0,7):refs.get(d1),monthly?refs.get(d2).slice(0,7):refs.get(d2),book[refs.get(d1)].source,book[refs.get(d2)].source,tour[code],label(group)])
+   summary.push([y?.[0],r[2],x?.[0],delta,x?.[3],y?.[3],diff,r[4],d1,d2,monthly?refs.get(d1).slice(0,7):refs.get(d1),monthly?refs.get(d2).slice(0,7):refs.get(d2),book[refs.get(d1)].source,book[refs.get(d2)].source,tour[code],label(group),book[refs.get(d1)].collectedAt,book[refs.get(d2)].collectedAt,id])
    return `<tr class="${player===id?'wr-on':''}"><td>${num(y?.[0])}</td><td><button data-wr-person="${esc(id)}">${esc(r[2])}</button> <small>${esc(r[4])}</small></td><td>${num(x?.[0])}</td><td>${move(delta)}</td><td>${num(x?.[3])}</td><td><b>${num(y?.[3])}</b></td><td>${move(diff)}</td></tr>`
   }).join('')
   root.querySelector('.wr-total').textContent=names.length+' รายการ'

@@ -215,5 +215,5 @@ print('PASS packed set archive release metadata and direct/API readback.')
 
 # Block deployment if identities, offsets, or slice membership change.
 import subprocess,sys
-for script in ('test-desk.py','meeting-identity-test.py','test-season-packets.py'):
+for script in ('test-seasons-main.py','test-desk.py','meeting-identity-test.py','test-season-packets.py'):
  subprocess.run([sys.executable,str(pathlib.Path(__file__).with_name(script))],check=True)

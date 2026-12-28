@@ -25,6 +25,9 @@ def capture(raw,base,now):
         if any(t and t>now for t in (issued,tick)):continue
         key=json.dumps([code,m['id'],m['a'],m['b'],m['date'],m['book'],len(m['prices']),m['provider']],ensure_ascii=False,separators=(',',':'))
         slot=record.setdefault(key,dict(meta={k:m[k] for k in ('code','id','a','b','league','date','start','book','provider','country') if m.get(k)},quotes=[]))
+        slot['meta']['market']='1X2' if len(m['prices'])==3 else 'A/B'
+        for k in ('aKey','bKey','edition','division'):
+            if m.get(k):slot['meta'][k]=m[k]
         series=slot['quotes']
         quote={k:m[k] for k in ('prices','checkedAt','phase') if m.get(k)}
         if issued:quote['at']=m['at']

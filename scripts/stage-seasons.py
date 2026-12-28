@@ -44,6 +44,9 @@ def normalize(r,code,now):
     row=series['compact'](dict(r,status='unconfirmed') if cancelled else r,code,now)
     if not row:return
     if cancelled:row['status']='cancelled'
+    if row['status']=='completed' and code in CORE:
+        for part in ('ht','et','pen','periods'):
+            if r.get(part):row[part]=r[part]
     for field in ('country','league','code'):row.pop(field,None)
     for field in ('aId','bId','rankA','rankB','rankSource','round','venue','referee','stage','matchProvider','court'):
         v=r.get(field)

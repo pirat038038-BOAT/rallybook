@@ -46,6 +46,7 @@ const cache=new Map()
 let directory
 function clear(){directory=null;cache.clear()}
 async function load(p,fetchData,bust){
+ const original=location.search
  const list=directory||await fetchData('seasons',bust)
  directory=list
  // Resolve only a unique league or edition. Do not guess across divisions.
@@ -57,7 +58,7 @@ async function load(p,fetchData,bust){
    if(onDay?.length===1)p.set('edition',onDay[0].id)
   }else if(!p.has('q'))p.set('q',p.get('league'))
   p.delete('league')
-  if(p.toString()&&new URLSearchParams(location.search).get('league')===matches[0]?.league&&new URLSearchParams(location.search).get('hub')==='seasons')history.replaceState(history.state,'',location.pathname+'?'+p)
+  if(location.search===original&&new URLSearchParams(original).get('hub')==='seasons')history.replaceState(history.state,'',location.pathname+'?'+p)
  }
  const id=p.get('edition')
  const active=id&&list.seasons.find(x=>x.id===id&&(!p.get('sport')||p.get('sport')===x.code)&&(!p.get('division')||p.get('division')===x.division))

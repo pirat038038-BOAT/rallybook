@@ -158,7 +158,7 @@ async function overview(root,c,api){
   const latest=r.lastCheck&&stamp(r.lastCheck)
   const text=!r.dayCount?'ไม่พบคู่ในชุดรายวัน':!latest?'ไม่ระบุเวลาตรวจผล':(dated?'มีเวลาตรวจทุกคู่':'มีเวลาตรวจบางคู่')+' · ล่าสุด '+latest
   const line=(name,n,all)=>`<div class="rd-meter"><span>${name}</span><b>${num(n)} / ${num(all)}</b><progress max="${all||1}" value="${n}" aria-label="${name}"></progress></div>`
-  const fields=[['นัดทั้งหมดในคลัง',r.total],['จบแล้ว',r.finished],['รอยืนยัน / เลื่อน',r.pending],['มีเฉพาะตาราง',r.tableOnly],['เฉพาะแชมป์และรองแชมป์',r.podium],['รวมรหัสแมตช์ซ้ำ',r.merged],['ตรวจผลได้ตามเวลาที่ระบุ',r.checked],['มีอันดับฝ่ายเดียว',r.one],['ขาดอันดับทั้งสองฝ่าย',r.none],['มีราคาในคลัง',r.priced],['มีราคาเปิด',r.history]]
+  const fields=[['นัดทั้งหมดในคลัง',r.total],['เชื่อมรหัสฤดูกาลวันนี้',r.linkedToday],['จบแล้ว',r.finished],['รอยืนยัน / เลื่อน',r.pending],['มีเฉพาะตาราง',r.tableOnly],['เฉพาะแชมป์และรองแชมป์',r.podium],['รวมรหัสแมตช์ซ้ำ',r.merged],['ตรวจผลได้ตามเวลาที่ระบุ',r.checked],['มีอันดับฝ่ายเดียว',r.one],['ขาดอันดับทั้งสองฝ่าย',r.none],['มีราคาในคลัง',r.priced],['มีราคาเปิด',r.history]]
   return `<section class="box rd-card">
    <div class="rd-head"><h2>${icon(code)}${goto('overview',sports[code][1])}</h2>${day(num(r.dayCount)+' นัด')}</div>
    <p class="rd-clock">${e(text)}</p>

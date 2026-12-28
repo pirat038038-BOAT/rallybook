@@ -132,6 +132,12 @@ def records(public: Path, code: str, now: datetime):
                     out['venue' if k=='stadium' else k]=value
             if status == 'completed':
                 out['score'] = ' - '.join(map(str, g['ft']))
+                for part in ('ht','et','pen','periods'):
+                    value=g.get(part) or d.get(part)
+                    if part=='periods':
+                        if isinstance(value,list) and 0<len(value)<=30 and all(_pair(v) for v in value):
+                            out[part]=value
+                    elif _pair(value):out[part]=value
                 _settle(code, g, d, out)
             elif status == 'live' and _pair(g.get('live')):
                 out['score'] = ' - '.join(map(str, g['live']))

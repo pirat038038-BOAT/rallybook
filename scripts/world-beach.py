@@ -49,7 +49,8 @@ def refresh(read_committed):
             doc=subprocess.check_output(['curl','--proto','=https','--proto-redir','=https','--max-filesize','4500000','--max-time','24','-fsSL',URL+group]).decode()
             entry=parse(doc,group)
             sub=archive.setdefault(entry['key'],{})
-            if entry!=sub.get(entry['date']) and len(entry['rows'])>=len(sub.get(entry['date'],{}).get('rows',[])):
+            if any(sub.get(entry['date'],{}).get(k)!=entry[k] for k in ('rows','source','mode')) and len(entry['rows'])>=len(sub.get(entry['date'],{}).get('rows',[])):
+                entry['collectedAt']=datetime.now(timezone.utc).isoformat(timespec='seconds')
                 sub[entry['date']]=entry
                 changed=True
         except Exception as exc:print('::warning::Keeping prior Volleyball World list',group,type(exc).__name__)

@@ -98,6 +98,7 @@ def insert(archive,items):
         # The WBA generates fresh PDF URL suffixes on each page view.
         if old and x['key'].startswith('BOX-') and x['rows']==old['rows'] and '-ranking-pdf/' in old['source']:continue
         if old and (old['mode']=='official' and x['mode']!='official' or len(x['rows'])<.85*len(old['rows'])):continue
+        if old and all(old.get(k)==x.get(k) for k in ('source','rows','mode')):continue
         book[x['date']]=x
 
 
@@ -234,7 +235,9 @@ def refresh(read_committed):
     for code,fn,arg in selected:
         try:
             items=fn(arg)
-            insert(read(code),items if isinstance(items,list) else [items])
+            items=items if isinstance(items,list) else [items]
+            for item in items:item['collectedAt']=datetime.now(timezone.utc).isoformat(timespec='seconds')
+            insert(read(code),items)
         except Exception as exc:print('::warning::Retaining world rankings',code,type(exc).__name__)
     # On the WBA turn request at most one older issue per sex. Move past
     # unavailable issues, then revisit gaps on the next pass through the archive.
@@ -253,7 +256,7 @@ def refresh(read_committed):
         while issue>=start and issue in covered:
             issue=(issue-timedelta(days=1)).replace(day=1)
         if issue>=start:
-            try:insert(book,wba(sex,edition=issue))
+            try:insert(book,[dict(item,collectedAt=datetime.now(timezone.utc).isoformat(timespec='seconds')) for item in wba(sex,edition=issue)])
             except Exception as exc:print('::warning::WBA issue unavailable',sex,issue,type(exc).__name__)
             state[cursor]=(issue-timedelta(days=1)).replace(day=1).isoformat()
         else:state.pop(cursor,None)
