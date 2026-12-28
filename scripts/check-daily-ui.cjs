@@ -1697,6 +1697,25 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  const net={...raw,checkedAt:start,draw:'singles',source:'https://tennisexplorer.net/live-match-detail/?id=123',
   playerIds:['right','left'],orderedPlayerIds:['left','right']};
  const ordered=render({...row,net});
+ const evidence={...updated,cards:{local:{name:'Rhea Arora',birthDate:'2000-01-02',country:'IN',ranks:{singles:{rank:23,date:day}}}}};
+ for(const mismatch of [{country:'THA'},{birthDate:'2000-02-01'},{gender:'men'},
+                        {url:'https://www.tennisexplorer.com/player/different/'}]){
+  const rejected=api.bindDailyProfiles({...row,a:{...row.a,...mismatch}},evidence);
+  const again=api.bindDailyProfiles(rejected,evidence);
+  assert(again.a.profileIssue&&!again.a.url&&!again.a.localRank&&!again.a.explorerSlug);
+ }
+ const oldFlag=api.bindDailyProfiles({...row,a:{...row.a,country:'IND',publicationCountry:'TH'}},evidence);
+ assert(oldFlag.a.url&&oldFlag.a.flagConflict);
+ const conflicting=api.bindDailyProfiles({...row,net},{...evidence,byId:{...updated.byId,left:'women'}});
+ assert(!conflicting.a.url&&!conflicting.a.explorerSlug&&!conflicting.a.localRank);
+ assert.equal(conflicting.b.explorerSlug,'right');
+ assert(!render({...row,net:{...net,originId:'net-999'}},{byId:{},byName:{}}).includes('data-explorer-profile'));
+ const repeated={...dir,explorerLinks:{...dir.explorerLinks,'women|prashantkumar thakkar saily':'arora-7091a'}};
+ assert.equal((render(row,repeated).match(/data-explorer-search/g)||[]).length,2);
+ const mixed={...pair,event:{...pair.event,gender:'mixed'}};
+ mixed.net={...net,a:pair.a.name,b:pair.b.name,draw:'doubles',gender:'mixed',orderedPlayerIds:['one','two','three','four']};
+ const links=render(mixed,{byId:{},byName:{}});
+ assert.deepStrictEqual([...links.matchAll(/tennisexplorer\.net\/player\/([a-z]+)\//g)].map(m=>m[1]),mixed.net.orderedPlayerIds);
  assert(ordered.indexOf('/player/left/')>=0&&ordered.indexOf('/player/left/')<ordered.indexOf('/player/right/'));
  for(const change of [{a:raw.b},{orderedPlayerIds:undefined},{orderedPlayerIds:['same','same']},{source:'https://other.test/'}])
   assert(!render({...row,net:{...net,...change}},{byId:{},byName:{}}).includes('data-explorer-profile'));
@@ -1774,9 +1793,16 @@ checkDailyRankCatalog().catch(err=>{console.error(err);process.exitCode=1});
  assert(renders[0].includes('https://tennisexplorer.net/player/arora-7091a/'));
  await env.window.dailyTest.refreshDailyAssets(now);
  assert(renders[1].includes('source=rb%3Alocal')&&!renders[1].includes('arora-7091a'));
- next.tennisProfiles=undefined;
- await env.window.dailyTest.refreshDailyAssets(now+120000);
+ await env.window.dailyTest.refreshDailyAssets(now+119999);
+ assert.equal(calls.length,1);
+ for(const [i,dir] of [undefined,{version:'empty',byId:{},byName:{}},{version:'malformed',byId:[],byName:{}}].entries()){
+  next.tennisProfiles=dir;
+  await env.window.dailyTest.refreshDailyAssets(now+120000*(i+1));
+ }
+ next.updatedAt='2026-12-26T23:00:00Z';
+ next.tennisProfiles=old;
+ await env.window.dailyTest.refreshDailyAssets(now+480000);
  assert.equal(renders.length,2);
- assert.deepStrictEqual(calls,['daily/index.json','daily/index.json']);
+ assert.deepStrictEqual(calls,Array(5).fill('daily/index.json'));
  console.log('PASS open Daily tab reverts to Rallybook after profile-only publication and retains it during a partial refresh');
 })().catch(e=>{console.error(e);process.exitCode=1});

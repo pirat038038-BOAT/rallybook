@@ -904,7 +904,8 @@ function supplementDirectory(publications,week){
    for(const [url,p] of Object.entries(pub.players||{})){
     const key=supplementNameKey(p?.name);
     if(!key||!supplementProfile.test(url))continue;
-    const record={url,country:p.country,name:p.name};
+    // A dated ranking flag is not the nationality supplied by the fixture.
+    const record={url,publicationCountry:p.country,name:p.name};
     if(!pool.has(key))pool.set(key,new Map());
     pool.get(key).set(url,record);
    }
@@ -1116,9 +1117,8 @@ const explorerOrigin='https://tennisexplorer.net';
 function explorerPlayerURL(slug){
  return typeof slug==='string'&&/^[a-z0-9-]{1,100}$/.test(slug)?explorerOrigin+'/player/'+slug+'/':'';
 }
-function explorerMember(row,dir,p,slot){
- if(!p.profileIssue)return p;
- const label=p.displayName||p.name,gender=row.event?.gender,key=supplementNameKey(label);
+function explorerFixtureIds(row){
+ const gender=row.event?.gender;
  const m=row.net,ids=m?.orderedPlayerIds;
  // Only the staged binding has been oriented to the displayed fixture.
  // Raw playerIds can be in the opposite order, including on older releases.
@@ -1130,24 +1130,51 @@ function explorerMember(row,dir,p,slot){
  const ordered=(current||archive)&&m.date===row.date&&m.draw===row.discipline&&
   /^https:\/\/tennisexplorer\.net\/(?:live-)?match-detail\/\?/.test(m.source)&&
   Array.isArray(ids)&&ids.length===(row.discipline==='doubles'?4:2);
- const offset=ordered&&archive&&m.archiveFlip?ids.length/2:0;
- const ref=ordered&&ids[(slot+offset)%ids.length];
- if(ref)return ids.indexOf(ref)===ids.lastIndexOf(ref)?{...p,explorerSlug:ref,explorerFixture:true}:p;
- const slug=key&&supplementGender.includes(gender)&&dir?.byName&&!Object.hasOwn(dir.byName,key)&&
-  dir.explorerLinks?.[gender+'|'+key];
- return slug?{...p,explorerSlug:slug}:p;
+ if(!ordered||!['singles','doubles'].includes(row.discipline))return [];
+ const matchId=new URLSearchParams(m.source.split('?')[1]).getAll('id');
+ if(matchId.length!==1||!/^\d+$/.test(matchId[0])||m.originId&&m.originId!=='net-'+matchId[0])return [];
+ const offset=archive&&m.archiveFlip?ids.length/2:0;
+ return ids.map((_,slot)=>ids[(slot+offset)%ids.length]);
+}
+// Keep original evidence across filter, report and table passes. A rejected
+// URL or birth date must not disappear on the second lookup.
+const dailySourceMember=Symbol('original daily member');
+function profileEvidenceConflict(p,card){
+ if(!card)return false;
+ if(p.birthDate&&card.birthDate&&p.birthDate!==card.birthDate)return true;
+ const code=value=>{
+  if(typeof value!=='string'||!value.trim())return '';
+  const key=value.trim().toUpperCase();
+  return ioc[key]||(/^[A-Z]{2}$/.test(key)?key:dailyCountryMap().get(key.toLowerCase()));
+ };
+ const a=code(p.country),b=code(card.country);
+ return !!(a&&b&&a!==b);
+}
+function explorerMember(row,dir,p,slot,ids){
+ if(!p.profileIssue||p.identityConflict)return p;
+ const label=p.displayName||p.name,gender=row.event?.gender,key=supplementNameKey(label);
+ const ref=ids[slot];
+ const slug=ref||(key&&supplementGender.includes(gender)&&dir?.byName&&!Object.hasOwn(dir.byName,key)&&
+  dir.explorerLinks?.[gender+'|'+key]);
+ if(!explorerPlayerURL(slug)||ref&&ids.indexOf(ref)!==ids.lastIndexOf(ref))return p;
+ const tour=dir?.byId?.[slug];
+ if(tour===null||supplementGender.includes(gender)&&tour&&tour!==gender)return p;
+ return {...p,explorerSlug:slug,explorerFixture:!!ref};
 }
 function bindDailyProfiles(row,dir=index?.tennisProfiles){
  if(row.teamTie)return row;
  const issues={identity:'ยังยืนยันตัวผู้เล่นไม่ได้',missing:'ไม่พบโปรไฟล์ในฐาน Rallybook',directory:'ยังไม่มีดัชนีโปรไฟล์'};
- const failed=(p,why)=>row.supplemental?
-  {displayName:p.displayName||p.name,name:p.name,providerRank:p.providerRank,entryRank:p.entryRank,profileIssue:issues[why]}:
-  {...p,profileIssue:issues[why]};
+ const orderedIds=explorerFixtureIds(row);
+ const failed=(p,why,conflict=false)=>{
+  const safe=row.supplemental?{displayName:p.displayName||p.name,name:p.name,providerRank:p.providerRank,entryRank:p.entryRank}:p;
+  return {...safe,[dailySourceMember]:p,identityConflict:conflict,profileIssue:issues[why]};
+ };
  const participants=[],fixture=savedFixture(row,dir),listing=sourceMemberRecord(row,dir);
  const reviewed=reviewedPositions(row,fixture||listing,dir);
  function resolve(p,side,position=0){
   // A retained row can outlive the directory that produced its fallback.
   // Resolve from the current Rallybook index before choosing an external link.
+  p=p[dailySourceMember]||p;
   if(p.profileIssue||p.explorerSlug){
    const {profileIssue,explorerSlug,explorerFixture,...source}=p;
    p=source;
@@ -1181,11 +1208,18 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   if(tours.size>1)return failed(p,'identity');
   const [profileTour]=tours;
   const card=dir.cards?.[id],local=alias||listed&&!key?null:card?.ranks?.[row.discipline];
+  const ref=orderedIds[slot+position];
+  // .net and archive slugs can differ. Block a name-only join if a second
+  // local identity exists or the verified provider URL contradicts the fixture.
+  if(profileEvidenceConflict(p,card)||ref&&ref!==id&&!saved&&!explicit&&!alias&&
+     (Object.hasOwn(dir.byId,ref)||card?.net?.source&&card.net.source!==explorerPlayerURL(ref)))
+   return failed(p,'identity',true);
   const usable=Number.isSafeInteger(local?.rank)&&local.rank>0&&local.date<=TODAY&&local.date<=row.date;
   const current=usable&&local.date<=row.date&&local.date>=supplementWeek(row.date);
   const resolved={...p,url,profileTour,gender:profileTour||p.gender,directoryWeek:dir.weeks?.[id]||p.directoryWeek,
    displayName:p.displayName||p.name,name:card?.name||p.name||name,
-   country:card?.country||p.country,birthDate:p.birthDate||card?.birthDate,
+   country:card?.country||p.country||p.publicationCountry,birthDate:p.birthDate||card?.birthDate,
+   flagConflict:profileEvidenceConflict({country:p.publicationCountry},card),
    netProfile:card?.net,localRank:usable?local:null,currentRank:current?local:null,
    profileObservation:!current&&!p.weeklyRank&&!p.providerRank&&saved?
     preMatchProfileRank(row,id,profileTour,card?.net):null,
@@ -1214,16 +1248,26 @@ function bindDailyProfiles(row,dir=index?.tennisProfiles){
   return resolve(side,side);
  });
  const unique=p=>participants.some(other=>other!==p&&other.url===p.url)?failed(p,'identity'):p;
- const [a,b]=sides.map((side,i)=>{
-  const resolveMember=(p,j=0)=>explorerMember(row,dir,unique(p),i*(row.discipline==='doubles'?2:1)+j);
+ const positions=sides.map((side,i)=>{
+  const resolveMember=(p,j=0)=>explorerMember(row,dir,unique(p),i*(row.discipline==='doubles'?2:1)+j,orderedIds);
   return side.members?.length?{...side,members:side.members.map(resolveMember)}:resolveMember(side);
  });
+ // Two search records or a fixture and a search can point to the same
+ // person. Never send different positions to one external profile.
+ const members=positions.flatMap(side=>side.members||[side]);
+ const distinct=p=>{
+  if(!p.explorerSlug||!members.some(q=>q!==p&&(q.explorerSlug===p.explorerSlug||
+     !q.profileIssue&&q.url==='https://www.tennisexplorer.com/player/'+p.explorerSlug+'/')))return p;
+  const {explorerSlug,explorerFixture,...rest}=p;
+  return rest;
+ };
+ const [a,b]=positions.map(side=>side.members?{...side,members:side.members.map(distinct)}:distinct(side));
  return {...row,a,b};
 }
 function dailyMemberHTML(p,date,gender,draw){
  const name=esc(p.displayName||p.name||'รอตรวจสอบชื่อผู้เล่น');
  const tour=p.profileTour||gender;
- const countryLabel=p.country?'<small>'+esc(country(p.country))+(p.netProfile?.countryConflict?' · ตาม TennisExplorer.net (ต่างจากคลัง)':'')+'</small>':'';
+ const countryLabel=p.country?'<small>'+esc(country(p.country))+(p.flagConflict?' · ประเทศในประกาศอันดับต่างกัน รอตรวจสอบ':p.netProfile?.countryConflict?' · ตาม TennisExplorer.net (ต่างจากคลัง)':'')+'</small>':'';
  let href='';
  const official=p.binding==='reviewed'&&tour==='women'&&/^https:\/\/www\.wtatennis\.com\/players\/([1-9]\d*)\/$/.exec(p.url||'');
  if(!p.profileIssue&&(official||supplementProfile.test(p.url||''))){
@@ -1357,33 +1401,39 @@ function supplementalTennisCells(r){
  const end=[esc(statusNames[r.status]||r.status)+result+(r.verification?.retained?'<small>ข้อมูลเดิม · ยังไม่ยืนยันรอบนี้</small>':''),score,researchButton(r),(provider!=='MoviOdds'?'':'<a href="'+esc(url)+'">ประวัติราคา / Export</a>')+'<small>'+provider+' · ข้อมูลแมตช์</small>'+compactTennisEvidence(r,r.source)].map(cell).join('');
  return '<tr data-tennis-source="'+provider+'" data-alternate-id="'+esc(r.alternateId||'')+'" data-fixture-id="'+esc(r.id)+'" data-fixture-status="'+esc(r.status)+'">'+head+body+prices+end+'</tr>';
 }
-// Count the filtered main draw and qualifiers, excluding parallel price receipts.
-// Count the visible A/B name slots, including extra quotes, separately
-// from distinct athletes. Team ties and links to a search are not profiles.
+// Count the visible positions (including parallel quotes). Never count a
+// search as a player ID or combine unconfirmed names that happen to match.
 function profileLinkSummary(root,shown){
  const data=root?.querySelectorAll?.('.daily-compact-table tbody tr');
  if(!data||data.length!==shown.length)return;
- const players=new Set();
+ const players=new Set(),outside=new Set();
  let linked=0,total=0,external=0;
  data.forEach((tr,i)=>{
   if(shown[i].teamTie)return;
   for(const m of tr.querySelectorAll('[data-tennis-member]')){
    total++;
-   if(!m.hasAttribute('data-daily-profile')){
-    if(m.querySelector('[data-explorer-profile]'))external++;
-    continue;
+   if(m.hasAttribute('data-daily-profile')){
+    const id=new URL(m.href).searchParams.get('source');
+    if(id?.startsWith('rb:')){players.add(id.slice(3));linked++}
+   }else{
+    const href=m.querySelector('[data-explorer-profile]')?.href;
+    if(!href)continue;
+    const slug=new URL(href).pathname.split('/')[2];
+    if(explorerPlayerURL(slug)===href){outside.add(slug);external++}
    }
-   const id=new URL(m.href).searchParams.get('source');
-   if(id){players.add(id);linked++}
   }
  });
  if(!total)return;
  const summary=document.createElement('p');
  summary.id='daily-profile-summary';
  summary.className='hint';
+ const pending=total-linked-external,distinct=new Set([...players,...outside]).size;
+ Object.assign(summary.dataset,{total,linked,external,pending,distinctInternal:players.size,distinctExternal:outside.size,distinctConfirmed:distinct});
  summary.textContent='โปรไฟล์ Rallybook · เชื่อมแล้ว '+linked+'/'+total+' ตำแหน่ง · '+players.size+' คนไม่ซ้ำ'+
-  (linked<total?' · รอยืนยัน '+(total-linked)+' ตำแหน่ง':'')+
-  (external?' · ลิงก์ภายนอก TennisExplorer.net '+external+' ตำแหน่ง':'')+' · รวมแถวราคาเสริมตามตัวกรอง';
+  (linked<total?' · ในฐานยังรอยืนยัน '+(total-linked)+' ตำแหน่ง':'')+
+  ' · ลิงก์ภายนอก TennisExplorer.net '+external+' ตำแหน่ง ('+outside.size+' คนไม่ซ้ำ)'+
+  ' · ยังระบุตัวไม่ได้ '+pending+' ตำแหน่ง · มีลิงก์ตรง '+((linked+external)*100/total).toFixed(2)+'%'+
+  ' · รวมรหัสผู้เล่นไม่ซ้ำ '+distinct+' รหัส · นับตำแหน่งที่แสดงรวมแถวราคาเสริมตามตัวกรอง';
  root.querySelector('.daily-scroll')?.before(summary);
 }
 let initialFixture=new URLSearchParams(location.search).get('fixture');
@@ -1451,43 +1501,119 @@ function dailyRankReviewHTML(rows){
    '<div class="tn-rank-list">'+report.gaps.map(g=>'<button type="button" data-rank-study="'+esc(g.id)+'"><span>'+esc(g.side)+' · '+esc(g.name)+
    '</span><small>'+esc(g.event)+' · '+esc(g.reason)+'</small></button>').join('')+'</div>':'')+'</details>';
 }
-function liveDailyFieldCoverage(rows){
- const fixtures=rows.filter(r=>r.supplemental&&['LiveTennisAPI','TennisExplorer.net'].includes(r.provider)).map(r=>bindDailyProfiles(r));
- const named=x=>typeof x==='string'&&!!x.trim()&&!/^ยังไม่/.test(x);
- const linked=p=>!!p?.url||!!p?.members?.length&&p.members.every(m=>m.url);
- const ranked=p=>!!(p?.weeklyRank||p?.providerRank||p?.currentRank)||!!p?.members?.length&&p.members.every(m=>m.weeklyRank||m.currentRank);
- const checked=r=>Number.isFinite(Date.parse(r.verification?.checkedAt));
- const prize=r=>typeof r.event.prize==='number'&&r.event.prize>0&&named(r.event.currency);
- const scoreEligible=r=>r.status==='completed'||r.status==='live';
+// The source can publish independent receipts out of order. Ignore missing,
+// local-time-only and future timestamps rather than using the first row.
+function latestDailyObservation(stamps,now){
+ let latest='',time=-Infinity;
+ for(const stamp of stamps){
+  if(typeof stamp!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp))continue;
+  const t=Date.parse(stamp);
+  if(t<=now&&t>time){time=t;latest=stamp}
+ }
+ return latest;
+}
+function liveDailyFieldCoverage(rows,now=Date.now()){
+ // Include the archive, but exclude standalone bookmaker listings which
+ // may repeat fixtures. Bound odds are already oriented on the match row.
+ const fixtures=rows.filter(r=>!r.supplemental||['LiveTennisAPI','TennisExplorer.net'].includes(r.provider)).map(r=>bindDailyProfiles(r));
+ const named=x=>typeof x==='string'&&!!x.trim()&&!/^(?:ยังไม่|ไม่ระบุ|รอยืนยัน|unknown$|unconfirmed$|tbd$|bye$|[-—]$)/i.test(x.trim());
+ const valid=stamp=>!!latestDailyObservation([stamp],now);
+ const sources=new Map();
+ function record(provider,stamp){
+  const latest=latestDailyObservation([sources.get(provider),stamp],now);
+  sources.set(provider,latest);
+ }
+ const meta=new Map();
+ for(const r of fixtures){
+  record(r.supplemental?r.provider:'คลัง Rallybook',r.verification?.checkedAt);
+  if(r.net)record('TennisExplorer.net',r.net.checkedAt);
+  if(r.priceInfo?.fixtureSourceId)record('MoviOdds',r.priceInfo.checkedAt);
+  meta.set(r,dailyPrizeCourtCoverage([r]));
+ }
+ const members=(r,key,test)=>{
+  const p=r[key];
+  if(r.discipline==='doubles'||p?.members?.length)return p?.members?.length===2&&p.members.every(m=>m&&test(m));
+  return !!p&&test(p);
+ };
+ const linked=p=>!p.profileIssue&&!!p.url;
+ const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=10000;
+ const ranked=(r,key)=>{
+  if(!['singles','doubles'].includes(r.discipline))return false;
+  const week=supplementWeek(r.date);
+  const published=(rank,date)=>positive(rank)&&week&&date>=week&&date<=r.date&&date<=TODAY;
+  return members(r,key,p=>{
+   if(p.listingOnly)return false;
+   if(!r.supplemental){
+    if(r.discipline==='singles')return positive(r.ranks?.[key==='a'?0:1])||r.date>=TODAY&&published(p.rank,p.rankDate);
+    return published(p.matchRank,p.matchRankDate)||!!upcomingDoublesRank(p,r.date)||published(p.doublesRank,p.doublesRankDate);
+   }
+   return published(p.weeklyRank,p.weeklyDate)||published(p.currentRank?.rank,p.currentRank?.date)||
+    r.discipline==='singles'&&positive(p.providerRank?.rank)&&valid(p.providerRank.checkedAt);
+  });
+ };
+ const countryKnown=r=>named(r.event.country||r.event.hostName);
+ const levelKnown=r=>named(r.event.level)&&!r.event.estimatedTier;
+ const drawKnown=r=>['men','women','mixed'].includes(r.event.gender)&&(r.teamTie||['singles','doubles'].includes(r.discipline));
+ const price=v=>Number.isFinite(v)&&v>1;
+ const priced=(r,i)=>{
+  if(!r.supplemental)return price(r.prices?.[i]);
+  if(r.priceInfo?.fixtureSourceId)return r.priceInfo.provider==='MoviOdds'&&valid(r.priceInfo.checkedAt)&&price(r.prices?.[i]);
+  return r.net?.prices?.length===2&&r.net.prices.every(price)&&valid(r.net.priceAt||r.net.checkedAt);
+ };
+ const conflict=r=>r.sourceCheck?.result==='conflict'||!!r.net?.resultConflict;
+ const scoreEligible=r=>r.status==='completed'||r.status==='live'||conflict(r);
+ const scored=r=>{
+  if(conflict(r))return false;
+  const line=!r.supplemental?r.score:r.status==='completed'?r.finalResult?.line:r.liveSnapshot?.line;
+  return named(line)&&/^\d{1,2}[-–]\d{1,2}\b/.test(line);
+ };
  const individual=r=>!r.teamTie;
+ const thaiTime=r=>{
+  if(r.dateBasis||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(r.time))return false;
+  if(!r.supplemental)return true;
+  const start=Date.parse(r.start);
+  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(r.start)&&Number.isFinite(start)&&bangkokDay(start)===r.date&&thaiStartClock.format(start)===r.time;
+ };
  const checks=[
-  ['วันและเวลาไทย',r=>named(r.time)&&!r.dateBasis],['รายการ / ประเทศ / ระดับ',r=>named(r.event.title)&&named(r.event.country)&&named(r.event.level)],
-  ['ประเภท / รอบ',r=>named(r.event.gender)&&(r.teamTie||named(r.discipline))&&named(r.round)],['เงินรางวัล / สนาม',r=>prize(r)&&['hard','clay','grass','carpet'].includes(r.event.surface?.toLowerCase())],
-  ['ผู้เล่น / ทีม A',r=>named(r.a?.displayName||r.a?.name)],['อันดับ A',r=>ranked(r.a),individual],['ผู้เล่น / ทีม B',r=>named(r.b?.displayName||r.b?.name)],['อันดับ B',r=>ranked(r.b),individual],
-  ['ราคา A',r=>r.prices?.[0]>1||r.net?.prices?.[0]>1],['ราคา B',r=>r.prices?.[1]>1||r.net?.prices?.[1]>1],['สถานะ',r=>r.status!=='unconfirmed'],['สกอร์รายเซต',r=>!!(r.finalResult||r.liveSnapshot),scoreEligible],
-  ['AI วิเคราะห์',()=>false],['แหล่งข้อมูลและเวลาตรวจ',checked],
-  ['ประเทศเจ้าภาพ',r=>named(r.event.country)],['เงินรางวัล',prize],['เปิดโปรไฟล์ A',r=>linked(r.a),individual],['เปิดโปรไฟล์ B',r=>linked(r.b),individual],
-  ['ผลจบพร้อมสกอร์',r=>!!r.finalResult,r=>r.status==='completed']
+  ['วันและเวลาไทย',thaiTime],
+  ['รายการ / ประเทศ / ระดับ',r=>named(r.event.title)&&countryKnown(r)&&levelKnown(r)],
+  ['ประเภท / รอบ',r=>drawKnown(r)&&named(r.round)],['เงินรางวัล / สนาม',r=>meta.get(r).both],
+  ['ผู้เล่น / ทีม A',r=>members(r,'a',p=>named(p.displayName||p.name))],['อันดับ A',r=>ranked(r,'a'),individual],
+  ['ผู้เล่น / ทีม B',r=>members(r,'b',p=>named(p.displayName||p.name))],['อันดับ B',r=>ranked(r,'b'),individual],
+  ['ราคา A',r=>priced(r,0)],['ราคา B',r=>priced(r,1)],
+  ['สถานะ',r=>!conflict(r)&&named(r.status)&&Object.hasOwn(statusNames,r.status)],['สกอร์รายเซต',scored,scoreEligible],
+  ['AI วิเคราะห์',()=>false],['แหล่งข้อมูลและเวลาตรวจ',r=>valid(r.verification?.checkedAt)||valid(r.net?.checkedAt)],
+  ['รายการ',r=>named(r.event.title)],['ประเทศเจ้าภาพ',countryKnown],['ระดับการแข่งขัน',levelKnown],
+  ['ประเภทการแข่งขัน',drawKnown],['รอบ',r=>named(r.round)],['เงินรางวัล',r=>meta.get(r).prize],['พื้นสนาม',r=>meta.get(r).court],
+  ['เปิดโปรไฟล์ A',r=>members(r,'a',linked),individual],['เปิดโปรไฟล์ B',r=>members(r,'b',linked),individual],
+  ['ผลจบพร้อมสกอร์',r=>scored(r)&&[1,2].includes(r.supplemental?r.finalResult?.winnerSide:r.winner),r=>r.status==='completed'||conflict(r)]
  ];
- return {fixtures:fixtures.length,rows:checks.map(([label,verified,eligible])=>{
-  const group=eligible?fixtures.filter(eligible):fixtures;
-  return {label,shown:group.filter(verified).length,eligible:group.length};
- })};
+ return {fixtures:fixtures.length,excluded:rows.length-fixtures.length,conflicts:fixtures.filter(conflict).length,
+  sources:[...sources].map(([name,checkedAt])=>({name,checkedAt})),rows:checks.map(([label,available,eligible])=>{
+   const group=eligible?fixtures.filter(eligible):fixtures;
+   const shown=group.filter(available).length;
+   return {label,shown,eligible:group.length,percent:group.length?100*shown/group.length:null};
+  })};
 }
 function liveDailyFieldCoverageHTML(rows){
  const report=liveDailyFieldCoverage(rows);
  if(!report.fixtures)return '';
- return '<details id="daily-live-field-coverage" class="box"><summary>ความครบของคอลัมน์ · '+(rows.some(r=>r.net)?'TennisExplorer.net / ':'')+'LiveTennisAPI '+report.fixtures+' แมตช์ตามตัวกรอง</summary><p>นับเฉพาะค่าที่แสดงโดยมีหลักฐาน · แมตช์ยังไม่เริ่มไม่นับเป็นสกอร์ขาด · — คือไม่มีคู่ที่เข้าเกณฑ์</p><div class="scroll"><table><thead><tr><th>คอลัมน์ / รายละเอียด</th><th>มีข้อมูล / เข้าเกณฑ์</th></tr></thead><tbody>'+
-  report.rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+(r.eligible?r.shown+'/'+r.eligible:'—')+'</td></tr>').join('')+'</tbody></table></div></details>';
+ const stamps=report.sources.map(s=>esc(s.name)+' · '+(s.checkedAt?esc(dailyEvidenceDate.format(new Date(s.checkedAt))):'ยังไม่ยืนยันเวลา'));
+ return '<details id="daily-live-field-coverage" class="box"><summary>ความครบของคอลัมน์ · '+report.fixtures+' แมตช์ตามตัวกรอง</summary>'+
+  '<p>เวลาตรวจล่าสุดของแต่ละแหล่ง (ไทย) · '+stamps.join(' / ')+'</p>'+
+  '<p>นับข้อมูลที่มีตามหลักฐานของแต่ละแมตช์ · คู่ต้องครบทั้งสองคนต่อฝั่ง · โปรไฟล์นับเฉพาะ Rallybook · ผลต่างกันรอยืนยัน '+report.conflicts+' แมตช์'+
+  ' · ไม่รวมแถวราคาเสริม '+report.excluded+' แถว · — คือไม่มีแมตช์เข้าเกณฑ์ · เป้าหมาย 90%</p>'+
+  '<div class="scroll"><table><thead><tr><th>คอลัมน์ / รายละเอียด</th><th>มีข้อมูล / เข้าเกณฑ์</th><th>ความครบ</th></tr></thead><tbody>'+
+  report.rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+(r.eligible?r.shown+'/'+r.eligible:'—')+'</td><td>'+(r.percent===null?'—':r.percent.toFixed(2)+'%')+'</td></tr>').join('')+'</tbody></table></div></details>';
 }
 function liveTennisDailySummary(rows,now=Date.now()){
  const live=rows.filter(r=>r.supplemental&&r.provider==='LiveTennisAPI');
  const receipts=rows.filter(r=>r.net);
- const net=receipts.length?'<b>TennisExplorer.net · '+receipts.length+' แมตช์</b> · เวลาไทย · ตรวจ '+esc(dailyEvidenceDate.format(new Date(receipts[0].net.checkedAt)))+'<br>':'';
+ const lastNet=latestDailyObservation(receipts.map(r=>r.net.checkedAt),now);
+ const net=receipts.length?'<b>TennisExplorer.net · '+receipts.length+' แมตช์</b> · เวลาไทย · ตรวจ '+(lastNet?esc(dailyEvidenceDate.format(new Date(lastNet))):'ยังไม่ยืนยันเวลา')+'<br>':'';
  if(!live.length)return net?'<small id="daily-live-tennis-source">'+net+'</small>':'';
  const current=live.filter(r=>!r.verification?.retained),retained=live.length-current.length;
- const stamp=current[0]?.verification?.checkedAt,t=Date.parse(stamp);
- const valid=typeof stamp==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp)&&Number.isFinite(t)&&t<=now;
+ const stamp=latestDailyObservation(current.map(r=>r.verification?.checkedAt),now),t=Date.parse(stamp),valid=!!stamp;
  const time=valid?dailyEvidenceDate.format(new Date(t))+' เวลาไทย':'ยังไม่ยืนยันเวลา';
  const age=valid&&now-t>3600000?' · ข้อมูลเกิน 1 ชม.':'';
  const sample=live[0].verification?.pagesRead===2?'2 หน้า':'หน้าแรก';
@@ -2851,6 +2977,13 @@ async function init(){if(initialized)return;initialized=true;TODAY=bangkokDay();
 const DAILY_AUTO_REFRESH_MS=120000;
 let refreshingDaily=false,lastDailyAutoCheck=null;
 function dailyAutoRefreshDue(now,last){return last===null||now<last||now-last>=DAILY_AUTO_REFRESH_MS}
+function usableDailyDirectory(next,prior){
+ const map=value=>value&&typeof value==='object'&&!Array.isArray(value);
+ if(!map(next)||typeof next.version!=='string'||!next.version)return false;
+ // Empty or malformed maps in a partial release cannot invalidate real links.
+ return ['byId','byName'].every(k=>map(next[k])&&
+  (Object.keys(next[k]).length||!Object.keys(prior?.[k]||{}).length));
+}
 async function refreshDailyAssets(now=Date.now()){
  if(document.hidden||value('section-select')!=='daily')return;
  const rollover=dailyRolloverDue(now);
@@ -2864,12 +2997,14 @@ async function refreshDailyAssets(now=Date.now()){
  const seq=renderSeq;
  refreshingDaily=true;lastDailyAutoCheck=now;TODAY=bangkokDay(now);
  try{
-  const previousIndex=index,latest=await get('daily/index.json');
+  const signal=typeof AbortSignal!=='undefined'?AbortSignal.timeout?.(30000):undefined;
+  const previousIndex=index,latest=await get('daily/index.json',signal);
   if(seq!==renderSeq||value('section-select')!=='daily')return;
   if(!latest?.dates||typeof latest.updatedAt!=='string'||!Number.isFinite(Date.parse(latest.updatedAt)))throw Error('Invalid daily index');
   // A partial publication is not proof that a stored profile disappeared.
+  if(Date.parse(latest.updatedAt)<Date.parse(previousIndex?.updatedAt))throw Error('Older daily index');
   const priorProfiles=previousIndex?.tennisProfiles;
-  if(priorProfiles?.byId&&priorProfiles.byName&&(!latest.tennisProfiles?.byId||!latest.tennisProfiles.byName))
+  if(priorProfiles?.version&&!usableDailyDirectory(latest.tennisProfiles,priorProfiles))
    latest.tennisProfiles=priorProfiles;
   // An unchanged index alone cannot prove independent odds/profile assets are unchanged.
   // Retain the board, but still check both supplement and profile on the normal refresh cycle.
@@ -2903,7 +3038,7 @@ async function refreshDailyAssets(now=Date.now()){
 setInterval(()=>refreshDailyAssets(),DAILY_AUTO_REFRESH_MS);window.addEventListener('focus',()=>refreshDailyAssets());
 document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshDailyAssets()});
 function dailySupplementSignature(rows){
- return JSON.stringify(rows.filter(r=>r.supplemental).map(r=>[r.id,r.date,r.time,r.start,r.round,r.discipline,r.qualifying,r.event,r.a,r.b,r.status,r.prices,r.net,r.priceInfo,r.verification,r.liveSnapshot,r.finalResult,r.dateBasis]));
+ return JSON.stringify(rows.filter(r=>r.supplemental).map(r=>[r.id,r.date,r.time,r.start,r.round,r.discipline,r.qualifying,r.event,r.a,r.b,r.status,r.prices,r.net,r.priceInfo,r.verification,r.liveSnapshot,r.finalResult,r.dateBasis,r.sourceCheck,r.alternateId,r.teamTie]));
 }
 async function refreshDailySupplement(){
  const date=value('daily-date'),seq=renderSeq;
@@ -2923,7 +3058,7 @@ async function refreshDailySupplement(){
  lastRows=mergeArchiveReceipts(lastRows.filter(r=>!r.supplemental),extras);
  eventOptions();drawDaily();
 }
-function onDailyView(){const section=value('section-select');if(!['daily','tournaments'].includes(section))return;if(!initialized){init();return}if(section==='tournaments')showCalendar();else if(dailyRolloverDue())refreshDailyAssets();else if(lastLoadedDailyDate!==value('daily-date'))renderDaily()}
+function onDailyView(){const section=value('section-select');if(!['daily','tournaments'].includes(section))return;if(!initialized){init();return}if(section==='tournaments')showCalendar();else if(dailyRolloverDue())refreshDailyAssets();else if(lastLoadedDailyDate!==value('daily-date'))renderDaily();else if(lastDailyAutoCheck!==null)refreshDailyAssets()}
 window.addEventListener('rallybook:view',onDailyView);onDailyView();
 })();
 
