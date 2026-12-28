@@ -83,6 +83,62 @@ async function hydrate(items,index,api){
 }
 const unique=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'))
 
+// The on-page preview is deliberately separate from the timeline, totals and exports.
+let previewTimer
+function upcoming(root,c,day,list,{p,sports,iso,time,stamp}){
+ clearTimeout(previewTimer)
+ const template=document.getElementById('rb-upcoming')
+ if(!template?.content||p.get('page')&&p.get('page')!=='1')return
+ if((p.get('sport')||'')!==c||p.has('day')&&p.get('day')!==day)return
+ for(const [k,v] of p)if(v&&!['hub','sport','day','page','sort'].includes(k))return
+ const instant=t=>/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(t)&&safeDay(t.slice(0,10))?Date.parse(t):NaN
+ const now=Date.now(),checked=instant(template.dataset.checked),expiry=checked+8*3600000
+ if(!(checked<=now&&now<=expiry)||day!==iso(now)&&day!==iso(now+86400000))return
+ const name=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]|[^\p{L}\p{N}\p{M}]/gu,'')
+ const key=(code,a,b)=>code+':'+[name(a),name(b)].sort().join('|')
+ const seen=new Set(list.map(r=>key(r.code,r.a,r.b)))
+ const candidates=[]
+ for(const row of template.content.querySelectorAll('p[data-sport]')){
+  const code=row.dataset.sport,start=instant(row.querySelector('time')?.dateTime)
+  if(!Object.hasOwn(sports,code)||c&&c!==code||!Number.isFinite(start)||iso(start)!==day)continue
+  const sides=row.querySelector('b')?.textContent.trim().split(' – ')
+  if(sides?.length!==2||!name(sides[0])||!name(sides[1])||name(sides[0])===name(sides[1]))continue
+  if(start<=now){seen.add(key(code,...sides));continue}
+  candidates.push({code,start,sides,league:row.querySelector('small')?.textContent.trim()||''})
+ }
+ const box=document.createElement('details'),counts=new Map()
+ box.className='box px-upcoming'
+ box.open=!!c||!list.length
+ const add=(parent,tag,label)=>{
+  const node=document.createElement(tag)
+  node.textContent=label
+  parent.append(node)
+  return node
+ }
+ const heading=add(box,'summary','ตารางเสริมจาก OddsPapi · เวลาไทย')
+ add(heading,'small','ตรวจเมื่อ '+stamp(template.dataset.checked)+' น. · แสดงเฉพาะบนเว็บ ไม่นับรวมและไม่ส่งออก')
+ let next=expiry+1
+ for(const {code,start,sides,league} of candidates.sort((a,b)=>a.start-b.start)){
+  const id=key(code,...sides),n=counts.get(code)||0
+  if(seen.has(id)||n>=(c?3:1))continue
+  seen.add(id)
+  counts.set(code,n+1)
+  next=Math.min(next,start)
+  const match=add(box,'p','')
+  add(match,'time',time(start)).dateTime=new Date(start).toISOString()
+  add(match,'b',sides.join(' – '))
+  add(match,'small',[sports[code][1],league].filter(Boolean).join(' · '))
+ }
+ if(!counts.size)return
+ root.querySelector('.px-caption').after(box)
+ const empty=root.querySelector('.empty')
+ if(empty)empty.textContent='ตารางหลักยังไม่มีรายการสำหรับวันที่เลือก'
+ previewTimer=setTimeout(()=>{
+  if(!box.isConnected)return
+  box.remove()
+  upcoming(root,c,day,list,{p,sports,iso,time,stamp})
+ },Math.max(0,next-Date.now()))
+}
 
 async function timeline(root,c,api){
  const {p,today,escape:e,iso,select,num,fixture,state,sports}=api
@@ -155,6 +211,7 @@ async function timeline(root,c,api){
  <div class="rb-pos-guide">${checked}${tennis}${window.rbPositions?.legend||''}</div><div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
  ${sections.map(g=>`<section class="box px-day">${head(g)}${g.map(fixture).join('')}</section>`).join('')||`<p class="empty">${empty}</p>`}${nav}`
  if(!root.isConnected)return []
+ if(!old)upcoming(root,c,day,list,api)
  window.rbDailyCal.mount(root.querySelector('[data-dcal]'),{api,day,code:c,meta,file:k=>file(k,api)})
  window.rbDayStudio.mount(root.querySelector('.ds-studio'),{api,day,code:c,...scope})
  const el=root.querySelector('.px-days .selected')
