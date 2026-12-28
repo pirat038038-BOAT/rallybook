@@ -56,7 +56,7 @@ function bind(root,api){
 const opts=(options,k,e)=>options.map(([v,t])=>`<option value="${e(v)}"${k===v?' selected':''}>${e(t)}</option>`).join('')
 const title=r=>[r.country,r.league].filter(Boolean).join(' · ')
 function report(rows,api){
- return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับ A','อันดับ B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','เปิด (ไทย)','ปิด (ไทย)','ที่มา'],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),api.quoteTime(r.history?.openAt),api.quoteTime(r.history?.closeAt),r.source])]:[]
+ return rows.length?[['กีฬา','ประเทศ','ลีก','วันที่','เวลาไทย','A','Elo A','B','Elo B','ผล','สถานะ','ชนะ','อันดับก่อนแข่ง A','อันดับก่อนแข่ง B','อันดับล่าสุด A','อันดับล่าสุด B','ราคา A','X','ราคา B','เจ้ามือ','ออก (ไทย)','อัปเดต (ไทย)','ตรวจ (ไทย)','เปิด (ไทย)','ปิด (ไทย)','ที่มา'],...rows.map(r=>[api.sports[r.code][1],r.country,r.league,r.date,r.start?api.time(r.start):'',r.a,r.elo?.[0],r.b,r.elo?.[1],r.score,api.states[api.state(r)],r.winner==='draw'?'เสมอ':r.winner==='a'||r.winner==='b'?r[r.winner]:'',r.rankA,r.rankB,r.positions?.[0]?.[0],r.positions?.[1]?.[0],r.prices?.[0],r.prices?.length===3?r.prices[1]:'',r.prices?.at(-1),r.book,api.quoteTime(r.at),api.quoteTime(r.tickAt),api.quoteTime(r.checkedAt),api.quoteTime(r.history?.openAt),api.quoteTime(r.history?.closeAt),r.source])]:[]
 }
 async function hydrate(items,index,api){
  const requests=new Map(),rows=new Array(items.length)
@@ -93,6 +93,8 @@ async function timeline(root,c,api){
  if(old&&c){
   const idx=await file('meet-'+c,api)
   list=await hydrate((idx.events[day]||[]).map(r=>[day,r]),idx,api)
+  await window.rbPositions?.load(c,api.force)
+  for(const r of list)r.positions=[0,1].map(i=>window.rbPositions?.lookup(c,r,i))
  }else if(!old){
   const schedule=await file('schedule',api)
   list=schedule.rows.filter(r=>(!c||r.code===c)&&r.date===day)
@@ -121,7 +123,7 @@ async function timeline(root,c,api){
  const head=list=>`<div class="card-h">${select({league:list[0].league,sport:list[0].code,country:list[0].country},e(title(list[0])))}<small>${sports[list[0].code][1]}</small></div>`
  const empty=old&&!c?'เลือกกีฬาเพื่อดูวันย้อนหลังจากคลังรายฤดูกาล':'ไม่มีคู่แข่งขันที่ตรงกับตัวกรองในวันนี้'
  root.innerHTML=picks+dates+`<nav class="px-options">${filters}</nav>
- <div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
+ <div class="rb-pos-guide">${window.rbPositions?.legend||''}</div><div class="px-caption"><b>${api.date(day)} · ${num(results.length)} นัด</b><span>${select({sort:null},'แยกลีก',!byTime)} ${select({sort:'time'},'เรียงเวลา',byTime)}</span></div>
  ${sections.map(g=>`<section class="box px-day">${head(g)}${g.map(fixture).join('')}</section>`).join('')||`<p class="empty">${empty}</p>`}${nav}`
  const el=root.querySelector('.px-days .selected')
  if(el)el.parentNode.scrollLeft=el.offsetLeft-el.parentNode.offsetLeft-el.parentNode.clientWidth/2+el.clientWidth/2
@@ -156,7 +158,7 @@ async function duel(root,c,api){
   if(scope&&scope!==ed[1])continue
   const court=id=>loc===2?'neutral':loc===1?x===id?'home':'away':'unknown'
   for(const [id,f] of [[A,formsA],[B,formsB]])if(st>0&&(x===id||y===id)&&(!venue||court(id)===venue)&&f.length<Math.min(qty,25))f.push(perspective(r,id))
-  if((x!==A&&y!==A)||b&&(x!==B&&y!==B)||venue&&court(A)!==venue)continue
+  if((x!==A&&y!==A)||A===B||b&&(x!==B&&y!==B)||venue&&court(A)!==venue)continue
   if(st<0){if(day>=api.today)next.push([day,r]);continue}
   if(games.length<qty)games.push([day,r])
  }
@@ -164,7 +166,7 @@ async function duel(root,c,api){
  const rows=await hydrate(batch,idx,api)
  const upcoming=(await hydrate(next.slice(-3).reverse(),idx,api)).filter(r=>api.state(r)==='scheduled')
  const form=(t,f)=>`<div class="px-form"><b>${e(t)}</b><span>${f.map(x=>`<i class="px-${x}">${x}</i>`).join('')||'—'}</span></div>`
- const selectors=`<form class="px-filters">
+ const selectors=(A>=0&&A===B?'<p class="px-note">กรุณาเลือกคู่แข่งที่ต่างจากฝ่าย A</p>':'')+`<form class="px-filters">
  <label>ฝ่าย A<input required name="a" value="${e(a)}" list="px-a" placeholder="ทีม / นักกีฬา" autocomplete="off"><datalist id="px-a"></datalist></label>
  <a data-nav href="${e(api.path({...reset,a:b,b:a,n}))}" aria-label="สลับฝ่าย A และ B" ${!b?'hidden':''}>⇄</a>
  <label>ฝ่าย B<input name="b" value="${e(b)}" list="px-b" placeholder="เลือกคู่แข่ง" autocomplete="off"><datalist id="px-b"></datalist></label>
@@ -200,7 +202,7 @@ async function duel(root,c,api){
   input.oninput=fill;input.onfocus=fill
  }
  summary(root,api,A<0?[[teams.length,'ชื่อในคลัง'],[editions.length,'ฤดูกาล / ปี']]:[[w,'ชนะ'],[d,'เสมอ'],[l,'แพ้']])
- return rows.length?()=>report(rows,api):[]
+ return rows.length?async()=>report(games.length>rows.length?await hydrate(games,idx,api):rows,api):[]
 }
 
 

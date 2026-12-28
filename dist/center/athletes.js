@@ -150,5 +150,11 @@ async function mount(root,code,options={}){
  }
  return directory(root,d,p,!!name)
 }
-window.rbAthletes={mount,url}
+async function beachPair(names){
+ const ix=await data('BV')
+ const clubs=names.map(name=>new Set(ix.people.filter(p=>p.t&&p.count&&key(p.n)===key(name)).map(p=>p.t)))
+ const matches=[...clubs[0]].filter(t=>clubs[1].has(t))
+ return matches.length===1?matches[0]:''
+}
+window.rbAthletes={mount,url,beachPair}
 })()

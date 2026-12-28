@@ -1,0 +1,13 @@
+body .match .team .rb-pos,body .versus b .rb-pos,body .pair a .rb-pos{
+ display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+ min-width:26px;min-height:20px;padding:1px 6px;border-radius:6px;margin-inline:4px;
+ font:700 12px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+ background:#dcf3eb;color:#00624f;white-space:nowrap;letter-spacing:0;opacity:1
+}
+body :is(.match .team,.versus b,.pair a) small.rb-pos:is(.rb-pos-calc,.rb-pos-pct){background:#eaf2fb;color:#22538c}
+body :is(.match .team,.versus b,.pair a) small.rb-pos.rb-pos-world{background:#f1edff;color:#5d38a8}
+body :is(.match .team,.versus b,.pair a) small.rb-pos.rb-pos-none{color:#667c7d;background:#edf2f1}
+.rb-pos-guide{display:block;color:#516c69;font-size:12px;line-height:1.65;margin:4px 0 10px}
+@media(max-width:620px){
+ body .match .team .rb-pos,body .versus b .rb-pos,body .pair a .rb-pos{padding:1px 4px;min-width:21px;font-size:11px;margin:1px 2px}
+}

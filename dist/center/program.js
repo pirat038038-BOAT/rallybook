@@ -100,7 +100,7 @@ function fixture(r){
   const route=solo?window.rbAthletes.url(c,r[k],'',r[k+'Id']||''):path({...reset,hub:'duel',sport:c,a:r[k]})
   const rating=c==='CH'&&r.elo?.[k==='a'?0:1],id=r[k+'Id']
   const mark=rating?`<small class="elo-note">Elo ${Number(rating)}</small>`:''
-  return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
+  return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label}${r.positions?window.rbPositions?.badge(c,r,k==='a'?0:1)||'':''} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
  }
  const result=`${escape(score)}<small>${states[s]}</small>`
  const pair=`<div class="versus">${side('a')}<strong>${r.url?`<a href="${escape(r.url)}">${result}</a>`:result}</strong>${side('b')}</div>`
@@ -363,9 +363,17 @@ $('share').onclick=async()=>{
  try{await navigator.clipboard.writeText(location.href);$('share').textContent='คัดลอกแล้ว';setTimeout(()=>$('share').textContent='แชร์ลิงก์',1800)}
  catch{prompt('คัดลอกลิงก์นี้',location.href)}
 }
-for(const format of ['csv','xlsx'])$(format).onclick=()=>{
+for(const format of ['csv','xlsx'])$(format).onclick=async()=>{
+ const id=generation
+ $('csv').disabled=$('xlsx').disabled=true
+ try{
  const p=new URLSearchParams(location.search)
- window.saveRows('Rallybook-'+(p.get('sport')||'all')+'-'+p.get('hub')+(seasonal()?'-'+(p.get('division')||'all')+'-'+(p.get('season')||p.get('edition')||'all'):''),typeof exportRows==='function'?exportRows():exportRows,format)
+ window.saveRows('Rallybook-'+(p.get('sport')||'all')+'-'+p.get('hub')+(seasonal()?'-'+(p.get('division')||'all')+'-'+(p.get('season')||p.get('edition')||'all'):''),typeof exportRows==='function'?await exportRows():exportRows,format)
+ }catch{
+  if(id===generation)$('notice').textContent='ส่งออกไม่สำเร็จ กรุณารีเฟรชแล้วลองอีกครั้ง'
+ }finally{
+  if(id===generation)$('csv').disabled=$('xlsx').disabled=false
+ }
 }
 async function poll(){
  if(['athletes','world','duel'].includes(document.body.dataset.hub)||document.activeElement.matches('input,select')||document.hidden||$('results').getAttribute('aria-busy')==='true')return

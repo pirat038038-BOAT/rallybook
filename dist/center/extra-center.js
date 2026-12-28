@@ -141,7 +141,7 @@ function profileLink(player,team=''){
  if(team)query.set('team',team)
  return `<a href="/sports-center.html?${esc(query)}">โปรไฟล์และสถิติรายปี · ${esc(player)} →</a>`
 }
-const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}${eloBadge(m,k)}</a>`
+const sideLink=(m,k)=>`<a href="${esc(path('team',{a:m[k],b:'',q:'',venue:''}))}" class="${m.winner===k?'winner':''}"><span class="side">${k.toUpperCase()}</span> ${esc(m[k])}${['day','next','overview'].includes(view)?window.rbPositions?.badge(code,m,k==='a'?0:1)||'':''}${eloBadge(m,k)}</a>`
 const pair=(m,button=true)=>`<div class="pair">${sideLink(m,'a')}
  <${button?'button':'div'} class="score" data-open="${esc(m.id)}">${esc(score(m))}<small>${esc(combat?m.method||m.division:code==='SN'?'เฟรม':code==='CH'?'ขาว – ดำ':code==='CR'?'รัน':m.round)}</small></${button?'button':'div'}>
  ${sideLink(m,'b')}</div>`
@@ -605,7 +605,7 @@ function render(){
   html=(blocks(shown)||(opt.ab==='1'?`<div class="hint">ยังไม่มีราคา A/B ตรงตามช่วงที่เลือก<div class="line">${link(view,{ab:''},'ดูทุกนัด') }${link('odds',{market:'ab'},'ดูราคาทุกวัน')}</div></div>`:view==='day'?nearest(ms):`<div class="hint">${view==='next'?'ยังไม่มีโปรแกรมที่ประกาศคู่แข่งขันในคลัง':view==='saved'?'ยังไม่มีคู่ที่ติดตามตามตัวกรอง':'ยังไม่มีผลที่ตรงกับตัวกรอง'}<div class="line">${link('overview',{},'ภาพรวม') }${link('catalog',{},'เลือกรายการ')}</div></div>`))+controls
  }
  $('exports').hidden=exportRows.length<2
- $('results').innerHTML=html
+ $('results').innerHTML=(['day','next','overview'].includes(view)&&window.rbPositions?`<div class="rb-pos-guide">${window.rbPositions.legend}</div>`:'')+html
  if(opt.game&&games.has(opt.game))showDetail(games.get(opt.game))
  else{
   if($('detail').open)$('detail').close()
@@ -644,6 +644,7 @@ async function load(){
  if($('reload').disabled)return
  $('reload').disabled=true
  try{
+  const ranks=window.rbPositions?.load(code,true)
   const r=await fetch('/api/data/center-feeds/EX-'+sport+'.json.gz',{cache:'no-store',signal:AbortSignal.timeout(25000)})
   if(!r.ok)throw Error('Feed unavailable')
   const bytes=new Uint8Array(await r.arrayBuffer())
@@ -667,6 +668,7 @@ async function load(){
   $('credit').innerHTML=[...new Set(rows.map(m=>esc(m.provider)))].join(' · ')+extra+
    (doc.tvEvents?'<br>ข้อมูลผลและราคาปิดรวมจาก <a href="https://tvevents.org/sports-api.php">TVEvents.org / Live2Sport LLC</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · คัดกรองและจัดรูปแบบใหม่':'')+
    (rosters.length||rows.some(m=>m.credit)?'<br>ข้อมูลบางส่วนจาก Wikipedia contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · ปรับรูปแบบและเชื่อมโยงรายชื่อ':'')
+  await ranks
   loaded=true;readLink();render()
  }catch(err){
   console.error(err)

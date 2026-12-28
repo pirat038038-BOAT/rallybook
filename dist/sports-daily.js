@@ -1817,6 +1817,51 @@ function footballPendingNote(m){
  const checked=Number.isFinite(stamp)&&stamp<=Date.now()?new Date(stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' น.':'ไม่ทราบเวลา';
  return '<small>'+[m.pendingReason,'ตรวจล่าสุด '+checked].filter(Boolean).map(esc).join(' · ')+'</small>';
 }
+// The current BD world snapshots identify participants by full names, not
+// the provider's fixture IDs. Avoid surname, initial and partial pair joins.
+let dailyBwfTask=null,dailyBwfUntil=0,dailyBwfQueued=false;
+function dailyBwfKey(d,name){
+ if(!['MS','WS','MD','WD','XD'].includes(d))return '';
+ const people=String(name||'').normalize('NFKC').toLowerCase().split('/').map(s=>s.trim().replace(/\s+/g,' '));
+ if(people.length!==(d.endsWith('D')?2:1)||new Set(people).size!==people.length)return '';
+ if(people.some(p=>p.includes('.')||!p.includes(' ')||p.split(' ').some(w=>w.length<2)))return '';
+ return d+'|'+people.sort().join('/');
+}
+function dailyBwfIndex(book,today){
+ const index=new Map();
+ for(const d of ['MS','WS','MD','WD','XD']){
+  const key='BD-'+d,history=book?.[key],day=Object.keys(history||{}).filter(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&v<=today).sort().at(-1);
+  const list=history?.[day];
+  if(!day||list?.date!==day||list.key!==key||!Array.isArray(list.rows))continue;
+  for(const [rank,,name] of list.rows){
+   const id=dailyBwfKey(d,name);
+   if(!id||!Number.isSafeInteger(rank)||rank<1)continue;
+   index.set(id,index.has(id)?null:{rank,day});
+  }
+ }
+ return index;
+}
+function dailyBwfBadge(m,name){
+ const key=m.discipline&&m.gender&&!m.sourceConflicts&&dailyBwfKey(badmintonRankDiscipline(m),name);
+ if(!key)return '<small>อันดับโลก BWF #—</small>';
+ if(!dailyBwfQueued&&typeof document!=='undefined'){
+  dailyBwfQueued=true;
+  Promise.resolve().then(async()=>{
+   if(!document.querySelector?.('[data-daily-bwf]'))return;
+   const today=badmintonDay(Date.now());
+   if(!dailyBwfTask||Date.now()>=dailyBwfUntil){
+    dailyBwfUntil=Date.now()+3600000;
+    dailyBwfTask=window.RallybookHubCore.get('/api/data/center/data/world/BD.json.gz').then(data=>dailyBwfIndex(data,today));
+   }
+   const index=await dailyBwfTask;
+   for(const node of document.querySelectorAll('[data-daily-bwf]')){
+    const found=index.get(node.dataset.dailyBwf);
+    if(found)node.textContent='อันดับโลก BWF #'+found.rank+' · '+found.day;
+   }
+  }).catch(()=>{dailyBwfTask=null}).finally(()=>{dailyBwfQueued=false});
+ }
+ return '<small data-daily-bwf="'+esc(key)+'">อันดับโลก BWF #—</small>';
+}
 function rowCells(m,sport,showDraw=sport==='football') {
   if(extraSports.has(sport)){
    const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');
@@ -1827,9 +1872,9 @@ function rowCells(m,sport,showDraw=sport==='football') {
   }
   const link=matchLink(m,sport);
   const identity=historyIdentity(m,sport);
-  const team=(name,side)=>identity
+  const team=(name,side)=>(identity
     ? '<a class="sports-match-link" data-team-history="'+side+'" href="'+esc(link+'&'+new URLSearchParams({side,identity}))+'#history-section">'+esc(name)+'</a>'
-    : esc(name);
+    : esc(name))+(sport==='badminton'?dailyBwfBadge(m,name):'');
   const source=m.provider==='OddsPapi'&&m.supplemental?'<small>OddsPapi · ตารางเสริม</small>'+sourceEvidence(m):(m.supplemental?'<small>MoviOdds · แมตช์เสริม · ยังไม่เชื่อมฐานหลัก</small>':'')+'<a href="'+link+'">'+(m.supplemental?'ราคา / ประวัติราคา':'รายละเอียด / ประวัติ')+'</a><small><a href="odds-history.html?sport='+encodeURIComponent(sport)+'&amp;date='+encodeURIComponent(m.date)+'&amp;id='+encodeURIComponent(m.id)+'">ประวัติราคา</a></small>'+
     sourceEvidence(m)+(sport==='football'?(footballHistorySummary(m)+footballHistoryGoalSummary(m)):'');
   const type=[{men:'ชาย',women:'หญิง',mixed:'ผสม'}[m.gender],{teams:'ทีม',singles:'เดี่ยว',doubles:'คู่',ebasketball:'eBasketball (เสมือน)'}[m.discipline]].filter(Boolean).join(' · ');

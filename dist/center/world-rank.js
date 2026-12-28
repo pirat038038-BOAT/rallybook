@@ -2,14 +2,17 @@
 ;(()=>{
 'use strict'
 const titles={open:'โอเพน',men:'ชาย',women:'หญิง',juniors:'เยาวชนโอเพน',boys:'เยาวชนชาย',girls:'เยาวชนหญิง',MS:'ชายเดี่ยว',WS:'หญิงเดี่ยว',MD:'ชายคู่',WD:'หญิงคู่',XD:'คู่ผสม'}
-const tour={SN:'สนุกเกอร์ · วันที่จัดทำบัญชี snooker.org',MMA:'UFC · คะแนนโหวตสื่อ · ปอนด์ต่อปอนด์',CH:'FIDE · Standard',BB:'FIBA',FB:'FIFA',FS:'FIFA Futsal',VB:'FIVB',BV:'วอลเลย์บอลชายหาด',BS:'WBSC',CR:'ICC · ODI',BD:'BWF',TT:'ITTF',RG:'World Rugby',IH:'IIHF',TN:'ATP / WTA'}
+const tour={AF:'IFAF · แฟลกฟุตบอลทีมชาติ',BOX:'WBA · อันดับผู้ท้าชิง',MT:'WBC MuayThai · อันดับผู้ท้าชิง',SN:'สนุกเกอร์ · วันที่จัดทำบัญชี snooker.org',MMA:'UFC · คะแนนโหวตสื่อ · ปอนด์ต่อปอนด์',CH:'FIDE · Standard',BB:'FIBA',FB:'FIFA',FS:'FIFA Futsal',VB:'FIVB',BV:'วอลเลย์บอลชายหาด',BS:'WBSC',CR:'ICC · ODI',BD:'BWF',TT:'ITTF',RG:'World Rugby',IH:'IIHF',TN:'ATP / WTA'}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const num=v=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:3}):'—'
 const formatter=month=>new Intl.DateTimeFormat('th-TH-u-ca-gregory',{timeZone:'UTC',day:month?undefined:'numeric',month:'short',year:'numeric'})
 const full=formatter(false),short=formatter(true)
 const fmt=(s,month=false)=>(month?short:full).format(Date.parse(s))
 const move=n=>n==null?'—':n===0?'– 0':`<span class="${n>0?'wr-rise':'wr-fall'}" aria-label="${n>0?'ขึ้น':'ลง'} ${num(Math.abs(n))}">${n>0?'↑':'↓'} ${num(Math.abs(n))}</span>`
-const cat=k=>k.split('-')[1],label=k=>titles[cat(k)]
+const cat=k=>k.split('-')[1],label=k=>{
+ const [sex,...weight]=cat(k).split('_')
+ return [titles[sex],weight.join(' ').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())].filter(Boolean).join(' · ')
+}
 const opt=(items,d)=>items.map(([k,t])=>`<option value="${esc(k)}" ${k===d?'selected':''}>${esc(t)}</option>`).join('')
 const plus=(s,n)=>new Date(Date.parse(s)+n*86400000).toISOString().slice(0,10)
 const mem=new Map()
@@ -54,7 +57,7 @@ async function mount(root,code,ctx={}){
  const doc=await load(code,ctx.force)
  if(!root.isConnected)return []
  const keys=Object.keys(doc).sort((a,b)=>Object.keys(titles).indexOf(cat(a))-Object.keys(titles).indexOf(cat(b)))
- const chess=code==='CH',monthly=chess||code==='IH',unit=chess?'Elo':code==='CR'?'Rating':code==='SN'?'เงินรางวัล (£)':'คะแนน'
+ const combat=['MT','BOX'].includes(code),chess=code==='CH',monthly=chess||code==='IH',unit=chess?'Elo':code==='CR'?'Rating':code==='SN'?'เงินรางวัล (£)':'คะแนน'
  let player=params.get('player')||'',q='',period=params.get('month')==='1'?'month':'week'
  let group=code+'-'+params.get('group')
  if(!keys.includes(group))group=(player&&keys.find(k=>Object.values(doc[k]).some(s=>s.rows.some(r=>r[1]===player))))||keys[0]
@@ -84,10 +87,10 @@ async function mount(root,code,ctx={}){
  }
  function render(){
   const options=[...refs.keys()].reverse().map(d=>[d,fmt(d)])
-  const a=book[refs.get(d1)],b=book[refs.get(d2)],note=monthly?'อันดับรายเดือน · สัปดาห์อ้างอิงใช้ค่าจากฉบับเดือนนั้น':'แสดงเฉพาะวันประกาศที่มีในคลัง'
+  const a=book[refs.get(d1)],b=book[refs.get(d2)],note=code==='AF'?'วันที่เริ่มใช้ของ IFAF · อันดับประจำปีสำหรับแฟลกฟุตบอลเท่านั้น':code==='MT'?'วันที่ตัดผลของ WBC MuayThai · ข้ามชื่อที่ซ้ำและมีอันดับขัดแย้งกัน · เทียบตามชื่อและประเทศในรุ่นเดียวกัน':code==='BOX'?'วันที่จัดอันดับของ WBA · เฉพาะผู้ท้าชิงที่มีรหัสนักชก · เว้นอันดับที่ไม่มีผู้ครอง':monthly?'อันดับรายเดือน · สัปดาห์อ้างอิงใช้ค่าจากฉบับเดือนนั้น':'แสดงเฉพาะวันประกาศที่มีในคลัง'
   const source=s=>`<a href="${esc(s.source)}" target="_blank" rel="noopener noreferrer">${fmt(s.date,monthly)} · ${({archive:'คลัง Wikipedia',official:'ประกาศทางการ',derived:'คำนวณจากไฟล์ FIDE',tour:'คลังทัวร์',wiki:'Wikipedia',month:'Wikipedia'})[s.mode]||'ต้นทาง'}</a>`
   root.innerHTML=`<section class="box wr-box"><div class="wr-head"><h2>${tour[code]} · ${label(group)}</h2><span>${dates.length} ฉบับ · ${fmt(dates[0],monthly)} – ${fmt(dates.at(-1),monthly)}</span></div>
-   <div class="wr-tabs">${keys.map(k=>`<button data-wr-group="${k}" aria-pressed="${k===group}">${label(k)}</button>`).join('')}</div>
+   ${combat?`<div class="wr-picks"><label>เพศและรุ่นน้ำหนัก<select data-wr-division>${opt(keys.map(k=>[k,label(k)]),group)}</select></label></div>`:`<div class="wr-tabs">${keys.map(k=>`<button data-wr-group="${k}" aria-pressed="${k===group}">${label(k)}</button>`).join('')}</div>`}
    <div class="wr-picks"><label>สัปดาห์อ้างอิง #1<select data-wr-first>${opt(options,d1)}</select></label><button data-wr-swap aria-label="สลับสัปดาห์">⇄</button><label>สัปดาห์อ้างอิง #2<select data-wr-second>${opt(options,d2)}</select></label><label>ค้นหา<input type="search" placeholder="ชื่อ หรือประเทศ" data-wr-find value="${esc(q)}"></label></div>
    ${code==='BV'?`<p>คู่แข่งขัน · #1 มี ${a.rows.length} คู่ · #2 มี ${b.rows.length} คู่ · คำนวณเฉพาะคู่เดิมที่พบทั้งสองฉบับ</p>`:''}
    <p>${note} · การเปลี่ยนแปลง = อันดับเดิม (#1) ลบอันดับใหม่ (#2)</p>
@@ -120,14 +123,14 @@ async function mount(root,code,ctx={}){
  function detail(){
   const box=root.querySelector('.wr-card')
   const who=[...maps.values()].reverse().map(m=>m.get(player)).find(Boolean)
-  const profile=chess&&/^fide-\d+$/.test(player)?`<a href="https://ratings.fide.com/profile/${player.slice(5)}" target="_blank" rel="noopener">โปรไฟล์ FIDE</a>`:''
+  const profile=code==='BOX'&&/^wba-\d+$/.test(player)?`<a href="https://www.wbaboxing.com/wba-boxer-profile/?id=${player.slice(4)}" target="_blank" rel="noopener">โปรไฟล์ WBA</a>`:chess&&/^fide-\d+$/.test(player)?`<a href="https://ratings.fide.com/profile/${player.slice(5)}" target="_blank" rel="noopener">โปรไฟล์ FIDE</a>`:''
   const unavailable=root.querySelector('.wr-missing')
   unavailable.innerHTML=who?'':'<p>ไม่พบผู้เล่นในอันดับที่มีในคลัง · '+profile+'</p>'
   box.hidden=!who
   if(!who)return
   const playerName=chess?who[2].split(', ').reverse().join(' '):who[2]
   const href='/sports-center.html?'+new URLSearchParams({hub:'athletes',sport:code,player:playerName,...(chess?{athlete:player}:{})})
-  const link=chess||['SN','MMA'].includes(code)||['TN','TT','BD'].includes(code)&&['MS','WS'].includes(cat(group))?`<a href="${esc(href)}" data-nav>ดูประวัตินักกีฬา</a>`:''
+  const link=chess||combat||['SN','MMA'].includes(code)||['TN','TT','BD'].includes(code)&&['MS','WS'].includes(cat(group))?`<a href="${esc(href)}" data-nav>ดูประวัตินักกีฬา</a>`:''
   const records=new Map()
   for(const [day,v] of refs){
    const month=period==='month'
@@ -148,11 +151,27 @@ async function mount(root,code,ctx={}){
    <h3>การเปลี่ยนแปลง${period==='month'?'รายเดือน':'รายสัปดาห์'}</h3>
    <p>เทียบกับแถวก่อนหน้าตามลำดับเวลาในคลัง · บางช่วงไม่มีการเผยแพร่หรือยังไม่มีข้อมูล</p>
    <div class="wr-list wr-history" tabindex="0"><table><thead><tr><th>ฉบับอ้างอิง</th><th>อันดับ</th><th>เปลี่ยน</th><th>${unit}</th><th>ผลต่าง</th></tr></thead><tbody>${steps}</tbody></table></div>`
+  if(code==='BV'){
+   const names=who[2].split(' / ')
+   if(names.length===2){
+    const target=document.createElement('div')
+    target.className='wr-tabs'
+    box.querySelector('.wr-head').after(target)
+    const profiles=team=>{
+     const buttons=names.map(n=>`<a data-nav href="${esc(window.rbAthletes.url(code,n,team))}">${esc(n)} ↗</a>`)
+     if(team)buttons.push(`<a data-nav href="${esc('/sports-center.html?'+new URLSearchParams({hub:'duel',sport:code,a:team}))}">ผลรายคู่และ H2H</a>`)
+     target.innerHTML=buttons.join('')
+    }
+    profiles('')
+    window.rbAthletes.beachPair(names).then(team=>{if(team&&target.isConnected)profiles(team)}).catch(()=>{})
+   }
+  }
   const scroll=box.querySelector('.wr-graphs')
   scroll.scrollLeft=scroll.scrollWidth
  }
  root.addEventListener('change',ev=>{
-  if(ev.target.matches('[data-wr-first]'))d1=ev.target.value
+  if(ev.target.matches('[data-wr-division]')){player='';q='';pick(ev.target.value)}
+  else if(ev.target.matches('[data-wr-first]'))d1=ev.target.value
   else if(ev.target.matches('[data-wr-second]'))d2=ev.target.value
   else return
   render();store()

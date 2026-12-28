@@ -95,6 +95,8 @@ def insert(archive,items):
     for x in items:
         book=archive.setdefault(x['key'],{})
         old=book.get(x['date'])
+        # The WBA generates fresh PDF URL suffixes on each page view.
+        if old and x['key'].startswith('BOX-') and x['rows']==old['rows'] and '-ranking-pdf/' in old['source']:continue
         if old and (old['mode']=='official' and x['mode']!='official' or len(x['rows'])<.85*len(old['rows'])):continue
         book[x['date']]=x
 
@@ -215,6 +217,7 @@ def refresh(read_committed):
     jobs.extend((key.split('-')[0],wikipedia,key) for key in WIKI)
     jobs.extend(('CH',fide_official,k) for k in ('open','women','juniors','girls'))
     jobs.extend([('SN',snooker,None),('MMA',ufc,None)])
+    jobs.extend(federation_jobs())
     turn=state.get('turn',0)%len(jobs)
     selected=[jobs[turn]]
     old={};docs={}
@@ -233,6 +236,27 @@ def refresh(read_committed):
             items=fn(arg)
             insert(read(code),items if isinstance(items,list) else [items])
         except Exception as exc:print('::warning::Retaining world rankings',code,type(exc).__name__)
+    # On the WBA turn request at most one older issue per sex. Move past
+    # unavailable issues, then revisit gaps on the next pass through the archive.
+    if selected[0][1] is wba:
+        sex=selected[0][2]
+        cursor='wba_'+sex
+        book=read('BOX')
+        covered=set()
+        for key,versions in book.items():
+            if not key.startswith('BOX-'+sex+'_'):continue
+            for item in versions.values():
+                match=re.search(r'-ranking-pdf/(\d+)/(\d+)/',item['source'])
+                if match:covered.add(date(int(match[1]),int(match[2]),1))
+        start=date(2000,1,1) if sex=='men' else date(2018,4,1)
+        issue=date.fromisoformat(state[cursor]) if cursor in state else month(1)
+        while issue>=start and issue in covered:
+            issue=(issue-timedelta(days=1)).replace(day=1)
+        if issue>=start:
+            try:insert(book,wba(sex,edition=issue))
+            except Exception as exc:print('::warning::WBA issue unavailable',sex,issue,type(exc).__name__)
+            state[cursor]=(issue-timedelta(days=1)).replace(day=1).isoformat()
+        else:state.pop(cursor,None)
     state.update(turn=turn+1,next=now+3300)
     changes={PATH+'checkpoint.json':json.dumps(state).encode()}
     for code,doc in docs.items():
@@ -273,3 +297,99 @@ def ufc(_,body=None):
         items.append(release('MMA-'+('men' if cap.startswith('Men') else 'women'),dates[0].isoformat(),url,rows))
     if len(items)!=2:raise ValueError('Missing UFC pound-for-pound rankings')
     return items
+
+
+def federation_jobs():
+    return [(sport,fn,sex) for sport,fn in [('MT',wbc_muay),('BOX',wba),('AF',ifaf_flag)] for sex in ('men','women')]
+
+def division_key(code,sex,title):
+    weight=title.upper().replace('LT. ', 'LIGHT ').replace('-', ' ').replace(' ', '_')
+    if weight=='MINIMUM':weight='MINIMUMWEIGHT'
+    if not re.fullmatch(r'[A-Z_]{4,35}WEIGHT|[A-Z]+WEIGHT',weight):
+        raise ValueError('Invalid weight division')
+    return code+'-'+sex+'_'+weight
+
+def wbc_muay(sex,body=None):
+    url='https://www.wbcmuaythai.com/'+{'men':'male','women':'female'}[sex]
+    text=body or page(url)
+    header=clean(text[text.index('<h2'):text.index('<ol class="listrank"')])
+    info=re.search(r'WORLD RANKINGS\W+([A-Z]+) (20\d{2})\b.{0,35}?Covering results up to (\w+ \d{1,2})\b',header,re.I)
+    edition=datetime.strptime(info[1]+' '+info[2],'%B %Y').date()
+    # WBC specifies an edition month and the results cut-off day, not an issue timestamp.
+    stamp=datetime.strptime(info[3]+' '+info[2],'%B %d %Y').date()
+    if stamp.month!=edition.month: raise ValueError('Ambiguous Muay Thai results date')
+    results=[]
+    for mat in re.finditer(r'<ol class="listrank">(.*?)</ol>',text,re.S):
+        title=clean(re.findall('<h3[^>]*>(.*?)</h3>',text[:mat.start()],re.S)[-1])
+        group=division_key('MT',sex,title)
+        rows=[]
+        for rank,item in enumerate(re.findall(r'<li\b[^>]*>(.*?)</li>',mat[1],re.S),1):
+            # Preserve actual ordered-list positions, including gaps for vacant slots.
+            fighter=clean(item).rstrip(' *')
+            if fighter.upper() in ('VACANT','NOT RATED',''):continue
+            name,country=fighter.rsplit('(',1)
+            name=name.strip();country=country.rstrip(') ').strip()
+            if not country or not name:raise ValueError('Incomplete athlete')
+            rows.append([rank,'wbcmt-'+sex+'|'+name.casefold()+'|'+country.casefold(),name,None,country])
+        # A few source lists repeat an athlete at conflicting ranks. Exclude
+        # both conflicting entries without renumbering anyone else.
+        ids=[r[1] for r in rows]
+        rows=[r for r in rows if ids.count(r[1])==1]
+        if len(rows)>=5:results.append(release(group,stamp.isoformat(),url,rows))
+    if len(results)<8 or len({x['key'] for x in results})!=len(results):raise ValueError('Muay Thai divisions')
+    return results
+
+def wba(sex,body=None,edition=None):
+    url='https://www.wbaboxing.com/'+{'men':'wba-ranking','women':'wba-female-ranking'}[sex]
+    if edition and body is None:
+        # Public Search Rankings form. Confirm the requested month in the returned issue.
+        from urllib.parse import urlencode
+        data=urlencode({'dates':f'{edition.year}:{edition.month}:'}).encode()
+        req=Request(url,data=data,headers={'User-Agent':'Rallybook/1.0 (public sports ranks)'})
+        with urlopen(req,timeout=16) as response:
+            if response.url!=url:raise ValueError('Unexpected WBA redirect')
+            data=response.read(2_000_001)
+            if len(data)>2_000_000:raise ValueError('Unexpected WBA size')
+            body=data.decode('utf-8')
+    text=body or page(url)
+    month=re.search(r'Ranking\s+as of\s+([A-Z]+)\s+(20\d{2})\s*</h2>',text,re.I)
+    stamp=re.search(r'<p>\s*([A-Z][a-z]+) (\d{1,2})(?:st|nd|rd|th)?, (20\d{2})\s*</p>',text)
+    when=datetime.strptime(' '.join(stamp.groups()),'%B %d %Y').date()
+    issue=datetime.strptime(' '.join(month.groups()),'%B %Y').date()
+    if edition and issue!=edition.replace(day=1):raise ValueError('Wrong WBA archive issue')
+    pdf=re.search(re.escape(url)+r'-pdf/([0-9]{4})/([0-9]{1,2})/[0-9]+(?=")',text)
+    if pdf:
+        if (int(pdf[1]),int(pdf[2]))!=(issue.year,issue.month):raise ValueError('Mismatched WBA PDF')
+        url=pdf[0]
+    # January 2026 men was explicitly dated 1 Feb. Keep the reported day,
+    # accepting a rollover only when the month-specific PDF also agrees.
+    if when.replace(day=1)!=issue and not (pdf and when.day==1 and (when-timedelta(days=1)).replace(day=1)==issue):
+        raise ValueError('WBA issue mismatch')
+    results=[]
+    for div in re.split(r'<div class="row custom-widget-header[^>]*>',text)[1:]:
+        key=division_key('BOX',sex,clean(div.split('</a>')[0]))
+        rows=[]
+        for match in re.findall(r'<tr\b[^>]*>(.*?)</tr>',div,re.S):
+            cells=[clean(td) for td in re.findall(r'<td\b[^>]*>(.*?)</td>',match,re.S)]
+            if len(cells)<2 or not cells[0].isdigit() or cells[1]=='NOT RATED': continue
+            pid=re.search(r'/wba-boxer-profile/\?id=(\d+)',match)
+            if not pid:continue
+            rows.append([int(cells[0]),'wba-'+pid[1],cells[1],None,cells[-1]])
+        if len(rows)>=5:results.append(release(key,when.isoformat(),url,rows))
+    if len(results)<10 or len({x['key'] for x in results})!=len(results):raise ValueError('WBA divisions')
+    return results
+
+def ifaf_flag(sex,body=None,season=None):
+    # This is specifically IFAF's national-team FLAG competition, never tackle.
+    year=season or TODAY.year-1
+    url='https://www.americanfootball.sport/world-ranking/adult-'+sex+('' if year==2025 else '-'+str(year))+'/'
+    text=body or page(url)
+    stamp=re.search(r'conclusion of activity in (\d{4}) and are effective from (\w+ \d{1,2}, \d{4})',text)
+    if int(stamp[1])!=year or 'Flag Football Ranking' not in text:raise ValueError('Unexpected IFAF edition')
+    when=datetime.strptime(stamp[2],'%B %d, %Y').date()
+    rows=[]
+    for match in text.split('<div class="row ranking_row">')[1:]:
+        rank,country,pts=[clean(s) for s in re.findall('<div[^>]*>(.*?)</div>',match,re.S)[:3]]
+        rows.append([int(rank),'ifaf-flag-'+country.casefold(),country,int(pts),''])
+    if len(rows)<30 or rows[0][0]!=1:raise ValueError('Partial IFAF list')
+    return release('AF-'+sex,when.isoformat(),url,rows)
