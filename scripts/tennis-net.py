@@ -106,7 +106,8 @@ def publication(day, draw, now, bios, request=fetch, pause=time.sleep):
         if not slug or counts[slug] != 1 or slug not in catalog:
             continue
         url, person = catalog[slug]
-        if not name_key(label) or name_key(label) != name_key(person['name']):
+        if (not name_key(label) or name_key(label) != name_key(person['name'])
+                or country and person.get('country') and person['country'] != country):
             continue
         players[url] = dict(rank=rank, name=person['name'], country=person.get('country') or country, points=points)
     if len(players) < len(rows) // 2 or not any(p['rank'] == 1 for p in players.values()):
@@ -834,8 +835,11 @@ def refresh(read, now, request=fetch, pause=time.sleep, *, audit_profiles=False)
                 staged[path]=packed(dict(date=day,provider='TennisExplorer.net',checkedAt=now.isoformat(),
                                          matches=list(records.values()),venues=venues,
                                          accepted=accepted,retained=len(records)-accepted))
-    # One new publication at a time, with a separate backoff for each draw.
+    # Bangkok's Monday starts while the ranking provider is still on
+    # Sunday. Do not consume either draw's 24-hour budget before rollover.
     for draw in ('singles','doubles'):
+        if now.astimezone(CET).date().isoformat() < week:
+            break
         path=BASE+week+'-men-'+draw+'.json.gz'
         if load(read,path) or not attempt(draw,24):
             continue

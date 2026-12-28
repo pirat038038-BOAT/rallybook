@@ -7,7 +7,7 @@ import runpy
 from urllib.error import HTTPError
 
 m = runpy.run_path(str(Path(__file__).with_name('tennis-weekly-rankings.py')))
-now = dt.datetime.fromisoformat('2026-12-21T14:30:00+07:00')
+now = dt.datetime.fromisoformat('2026-12-21T07:00:00+07:00')
 encode = m['encode']
 day = '2026-12-21'
 index = dict(weeks=['2026-12-14'], months=['2026-12'], today='2026-12-16',
@@ -36,7 +36,17 @@ def reject(*_):
 def forbidden(*_):
     raise AssertionError('Duplicate collection')
 
-assert m['weekly'](read,now-dt.timedelta(hours=1),forbidden)=={}
+assert m['weekly'](read,now-dt.timedelta(seconds=1),forbidden)=={}
+# A native ID and exact birth date do not override conflicting country evidence.
+rows = request('singles',0)
+rows[0]['player']['countryCode']='USA'
+rows[1]['player']['countryCode']='GER'
+for i in ('1','2'):
+    bios[i]['country']='DE'
+snap = m['snapshot']('singles',now,bios,m['identities'](bios,{}),
+                     lambda _,page:rows if not page else [],lambda _:None)
+assert '1' not in snap['players'] and snap['players']['2']['rank']==2
+assert m['weekly'](read,now-dt.timedelta(days=1),forbidden)=={}
 failed=m['weekly'](read,now,reject)
 assert set(failed)=={m['STATE']}
 store.update(failed)
@@ -64,3 +74,26 @@ for patch in [{'ranking':0},{'rankedAt':'2026-12-14T00:00:00Z'},{'rankedAt':'202
         continue
     raise AssertionError(patch)
 print('PASS WTA singles/doubles, cutoff, retry, collision, future/stale date and retention')
+
+# WTA doubles 2026-12-28 repeated three identical tied players at the
+# boundary of pages 13 and 14. Never count them twice or infer absence.
+first = request('doubles', 0)
+for row in first[-4:]:
+    row.update(ranking=97, points=130)
+next_player = dict(first[-1], player=dict(first[-1]['player'],id=101),ranking=101)
+second = [first[-1],first[-3],first[-2],next_player]
+def replay(page):
+    return m['snapshot']('doubles',now,bios,m['identities'](bios,{}),
+                         lambda _,idx:[first,page,[]][idx],lambda _:None)
+result = replay(second)
+assert result['totalOfficialPlayers']==101 and result['repeatedBoundaryRows']==3
+assert result['positiveOnly'] and not result['complete'] and result['players']['100']['rank']==97
+for bad in ([dict(first[-1], points=99),next_player],
+            [dict(first[-1], ranking=98),next_player],
+            [first[-1],first[-1],next_player],second[:3],first):
+    try:
+        replay(bad)
+    except ValueError:
+        continue
+    raise AssertionError('A duplicate or conflicting page must not be published')
+print('PASS WTA tied page overlap, duplicate and conflicting rows, country code validation and UTC rollover')

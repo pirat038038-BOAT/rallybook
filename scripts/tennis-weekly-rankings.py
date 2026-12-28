@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 from collections import defaultdict
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo('Asia/Bangkok')
@@ -53,16 +54,18 @@ def identities(bios, known):
 
 
 def snapshot(kind, now, bios, links, request, pause=time.sleep):
+    countries = json.loads((Path(__file__).parent / "data/country-codes.json").read_text())
     seen, players, publication = set(), {}, None
     today = now.astimezone(TZ).date()
     monday = today - dt.timedelta(days=today.weekday())
-    last = 0
+    last, previous, repeats = 0, {}, 0
     for page in range(31):
         if page:
             pause(0.4)
         rows = request(kind, page)
         if not isinstance(rows, list) or len(rows) > 100:
             raise ValueError('Unexpected page')
+        current = {}
         for row in rows:
             player, rank, points = row['player'], row['ranking'], row['points']
             pid = player['id']
@@ -71,9 +74,19 @@ def snapshot(kind, now, bios, links, request, pause=time.sleep):
                     or publication and stamp != publication):
                 raise ValueError('Stale, mixed or future release')
             publication = stamp
-            if (type(pid) is not int or pid <= 0 or pid in seen or type(rank) is not int
+            if (type(pid) is not int or pid <= 0 or pid in current or type(rank) is not int
                     or rank <= 0 or rank < last or type(points) is not int or points < 0):
                 raise ValueError('Invalid or duplicate ranking')
+            current[pid] = row
+            if pid in seen:
+                # Tie order may change between adjacent WTA pages. Only an
+                # identical row at the boundary can be retained once. The
+                # publication is positive-only, so no absence is inferred.
+                if rank != last or previous.get(pid) != row or not any(
+                        other != pid and entry['ranking'] == rank for other, entry in previous.items()):
+                    raise ValueError('Conflicting or repeated ranking')
+                repeats += 1
+                continue
             last = rank
             seen.add(pid)
             urls = links.get(pid, set())
@@ -84,15 +97,20 @@ def snapshot(kind, now, bios, links, request, pause=time.sleep):
             names = {key(player.get('fullName'))}
             if player.get('firstName') and player.get('lastName'):
                 names.add(key(player['lastName']+' '+player['firstName']))
+            country = (bio.get('country') or '').lower()
+            official = (player.get('countryCode') or '').lower()
             if (not key(bio.get('name')) or key(bio['name']) not in names
                     or not bio.get('birthDate') or bio['birthDate'] != player.get('dateOfBirth')
-                    or bio.get('country') and len(bio['country']) == 3 and bio['country'] != player.get('countryCode')):
+                    or country and countries.get(country, country) != countries.get(official, official)):
                 continue
             if url in players:
                 raise ValueError('Conflicting player binding')
             movement = row.get('movement')
             players[url] = dict(rank=rank, name=bio['name'], points=points, country=player.get('countryCode'),
                                 officialId=pid, movement=movement if type(movement) is int and abs(movement)<10000 else None)
+        if current and current.keys() <= previous.keys():
+            raise ValueError('Repeated page')
+        previous = current
         if len(rows) < 100:
             break
     else:
@@ -101,7 +119,7 @@ def snapshot(kind, now, bios, links, request, pause=time.sleep):
         raise ValueError('Insufficient mapped sample')
     return dict(date=publication.date().isoformat(), gender='women', discipline=kind,
                 source=endpoint(kind, 0), provider='WTA Official', positiveOnly=True, complete=False,
-                checkedAt=now.isoformat(), totalOfficialPlayers=len(seen), players=players)
+                checkedAt=now.isoformat(), totalOfficialPlayers=len(seen), repeatedBoundaryRows=repeats, players=players)
 
 
 def append_release(index, doc, now, read):
@@ -137,7 +155,9 @@ def weekly(read, now, request=fetch):
     local = now.astimezone(TZ)
     today = local.date()
     monday = (today - dt.timedelta(days=today.weekday())).isoformat()
-    if local.hour < 14:
+    # The official Monday edition is stamped at 00:00 UTC (07:00 Bangkok).
+    # Keep the same 24-hour retry budget and reject unreleased rows in snapshot().
+    if now.astimezone(dt.timezone.utc).date().isoformat() < monday:
         return {}
     try:
         prior = json.loads(read(STATE))
