@@ -701,6 +701,31 @@ def direct_detail(sport, row):
             'bKey': native_key(sport, row, 'b'), 'tableKeys': []}
 
 
+def same_espn_game_links(records, mid, feed):
+    """ESPN can switch to game?gameId=... or omit the team slug while live."""
+    league = {'basketball/nba-development': 'nba-g-league'}.get(feed, feed.rsplit('/', 1)[-1])
+    if feed not in BASKETBALL_WINDOW['LEAGUES']:
+        return False
+    native = mid.rsplit('-', 1)[1]
+    prefix = 'https://www.espn.com/' + league + '/game'
+    path = prefix + '/_/gameId/' + native
+    slugs = set()
+    for record in records:
+        source = record.get('source')
+        contexts = [c for c in record.get('sourceContexts', []) if isinstance(c, dict) and c.get('provider') == 'ESPN']
+        if (record.get('id') != mid or record.get('provider') != 'ESPN' or not isinstance(source, str)
+                or len(contexts) != 1 or contexts[0].get('source') != source or contexts[0].get('feed') != feed
+                or contexts[0].get('teamIds') != [record.get('aId'), record.get('bId')]):
+            return False
+        if source in (prefix + '?gameId=' + native, path):
+            continue
+        match = re.fullmatch(re.escape(path) + '/([a-z0-9-]+)', source)
+        if not match:
+            return False
+        slugs.add(match[1])
+    return len(slugs) <= 1
+
+
 def basketball_espn_detail(target, prior, row, published, history, reports, stamp, now):
     """Advance today's direct detail only after merge_day verified the native ESPN event."""
     mid, day = row['id'], row['date']
@@ -712,7 +737,6 @@ def basketball_espn_detail(target, prior, row, published, history, reports, stam
             or target.get('aliasIds', [mid]) != [mid] or target['id'] != mid
             or target.get('discipline') not in (None, '', 'teams')
             or not re.fullmatch(r'espn-basketball-[1-9][0-9]*', mid)
-            or not re.search(r'/gameId/' + mid.rsplit('-', 1)[1] + r'(/|$)', urlsplit(row['source']).path)
             or not score or any(published.get(k) != row.get(k) for k in ('status', 'score', 'winner', 'checkedAt'))
             or (row['status'] == 'live' and row.get('winner') is not None)
             or (row['status'] == 'completed' and (min(score) <= 0 or not str(row.get('statusDetail')).startswith('Final')))):
@@ -723,8 +747,10 @@ def basketball_espn_detail(target, prior, row, published, history, reports, stam
     if (len(scoped) != 1 or scoped[0].get('retainedObservation') or mid in scoped[0].get('conflicts', [])
             or receipt(scoped[0], day) != ('ESPN', len(scoped[0]['observations']))):
         return None
+    if not same_espn_game_links((target, prior, row), mid, scoped[0]['feed']):
+        return None
     for record in (target, prior, row):
-        if (record.get('source') != row['source'] or record.get('supplemental') or record.get('sourceConflicts')
+        if (record.get('supplemental') or record.get('sourceConflicts')
                 or record.get('periodScoreConflict') or record.get('halfScoreConflict') or record.get('genderConflict')
                 or record.get('sourceFinalScoreMissing') or any(not isinstance(p, dict) or p.get('mappingConflict')
                                                                 for p in record.get('alsoReportedBy', []))):
@@ -739,7 +765,7 @@ def basketball_espn_detail(target, prior, row, published, history, reports, stam
     if not result or result.get('score') != row['score'] or result.get('status') != row['status']:
         return None
     if row['status'] == 'live':
-        result['statusDetail'] = published.get('statusDetail')
+        result['statusDetail'] = row.get('statusDetail') or 'live'
     return BASKETBALL_FINALS['result_only'](base, result)
 
 
@@ -955,9 +981,12 @@ def merge_day(sport, day, now, prior, candidate, meta, history, order=None):
             new_details[mid] = direct_detail(sport, merged[mid])
         elif (sport == 'basketball' and day == str(now.astimezone(TZ).date()) and stamp == meta.get('lastAttemptAt')
               and row['provider'] == 'ESPN' and row.get('discipline') == 'teams'
-              and (row['status'] == 'live' or (row['status'] == 'completed' and not target.get('discipline')))):
+              and (row['status'] == 'live' or (row['status'] == 'completed' and (
+                  not target.get('discipline') or target.get('source') != row.get('source'))))):
             patch = basketball_espn_detail(target, prev, row, merged[mid], history, proven_reports, stamp, now)
             if patch:
+                if row['status'] == 'live':
+                    merged[mid]['statusDetail'] = patch['statusDetail']
                 if mid in advanced and advanced[mid].get('standings'):
                     patch['standings'] = advanced[mid]['standings']
                 advanced[mid] = patch
