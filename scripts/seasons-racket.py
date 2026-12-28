@@ -22,6 +22,9 @@ def asset(public, name):
 def metadata(m, day):
     data = {k: m[k] for k in ('gender', 'discipline', 'round', 'kind')
             if isinstance(m.get(k), str) and m[k] not in ('', 'unknown')}
+    for side in ('aId','bId'):
+        if isinstance(m.get(side),(int,str)) and m[side] and len(str(m[side]))<=150:
+            data[side]=str(m[side])
     if m.get('season'):
         data.update(season=str(m['season']), basis='source')
     event = m.get('tournamentCalendar') or {}
@@ -55,7 +58,10 @@ def index_daily(public, code):
                 data = dict(round=m[9] or fields.get('round'), discipline=m[10],
                             gender=(m[15] if len(m)>15 else None) or event.get('gender'),
                             season=edition[1] if edition else None)
-                meta[day, m[0]] = metadata(data, day)
+                fields=metadata(data,day)
+                if all(isinstance(pid,str) and 0<len(pid)<=150 for pid in m[3:5]):
+                    fields.update(aId=m[3],bId=m[4])
+                meta[day,m[0]]=fields
             elif isinstance(m, dict) and m.get('id'):
                 data = metadata(m, day)
                 score = set_score(m)

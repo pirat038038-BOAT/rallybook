@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as d:
   f=root/p;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('test')
  files,excluded=inventory(root,paths+['dist/.tmp.json'])
  assert len(files)==len(required) and excluded==['.tmp.json']
- for extra in ('data/private.json','dist/secret.txt','dist/api/key.json','dist/rallybook-connect-r357.zip','dist/other.zip'):
+ for extra in ('dist/_rb-set-v1/tt-0.json','data/private.json','dist/secret.txt','dist/api/key.json','dist/rallybook-connect-r357.zip','dist/other.zip'):
   f=root/extra;f.parent.mkdir(parents=True,exist_ok=True);f.write_text('x')
   try:inventory(root,paths+[extra]);raise AssertionError('Unsafe asset accepted')
   except ValueError:pass
@@ -194,3 +194,26 @@ with tempfile.TemporaryDirectory() as d:
  put('daily/rankings/'+week+'-men-singles',dict(edition,complete=False))
  assert 'oneal rene' not in build(second)['byName']
 print('PASS Tennis Daily roll forward, new profile, ambiguous name, complete archive and doubles members')
+
+
+# Check both direct URLs and /api/data aliases after the real deployment.
+archive={'members':42,'assets':2,'saved':40}
+member='set-details/matches/tt-123.json.gz'
+packed=dict(plan,setArchive=archive,samples={**plan['samples'],member:hashlib.sha256(member.encode()).hexdigest()})
+def packed_fetch(origin,route):
+ raw=mock_fetch(origin,route)
+ if route.startswith('/api/updates/status'):
+  return json.dumps({**json.loads(raw),'setArchive':archive}).encode()
+ return raw
+v.__globals__['fetch']=packed_fetch
+v(packed)
+assert '/'+member in seen and '/api/data/'+member in seen
+must_fail(packed,mock_fetch,'Set archive inventory mismatch')
+must_fail(dict(packed,samples=plan['samples']),packed_fetch,'Missing set archive readback')
+must_fail(packed,lambda o,r:b'bad' if r.startswith('/'+member) else packed_fetch(o,r),'Direct set archive bytes differ')
+print('PASS packed set archive release metadata and direct/API readback.')
+
+# Block deployment if identities, offsets, or slice membership change.
+import subprocess,sys
+for script in ('test-desk.py','meeting-identity-test.py','test-season-packets.py'):
+ subprocess.run([sys.executable,str(pathlib.Path(__file__).with_name(script))],check=True)

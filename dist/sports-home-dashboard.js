@@ -139,16 +139,22 @@ async function draw(){
   quick.setAttribute('aria-label','เปิด'+r.name+' ดูผลและโปรแกรม');
   name.replaceChildren(quick);
  }
- const state=el('td',labels[r.state]+(feeds.tennis?.dates?.[date.value]?.provider==='LiveTennisAPI'&&r.id==='tennis'?' · LiveTennisAPI':'')+(r.kind&&r.stale&&r.matches!==null?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':''));state.className=['available','zero'].includes(r.state)&&!r.stale?'hd-ok':'hd-warn';const stamp=Number.isFinite(Date.parse(r.stamp||''))?new Date(r.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'—';const cell=el('td',''),a=el('a',league?'ประเทศและลีก':'เปิดศูนย์กีฬา');a.href=sportLink(r.id,date.value,league?'catalog?sport='+centers[r.id]:'overview');cell.append(a);if(r.kind){const b=el('a',league?'ภาพรวม':'รายวัน');b.href=sportLink(r.id,date.value,league?'overview':'');cell.append(b)}
+ const state=el('td',labels[r.state]+(feeds.tennis?.dates?.[date.value]?.provider==='LiveTennisAPI'&&r.id==='tennis'?' · LiveTennisAPI':'')+(r.kind&&r.stale&&r.matches!==null?' · เวลาเกิน 1 ชม. / ไม่ยืนยัน':''));state.className=['available','zero'].includes(r.state)&&!r.stale?'hd-ok':'hd-warn';const stamp=Number.isFinite(Date.parse(r.stamp||''))?new Date(r.stamp).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}):'—';const cell=el('td',''),a=el('a',league?'ประเทศและลีก':'รายละเอียดกีฬา');a.href=sportLink(r.id,date.value,league?'catalog?sport='+centers[r.id]:'overview');cell.append(a);if(r.kind){const b=el('a',league?'ภาพรวมลีก':'รายวัน');b.href=sportLink(r.id,date.value,league?'overview':'');cell.append(b)}
  const sportCode=centers[r.id]||secondary[r.id]||({tennis:'TN',badminton:'BD'})[r.id];
- if(sportCode)for(const [hub,label] of [['timeline','ไทม์ไลน์'],['world','อันดับโลก'],['athletes','นักกีฬา'],['duel','H2H'],['seasons','รายฤดูกาล'],['fixtures','โปรแกรมล่วงหน้า'],['odds','ราคา A/B']]){
-  const target=el('a',label);target.href='sports-center.html?hub='+hub+'&sport='+sportCode+(hub==='timeline'?'&day='+date.value:'');cell.append(target)
+ const more=el('details','')
+ more.className='hd-sections'
+ more.append(el('summary','ทุกหัวข้อ'))
+ if(sportCode)for(const [hub,label] of [['overview','ศูนย์กีฬา'],['timeline','ไทม์ไลน์'],['watch','ติดตาม'],['world','อันดับโลก'],['athletes','นักกีฬา'],['duel','H2H'],['seasons','รายฤดูกาล'],['fixtures','โปรแกรมล่วงหน้า'],['odds','ราคา A/B']]){
+  const target=el('a',label);target.href='sports-center.html?hub='+hub+'&sport='+sportCode+(['timeline','overview','watch'].includes(hub)?'&day='+date.value:'')
+  if(hub==='overview')cell.append(target)
+  else more.append(target)
  }
  if(secondary[r.id]){
-  for(const [tab,label] of [['standings','ตารางคะแนน'],['players','นักกีฬา'],['odds','ประวัติราคา']]){
-   const target=el('a',label);target.href=sportLink(r.id,date.value,tab);cell.append(target)
+  for(const [tab,label] of [['standings','ตารางคะแนน'],['odds','ประวัติราคา']]){
+   const target=el('a',label);target.href=sportLink(r.id,date.value,tab);more.append(target)
   }
  }
+ if(sportCode)cell.append(more)
  if(secondary[r.id]&&!r.matches){
   const days=Object.keys(feeds.extra?.sports?.[r.id]?.dates||{}).sort()
   r.nearest=days.find(d=>d>day)||days.filter(d=>d<day).pop()

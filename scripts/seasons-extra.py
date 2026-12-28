@@ -162,6 +162,10 @@ def records(public: Path, code: str, now: datetime):
                    url='/sports-center.html?'+urlencode(dict(sport=code, day=day, game=m['id'])))
         if m.get('homeAwayVerified'):out['court']='home'
         if code == 'CH':_SERIES['add_chess'](out,m)
+        else:
+            for side in ('aId','bId'):
+                v=m.get(side)
+                if isinstance(v,(int,str)) and v and len(str(v))<=150:out[side]=str(v)
         if code == 'CH' and m.get('start'):
             out['timeBasis'] = 'round'
         if m.get('round'):

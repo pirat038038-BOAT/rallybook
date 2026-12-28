@@ -2,9 +2,11 @@
 <html lang="th"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#103339"><title>กีฬาเสริม · Rallybook Sports Center</title>
-<link rel="icon" href="/center/mark.svg"><link rel="stylesheet" href="/center/extra-center.css?v=3212">
-<link rel="stylesheet" href="/center/positions.css?v=3901"><script defer src="/api/data/center/positions.js?v=3901"></script>
-<script defer src="/api/data/center/files.js?v=3212"></script><script defer src="/api/data/center/extra-center.js?v=3901"></script>
+<link rel="icon" href="/center/mark.svg"><link rel="stylesheet" href="/center/extra-center.css?v=4001">
+<link rel="stylesheet" href="/center/positions.css?v=4001"><script defer src="/api/data/center/positions.js?v=4001"></script>
+<script defer src="/api/data/center/files.js?v=3212"></script><script defer src="/api/data/center/navigator.js?v=4001"></script>
+<script defer src="/api/data/center/extra-center.js?v=4001"></script>
+<link rel="stylesheet" href="/center/navigator.css?v=4001">
 </head><body>
 <header><div class="wrap">
 <a class="brand" href="/sports-home.html#home-dashboard"><img src="/center/mark.svg" alt="" width="31" height="31">Rallybook</a>
@@ -17,6 +19,7 @@
 <input id="lookup" type="search" aria-label="ค้นหาประเทศและรายการ" placeholder="ค้นหาประเทศ / ลีก">
 <div id="tree"></div></details></aside>
 <main>
+<div id="rb-navigator" data-shell="extra"></div>
 <section class="hero"><div><div class="tag">RALLYBOOK &nbsp; / &nbsp; SPORT CENTER</div><h1 id="title">กีฬาเสริม</h1><p id="scope"></p><a id="research-player-link" href="/research-player.html?sport=futsal">วิจัยนักกีฬาและทีม <span aria-hidden="true">→</span></a></div><div id="metrics"></div></section>
 <nav id="tabs" aria-label="หัวข้อกีฬา"></nav>
 <div class="filters"><input type="search" id="query" placeholder="ค้นหาทีม นักกีฬา รายการ ประเทศ" aria-label="ค้นหาข้อมูล">

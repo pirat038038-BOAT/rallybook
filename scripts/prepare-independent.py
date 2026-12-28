@@ -17,6 +17,83 @@ def site_url(value):
  p=urlsplit(value)
  if p.scheme!='https' or not p.hostname or p.username or p.password or p.port or p.path not in ('','/') or p.query or p.fragment or not re.fullmatch(r'rallybook-sports\.[a-z0-9-]+\.workers\.dev',p.hostname):raise ValueError('Use the new rallybook-sports.<account>.workers.dev origin')
  return 'https://'+p.hostname
+# Only the staged copy is compacted. Git keeps the original per-match files.
+# Match IDs are also validated in worker/set-archive.mjs.
+PACK_ROOT='_rb-set-v1'
+SET_ID=re.compile(r'set-details/matches/((?:tt-[0-9]+|wta-([12][0-9]{3})-[A-Za-z0-9_-]+))\.json\.gz')
+PACK_LIMIT=2*1024*1024
+ASSET_LIMIT=20000
+
+def set_bucket(match):
+ # Stable grouping avoids repacking all seasons on a one-match change.
+ key=0
+ for char in match[1]:
+  key=(31*key+ord(char))%32
+ return (match[2] or 'tt')+'-'+str(key)
+
+def set_plan(files):
+ groups={}
+ for name in sorted(files):
+  match=SET_ID.fullmatch(name)
+  if not match:continue
+  size=files[name].stat().st_size
+  # Unknown formats and large objects keep their original direct route.
+  if not 0<size<=PACK_LIMIT:continue
+  parts=groups.setdefault(set_bucket(match),[])
+  if not parts or parts[-1]['size']+size>PACK_LIMIT:parts.append({'size':0,'files':[]})
+  parts[-1]['files'].append((name,size))
+  parts[-1]['size']+=size
+ return {k:v for k,v in groups.items() if sum(len(p['files']) for p in v)>len(v)+1}
+
+def pack_counts(plan):
+ physical=sum(len(parts)+1 for parts in plan.values())
+ logical=sum(len(p['files']) for parts in plan.values() for p in parts)
+ return {'members':logical,'assets':physical,'saved':logical-physical}
+
+def stage_set_archive(public,plan):
+ """Write bounded range-readable packs and verify every original byte."""
+ counts=pack_counts(plan)
+ if not plan:return counts,{}
+ if public.is_symlink() or public.resolve().is_relative_to((ROOT/'dist').resolve()):raise ValueError('Refuse to pack the source tree')
+ root=public/PACK_ROOT
+ root.mkdir()  # always a fresh generated directory, never from dist/
+ samples={}
+ originals=[]
+ for bucket,parts in plan.items():
+  index={}
+  for number,part in enumerate(parts):
+   path=root/(bucket+'-'+str(number)+'.bin')
+   with path.open('xb') as dest:
+    for name,size in part['files']:
+     src=public/name
+     if src.is_symlink() or not src.resolve().is_relative_to(public.resolve()):
+      raise ValueError('Unsafe staged path')
+     raw=src.read_bytes()
+     if len(raw)!=size:raise ValueError('Set archive member changed: '+name)
+     ident=SET_ID.fullmatch(name)[1]
+     digest=hashlib.sha256(raw).hexdigest()
+     index[ident]=[number,dest.tell(),size,digest]
+     dest.write(raw)
+     originals.append(src)
+     samples.setdefault(bucket.split('-')[0],(name,digest))
+   if path.stat().st_size!=part['size'] or part['size']>PACK_LIMIT:raise ValueError('Invalid set archive size')
+  manifest=root/(bucket+'.json')
+  manifest.write_text(json.dumps(index,separators=(',',':')),encoding='ascii')
+  if manifest.stat().st_size>PACK_LIMIT:raise ValueError('Set archive index too large')
+  # Read staged output back through the actual offsets in its serialized index.
+  verified=json.loads(manifest.read_bytes())
+  for number,part in enumerate(parts):
+   packed=(root/(bucket+'-'+str(number)+'.bin')).read_bytes()
+   for name,size in part['files']:
+    n,start,length,digest=verified[SET_ID.fullmatch(name)[1]]
+    data=packed[start:start+length]
+    if n!=number or size!=length or data!=(public/name).read_bytes() or hashlib.sha256(data).hexdigest()!=digest:
+     raise ValueError('Set archive readback mismatch: '+name)
+ if len(originals)!=counts['members'] or len(list(root.iterdir()))!=counts['assets']:
+  raise ValueError('Set archive file count mismatch')
+ for src in originals:src.unlink()
+ return counts,dict(samples.values())
+
 def inventory(root,tracked):
  files={};excluded=[]
  for raw in tracked:
@@ -25,12 +102,12 @@ def inventory(root,tracked):
   if any(x.startswith('.') for x in p.parts):excluded.append(str(p));continue
   src=root/raw
   known_connector=(str(p)=='rallybook-connect-r357.zip' and src.is_file() and not src.is_symlink() and src.stat().st_size<8192 and hashlib.sha256(src.read_bytes()).hexdigest()=='33f2eb792a6af7c075e2264e87c1ec248b4422adb73d9d5351c0b87239c5e501')
-  if not known_connector and not re.fullmatch(r'[a-zA-Z0-9_/ .-]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)',str(p)) or p.parts[0] in {'api','server','client'} or not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to((root/'dist').resolve()):raise ValueError('Unsafe asset: '+raw)
+  if not known_connector and not re.fullmatch(r'[a-zA-Z0-9_/ .-]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)',str(p)) or p.parts[0] in {'api','server','client',PACK_ROOT} or not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to((root/'dist').resolve()):raise ValueError('Unsafe asset: '+raw)
   if src.stat().st_size>25*1024*1024:raise ValueError('Static asset exceeds 25 MiB: '+raw)
   files[str(p)]=src
  if not REQUIRED<=files.keys():raise ValueError('Required files missing: '+str(sorted(REQUIRED-files.keys())))
  if {'research-recent.json.gz','release-status.json','career-high.json.gz','daily/tournament-master.json','sports-detail/football/standings-quality.json.gz'} & files.keys():raise ValueError('Reserved generated path')
- if len(files)+3>20000:raise ValueError('Free plan 20,000 file limit exceeded; migrate archive to R2, do not prune history')
+ if len(files)+3-pack_counts(set_plan(files))['saved']>ASSET_LIMIT:raise ValueError('Free plan 20,000 file limit exceeded after packing')
  return files,excluded
 def stage_profile(public):
  raw=(public/'career-high.json').read_bytes()
@@ -235,7 +312,10 @@ def main():
  if not check and (os.environ.get('GITHUB_REPOSITORY')!='pirat038038-BOAT/rallybook' or os.environ.get('GITHUB_REF')!='refs/heads/main'):raise SystemExit('Authorized main workflow only')
  tracked=subprocess.check_output(['git','ls-files','-z','dist'],cwd=ROOT).decode().strip('\0').split('\0')
  files,excluded=inventory(ROOT,tracked)
- print(json.dumps({'files':len(files)+3,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
+ plan=set_plan(files)
+ packing=pack_counts(plan)
+ base_files=len(files)-packing['saved']
+ print(json.dumps({'files':base_files+3,'setArchive':packing,'bytes':sum(p.stat().st_size for p in files.values()),'excludedHiddenFiles':excluded,'limit':20000}))
  if check:return
  origin=site_url(os.environ.get('RALLYBOOK_SITE_URL',''))
  commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -247,16 +327,16 @@ def main():
   dest=public/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dest)
  if 'center/hourly.js' in files:
   subprocess.run(['node',str(ROOT/'scripts/build-center-finals.cjs'),str(public)],cwd=ROOT,check=True,timeout=90)
- center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,20000-len(files)-3) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
+ center=runpy.run_path(str(ROOT/'scripts/stage-center.py'))['build'](public,ASSET_LIMIT-base_files-3) if 'center/hourly.js' in files else {'addedFiles':0,'samples':[],'sports':{}}
  if center['sports']:
   subprocess.run([sys.executable,str(ROOT/'scripts/check-center-links.py'),str(public)],cwd=ROOT,check=True,timeout=180)
   subprocess.run([sys.executable,str(ROOT/'scripts/check-center-primary.py'),str(public)],cwd=ROOT,check=True,timeout=180)
- total=len(files)+center['addedFiles']+1  # generated research-recent.json.gz
+ total=base_files+center['addedFiles']+1  # generated research-recent.json.gz
  stage_profile(public)
- master=stage_tournament_master(public,total+3<=20000)
+ master=stage_tournament_master(public,total+3<=ASSET_LIMIT)
  master_ready=master['status'] in ('ready','partial')
- weekly=stage_football_weekly(public,20000-total-2-int(master_ready))
- quality=stage_football_quality(public,20000-total-2-int(master_ready)-weekly['addedFiles'])
+ weekly=stage_football_weekly(public,ASSET_LIMIT-total-2-int(master_ready))
+ quality=stage_football_quality(public,ASSET_LIMIT-total-2-int(master_ready)-weekly['addedFiles'])
  index=json.loads((public/'daily/index.json').read_text())
  source=index.get('lastSuccessAt') or index.get('updatedAt')
  if not source:raise RuntimeError('Missing source timestamp')
@@ -269,6 +349,10 @@ def main():
  if not run.isdigit():raise RuntimeError('Missing GitHub run identity')
  status={'engine':'github-actions','repository':'pirat038038-BOAT/rallybook','branch':'main','cadence':'17 * * * * (UTC)','commit':commit,'runId':run,'runUrl':'https://github.com/pirat038038-BOAT/rallybook/actions/runs/'+run,'buildCreatedAt':dt.datetime.now(dt.timezone.utc).isoformat(),'sourceUpdatedAt':source,'verifiedThrough':index.get('verifiedThrough',index.get('asOf')),'leagueCenters':center['sports'],'fileCount':total+2+int(master_ready)+weekly['addedFiles']+quality['addedFiles'],'footballStandingsQuality':quality,'footballWeeklyStandings':weekly,'tournamentMaster':master,'site':origin}
  status['supplementarySports']=center.get('supplement',{})
+ health=public/'center/data/tour/health.json.gz'
+ if health.exists():
+  with gzip.open(health) as data:coverage=json.load(data)
+  status['centerCoverage']={'day':coverage['day'],'sports':{s:{k:r.get(k) for k in ('dayCount','checked','lastCheck','linkedToday','both','timed','empty')} for s,r in coverage['sports'].items()}}
  # Each sport keeps its own evidence clock. A partial release must not
  # assign the deployment timestamp to a retained source.
  audit=runpy.run_path(str(ROOT/'scripts/audit-five-sport-freshness.py'))
@@ -300,6 +384,11 @@ def main():
  subprocess.run(['node','--max-old-space-size=3000',str(ROOT/'scripts/build-research-archives.cjs'),'--stage',str(public)],cwd=ROOT,check=True,timeout=150)
  status['sportFreshnessDate']=today
  status['archiveFormRecovery']=stage_prior_forms(public,(today,tomorrow))
+ status['setArchive'],archive_samples=stage_set_archive(public,plan)
+ # Include all generated files, even optional ones not present in Git.
+ status['fileCount']=1+sum(p.is_file() for p in public.rglob('*'))
+ if status['fileCount']>ASSET_LIMIT:raise ValueError('Release exceeds Workers free asset limit after packing')
+ print(json.dumps({'publishedAssets':status['fileCount'],'headroom':ASSET_LIMIT-status['fileCount'],'setArchive':status['setArchive']}))
  (public/'release-status.json').write_text(json.dumps(status,separators=(',',':')),encoding='utf-8')
  names=set(REQUIRED)|{primary.TARGET,'career-high.json.gz','release-status.json','daily/update-health.json','odds-history/update-health.json','sports-extra/index.json','markets/index.json'}
  names.update(n for n in ('sports-center.html','center-data.js','center/hourly.js','center/data/catalog/FB.json.gz','center/data/catalog/BB.json.gz','center/data/catalog/VB.json.gz') if n in files)
@@ -339,5 +428,6 @@ def main():
       names.add(f'sports-detail/{sport}/form/{day}.json.gz')
  names.update(basketball_readback_names(files,today))
  samples={n:hashlib.sha256((public/n).read_bytes()).hexdigest() for n in sorted(names) if (public/n).is_file()}
- (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples},indent=2),encoding='utf-8')
+ samples.update(archive_samples)
+ (OUT/'readback.json').write_text(json.dumps({'origin':origin,'commit':commit,'runId':run,'samples':samples,'setArchive':status['setArchive']},indent=2),encoding='utf-8')
 if __name__=='__main__':main()

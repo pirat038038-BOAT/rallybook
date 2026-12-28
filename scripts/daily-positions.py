@@ -49,7 +49,7 @@ def standing(code,m,table,rows):
             else:position=r[0]
             if type(position)!=int or position<=0 or not r[1]:continue
             group=(g.get('title') or '') if badge=='source' and (len(groups)>1 or 'Seed' in (g.get('title') or '')) else ''
-            put(index,key(r[1]),[position,badge,group,stamp,table.get('provider',''),m['season']])
+            put(index,key(r[1]),[position,badge,group,stamp,table.get('provider',''),m['season'],m['id'],m['division']])
     return {k:v for k,v in index.items() if v} if len(index)>1 else None
 
 def supplement(doc):
@@ -112,6 +112,8 @@ def build(public,code,editions,schedule,write):
         for uid,m in items.items():
             table=pack.get('_tables',{}).get(uid)
             rows=pack[uid]
+            if len(m['parts'])>1:
+                rows=rows+[r for part2 in m['parts'][1:] for r in read(tour/(part2+'.json.gz'))[uid]]
             index=standing(code,m,table,rows)
             if not index:continue
             if core and m.get('competition') and m.get('ref'):

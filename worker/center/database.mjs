@@ -59,9 +59,12 @@ export function mergeUpdates(base,patches,cat){
  }
  return {...base,...(leagues?{leagues}:{}),rows:[...index.rows.values()].sort((a,b)=>a.date.localeCompare(b.date)||(a.utc||'~').localeCompare(b.utc||'~'))}
 }
+const channel=(day,at)=>day===dateOf(at)?'current':Date.parse(day)<Date.parse(dateOf(at))-3*dayMs?'archive':'calendar'
+const emptyHealth=()=>({lastAttempt:0,lastSuccess:0,lastChange:0,misses:0})
 export class SportCenter {
  constructor(ctx,env){
   this.ctx=ctx;this.env=env;this.db=ctx.storage.sql
+  this.db.exec('CREATE TABLE IF NOT EXISTS feed_health(lane TEXT PRIMARY KEY, summary TEXT NOT NULL)')
   this.db.exec('CREATE TABLE IF NOT EXISTS checks(day TEXT PRIMARY KEY, summary TEXT NOT NULL)')
   this.db.exec('CREATE TABLE IF NOT EXISTS refresh(day TEXT PRIMARY KEY, attempted INTEGER NOT NULL, changed INTEGER)')
   this.db.exec('CREATE TABLE IF NOT EXISTS observations(id TEXT PRIMARY KEY, day TEXT NOT NULL, code TEXT NOT NULL, season TEXT NOT NULL, updated INTEGER NOT NULL, payload TEXT NOT NULL)')
@@ -72,14 +75,50 @@ export class SportCenter {
   const rows=this.db.exec('SELECT payload,updated FROM observations WHERE '+where,...args).toArray().map(r=>({...JSON.parse(r.payload),updatedAt:r.updated}))
   return [...fixtureIndex(rows,combineFacts).rows.values()]
  }
+ health(lane,day){
+  const item=this.db.exec('SELECT summary FROM feed_health WHERE lane=?',lane).toArray()[0]
+  const value=item?JSON.parse(item.summary):null
+  return value&&(lane!=='current'||value.day===day)?value:emptyHealth()
+ }
+ record(lane,day,report,changed){
+  const {at,failed}=report
+  const details=lane==='archive'||lane==='details'
+  const count=Number(details?report.details:report.validBoards)||0
+  const requests=Number(details?report.detailRequests:report.boardRequests)||0
+  if(lane==='details'&&!requests)return
+  // A refresh finishing after Bangkok midnight cannot replace today's lane.
+  if(lane==='current'&&day!==dateOf(Date.now()))return
+  const old=this.health(lane,day)
+  const ok=count>0&&requests>=count&&!failed
+  const missed=!ok&&(requests>0||failed||!details&&report.boardError)
+  const lastSuccess=ok?Math.max(at,old.lastSuccess):old.lastSuccess
+  const lastChange=ok&&changed?Math.max(at,old.lastChange):old.lastChange
+  const state=old.lastAttempt>at||old.lastAttempt===at&&(!ok||old.lastSuccess===at)?{...old,lastSuccess,lastChange}:{
+   day,lastAttempt:at,lastSuccess,lastChange,requests,validated:count,
+   misses:ok?0:old.misses+(missed?1:0),
+   status:ok?(changed?'updated':'no_changes'):missed?'failed':'no_eligible_events'
+  }
+  this.db.exec('INSERT INTO feed_health(lane,summary) VALUES(?,?) ON CONFLICT(lane) DO UPDATE SET summary=excluded.summary',lane,JSON.stringify(state))
+ }
  async fetch(req){
   const [sport,key,y]=new URL(req.url).pathname.slice(1).split('/')
   if(!sports.includes(sport))return absent()
   if(key==='status'){
    const checks=this.db.exec('SELECT r.day,r.attempted,r.changed,c.summary FROM refresh r LEFT JOIN checks c ON r.day=c.day ORDER BY r.attempted DESC LIMIT 36').toArray().map(({day,attempted,changed,summary})=>({day,attempted,changed,check:summary?JSON.parse(summary):null}))
    const revision=this.db.exec('SELECT MAX(changed) AS stamp FROM refresh').toArray()[0]?.stamp||0
-   const lastSuccess=Math.max(0,...checks.map(c=>c.check?.received&&!c.check.failed?c.check.at:0))
-   return json({sport,now:Date.now(),revision,lastAttempt:checks[0]?.attempted||0,lastSuccess,lastChange:revision,checks})
+   const now=Date.now(),today=dateOf(now)
+   const health=Object.fromEntries(['current','calendar','archive','details'].map(k=>[k,this.health(k,today)]))
+   const current=health.current
+   const attempt=this.db.exec('SELECT attempted FROM refresh WHERE day=?',today).toArray()[0]?.attempted
+   if(attempt>current.lastAttempt&&dateOf(attempt)===today){
+    current.lastAttempt=attempt
+    current.requests=null;current.validated=null
+    current.status=now-attempt>90000?'interrupted':'pending'
+    if(current.status==='interrupted')current.misses++
+   }
+   const sqliteBytes=Number.isFinite(this.db.databaseSize)?this.db.databaseSize:null
+   return json({sport,now,today,revision,sqliteBytes,health,lastAttempt:current.lastAttempt,
+    lastSuccess:current.lastSuccess,lastChange:current.lastChange,checks})
   }
   if(y&&/^[A-Z0-9]{1,12}$/.test(key)&&/^\d{4}$/.test(y))return json({rows:this.rows('code=? AND season=?',key,y)})
   if(!dateValid(key))return absent()
@@ -89,11 +128,19 @@ export class SportCenter {
    const {stamp,rows,report}=await req.json()
    const active=this.db.exec('SELECT attempted FROM refresh WHERE day=?',key).toArray()[0]
    if(stamp!==active?.attempted||!Array.isArray(rows)||rows.some(row=>row.date!==key))return json({ok:false},409)
+   if(!report||report.at!==stamp)return json({ok:false},409)
    this.ctx.storage.transactionSync(()=>{
+    let changed=0
     for(const row of rows){
-     this.db.exec('INSERT INTO observations(id,day,code,season,updated,payload) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,payload=excluded.payload WHERE observations.day=excluded.day AND observations.updated<excluded.updated',row.id,key,row.code,row.season,stamp,JSON.stringify(row))
+     const saved=this.db.exec('INSERT INTO observations(id,day,code,season,updated,payload) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,payload=excluded.payload WHERE observations.day=excluded.day AND observations.updated<excluded.updated AND observations.payload<>excluded.payload',row.id,key,row.code,row.season,stamp,JSON.stringify(row))
+     if((saved.rowsWritten??saved.changes??0)>0)changed++
     }
-    if(rows.length)this.db.exec('UPDATE refresh SET changed=? WHERE day=? AND attempted=?',stamp,key,stamp)
+    if(changed)this.db.exec('UPDATE refresh SET changed=? WHERE day=? AND attempted=?',stamp,key,stamp)
+    report.updated=changed
+    if(!changed&&report.status==='updated')report.status='no_changes'
+    const lane=channel(key,stamp)
+    this.record(lane,key,report,changed&&(lane==='archive'?report.detailUpdates:report.boardUpdates))
+    this.record('details',key,report,changed&&report.detailUpdates)
     this.db.exec('INSERT INTO checks(day,summary) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET summary=excluded.summary',key,JSON.stringify(report))
    })
    return json({ok:true})
@@ -106,6 +153,7 @@ export class SportCenter {
   const checkInfo=check?JSON.parse(check.summary):null
   const incomplete=info?.attempted&&info.attempted!==checkInfo?.at
   const due=(archive||days>=-3&&days<=7)&&stamp-(info?.attempted||0)>=(incomplete?90000:interval)
+  if(due&&incomplete)this.record(channel(key,info.attempted),key,{at:info.attempted,failed:true},false)
   if(due)this.db.exec('INSERT INTO refresh(day,attempted) VALUES (?,?) ON CONFLICT(day) DO UPDATE SET attempted=excluded.attempted',key,stamp)
   return json({rows:this.rows('day=?',key),due,attempted:due?stamp:info?.attempted||null,changed:info?.changed||null,check:checkInfo})
  }
@@ -123,9 +171,13 @@ async function sync(env,s,date,previous,stamp,prior,task,batch){
   const scoreChanges=task==='archive'?[]:await latest(existing,date,s,cat,report)
   const budget=task==='archive'?3:task==='calendar'?2:3
   rows=await enrich(existing,scoreChanges,s,report,prior,budget)
-  if(report.received)report.status=rows.length?'updated':'no_changes'
+  if(report.validBoards||report.details)report.status=rows.length?'updated':'no_changes'
   else if(!report.requests)report.status='no_eligible_events'
  }catch{report.failed=true}
+ // Legacy field counts downloaded response bodies only. Freshness requires
+ // successful adapter validation, separately for scoreboards and details.
+ report.received=report.downloaded||0
+ report.validated=(report.validBoards||0)+(report.details||0)
  report.updated=rows.length
  const saved=await getStub(env,s).fetch('https://center/'+s+'/'+date,{method:'POST',body:JSON.stringify({stamp,rows,report})})
  if(!saved.ok)throw Error('Sports snapshot failed')
@@ -135,13 +187,13 @@ async function sync(env,s,date,previous,stamp,prior,task,batch){
 // case incl. internal requests stays within 50 subrequests on a free Worker.
 export async function refreshSports(env,stamp=Date.now()){
  const {sport:s,today,secondary,cycle}=plan(stamp)
- const cat=await catalog(env,s)
- const older=historicalDay(cat,today,cycle)
+ const cat=await catalog(env,s).catch(()=>null)
+ const older=cat&&historicalDay(cat,today,cycle)
  const work=[[today,'current'],[secondary,'calendar']]
  if(older&&dateValid(older))work.push([older,'archive'])
  const batch=new Map()
  const results=await Promise.allSettled(work.map(([d,task])=>changes(env,s,d,null,task,batch)))
- if(results.some(r=>r.status==='rejected'||r.value?.offline))throw Error('One or more sports refreshes failed')
+ if(!cat||results.some(r=>r.status==='rejected'||r.value?.offline))throw Error('One or more sports refreshes failed')
 }
 async function changes(env,s,key,ctx,task='visitor',batch){
  if(extensions.includes(s))return {rows:[]}

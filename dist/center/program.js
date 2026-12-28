@@ -2,7 +2,7 @@
 ;(()=>{
 'use strict'
 const sports={FB:['football','ฟุตบอล'],TN:['tennis','เทนนิส'],BB:['basketball','บาสเกตบอล'],VB:['volleyball','วอลเลย์บอล'],BD:['badminton','แบดมินตัน'],BV:['beachvolleyball','วอลเลย์บอลชายหาด'],BS:['baseball','เบสบอล'],IH:['hockey','ฮอกกี้น้ำแข็ง'],AF:['americanfootball','อเมริกันฟุตบอล'],TT:['tabletennis','เทเบิลเทนนิส'],FS:['futsal','ฟุตซอล'],SN:['snooker','สนุกเกอร์'],CH:['chess','หมากรุก'],MMA:['mma','MMA'],BOX:['boxing','มวยสากล'],MT:['muaythai','มวยไทย'],HB:['handball','แฮนด์บอล'],RG:['rugby','รักบี้'],CR:['cricket','คริกเก็ต']}
-const views={timeline:'รายวัน',duel:'H2H',world:'อันดับโลก',athletes:'นักกีฬา',fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',seasons:'คลังรายฤดูกาล',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B',tracked:'บันทึกราคา'}
+const views={overview:'ภาพรวม',watch:'ติดตาม',timeline:'รายวัน',duel:'H2H',world:'อันดับโลก',athletes:'นักกีฬา',fixtures:'โปรแกรมล่วงหน้า',calendar:'ปฏิทินทัวร์นาเมนต์',seasons:'คลังรายฤดูกาล',live:'กำลังแข่ง',pending:'รอยืนยัน / เลื่อน',results:'ผลล่าสุด',odds:'ราคา A/B',tracked:'บันทึกราคา'}
 const states={cancelled:'ยกเลิก',scheduled:'ยังไม่แข่ง',completed:'จบแล้ว',live:'กำลังแข่ง',unconfirmed:'รอยืนยัน',postponed:'เลื่อนแข่ง'}
 const phase={close:'ราคาปิด',pre:'ก่อนแข่ง',open:'ราคาเปิด',live:'ระหว่างแข่ง',archive:'ย้อนหลัง',unknown:'ไม่ระบุช่วง'}
 const $=s=>document.getElementById(s), codes=Object.keys(sports), num=n=>(n||0).toLocaleString('en-US')
@@ -24,7 +24,7 @@ function path(changes={}){
  return '/sports-center.html?'+params
 }
 const select=(v,label,active=false)=>`<a data-nav href="${escape(path(v))}"${active?' class="selected" aria-current="page"':''}>${label}</a>`
-const reset={a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
+const reset={panel:null,carryDay:null,carryLeague:null,carryCountry:null,carryDivision:null,carryEdition:null,aid:null,bid:null,apq:null,apt:null,apfilter:null,aplimit:null,apyear:null,apopp:null,aprole:null,apsize:null,a:null,b:null,group:null,player:null,team:null,athlete:null,n:null,venue:null,month:null,sort:null,week1:null,week2:null,ref1:null,ref2:null,from:null,to:null,at:null,mode:null,book:null,match:null,block:null,division:null,season:null,edition:null,day:null,q:null,country:null,league:null,range:null}
 const groupParams=r=>({sport:r.code,country:country(r),league:r.league})
 let index,schedule,archive,generation=0,exportRows=[],now,today,revision
 const participant=v=>/^(?:TBD|TBA|Unknown)(?: Home| Away)?$/i.test(v.trim())?'รอประกาศคู่แข่ง':v
@@ -97,14 +97,14 @@ function fixture(r){
  const side=k=>{
   const name=participant(r[k]),label=escape(name),c=r.code
   const solo=['CH','TN','BD','SN','MMA','BOX','MT','TT'].includes(c)
-  const route=solo?window.rbAthletes.url(c,r[k],'',r[k+'Id']||''):path({...reset,hub:'duel',sport:c,a:r[k]})
+  const route=solo?window.rbAthletes.url(c,r[k],'',r[k+'Id']||''):path({...reset,hub:'duel',sport:c,a:r[k],aid:r[k+'Key']||r[k+'Id'],country:r.country,league:r.league})
   const rating=c==='CH'&&r.elo?.[k==='a'?0:1],id=r[k+'Id']
   const mark=rating?`<small class="elo-note">Elo ${Number(rating)}</small>`:''
   return `<b class="${r.winner===k?'win':''}"><i>${k.toUpperCase()}</i> ${c&&name===r[k]?`<a data-nav href="${escape(route)}">${label}</a>`:label}${r.positions?window.rbPositions?.badge(c,r,k==='a'?0:1)||'':''} ${mark&&id?`<a data-nav href="${escape(path({...reset,hub:'world',sport:'CH',player:id}))}">${mark}</a>`:mark}</b>`
  }
  const result=`${escape(score)}<small>${states[s]}</small>`
  const pair=`<div class="versus">${side('a')}<strong>${r.url?`<a href="${escape(r.url)}">${result}</a>`:result}</strong>${side('b')}</div>`
- const links=r.code?window.rbPulse.actions(r,{path,escape,reset}):''
+ const links=r.code?window.rbPulse.actions(r,{path,escape,reset})+window.rbDesk.button(r,escape):''
 
  return `<article class="fixture"><time>${date(r.date)}<small>${r.start?kind+time(r.start)+' น.':r.dateBasis==='source'?'วันที่ตามต้นทาง':'ยังไม่ระบุเวลา'}</small>${r.matchSource?'<small>'+ext(r.matchSource,r.matchProvider)+'</small>':!r.prices&&r.provider?'<small>'+ext(r.source,r.provider)+'</small>':''}</time>${pair}<div class="price">${chips(r)}${links}</div>${quotePanel(r)}${otherBooks(r)}</article>`
 }
@@ -133,6 +133,24 @@ function options(id,values,selected,label){
  $(id).value=selected
 }
 
+// The URL carries context even through tabs that do not use league filters.
+function tabTarget(hub,c,p){
+ const current=p.get('hub'),seasonal=current==='seasons'
+ if(current===hub)return {hub,sport:c}
+ const filtered=['timeline','fixtures','results','live','pending','odds','calendar'].includes(current)
+ const edition=seasonal?window.rbYears.index?.active:null
+ const division=seasonal?p.get('division'):filtered?null:p.get('carryDivision')
+ const divisionMeta=edition||(division&&window.rbYears.index?.seasons?.find(m=>m.division===division))
+ const area=seasonal||filtered?p.get('country'):p.get('carryCountry')
+ const league=seasonal?divisionMeta?.league:filtered?p.get('league'):p.get('carryLeague')
+ const day=p.get('day')||p.get('carryDay')
+ const keep={carryDay:day,carryLeague:league,carryCountry:area,carryDivision:division,carryEdition:edition?.id||(!filtered&&!seasonal?p.get('carryEdition'):null)}
+ const base={...reset,...keep,hub,sport:c}
+ if(hub==='seasons')return {...base,country:area,division,edition:keep.carryEdition,league}
+ if(['timeline','fixtures','results','live','pending','odds'].includes(hub))return {...base,country:area,league,day:hub==='timeline'?day:null}
+ if(hub==='duel')return {...base,country:area,league}
+ return base
+}
 function render(p,hub,code){
  now=Date.now();today=iso(now)
  const isOdds=hub==='odds',catalog=isOdds&&!code,calendar=hub==='calendar'
@@ -164,7 +182,7 @@ function render(p,hub,code){
  const stay=(hub==='seasons'&&['linked','expanded','history','timed'].includes(range))||(isOdds&&['history','timed'].includes(range))
  const viewSport=c=>select({...reset,sport:c,range:stay?range:null},(c?icon(c)+sports[c][1]:'รวมทุกกีฬา')+`<small>${counts[hub]?num(c?lookup(c,counts[hub]):codes.reduce((total,k)=>total+lookup(k,counts[hub]),0)):''}</small>`,c===code)
  $('sports').innerHTML=['',...codes].map(viewSport).join('')
- $('tabs').innerHTML=Object.entries(views).map(([k,v])=>select({...reset,hub:k},v,k===hub)).join('')
+ $('tabs').innerHTML=Object.entries(views).map(([k,v])=>select(tabTarget(k,code,p),v,k===hub)).join('')
  if(code){
   const target=code==='TN'?'/sport-center.html?sport=tennis':code==='BD'?'/sport-center.html?sport=badminton':'/sports-center.html?sport='+code
   $('tabs').insertAdjacentHTML('beforeend',`<a href="${target}">ศูนย์กีฬา →</a>`)
@@ -265,7 +283,7 @@ async function refresh(force=false,scroll=false){
  const suffix=force?'?t='+Date.now():''
  $('results').setAttribute('aria-busy','true')
  if(force){window.rbYears?.clear();window.rbPulse.clear()}
- const extended=['world','athletes','timeline','duel','tracked'].includes(hub)
+ const extended=['overview','watch','world','athletes','timeline','duel','tracked'].includes(hub)
  document.body.dataset.hub=hub
  document.body.classList.toggle('p-view',extended)
  now=Date.now();today=iso(now)
@@ -278,8 +296,8 @@ async function refresh(force=false,scroll=false){
    exportRows=[]
    const c=code||(hub==='duel'||hub==='athletes'?'FB':hub==='world'?'CH':'')
    $('railInfo').textContent='19 กีฬา'
-   $('sports').innerHTML=(['timeline','tracked'].includes(hub)?['',...codes]:codes).map(k=>select({...reset,sport:k,day:hub==='timeline'?p.get('day'):null},k?icon(k)+sports[k][1]:'รวมทุกกีฬา',k===c)).join('')
-   $('tabs').innerHTML=Object.entries(views).map(([key,t])=>select({...reset,sport:c,hub:key},t,key===hub)).join('')+(c?`<a href="${c==='TN'||c==='BD'?'/sport-center.html?sport='+sports[c][0]:'/sports-center.html?sport='+c}">ศูนย์กีฬา →</a>`:'')
+   $('sports').innerHTML=(['timeline','tracked','overview','watch'].includes(hub)?['',...codes]:codes).map(k=>select({...reset,sport:k,day:hub==='timeline'?p.get('day'):null},k?icon(k)+sports[k][1]:'รวมทุกกีฬา',k===c)).join('')
+   $('tabs').innerHTML=Object.entries(views).map(([key,t])=>select(tabTarget(key,c,p),t,key===hub)).join('')+(c?`<a href="${c==='TN'||c==='BD'?'/sport-center.html?sport='+sports[c][0]:'/sports-center.html?sport='+c}">ศูนย์กีฬา →</a>`:'')
    $('heading').textContent=views[hub]+(c?' · '+sports[c][1]:' · รวมทุกกีฬา')
    document.title=$('heading').textContent+' · Rallybook'
    $('time').textContent=({world:'เปรียบเทียบสองสัปดาห์อ้างอิงตามวันที่ประกาศ',athletes:'ประวัติ · ฤดูกาล · รายการแข่งขัน',duel:'เลือกคู่แข่งเพื่อดูสถิติการพบกัน',timeline:'ไทม์ไลน์การแข่งขัน · เวลาไทย UTC+7',tracked:'เวลาประกาศและเวลาที่บันทึก · เวลาไทย UTC+7'})[hub]
@@ -288,8 +306,8 @@ async function refresh(force=false,scroll=false){
    root.className='p-root'
    $('results').replaceChildren(root)
    root.innerHTML='<div class="empty">กำลังโหลดข้อมูล…</div>'
-   const app=hub==='world'?window.rbWorld:hub==='athletes'?window.rbAthletes:window.rbPulse
-   const rows=await app.mount(root,c,{hub,p,now,today,iso,escape,sports,num,icon,data,fixture,card,date,time,stamp,quoteTime,phase,states,state,path,select,reset,navigate,force})
+   const app=['overview','watch'].includes(hub)?window.rbDesk:hub==='world'?window.rbWorld:hub==='athletes'?window.rbAthletes:window.rbPulse
+   const rows=await app.mount(root,c,{hub,p,now,today,iso,escape,sports,num,icon,data,fixture,card,date,time,stamp,quoteTime,phase,states,state,path,select,reset,navigate,force,priceHistory})
    if(id!==generation)return
    exportRows=rows||[]
   }else{
@@ -316,6 +334,8 @@ async function refresh(force=false,scroll=false){
   render(p,hub,code)
   }
   $('csv').disabled=$('xlsx').disabled=Array.isArray(exportRows)&&exportRows.length<2
+  window.rbNavigator?.update()
+  window.rbDesk.monitor({data,iso,today,stamp,states,state,escape,path,reset,select})
   if(scroll)$(extended?'tabs':'total').scrollIntoView({block:'start'})
   for(const parent of ['sports','tabs']){
    const nav=$(parent),item=nav.querySelector('.selected')
@@ -356,7 +376,7 @@ const preserveRange=(allowLinked=false)=>{
 }
 const seasonal=()=>new URLSearchParams(location.search).get('hub')==='seasons'
 $('country').onchange=()=>navigate(path(seasonal()?{...reset,country:$('country').value,range:preserveRange(true)}:{country:$('country').value,league:null}))
-$('league').onchange=()=>navigate(path(seasonal()?{division:$('league').value,season:null,edition:null,day:null,range:preserveRange(),q:null}:{league:$('league').value}))
+$('league').onchange=()=>navigate(path(seasonal()?{division:$('league').value,league:null,season:null,edition:null,day:null,range:preserveRange(),q:null}:{league:$('league').value}))
 $('season').onchange=()=>navigate(path(window.rbYears.choose($('season').value)))
 $('day').onchange=()=>navigate(path({day:$('day').value,range:null}))
 $('share').onclick=async()=>{

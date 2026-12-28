@@ -25,6 +25,20 @@ def verify(plan):
     for name in ('football-standings-quality.html','football-standings-quality.js','sports-detail/football/standings-quality.json.gz'):
      if not plan['samples'].get(name):raise RuntimeError('Missing required football quality readback: '+name)
     if hashlib.sha256(fetch(origin,'/football-standings-quality.html?run='+plan['runId'])).hexdigest()!=plan['samples']['football-standings-quality.html']:raise RuntimeError('Browser quality page readback differs')
+   if 'center/desk.js' in plan['samples']:
+    if len(status.get('centerCoverage',{}).get('sports',{}))!=19:raise RuntimeError('Missing center coverage')
+    for tab in ('overview','timeline','watch','duel','seasons'):
+     page=fetch(origin,'/sports-center.html?hub='+tab+'&sport=VB&run='+plan['runId'])
+     if hashlib.sha256(page).hexdigest()!=plan['samples'].get('center/program.html'):raise RuntimeError('Center route differs: '+tab)
+   archive=plan.get('setArchive')
+   if archive is not None and status.get('setArchive')!=archive:
+    raise RuntimeError('Set archive inventory mismatch')
+   packed=[name for name in plan['samples'] if name.startswith('set-details/matches/')]
+   if archive and archive.get('members') and not packed:
+    raise RuntimeError('Missing set archive readback')
+   for name in packed:
+    if hashlib.sha256(fetch(origin,'/'+name+'?run='+plan['runId'])).hexdigest()!=plan['samples'][name]:
+     raise RuntimeError('Direct set archive bytes differ: '+name)
    for name,sha in plan['samples'].items():
     if hashlib.sha256(fetch(origin,'/api/data/'+urllib.parse.quote(name)+'?run='+plan['runId'])).hexdigest()!=sha:raise RuntimeError('Readback bytes differ: '+name)
    # urllib follows legacy route redirects. Check the final canonical page bytes,

@@ -79,19 +79,23 @@ export async function enrich(rows,scoreChanges,sport,report,prior,limit){
  }
  const available=[...map.values()].filter(g=>eligible(g,sport,report.at))
   .sort((a,b)=>Number(!!b.live)-Number(!!a.live)||a.id.localeCompare(b.id))
+ report.boardUpdates=out.size
+ report.detailUpdates=0
+ report.detailRequests=0
  report.candidates=available.length
  report.details=0;report.players=0;report.stats=0;report.venues=0;report.clubs=0;report.events=0
  if(!available.length||!limit)return [...out.values()]
  const start=Number(prior?.cursor||0)%available.length
  const targets=[...available.slice(start),...available.slice(0,start)].slice(0,limit)
  report.cursor=(start+targets.length)%available.length
+ const before=report.requests||0
  const {request,close}=requests(report,limit)
  const get=sport==='VB'?vbDetail:espnDetail
  try{
   await Promise.all(targets.map(async g=>{
    try{
     const data=await get(g,sport,request)
-    if(!data)return
+    if(!data||!Object.keys(data).length)return
     const observed=combineFacts(g.observed,data)
     if(!Object.keys(observed).length)return
     report.details++
@@ -102,10 +106,11 @@ export async function enrich(rows,scoreChanges,sport,report,prior,limit){
     if(data.events?.length)report.events++
     if(!same(observed,g.observed)){
      const {updatedAt,...game}=g
+     report.detailUpdates++
      out.set(g.id,{...game,observed})
     }
    }catch{report.failedDetails=(report.failedDetails||0)+1}
   }))
- }finally{close()}
+ }finally{close();report.detailRequests=(report.requests||0)-before}
  return [...out.values()]
 }

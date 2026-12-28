@@ -165,27 +165,41 @@
   function render(){
    if(stopped)return
    const now=Date.now()+clockOffset
-   const last=status?.lastSuccess
+   const live=['FB','BB','VB'].includes(sport)
+   const today=new Date(now+25200000).toISOString().slice(0,10)
+   const health=status?.health
+   const current=status?.today===today?health?.current:null
+   const last=live?current?.lastSuccess:status?.lastSuccess
+   const stale=stamp(last)>0&&now-stamp(last)>(live?15:60)*60000
    const fresh=build?.sportFreshness?.[id]
    const attempts=(Array.isArray(status?.checks)?status.checks:[]).filter(x=>x?.day).slice().sort((a,b)=>stamp(b.attempted)-stamp(a.attempted))
-   const recent=attempts[0]?.check?.status
-   const incomplete=attempts[0]?.check?.failed||['feed_unavailable','archive_unavailable','failed'].includes(recent)
-   let text=last?'รับข้อมูลสำเร็จ '+age(last,now):'ยังไม่มีเวลารับข้อมูล'
-   if(incomplete)text='รอบล่าสุดรับข้อมูลไม่ได้'
+   const recent=current?.status
+   const incomplete=live&&['failed','interrupted'].includes(recent)
+   let text=last?(live?'ฟีดวันนี้ผ่านการตรวจ ':'ชุดรายชั่วโมงอัปเดต ')+age(last,now):live?'ยังไม่ยืนยันฟีดวันนี้':'ยังไม่มีเวลารับข้อมูล'
+   if(live&&recent==='pending')text='รอผลตรวจฟีดวันนี้'
+   if(live&&recent==='no_eligible_events')text='วันนี้ไม่มีนัดเข้าเกณฑ์ตรวจสด'
+   if(incomplete)text='ยังไม่ยืนยันฟีดวันนี้'+(current?.misses?' · '+number(current.misses)+' รอบติดต่อกัน':'')
+   else if(stale)text=(live?'ฟีดวันนี้เก่า · ':'ชุดข้อมูลเก่า · ')+age(last,now)
    if(checking)text='กำลังตรวจสอบ…'
    else if(failure)text='โหลดข้อมูลใหม่ไม่สำเร็จ'
    else if(offline.length)text=offline.length>1?'ตรวจสถานะไม่ได้':'ตรวจสถานะได้บางส่วน'
    else if(waiting)text='มีข้อมูลใหม่ รออัปเดตหน้านี้'
-   root.classList.toggle('ra-warn',!!(failure||offline.length||incomplete||last&&now-stamp(last)>3600000))
+   root.classList.toggle('ra-warn',!!(failure||offline.length||incomplete||stale||live&&!last&&recent!=='no_eligible_events'))
    el('.ra-toggle small').textContent=text
    button.setAttribute('aria-disabled',String(checking))
    if(body.hidden)return
-   const times=[['เบราว์เซอร์ตรวจสถานะ',checked],['ระบบตรวจแหล่งข้อมูล',status?.lastAttempt],
-    ['รับข้อมูลสำเร็จ',last],['พบการเปลี่ยนแปลง',status?.lastChange],['จัดทำชุดเผยแพร่',build?.buildCreatedAt],['ตรวจแหล่งข้อมูลรายวัน',fresh?.checkedAt]]
+   const times=[['เบราว์เซอร์ตรวจสถานะ',checked],[live?'ตรวจฟีดวันนี้':'ระบบตรวจแหล่งข้อมูล',live?current?.lastAttempt:status?.lastAttempt],
+    [live?'ฟีดวันนี้ผ่านการตรวจ':'รับข้อมูลสำเร็จ',last],[live?'ฟีดวันนี้เปลี่ยนแปลง':'พบการเปลี่ยนแปลง',live?current?.lastChange:status?.lastChange],['จัดทำชุดเผยแพร่',build?.buildCreatedAt],['ตรวจแหล่งข้อมูลรายวัน',fresh?.checkedAt]]
    const alerts=[]
    if(offline.length)alerts.push('เชื่อมต่อไม่ได้ · '+offline.join(' และ ')+' · แสดงข้อมูลล่าสุดที่มี')
    if(failure)alerts.push('อัปเดตหน้าปัจจุบันไม่สำเร็จ โปรดลองตรวจอีกครั้ง')
-   if(last&&now-stamp(last)>3600000)alerts.push('รับข้อมูลสำเร็จครั้งสุดท้ายนานกว่า 1 ชั่วโมง')
+   if(stale)alerts.push(live?'ฟีดวันนี้ไม่ได้รับการยืนยันเกิน 15 นาที':'รับข้อมูลสำเร็จครั้งสุดท้ายนานกว่า 1 ชั่วโมง')
+   if(incomplete)alerts.push('การตรวจฟีดวันนี้ไม่สำเร็จ · ยังแสดงผลล่าสุดที่ตรวจสอบได้')
+   const lanes=live&&health?[['current','สกอร์วันนี้'],['calendar','ย้อนหลังใกล้วันนี้ / ล่วงหน้า'],['archive','คลังย้อนหลัง'],['details','รายละเอียดทุกวัน']].map(([key,label])=>{
+    const lane=key==='current'?current:health[key]
+    if(!lane?.lastAttempt)return ''
+    return `<div><b>${label} · ผ่าน ${number(lane.validated)} / ${number(lane.requests)}</b><span>ลองตรวจ ${when(lane.lastAttempt)} · ไม่ผ่านติดกัน ${number(lane.misses)} รอบ</span><span>สำเร็จ ${when(lane.lastSuccess)} · เปลี่ยน ${when(lane.lastChange)}</span></div>`
+   }).join(''):''
    if(fresh?.stale)alerts.push('การตรวจแหล่งข้อมูลรายวันยังไม่ยืนยันข้อมูลล่าสุด')
    const sources=fresh?.datedSources
    const topicReports=[['fixtures','โปรแกรม'],['clubs','ข้อมูลทีม'],['events','เหตุการณ์'],['scores','สกอร์'],['prices','ราคา'],['details','รายละเอียด'],['players','รายชื่อผู้เล่น'],['stats','สถิติ'],['venues','สนามหรือกรรมการ']].map(([k,label])=>{
@@ -195,6 +209,7 @@
    el('.ra-facts').innerHTML=`<h4>${name} · รอบตรวจสอบ</h4>
     ${alerts.map(a=>'<p class="ra-alert">'+h(a)+'</p>').join('')}
     <dl>${times.map(([label,t])=>`<div><dt>${label}</dt><dd>${when(t)}${stamp(t)?' · '+age(t,now):''}</dd></div>`).join('')}</dl>
+    ${lanes?`<h4>แยกตามประเภทข้อมูล</h4><div class="ra-history">${lanes}</div><p>การรับรายละเอียดหรือผลย้อนหลังไม่ยืนยันสกอร์วันนี้ ตัวเลขผ่านแสดงจำนวนคำตอบที่ตรวจสอบได้ในรอบล่าสุด</p>`:''}
     ${sources?`<p>แหล่งข้อมูลในชุดรายวัน · สำเร็จ ${number(sources.ok)} · บางส่วน ${number(sources.partial)} · ไม่สำเร็จ ${number(sources.failed)}</p>`:''}
     ${['FB','BB','VB'].includes(sport)?`    <p>ระบบสลับตรวจ 3 กีฬา โดยแต่ละกีฬาตรวจวันนี้ประมาณทุก 6 นาที ย้อนหลัง 3 วันและล่วงหน้า 7 วันตามรอบชั่วโมง และทยอยเติมประวัติเก่าเฉพาะนัดที่ยืนยันรหัสได้ ผล ราคา และรายละเอียดขึ้นกับแหล่งข้อมูล</p>`:'<p>ระบบตรวจแหล่งข้อมูลตามรอบรายชั่วโมง เวลาเผยแพร่ขึ้นกับผู้ให้ข้อมูล รายการที่ยังไม่ยืนยันอาจไม่ครบทุกลีก</p>'}
     ${topicReports?`<h4>รอบล่าสุดที่พบข้อมูลแต่ละหัวข้อ</h4><dl>${topicReports}</dl><p>นับเฉพาะรอบและวันแข่งที่ระบุ จากประวัติการตรวจที่ระบบส่งมา</p>`:''}
@@ -203,7 +218,7 @@
      const task=({current:'วันนี้',calendar:'ตามปฏิทิน',archive:'คลังย้อนหลัง',visitor:'เมื่อเปิดดู'})[c.task]||''
      const state=c.failed?'ตรวจไม่สำเร็จ':Object.hasOwn(labels,c.status)?labels[c.status]:'ยังไม่มีผลตรวจ'
      const outstanding=stamp(r.attempted)>stamp(c.at)?' · รอผลรอบ '+when(r.attempted):''
-     return `<div><b>${h(r.day)} · ${task}</b><span>${state} · ${when(c.at)}${outstanding}</span><span>รับ ${number(c.received)} / ขอ ${number(c.requests)} · อัปเดต ${number(c.updated)} นัด · รายละเอียด ${number(c.details)}</span></div>`
+     return `<div><b>${h(r.day)} · ${task}</b><span>${state} · ${when(c.at)}${outstanding}</span><span>ผ่าน ${number(c.validated)} / ขอ ${number(c.requests)} · อัปเดต ${number(c.updated)} นัด · รายละเอียด ${number(c.details)}</span></div>`
     }).join('')}</div>`:''}`
   }
   async function topics(){

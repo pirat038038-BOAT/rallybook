@@ -38,7 +38,36 @@ function badge(code,m,i){
  const r=lookup(code,m,i),v=Array.isArray(r)&&Number.isInteger(r[0])&&r[0]>0?r:null
  const text=esc(describe(v))
  const kind=v?.[1]||'none',prefix=({calc:'≈',pct:'%',source:'#',world:'โลก '})[kind]||''
- return `<small class="rb-pos rb-pos-${esc(kind)}" title="${text}" aria-label="${text}">${v?prefix+v[0]:'—'}</small>`
+  const data=esc(JSON.stringify({code,name:m[i?'b':'a']||m[i?'away':'home'],league:m.league||'',value:v}))
+ return `<small class="rb-pos rb-pos-${esc(kind)}" role="button" tabindex="0" aria-haspopup="dialog" data-position="${data}" title="${text}" aria-label="ดูที่มา · ${text}">${v?prefix+v[0]:'—'}</small>`
 }
+function show(ev){
+ const trigger=ev.target.closest?.('[data-position]')
+ if(!trigger||ev.type==='keydown'&&!['Enter',' '].includes(ev.key))return
+ ev.preventDefault();ev.stopPropagation()
+ const {code,name,league,value:v}=JSON.parse(trigger.dataset.position)
+ const [n,kind,group,date,provider,season,edition,division]=v||[]
+ const world=kind==='world'
+ const params=new URLSearchParams({hub:world?'world':'seasons',sport:code})
+ if(world)params.set('group',group.slice(code.length+1))
+ else if(edition&&division){
+  params.set('division',division);params.set('edition',edition);params.set('range','table')
+ }else if(league)params.set('q',league)
+ const dialog=document.createElement('dialog')
+ dialog.className='rb-position-info';dialog.setAttribute('aria-labelledby','rb-source-title')
+ const entry=(title,v)=>`<dt>${title}</dt><dd>${esc(v||'—')}</dd>`
+ dialog.innerHTML=`<form method="dialog"><button aria-label="ปิด" autofocus>×</button></form>
+ <h2 id="rb-source-title">${esc(name||'ผู้แข่งขัน')}</h2>
+ <strong>${v?'#'+n+' · '+esc(basis[kind]):'ยังไม่มีอันดับยืนยัน'}</strong>
+ <dl>${entry('รายการ',league)}${entry('กลุ่ม',group)}${entry('ฤดูกาล',season)}${entry('แหล่งข้อมูล',provider)}${entry(kind==='calc'||kind==='pct'?'ผลถึงวันที่':'วันที่อ้างอิง',String(date||'').slice(0,10))}</dl>
+ <p>${world?'อันดับฉบับล่าสุดที่เก็บได้จากองค์กร':kind==='source'?'อันดับล่าสุดในตารางที่เก็บได้ของฤดูกาลนี้':v?'ใช้ผลที่มีในคลัง ลำดับอาจต่างจากตารางทางการ':'ไม่มีตัวเลขในชุดนี้'} · อันดับก่อนแข่งแสดงแยกในประวัติ</p>
+ <a href="/sports-center.html?${esc(params)}" data-nav>${world?'ดูอันดับโลก':edition?'เปิดตารางเต็ม':'ดูคลังรายฤดูกาล'} →</a>`
+ document.body.append(dialog)
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+ dialog.querySelector('a').onclick=()=>dialog.close()
+ dialog.showModal()
+}
+document.addEventListener('click',show,true)
+document.addEventListener('keydown',show,true)
 window.rbPositions={load,lookup,badge,describe,legend}
 })()

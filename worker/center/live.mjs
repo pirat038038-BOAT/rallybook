@@ -38,7 +38,7 @@ export function requests(report,limit=12){
     if(size>max){await reader.cancel();return}
     text+=decoder.decode(value,{stream:true})
    }
-   report.received=(report.received||0)+1
+   report.downloaded=(report.downloaded||0)+1
    return text+decoder.decode()
   }
  }
@@ -125,11 +125,17 @@ export async function latest(rows,day,sport,cat,report={}){
  const badIds=duplicateKeys(sources,m=>m.id),badRefs=duplicateKeys(sources,m=>m.eventRef)
  for(const m of sources)if(badIds.has(m.id)||badRefs.has(m.eventRef))blocked.add(m.code)
  const trusted=sources.filter(m=>!blocked.has(m.code))
+ const before=report.requests||0
  const {request,close}=requests(report)
+ report.validBoards=0
+ request.accept=()=>{report.validBoards++}
  let updates
  try {
   updates=sport==='VB'?await vbLive(trusted,day,request):await espnLive(trusted,day,sport,request)
- }catch{return []}finally{close()}
+ }catch{report.boardError=true;return []}finally{
+  close()
+  report.boardRequests=(report.requests||0)-before
+ }
  const seen=new Set(base.keys()),refs=new Set(sources.map(m=>m.eventRef).filter(Boolean))
  const full=[],conflicts=duplicateKeys(updates,m=>m.id)
  const stamp=Date.now()

@@ -5,7 +5,9 @@ from urllib.parse import urlencode,urlsplit
 import json,gzip,runpy,re
 
 ROOT=Path(__file__).resolve().parents[1]
-add_chess=runpy.run_path(str(ROOT/'scripts/meeting-index.py'))['add_chess']
+meeting=runpy.run_path(str(ROOT/'scripts/meeting-index.py'))
+add_chess=meeting['add_chess']
+consolidate=runpy.run_path(str(ROOT/'scripts/fixture-aliases.py'))['consolidate']
 TZ=timezone(timedelta(hours=7))
 CORE=('FB','BB','VB','BV','BS','IH','AF','TT')
 EXTRA={"FS":"futsal","SN":"snooker","CH":"chess","MMA":"mma","BOX":"boxing","MT":"muaythai","HB":"handball","RG":"rugby","CR":"cricket"}
@@ -86,7 +88,7 @@ def compact(r,code,now):
     if r.get('status')=='cancelled':return
     try:date.fromisoformat(r['date'])
     except (TypeError,ValueError):return
-    out={k:r[k] for k in ('id','date','a','b','league','country','provider','timeBasis','score','winner') if r.get(k)}
+    out={k:r[k] for k in ('id','date','a','b','league','country','provider','matchProvider','timeBasis','score','winner') if r.get(k)}
     if code=='CH':
         for k in ('aId','bId','elo'):
             if r.get(k):out[k]=r[k]
@@ -155,6 +157,8 @@ def build(public,now=None,codes=CODES):
             if not row:continue
             key=row['id']
             records[key]=merge(records.get(key),row)
+        for duplicate in consolidate(code,records.values(),meeting['_CLUBS']):
+            del records[duplicate]
         prices=[r for r in records.values() if r.get('prices')]
         prices.sort(key=lambda r:(r['date'],r.get('start',''),r['id']),reverse=True)
         recent=[r for r in records.values() if r['date']>=since]

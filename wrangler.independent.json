@@ -11,6 +11,8 @@
     "not_found_handling": "none",
     "run_worker_first": [
       "/api/*",
+      "/set-details/matches/*",
+      "/_rb-set-v1/*",
       "/sports-center.html",
       "/sports.html",
       "/sport-center.html",

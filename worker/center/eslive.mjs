@@ -237,6 +237,7 @@ export async function espnLive(rows,day,sport,request) {
     groups.get(m.code).push(m);
   }
   const read=async(path,date,code)=>{
+    let accepted=false
     for (const e of await board(path,date,request)) {
       const time=Date.parse(e?.date);
       if (!(time>=start && time<start+24*hour) || !/^\d{1,15}$/.test(e.id)) continue;
@@ -244,6 +245,19 @@ export async function espnLive(rows,day,sport,request) {
       if(code&&mapped&&mapped!==code)continue;
       const league=code||mapped;
       if (!league) continue;
+      // A 200, arbitrary JSON, or a valid board for another Bangkok day
+      // must never renew freshness. Unchanged verified results still count.
+      const game=e.competitions?.[0],type=game?.status?.type,teams=game?.competitors;
+      if(!Array.isArray(e.competitions)||e.competitions.length!==1||
+         game?.id!=null&&String(game.id)!==String(e.id)||
+         !Array.isArray(teams)||teams.length!==2||
+         !['home','away'].every(side=>teams.some(t=>t?.homeAway===side&&cleanLabel(t.team?.displayName,160)))||
+         teams[0].team.displayName===teams[1].team.displayName||
+         teams[0].team.id!=null&&teams[0].team.id===teams[1].team.id||
+         !(type?.state==='in'||/^STATUS_(?:FINAL(?:_AET|_PEN)?|FULL_TIME|SCHEDULED|CANCELED|CANCELLED|POSTPONED|DELAYED|SUSPENDED|ABANDONED)$/.test(type?.name||''))||
+         (type.completed||type.state==='in'||/^STATUS_(FINAL|FULL_TIME)/.test(type.name))&&
+           (time>now+60000||teams.some(t=>score(t.score)===null)))continue;
+      if(!accepted){request.accept?.();accepted=true}
       const k=key(league,e.id);
       // Distinct transient snapshots may disagree. Do not choose a score by arrival order.
       if (events.has(k)) {

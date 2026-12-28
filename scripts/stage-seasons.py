@@ -45,7 +45,7 @@ def normalize(r,code,now):
     if not row:return
     if cancelled:row['status']='cancelled'
     for field in ('country','league','code'):row.pop(field,None)
-    for field in ('rankA','rankB','rankSource','round','venue','referee','stage','matchProvider','court'):
+    for field in ('aId','bId','rankA','rankB','rankSource','round','venue','referee','stage','matchProvider','court'):
         v=r.get(field)
         if isinstance(v,(str,int,float)) and not isinstance(v,bool) and v:row[field]=v
     return row
@@ -76,7 +76,7 @@ def registry(public,code,meta):
     expected=sum(int(s.get('total') or 0) for l in catalog['leagues'].values() for s in l['seasons'].values())
     return list(pending.values()),expected
 
-def sport(public,code,items,now,dest):
+def sport(public,code,items,now,dest,daily=None):
     meta={};records=defaultdict(list);seen=set();rejected=duplicates=0
     for r in items:
         row=normalize(r,code,now)
@@ -104,6 +104,23 @@ def sport(public,code,items,now,dest):
         prior=runpy.run_path(str(HERE/'archive-others.py'))['supplement'](code,meta,records,globals())
         changes['added']+=prior
         changes['expanded']['otherGames']=prior
+    meeting=series['meeting']
+    aliases=series['consolidate'](code,(r for group in records.values() for r in group),meeting['_CLUBS'])
+    if aliases:
+        for uid,rows in list(records.items()):
+            if not rows:continue
+            rows[:]=[r for r in rows if r['id'] not in aliases]
+            if not rows:
+                del records[uid]
+                del meta[uid]
+        changes['matchAliases']=aliases
+    meeting['assign'](code,meta,records)
+    if daily:
+        for uid,rows in records.items():
+            for r in rows:
+                game=daily.get(r['id'])
+                if game and all(game[k]==r[k] for k in ('date','a','b')):
+                    game.update(edition=uid,division=meta[uid]['division'],aKey=r['aKey'],bKey=r['bKey'])
     make_table=standings['prepare'](public,code)
     pack={};number=1;count=0;catalog=[]
     def name():return 'sn-'+code+'-'+str(number).zfill(3)
@@ -122,23 +139,36 @@ def sport(public,code,items,now,dest):
         parts=[]
         for offset in range(0,max(1,len(rows)),6500):
             block=rows[offset:offset+6500]
-            if count and count+len(block)>7000:
+            # A second block with this uid would overwrite the first.
+            if uid in pack or count+len(block)>7000:
                 save()
                 number+=1;pack={};count=0
             parts.append(name())
             pack[uid]=block
             if offset==0 and table:pack.setdefault('_tables',{})[uid]=table
             count+=max(1,len(block))
+        if len(set(parts))!=len(parts) or len(parts)!=max(1,(len(rows)+6499)//6500):
+            raise ValueError('Season packet overlap '+uid)
         catalog.append(dict(info,parts=parts))
     save()
-    runpy.run_path(str(HERE/'meeting-index.py'))['build'](dest,code,catalog,records,write,now)
+    # Verify the serialized data that H2H will dereference before publishing.
+    expected_parts=defaultdict(list)
+    for m in catalog:
+        for i,part in enumerate(m['parts']):expected_parts[part].append((m['id'],i*6500))
+    for part,entries in expected_parts.items():
+        with gzip.open(dest/(part+'.json.gz')) as f:payload=json.load(f)
+        for uid,start in entries:
+            if [r['id'] for r in payload[uid]]!=[r['id'] for r in records[uid][start:start+6500]]:
+                raise ValueError('Season match ID mismatch '+part+' '+uid)
+        del payload
+    meeting['build'](dest,code,catalog,records,write,now)
     totals=dict(leagues=len({m['division'] for m in catalog}),seasons=len(catalog),
                 years=sum(m['basis']=='year' for m in catalog),empty=len(pending),packs=number,
-                duplicates=duplicates,rejected=rejected,expected=expected or None)
+                duplicates=duplicates,merged=len(aliases),rejected=rejected,expected=expected or None)
     for k in ('total','finished','upcoming','live','pending','cancelled','priced','scored','history','timed'):
         totals[k]=sum(m[k] for m in catalog)
     all_ids={r['id'] for rows in records.values() for r in rows}
-    assert totals['total']==len(seen)+changes['added']==len(all_ids) and seen<=all_ids
+    assert totals['total']==len(seen)+changes['added']-len(aliases)==len(all_ids) and seen<=all_ids|aliases.keys()
     totals['tables']=dict(Counter(m['tableKind'] for m in catalog if m.get('tableKind')))
     print('Recovery',code,changes,flush=True)
     if changes['quotes'] or totals['history']:backfill['publish_quotes'](dest,code,meta,records,write)
@@ -150,12 +180,16 @@ def build(public,now=None,codes=CODES):
     dest=public/'center/data/tour'
     meta=dict(schema=1,built=now.isoformat(),sports={},seasons=[],empty=[],linked=[],recovery={})
     readers={}
+    daily=defaultdict(dict)
+    if (dest/'schedule.json.gz').exists():
+        with gzip.open(dest/'schedule.json.gz') as f:schedule=json.load(f)
+        for game in schedule['rows']:daily[game['code']][game['id']]=game
     for code in codes:
         family='main' if code in CORE else 'extra' if code in series['EXTRA'] else 'racket'
         if family not in readers:
             readers[family]=runpy.run_path(str(HERE/('seasons-'+family+'.py')))['records']
         items=readers[family](public,code,now)
-        seasons,empty,totals,linked,changes=sport(public,code,items,now,dest)
+        seasons,empty,totals,linked,changes=sport(public,code,items,now,dest,daily[code])
         meta['sports'][code]=totals
         meta['seasons']+=seasons
         meta['empty']+=empty
@@ -163,5 +197,6 @@ def build(public,now=None,codes=CODES):
         meta['recovery'][code]=changes
     if len({x['id'] for x in meta['seasons']})!=len(meta['seasons']):raise ValueError('Duplicate season key')
     meta['seasons'].sort(key=lambda v:(v['last'],v['league'],v['first']),reverse=True)
+    if any(daily.values()):write(dest/'schedule.json.gz',schedule)
     write(dest/'seasons.json.gz',meta)
     return meta['sports']

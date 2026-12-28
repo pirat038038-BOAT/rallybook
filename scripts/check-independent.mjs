@@ -40,3 +40,15 @@ assert.equal(withLiveTennis(combined,{tennisLiveSupplement:{...live,matches:77,c
 assert.equal(withLiveTennis(legacy,{tennisLiveNextDaySupplement:{...live,date:'2026-12-18'}},now),legacy);
 assert.equal(withLiveTennis(legacy,{tennisLiveSupplement:{...live,checkedAt:new Date(now+30000).toISOString()}},now),legacy);
 console.log('PASS LiveTennisAPI dashboard counts, partial scope, date binding and archive preservation');
+
+// Verify the same packaged assets through both legacy and /api/data routes.
+await import('./check-set-archive.mjs')
+
+for (const sport of 'FB TN BB VB BD BV BS IH AF TT FS SN CH MMA BOX MT HB RG CR'.split(' ')){
+ for(const hub of ['overview','timeline','seasons','athletes','duel','odds','world','tracked','watch','calendar','results','live','pending','fixtures']){
+  const res=await call('/sports-center.html?sport='+sport+'&hub='+hub)
+  assert.equal(await res.text(),'/center/program.html',sport+' '+hub)
+ }
+}
+console.log('PASS all 266 center entry points')
+await import('./check-center-freshness.mjs')

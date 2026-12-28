@@ -249,6 +249,8 @@ def _generate(public,code,mode,now):
                 _settle(code,g,d,out)
                 out['score']=' - '.join(map(str,g['ft']))
             elif status=='live' and _pair(g.get('live')):out['score']=' - '.join(map(str,g['live']))
+            out['matchProvider']=out['provider']
+            if g.get('checkedAt'):out['matchCheckedAt']=g['checkedAt']
             if quoted:out.update(quoted)
             else:
                 if g.get('checkedAt'):out['checkedAt']=g['checkedAt']

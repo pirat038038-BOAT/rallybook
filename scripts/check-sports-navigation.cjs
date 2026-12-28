@@ -41,7 +41,7 @@ function check(raw,source){
  if(file==='sports-center.html'){
   const sport=url.searchParams.get('sport');
   if(url.searchParams.has('hub')){
-   assert(['fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'].includes(url.searchParams.get('hub')),raw+' invalid program');
+   assert(['overview','watch','fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'].includes(url.searchParams.get('hub')),raw+' invalid program');
    assert(!url.hash && (sport===null||[...Object.values(unified),...Object.values(secondary),'TN','BD'].includes(sport)),raw+' invalid program sport');
    checked.add(source+' -> '+raw);return
   }
@@ -62,10 +62,21 @@ for(const id of ids)check('sport-center.html?sport='+id,'sports-home.html');
 console.log('PASS: '+ids.length+' sport centers; '+checked.size+' static navigation references');
 
 for(const code of [...Object.values(unified),...Object.values(secondary),'TN','BD']){
- for(const hub of ['fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'])check('sports-center.html?hub='+hub+'&sport='+code,'sports-home.html');
+ for(const hub of ['overview','watch','fixtures','odds','results','calendar','live','pending','seasons','world','timeline','athletes','duel','tracked'])check('sports-center.html?hub='+hub+'&sport='+code,'sports-home.html');
  assert(read('center/program.js').includes(code+':['),code+' missing program entry')
 }
 for(const m of read('center/program.html').matchAll(/(?:href|src)="([^"]+)"/g))check(m[1],'center/program.html');
+const portal=read('center/navigator.js')
+for(const [file,shell] of [['sports-center.html','classic'],['center/extra.html','extra'],['center/program.html','program']]){
+ const text=read(file)
+ assert(text.includes('id="rb-navigator" data-shell="'+shell+'"'))
+ assert.equal((text.match(/center\/navigator\.js/g)||[]).length,1)
+ assert(text.includes('/center/navigator.css'))
+ assert.equal(text.includes('/center/desk.js'),shell==='program')
+}
+for(const code of [...Object.values(unified),...Object.values(secondary),'TN','BD'])assert(portal.includes(code+":'"),'missing search scope '+code)
+for(const key of ['overview','timeline','seasons','teams','athletes','duel','world','odds'])assert(portal.includes("['"+key+"','"),'missing category '+key)
+assert(!read('sports-home-dashboard.js').includes("['players','นักกีฬา']"),'duplicate player menu')
 const entry=read('index.html').match(/<script id="rb-root-home">([\s\S]*?)<\/script>/);
 assert(entry,'Missing default homepage route guard');
 for(const [pathname,search,hash,expected] of [

@@ -25,9 +25,18 @@ async function data(code,force){
  if(payload.code!==code||!Array.isArray(payload.people))throw Error('Invalid athlete packet')
  return cache=payload
 }
+// Preserve only the filters for this route. Browser Back and a copied
+// directory URL should restore the same list without a second fetch.
+function remember(host,changes){
+ if(!host.isConnected)return
+ const u=new URL(location.href)
+ if(u.searchParams.get('hub')!=='athletes')return
+ for(const [k,v] of Object.entries(changes))v?u.searchParams.set(k,v):u.searchParams.delete(k)
+ history.replaceState(history.state,'',u)
+}
 function directory(host,d,p,ambiguous){
  const {code,people}=d
- const needle=p.get('player')||p.get('q')||'',team=p.get('team')||''
+ const needle=p.get('apq')||p.get('player')||p.get('q')||'',team=p.get('apt')||p.get('team')||''
  host.innerHTML=`<section class="ap-card"><h2>ค้นหานักกีฬา</h2>
  <p class="ap-sub">${num(people.length)} ระเบียน · ${num(d.games.length)} นัดที่มีรายชื่อในคลัง · อัปเดต ${date(d.built)}</p>
  ${ambiguous?'<p class="ap-msg">เลือกชื่อและทีมที่ตรงกับผู้เล่น หากไม่มีข้อมูลยืนยัน ระบบจะไม่รวมประวัติจากชื่อใกล้เคียงกัน</p>':''}
@@ -39,30 +48,34 @@ function directory(host,d,p,ambiguous){
  <p class="ap-sub">กีฬาทีมแยกประวัติตามสังกัด · ชื่อคู่นักกีฬาแสดงเป็นคู่ตามต้นทาง · รายชื่อประจำทีมไม่ยืนยันว่าลงสนาม</p>`
  const find=s=>host.querySelector(s),nameInput=find('[data-ap-name]'),club=find('[data-ap-team]'),filter=find('[data-ap-filter]')
  const search=people.map(r=>[r,key(r.n),key(r.alias),key(r.t),key(r.teamAlias)]).sort((x,y)=>y[0].count-x[0].count||x[0].n.localeCompare(y[0].n,'th'))
+ if(['played','birth'].includes(p.get('apfilter')))filter.value=p.get('apfilter')
+ const choices=()=>({apq:nameInput.value,apt:club?.value,apfilter:filter.value})
  let shown=0,list=[]
- function fill(){
-  const subset=list.slice(shown,shown+36)
-  find('.ap-list').insertAdjacentHTML('beforeend',subset.map(r=>`<a data-nav class="ap-player" href="${e(url(code,r.n,r.t,r.k))}"><b>${e(r.n)}</b>
-    <span>${e([r.t,r.p,r.c||r.fed].filter(Boolean).join(' · ')||r.k||'ผู้แข่งขัน')}</span>
+ function fill(count=36){
+  const subset=list.slice(shown,shown+count)
+  find('.ap-list').insertAdjacentHTML('beforeend',subset.map(r=>`<a data-nav class="ap-player" href="${e(routes({hub:'athletes',sport:code,player:r.n,team:r.t,athlete:r.k,...choices()}))}"><b>${e(r.n)}</b>
+    <span>${e([r.t,r.p,r.c||r.fed,...(code==='CH'&&r.k?[r.k.replace('fide-','FIDE ')]:[])].filter(Boolean).join(' · ')||r.k||'ผู้แข่งขัน')}</span>
     <small>${r.count?num(r.count)+' นัด':r.entries?'รายชื่อทัวร์นาเมนต์':'มีชื่อในทีม'}${r.d||r.born?' · เกิด '+e(r.d?date(r.d):r.born):''}</small></a>`).join(''))
   shown+=subset.length
   find('.ap-status').textContent=list.length?'แสดง '+num(shown)+' จาก '+num(list.length)+' ระเบียน':'ยังไม่พบชื่อที่ตรงกัน ลองค้นหาด้วยชื่อบางส่วนหรือล้างตัวกรอง'
   find('.ap-foot').innerHTML=shown<list.length?'<button type="button">แสดงเพิ่ม</button>':''
  }
- function draw(){
+ function draw(changed){
   const n=key(nameInput.value),t=key(club?.value)
   list=search.filter(([r,a,b,c,h])=>(a.includes(n)||b.includes(n))&&(c.includes(t)||h.includes(t))&&(!filter.value||(filter.value==='played'?r.count:r.d||r.born))).map(a=>a[0])
-  shown=0;find('.ap-list').replaceChildren();fill()
+  shown=0;find('.ap-list').replaceChildren()
+  fill(changed?36:Math.min(1800,Math.max(36,Number(p.get('aplimit'))||36)))
+  if(changed)remember(host,{...choices(),q:null,team:null,athlete:null,player:null,aplimit:null})
  }
  nameInput.oninput=filter.onchange=draw
  if(club)club.oninput=draw
- find('[data-ap-clear]').onclick=()=>{if(club)club.value='';nameInput.value=filter.value='';draw()}
- find('.ap-foot').onclick=e=>{if(e.target.closest('button'))fill()}
+ find('[data-ap-clear]').onclick=()=>{if(club)club.value='';nameInput.value=filter.value='';draw(true)}
+ find('.ap-foot').onclick=e=>{if(e.target.closest('button')){fill();remember(host,{aplimit:shown})}}
  draw()
  return ()=>[['ชื่อ','ทีม','ตำแหน่ง','หมายเลข','วันเกิด','ปีเกิด','สัญชาติ','สังกัด / ประเทศตัวแทน','ประเทศเกิด','ลงเล่น'],...list.map(r=>[r.n,r.t,r.p,r.j,r.d,r.born,r.c,r.fed,r.b,r.count])]
 }
 
-function profile(host,d,index){
+function profile(host,d,index,p){
  const {people,code,games,individual,stats,categories}=d,r=people[index]
  const links=[],bio=r.bio
  if(r.wiki&&r.wiki.startsWith('https://en.wikipedia.org/wiki/'))links.push(ext(r.wiki,'Wikipedia · รายชื่อผู้เล่น'),ext('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0'))
@@ -77,7 +90,8 @@ function profile(host,d,index){
   const played=role==='s'||role==='p'
   const res=!['a','b','draw'].includes(winner)?'':winner==='draw'?'D':winner===('ab'[side])?'W':'L'
   const href=edition?routes({hub:'seasons',sport:code,edition,day,q:side?a:b}):routes({sport:code,day,game:id})
-  log.push({day,year:day.slice(0,4),league,season,provider,a,b,team:side?b:a,opp:side?a:b,href,score,res,played,role,values})
+  const aid=individual?people[side?B:A].k:null,bid=individual?people[side?A:B].k:null
+  log.push({day,year:day.slice(0,4),league,season,provider,a,b,team:side?b:a,opp:side?a:b,aid,bid,href,score,res,played,role,values})
  }
  if(individual){
   for(const g of games){
@@ -100,10 +114,10 @@ function profile(host,d,index){
  }
  const notes=`<p class="ap-sub">สถิติเฉพาะนัดที่ยืนยันการลงเล่นและมีข้อมูล · คะแนนและผลเป็นของฝ่ายที่ลงแข่งขัน · ขีดหมายถึงไม่มีข้อมูลยืนยัน${code==='CH'?' · Elo ใช้ค่าที่บันทึก ณ นัดแข่งขัน อาจต่างจากอันดับมาตรฐานของ FIDE':''}</p>`
  const squads=(r.entries||[]).map(entry=>entry.map(e))
- host.innerHTML=`<div class="ap-top">${nav(url(code,''),'← รายชื่อนักกีฬา')}<small>ข้อมูล ณ ${date(d.built)}</small></div>
+ host.innerHTML=`<div class="ap-top">${nav(routes({hub:'athletes',sport:code,apq:p.get('apq'),apt:p.get('apt'),apfilter:p.get('apfilter')}),'← รายชื่อนักกีฬา')}<small>ข้อมูล ณ ${date(d.built)}</small></div>
  <section class="ap-card"><div class="ap-title"><div><small>${e(r.t||'ผู้แข่งขัน')}</small><h2>${e(r.n)}</h2></div><div class="ap-count"><strong>${num(played.length)}</strong> นัดที่ลงเล่น</div></div>
  <dl class="ap-facts">${facts.map(([title,v])=>`<div><dt>${title}</dt><dd>${e(v||'—')}</dd></div>`).join('')}</dl>
- <div class="ap-actions">${links.join('')}${played.length?nav(routes({hub:'duel',sport:code,a:played[0].team}),'เปรียบเทียบ H2H'):''}</div></section>
+ <div class="ap-actions">${links.join('')}${played.length?nav(routes({hub:'duel',sport:code,a:played[0].team,aid:played[0].aid,league:played[0].league}),'เปรียบเทียบ H2H'):''}</div></section>
  ${squads.length?`<section class="ap-card"><h3>รายชื่อประจำการแข่งขัน</h3>${table(['ปี','รายการ','แหล่งข้อมูล'],squads)}</section>`:''}
  ${played.length?`<section class="ap-card"><h3>สถิติรายปี</h3>${table(['ปี','ลงเล่น','ชนะ','เสมอ','แพ้',...summaryCols.map(([k])=>k==='Elo'?'Elo ล่าสุด':labels[k])],years.map(summary))}${notes}</section>`:
  '<div class="ap-card">มีข้อมูลรายชื่อ แต่ยังไม่มีหลักฐานยืนยันการลงเล่นรายนัด</div>'}
@@ -115,21 +129,25 @@ function profile(host,d,index){
  if(!log.length)return squads.length?[['ปี','รายการ','แหล่งข้อมูล'],...squads]:[['ชื่อ','ทีม','วันเกิด','สัญชาติ'],[r.n,r.t,r.d,r.c]]
  const find=s=>host.querySelector(s),year=find('[data-ap-year]'),q=find('[data-ap-query]'),role=find('[data-ap-role]')
  const headers=cols.map(([k])=>labels[k])
- let filtered=[],size=25
+ if(years.includes(p.get('apyear')))year.value=p.get('apyear')
+ if(role&&['all','played','other'].includes(p.get('aprole')))role.value=p.get('aprole')==='all'?'':p.get('aprole')
+ q.value=p.get('apopp')||''
+ let filtered=[],size=Math.min(1250,Math.max(25,Number(p.get('apsize'))||25))
+ const preserve=()=>remember(host,{apyear:year.value,apopp:q.value,aprole:role?(role.value||'all'):null,apsize:size>25?size:null})
  function draw(){
   const needle=norm(q.value),scope=role?.value
   filtered=log.filter(g=>(!year.value||g.year===year.value)&&(!scope||g.played===(scope==='played'))&&norm(g.opp+' '+g.league).includes(needle))
   find('.ap-status').textContent='แสดง '+num(Math.min(size,filtered.length))+' จาก '+num(filtered.length)+' นัด · สกอร์เรียงตามฝ่าย A – B'
   const rows=filtered.slice(0,size).map(g=>{
-   const duel=routes({hub:'duel',sport:code,a:g.team,b:g.opp})
+   const duel=routes({hub:'duel',sport:code,a:g.team,b:g.opp,aid:g.aid,bid:g.bid,league:g.league})
    return [nav(g.href,date(g.day))+`<small>${e(g.season)}</small>`,`${e(g.a)} – ${e(g.b)}<small>${e(g.league)} · ${nav(duel,'H2H')}</small>`,`<b class="ap-${g.res}">${e(g.score||'—')} ${g.res}</b>`,roles[g.role],...cols.map(([,i])=>num(g.values[i])),e(g.provider)]
   })
   find('.ap-events').innerHTML=rows.length?table(['วันที่','ฝ่าย A – B','ผล','สถานะ',...headers,'แหล่งข้อมูล'],rows):'<p>ไม่พบนัดตามตัวกรอง</p>'
   find('.ap-foot').innerHTML=size<filtered.length?'<button type="button">แสดงเพิ่ม 25 นัด</button>':''
  }
- year.onchange=q.oninput=()=>{size=25;draw()}
+ year.onchange=q.oninput=()=>{size=25;draw();preserve()}
  if(role)role.onchange=year.onchange
- find('.ap-foot').onclick=event=>{if(event.target.closest('button')){size+=25;draw()}}
+ find('.ap-foot').onclick=event=>{if(event.target.closest('button')){size+=25;draw();preserve()}}
  draw()
  return ()=>[['ชื่อ','วันเกิด','สัญชาติ','วันแข่ง','ฤดูกาล','รายการ','ฝ่าย A','ฝ่าย B','สกอร์','ผลของฝ่าย','สถานะ',...headers,'แหล่งข้อมูล'],...filtered.map(g=>[r.n,r.d,r.c,g.day,g.season,g.league,g.a,g.b,g.score,g.res,roles[g.role],...cols.map(([,i])=>g.values[i]),g.provider])]
 }
@@ -146,7 +164,7 @@ async function mount(root,code,options={}){
    if(team&&r.t&&norm(r.t)!==norm(team)&&norm(r.teamAlias)!==norm(team))return
    found.push(i)
   })
-  if(found.length===1)return profile(root,d,found[0])
+  if(found.length===1)return profile(root,d,found[0],p)
  }
  return directory(root,d,p,!!name)
 }

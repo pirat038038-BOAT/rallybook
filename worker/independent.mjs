@@ -1,3 +1,4 @@
+import {readSetArchive} from './set-archive.mjs';
 import {legacyRedirect,supplementalPage} from './center/routes.mjs';
 import {sportAPI,refreshSports} from './center/database.mjs';
 export {SportCenter} from './center/database.mjs';
@@ -9,7 +10,7 @@ export function assetPath(path){
  let p;try{p=decodeURIComponent(path)}catch{return null}
  if(!p.startsWith('/')||p.includes('\\')||p.split('/').slice(1).some(x=>x.startsWith('.'))||p.includes('//'))return null;
  if(p.endsWith('/'))p+='index.html';else if(!p.split('/').pop().includes('.'))p+='.html';
- return /^\/[a-zA-Z0-9_\-/ .]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)$/.test(p)&&!/^\/(api|server|client)\//.test(p)?p:null;
+ return /^\/[a-zA-Z0-9_\-/ .]+\.(json|json\.gz|js|css|html|svg|png|webp|jpg|jpeg|ico|woff2?|csv)$/.test(p)&&!/^\/(api|server|client|_rb-set-v1)\//.test(p)?p:null;
 }
 const coreSports=['tennis','football','basketball','volleyball','badminton'];
 export function freshnessStatus(release, now=Date.now()){
@@ -24,7 +25,8 @@ export function freshnessStatus(release, now=Date.now()){
   return {...row,ageMinutes,state,stale:!recent};
  };
  const sportFreshness=Object.fromEntries(coreSports.map(sport=>[sport,classify(release.sportFreshness?.[sport],release.sportFreshnessDate)]));
- return {sportFreshness,sportFreshnessDate:currentDay,stale:coreSports.some(sport=>sportFreshness[sport].stale)};
+ const partial=coreSports.filter(sport=>sportFreshness[sport].state==='partial');
+ return {sportFreshness,sportFreshnessDate:currentDay,partialSports:partial,coverageScope:'daily-five',stale:coreSports.some(sport=>sportFreshness[sport].stale)};
 }
 export default {
  async scheduled(event,env,ctx){
@@ -50,9 +52,13 @@ export default {
   return request.method==='HEAD'?new Response(null,{status:200,headers:res.headers}):res;
  }
  const redirect=await legacyRedirect(u,env);if(redirect)return redirect;
- const program=u.pathname==='/sports-center.html' && ['fixtures','odds','results','calendar','live','pending','seasons','timeline','duel','world','athletes','tracked'].includes(u.searchParams.get('hub'));
+ const program=u.pathname==='/sports-center.html' && ['fixtures','odds','results','calendar','live','pending','seasons','timeline','duel','world','athletes','tracked','overview','watch'].includes(u.searchParams.get('hub'));
  const raw=program?'/center/program.html':supplementalPage(u)?'/center/extra.html':u.pathname.startsWith('/api/data/')?u.pathname.slice('/api/data'.length):u.pathname;
  const p=assetPath(raw);if(!p)return reply({error:'Not found'},404);
+ if(p.startsWith('/set-details/matches/')){
+  const member=await readSetArchive(request,env.ASSETS,p);
+  if(member)return member;
+ }
  u.pathname=p;const res=await env.ASSETS.fetch(new Request(u,request));
  if(![200,304].includes(res.status))return res;
  const headers=new Headers(res.headers);headers.set('cache-control','no-cache, must-revalidate');headers.set('x-content-type-options','nosniff');

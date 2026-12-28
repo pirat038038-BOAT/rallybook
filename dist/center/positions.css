@@ -11,3 +11,11 @@ body :is(.match .team,.versus b,.pair a) small.rb-pos.rb-pos-none{color:#667c7d;
 @media(max-width:620px){
  body .match .team .rb-pos,body .versus b .rb-pos,body .pair a .rb-pos{padding:1px 4px;min-width:21px;font-size:11px;margin:1px 2px}
 }
+
+.rb-pos[data-position]{cursor:pointer;pointer-events:auto}
+.rb-pos[data-position]:focus-visible{outline:3px solid #0a806f;outline-offset:3px}
+dialog.rb-position-info{background:white;color:#123539;border:1px solid #cee2dd;border-radius:16px;width:min(420px,92vw);padding:22px;margin:auto;overflow:auto;max-height:85vh;box-shadow:0 18px 55px #10353230;font-size:15px;overflow-wrap:anywhere}
+.rb-position-info::backdrop{background:#09262774}.rb-position-info form{float:right}.rb-position-info form button{font-size:20px;border:1px solid #c3dad4;background:#eef8f4;color:#134942;padding:3px 12px;border-radius:8px;cursor:pointer}
+.rb-position-info h2{margin:0 36px 10px 0;font-size:21px}.rb-position-info strong{color:#075c51}
+.rb-position-info dl{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;padding-block:12px;border-block:1px solid #e1ebe6}
+.rb-position-info dd{margin:0;font-weight:650;text-align:right}.rb-position-info p,.rb-position-info dt{color:#52696c;font-size:14px}.rb-position-info a{display:block;background:#00685d;color:white;font-weight:600;border-radius:10px;padding:10px;text-align:center}

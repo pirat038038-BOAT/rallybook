@@ -66,9 +66,13 @@ export async function vbLive(rows, day, request) {
       try {
         const html=await request(url,900000,'text/html');
         if (!html)continue;
+        let accepted=false;
         for (const {row} of batch) {
           const value=update(row,box(html));
-          if (value) out.push(value);
+          if (value) {
+            if(!accepted){request.accept?.();accepted=true}
+            out.push(value);
+          }
         }
       } catch { /* Keep the previous score on a transient upstream failure. */ }
     }
