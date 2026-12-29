@@ -247,6 +247,11 @@ function configure(l,ys,teams,hasTable,groups){
  </div></section><section id="result" aria-live="polite"></section>`
 }
 
+function footballClub(team,code,year){
+ const season=book.leagues[code]?.seasons?.[year]?.label||''
+ const url='/sports-center.html?'+new URLSearchParams({hub:'athletes',sport:'FB',team,fcCode:code,fcYear:season})
+ return `<a class="roster-link" href="${esc(url)}">รายชื่อนักเตะ · โปรไฟล์ ค่าตัว และแผนที่สโมสร ›</a>`
+}
 function club(facts,l){
  if(!facts)return ''
  const f=facts,c=f.country||l.country
@@ -258,7 +263,7 @@ function club(facts,l){
    <a class="roster-link" href="${url('players',code,year,a)}">ผู้เข้าแข่งขันและสถิติในรายการ ›</a></details>`
  }
  return `<details class="card profile" open><summary><span>${center.badge(a,code)} <b>${esc(f.fullName||a)}</b></span><span>ข้อมูลสโมสร</span></summary>
- <div class="profile-body">${center.photo(a)}<dl>${[['เมือง / ประเทศ',[f.city,country[c]||c].filter(Boolean).join(' · ')],['ก่อตั้ง',f.founded],['สนามเหย้า',f.stadium],['ความจุสนาม',f.capacity?pretty(f.capacity)+' ที่นั่ง':''],['ที่อยู่สโมสร',f.clubAddress],['ที่อยู่สนาม',f.venueAddress]].filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>
+ <div class="profile-body">${center.photo(a)}<dl>${[['เมือง / ประเทศ',[f.city,country[c]||c].filter(Boolean).join(' · ')],['ก่อตั้ง',f.founded],['สนามเหย้า',f.stadium],['ความจุสนาม',f.capacity?pretty(f.capacity)+' ที่นั่ง':''],['ที่อยู่สโมสร',f.clubAddress],['ที่อยู่สนาม',f.venueAddress]].filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}${sport==='FB'&&['ที่อยู่สโมสร','ที่อยู่สนาม'].includes(k)?' · <a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(v)+'">เปิดแผนที่</a>':''}</dd></div>`).join('')}</dl></div>
  <a class="roster-link" href="${url('players',code,year,a)}">รายชื่อและสถิติผู้เล่น</a><p class="hint">ข้อมูลสโมสร${f.season?' ฤดูกาล '+esc(f.season):'จากชุดข้อมูลล่าสุด'} · สนามของแต่ละนัดอาจแตกต่างจากสนามเหย้า</p></details>`
 }
 
@@ -450,6 +455,10 @@ async function view(){
    if(route==='research'){
     return window.rbLab.render(target,{sport,code,year,league:l,rows:games,details:map,team:a})
    }
+   if(route==='players'&&sport==='FB'){
+    const directory='/sports-center.html?hub=athletes&amp;sport=FB'
+    target.insertAdjacentHTML('beforebegin','<div class="card fc-entry">'+(a?footballClub(a,code,year):'<a href="'+directory+'&amp;fcView=clubs">รายชื่อนักเตะแยกตามสโมสร ›</a>')+'<a href="'+directory+'">ค้นหานักเตะ</a><a href="'+directory+'&amp;fcView=refs">ผู้ตัดสินและสนาม</a></div>')
+   }
    if(route==='players'&&l.primary)return window.rbParticipants(target,{games,clubs:data.clubs,sport,code,year,team:a,details:map})
    if(route==='players')return window.insights.page(target,games,map,a)
    return window.markets.page(target,games,map,route)
@@ -482,6 +491,7 @@ async function view(){
    if(vs)find.set('opp',b)
    $('#result').insertAdjacentHTML('beforebegin',`<p class="scope"><a href="#archive?${esc(find.toString())}">ดู${vs?'การพบกัน':'ผลของ '+esc(a)}ทุกรายการในคลัง ›</a> · ค้นจากชื่อที่ตรงกันข้ามฤดูกาล</p>`)
   }
+  if(route==='team'&&sport==='FB')$('#result').insertAdjacentHTML('beforebegin','<div class="card fc-entry">'+footballClub(a,code,year)+'</div>')
   if(route==='team'&&Object.hasOwn(data.clubs||{},a))$('#result').insertAdjacentHTML('beforebegin',club(data.clubs[a],l))
   if(route==='team')window.rbClub.insert($('#result'),{sport,code,year,league:l,rows:games,team:a,clubs:data.clubs})
   const recent={

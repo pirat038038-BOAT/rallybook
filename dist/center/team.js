@@ -39,7 +39,7 @@
    ${top.length?top.map(p=>{
     const amount=p[stat],known=p[stat+'Count']
     const performance=known&&amount!=null?amount.toLocaleString('th-TH')+' '+unit+(known<p.apps?' ใน '+known+' นัด':''):''
-    return `<a class="rc-player" href="${h(players+'?player='+encodeURIComponent(p.name))}"><span>${h(p.name)}${performance?'<small>'+h(performance)+'</small>':''}</span><b>${p.apps} นัด ›</b></a>`
+    return `<a class="rc-player" href="${h(sport==='FB'?'/sports-center.html?'+new URLSearchParams({hub:'athletes',sport:'FB',team,player:p.name,fcCode:p.code}):players+'?player='+encodeURIComponent(p.name))}"><span>${h(p.name)}${performance?'<small>'+h(performance)+'</small>':''}</span><b>${p.apps} นัด ›</b></a>`
    }).join(''):'<p>ยังไม่มีข้อมูลยืนยันการลงสนามของผู้เล่น</p>'}`
  }
  function insert(beforeElement,{sport,code,year,league,rows,team,clubs}){

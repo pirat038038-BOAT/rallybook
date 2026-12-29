@@ -1,0 +1,107 @@
+/* Football profiles, isolated from the other sports and match views */
+main:has(.fc) .hero{display:none}
+main:has(.fc) #tabs{margin-top:0}
+.fc{--edge:#d6e6df;--mint:#e6f6ef;--deep:#0b4842;--quiet:#527069;line-height:1.5}
+.fc .fc-card,.fc-teamhead,.fc-identity{border:1px solid var(--edge);border-radius:15px;background:#fff;padding:clamp(15px,1.5vw,23px);margin:0 0 15px;min-width:0}
+.fc-card p{margin:6px 0 10px}
+.fc .fc-card h3{font-size:18px;line-height:1.45;margin:0 0 9px}
+.fc .fc-note{color:var(--quiet);font-size:13px;line-height:1.6;margin:6px 0 13px}
+.fc a{font-weight:600}
+.fc .fc-out{font-weight:500;font-size:13px}
+.fc .fc-tabs,.fc-actions,.fc-teamhead,.fc-identity,.fc-crumb,.fc-pager,.fc-tail,.fc-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fc .fc-tabs{margin:0 0 15px;gap:7px}
+.fc-tabs a,.fc-actions a,.fc-linkset a,.fc-teamhead>a{padding:8px 13px;border-radius:9px;background:white;border:1px solid #c6ded4;color:#12584f;font-size:14px;text-decoration:none}
+.fc-tabs a.active,.fc-tabs a:hover,.fc-actions a:hover,.fc-teamhead>a:hover{color:white;background:#006c60;border-color:#006c60}
+.fc-actions{margin-top:13px}
+.fc-actions a{padding:6px 10px;font-size:13px}
+.fc .fc-teamhead{gap:16px}
+.fc .fc-title{flex:1;min-width:125px}
+.fc>.fc-title{padding:14px 0}
+.fc .fc-title h2{margin:0;line-height:1.28}
+.fc .fc-grid{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.fc .fc-grid .fc-card{display:flex;flex-direction:column;align-items:flex-start}
+.fc .fc-grid .fc-actions,.fc .fc-grid .fc-card>a{margin-top:auto}
+.fc .fc-grid p{font-size:14px}
+.fc-crumb{margin:0 0 14px;font-size:13px}
+.fc-crumb i{font-style:normal;color:#73948b}
+.fc .fc-identity{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,#0a383a 2%,#0a4e44e8 70%,#0a4542b5),url(/center/arena.jpg) center 64% / cover;color:white;gap:22px;border:none;padding:24px 26px}
+.fc-overline{color:#a2ebcf;font-size:11px;letter-spacing:1.6px;font-weight:700}
+.fc .fc-bio{flex:1;min-width:175px;font-size:14px;color:#ddf0e7}
+.fc .fc-bio h2{font-size:clamp(24px,2.6vw,36px);letter-spacing:-.65px;color:white;margin:3px 0}
+.fc-bio h2 span{color:#ceed98;font-weight:500}
+.fc-bio a{color:white;text-decoration:underline;text-underline-offset:3px}
+.fc .fc-bio label{display:flex;gap:10px;align-items:center;color:#c7e9df;font-size:13px;margin-top:12px;flex-wrap:wrap}
+.fc .fc-bio select{width:auto;background:#194d48;border-color:#709e92;color:white;padding:4px 10px;font-size:13px}
+.fc-linkset{display:flex;gap:8px;flex-wrap:wrap}
+.fc-linkset a{color:#c2f5e7;background:#123b38a3;border-color:#78ab98}
+.fc-linkset a:first-child{background:#d7f6ea;color:#043f35}
+.fc .fc-photo{display:grid;place-items:center;position:relative;width:52px;height:58px;overflow:hidden;background:#e3f2ed;color:#0e6256;border-radius:11px;flex:none;font-weight:700;letter-spacing:.15px}
+.fc-photo img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:center top;background:#eaf5f1}
+.fc .fc-teamhead .fc-photo,.fc .fc-person .fc-photo:has(img[src*="teamlogos"]){background:white;height:54px;width:54px}
+.fc-photo img[src*="teamlogos"]{object-fit:contain;background:white}
+.fc .fc-photo.fc-big{width:124px;height:142px;border:2px solid #d5f2e9;border-radius:13px;font-size:30px}
+.fc .fc-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px;align-items:end}
+.fc .fc-filters label:first-child{grid-column:span 2}
+.fc .fc-filters :is(input,select,button){height:43px}
+.fc .fc-filters + .fc-note{margin:15px 0}
+.fc .fc-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:11px}
+.fc .fc-person{display:flex;align-items:center;gap:12px;min-height:92px;padding:13px;border:1px solid #dceae5;border-radius:12px;background:#fcfefd;color:var(--ink);font-weight:500}
+.fc .fc-person>span:nth-child(2){flex:1}
+.fc-person small,.fc-row small{display:block;font-weight:450;line-height:1.5;margin-top:3px}
+.fc .fc-person:hover{border-color:#80b8a8;background:#f1faf6;text-decoration:none}
+.fc .fc-person .fc-tag{align-self:flex-start}
+.fc-pager{justify-content:center;padding-top:14px;font-size:14px}
+.fc-pager button{padding:6px 12px}
+.fc .fc-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;margin:0}
+.fc .fc-card h3+.fc-facts{border-top:1px solid #e2ece7;padding-top:14px}
+.fc .fc-facts dd{font-size:16px}
+.fc .fc-heading,.fc-tail{justify-content:space-between;font-size:13px;color:var(--quiet)}
+.fc .fc-heading h3{margin:0}
+.fc .fc-current .fc-facts,.fc [data-summary] .fc-facts{background:#edf8f3;padding:14px 17px;border-radius:11px;margin:14px 0 10px;grid-template-columns:repeat(auto-fit,minmax(min(92px,100%),1fr))}
+.fc-current .fc-facts dd,.fc [data-summary] .fc-facts dd{font-size:24px;font-weight:700;color:var(--deep)}
+.fc .fc-tag,.fc .fc-event{display:inline-block;border-radius:7px;padding:3px 9px;background:#eaf2ef;color:#325853;font-size:13px;font-weight:650;line-height:1.4}
+.fc .fc-event,.fc .fc-tag.on{background:#dcf6ec;color:#056650}
+.fc .fc-tag.win{background:#e0efff;color:#095cb6}
+.fc .fc-tag.loss{background:#ffe5ec;color:#bb0b32}
+.fc .fc-tag.draw{background:#fff0b2;color:#211a06}
+.fc .fc-row{display:grid;grid-template-columns:minmax(130px,19%) minmax(0,1fr) minmax(175px,28%);gap:12px;align-items:center;padding:17px 3px;border-top:1px solid #deebe6}
+.fc .fc-fixture{display:grid;gap:4px}
+.fc .fc-fixture>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fc .fc-gameinfo{display:grid;gap:4px;color:var(--quiet);font-size:13px}
+.fc .fc-timeline>div{display:grid;grid-template-columns:135px minmax(0,1fr) auto;gap:12px;padding:18px 0;border-top:1px solid #dfeae6;align-items:center}
+.fc-timeline time{font-size:13px;color:#496861}
+.fc-timeline div span{color:#00836f;padding:0 8px}
+.fc-timeline strong,.fc-transfer b{color:#006960}
+.fc-timeline strong.fc-unset{color:var(--quiet);font-size:13px;font-weight:500}
+.fc .fc-transfer{display:grid;gap:8px;padding:0 0 15px}
+.fc-transfer b{font-size:21px}
+.fc .fc-chart{width:100%;margin-bottom:12px}
+.fc .fc-chart>div{display:grid;grid-template-columns:65px 1fr 29px;align-items:center;gap:10px;font-size:13px;margin:7px 0}
+.fc-chart div div{height:9px;background:#e8f0ed;border-radius:6px}
+.fc-chart i{display:block;height:100%;background:#14836f;border-radius:6px}
+@media(max-width:920px){
+ .fc .fc-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fc .fc-row{grid-template-columns:135px 1fr}
+ .fc .fc-gameinfo{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 12px}
+ .fc .fc-identity{gap:14px}
+}
+@media(max-width:620px){
+ .fc .fc-identity{padding:16px;gap:12px}
+ .fc .fc-photo.fc-big{width:86px;height:106px}
+ .fc .fc-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fc .fc-filters button{padding:4px}
+ .fc .fc-bio{min-width:150px;font-size:12px}
+ .fc .fc-bio h2{font-size:21px}
+ .fc .fc-overline{font-size:9px;letter-spacing:1px}
+ .fc .fc-tabs a,.fc-linkset a,.fc-teamhead>a{padding:6px 10px;font-size:13px}
+ .fc .fc-timeline>div,.fc .fc-row{grid-template-columns:1fr;gap:6px;padding:13px 0}
+ .fc .fc-date{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+ .fc .fc-facts dd{font-size:14px}
+ .fc .fc-current .fc-facts,.fc [data-summary] .fc-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:11px}
+ .fc .fc-current .fc-facts dd,.fc [data-summary] .fc-facts dd{font-size:20px}
+ .fc .fc-current dt,.fc [data-summary] dt{font-size:11px}
+}
+.fc-entry{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;padding:14px 18px}
+.fc-entry a,.fc-entry .roster-link{color:#00695d;font-weight:650;margin:0}
+.fc .fc-out:after{content:"";display:inline-block;margin-left:5px;width:11px;height:11px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2h8v8M14 2L2 14'/%3E%3C/svg%3E") center/contain no-repeat}
+.fc-photo img[src*="transfermarkt"]{object-position:center center}

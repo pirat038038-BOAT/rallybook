@@ -107,8 +107,9 @@ function performance(p,values,s){
  }
  return items.join(' · ')
 }
-function athleteURL(s,name,team){
- return h('/sports-center.html?'+new URLSearchParams({hub:'athletes',sport:s,player:name,team:team||''}))
+function athleteURL(s,name,team,code='',year=''){
+ const extra=s==='FB'?{fcCode:code,fcYear:year}:{}
+ return h('/sports-center.html?'+new URLSearchParams({hub:'athletes',sport:s,player:name,team:team||'',...extra}))
 }
 function lineup(m,i,s){
  const people=m.lineups?.[i],club=teams(m)[i]
@@ -117,7 +118,7 @@ function lineup(m,i,s){
  const players=p=>{
   const result=performance(p,playerStats(m,p,i,s),s)
   const text=[position(p),p.dnp?'ไม่ได้ลงเล่น':p.starter===false&&played(p)&&s!=='FB'?'ลงเล่น':'',result].filter(Boolean)
-  const link=m.ft?`<a href="${prefix+enc(p.name)}">${h(p.name)}</a>`:`<a href="${athleteURL(s,p.name,club)}">${h(p.name)}</a>`
+  const link=m.ft&&s!=='FB'?`<a href="${prefix+enc(p.name)}">${h(p.name)}</a>`:`<a href="${athleteURL(s,p.name,club,m.code,seasonLabel({code:m.code,year:season(m)}))}">${h(p.name)}</a>`
   return `<li><b>${h(p.number??'–')}</b><div>${link}${text.length?' <small>'+h(text.join(' · '))+'</small>':''}</div></li>`
  }
  const boxes=[[true,'ตัวจริง'],[false,'ตัวสำรอง'],[null,'มีชื่อในทีม']].map(([key,t])=>{
@@ -256,8 +257,8 @@ function page(container,games,detailsMap,focusTeam,local=null){
   exportRows=[['รายการ','ฤดูกาล','ทีม','เบอร์','ชื่อ','ตำแหน่ง','มีชื่อ',...Object.values(cols)],...roster.map(p=>[p.code,seasonLabel(p),p.club,p.number,p.name,p.pos,p.listed,...columns.map(k=>p[k])])]
   target.innerHTML=title()+(roster.length?`<div class="ri-wrap" tabindex="0" role="region" aria-label="สถิติผู้เล่น">
    <table><thead><tr><th scope="col">ผู้เล่น / ทีม</th><th scope="col">ตำแหน่ง</th>${Object.entries(cols).map(([k,t])=>`<th scope="col"${sort===k?' aria-sort="descending"':''}>${t}</th>`).join('')}</tr></thead>
-   <tbody>${roster.slice(0,limit).map(p=>`<tr><td><a data-person="${p.index}" href="${linkPlayer(p)}"><b>${h(p.number??'–')}</b><span>${h(p.name)}<small>${h(p.club)}</small></span></a></td>
-    <td>${h(p.pos||'—')}</td>${columns.map(k=>`<td${k===sort?' class="ri-sort"':''}>${fmt(p[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+   <tbody>${roster.slice(0,limit).map(p=>`<tr><td><a ${s==='FB'?'class="fc-open"':'data-person="'+p.index+'"'} href="${s==='FB'?athleteURL(s,p.name,p.club,p.code,seasonLabel(p)):linkPlayer(p)}"><b>${h(p.number??'–')}</b><span>${h(p.name)}<small>${h(p.club)}</small></span></a></td>
+    <td>${h(p.pos||'—')}${s==='FB'?'<small><a data-person="'+p.index+'" href="'+linkPlayer(p)+'">สถิติในรายการ</a></small>':''}</td>${columns.map(k=>`<td${k===sort?' class="ri-sort"':''}>${fmt(p[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
    ${roster.length>limit?`<button class="ri-more" data-ri="more">แสดงเพิ่ม · เหลือ ${fmt(roster.length-limit)} คน</button>`:''}
    ${note('เลือกชื่อเพื่อดูประวัติรายนัด · สำรองรวมผู้มีชื่อที่ไม่ได้ลงเล่น · '+msg)}`:note('ไม่พบผู้เล่นที่ตรงกับเงื่อนไข'))
  }
@@ -312,7 +313,7 @@ function page(container,games,detailsMap,focusTeam,local=null){
  function open(p){
   profile=p
   box.innerHTML=`<button data-ri="back">‹ กลับไปรายชื่อผู้เล่น</button><section class="ri-box">
-   <div class="ri-person"><b>${h(p.number??'–')}</b><div><h3 tabindex="-1"><a href="${athleteURL(s,p.name,p.club)}">${h(p.name)} · โปรไฟล์และสถิติรายปี →</a></h3><small>${h([p.club,p.pos,seasonLabel(p)].filter(Boolean).join(' · '))}</small></div></div>
+   <div class="ri-person"><b>${h(p.number??'–')}</b><div><h3 tabindex="-1"><a href="${athleteURL(s,p.name,p.club,p.code,seasonLabel(p))}">${h(p.name)} · โปรไฟล์และสถิติรายปี →</a></h3><small>${h([p.club,p.pos,seasonLabel(p)].filter(Boolean).join(' · '))}</small></div></div>
    <div class="ri-tools">${pick('place','สนาม',[['','ทุกสนาม'],['เหย้า','เหย้า'],['เยือน','เยือน'],['สนามกลาง','สนามกลาง']])}
    ${pick('count','นัดที่มีชื่อ',[5,10,15,20,25,0].map(n=>[n,n?n+' นัดล่าสุด':'ทุกนัด']),10)}
    ${pick('metric','กราฟผลงาน',statKeys[s].map(k=>[k,label[k]]),top)}</div>

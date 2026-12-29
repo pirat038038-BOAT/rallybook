@@ -177,7 +177,12 @@ function profile(host,d,index,p){
  return ()=>[['ชื่อ','วันเกิด','สัญชาติ','วันแข่ง','ฤดูกาล','รายการ','ฝ่าย A','ฝ่าย B','สกอร์','ผลของฝ่าย','สถานะ',...headers,'แหล่งข้อมูล'],...filtered.map(g=>[r.n,r.d,r.c,g.day,g.season,g.league,g.a,g.b,g.score,g.res,roles[g.role],...cols.map(([,i])=>g.values[i]),g.provider])]
 }
 async function mount(root,code,options={}){
- const p=options.p||new URLSearchParams(location.search),d=await data(code,options.force)
+ const p=options.p||new URLSearchParams(location.search)
+ if(code==='FB'&&!p.has('fcClassic')&&window.rbFootballCareer){
+  try{return await window.rbFootballCareer.mount(root,p,options.force)}
+  catch(error){console.warn('Football profile supplement unavailable',error)}
+ }
+ const d=await data(code,options.force)
  if(!root.isConnected)return []
  root.classList.add('rb-ath')
  const name=p.get('player'),team=p.get('team'),id=p.get('athlete')

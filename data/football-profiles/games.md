@@ -1,0 +1,14 @@
+# Football match evidence
+
+`games.json.gz` contains an array `games` keyed by the numeric string ESPN soccer event ID. A player ID belongs to the ESPN soccer player namespace. A team ID belongs to the ESPN soccer team namespace. The team of an appearance is taken from the match lineup only. An athlete can therefore have valid appearances with several teams.
+
+Sources
+
+* ESPN soccer schedules and final summaries from `https://site.api.espn.com/apis/site/v2/sports/soccer/{feed}/teams/{teamId}/schedule?season={year}` and `https://site.api.espn.com/apis/site/v2/sports/soccer/{feed}/summary?event={eventId}`. The `source` of each game opens its match page. For regular updates, the local ESPN fixtures archive provides the candidate match list.
+* [Football-Data English Premier League 2026/27](https://www.football-data.co.uk/mmz4281/2627/E0.csv) and corresponding 2019/20 through 2021/22 archives supply missing referee names where the home and away team IDs, exact UK kickoff converted to UTC, league, season and final scores uniquely agree. This is recorded separately as `refereeSource`. Abbreviated names are preserved.
+
+Only full-time games with two verified lineups, eleven starters per side and distinct player IDs are retained. Appearances and substitutions must agree with the reported statistics when available. Goal totals, including opponents' own goals, are checked against the final result. Only individually credited events with recorded times contribute to the minute-by-minute history. Stoppage time stays visible as e.g. `90+3`. Missing or contradictory times are never inferred from a nominal 90-minute match.
+
+The initial snapshot covers samples from the English Premier League, English Women's Super League, LaLiga, Serie A, Bundesliga, Ligue 1 and MLS. It prioritizes recent matches, prior English Premier League seasons and earlier Liverpool fixtures. Coverage is incomplete. An absent player or an absent fixture does not establish that the player sat out a match.
+
+Run `python3 scripts/football-career-games.py --refresh` for a bounded incremental update, or use `--bootstrap 2025 --limit 100` to check archived team schedules by season start year. Previously matched games are retained. Run `python3 tests/football-career-games.py` to validate identities, substitutions, scorer attribution, cross-source checks and the stored archive offline.
