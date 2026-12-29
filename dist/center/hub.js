@@ -295,7 +295,7 @@ async function leagueHistory(games,l,vs,range,ticket,incomplete){
      if(Date.parse(p.checkedAt)<Date.parse(m.utc))return {n,label:[p.provider,p.checkedAt].filter(Boolean).join(' · ')}
     })
     const result=m.ft[0]===m.ft[1]?'draw':m.ft[0]>m.ft[1]?'a':'b'
-    records.push({fixtureIndex:records.length,game:m,a:m.home,b:m.away,date:m.date,start:m.utc,
+    records.push({fixtureIndex:records.length,id:m.id,game:m,a:m.home,b:m.away,date:m.date,start:m.utc,
      winner:result,score:digits(m.ft),periods:m.periods,round:m.stage,season:String(l.seasons[id]?.label||id),
      league:l.name,country:loc(l),division:league,tournamentUrl:url('competition',league,id),
      court:m.unverifiedSides?'unknown':m.neutral?'neutral':'home',
@@ -310,6 +310,10 @@ async function leagueHistory(games,l,vs,range,ticket,incomplete){
  try{
   await Promise.all(Array.from({length:Math.min(3,pending.length)},collect))
   if(ticket!==turn||!host.isConnected)return
+  if(window.rbHistoryRanks?.enrich){
+   await window.rbHistoryRanks.enrich(sport,records,host).catch(()=>{missing=true})
+   if(ticket!==turn||!host.isConnected)return
+  }
   const selected=range==='one'?year:range.startsWith('season:')?range.slice(7):''
   const calendar=/^\d{4}$/.test(range)
   window.rbHistory.mount(host,{code:sport,teams:sides.map(name=>({name})),rows:records,pair:vs,

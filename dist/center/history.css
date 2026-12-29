@@ -676,3 +676,9 @@ dialog{font:inherit}
 .select-opponent nav a{display:grid;gap:3px;border-top:1px solid var(--border);padding:10px;text-decoration:none;overflow-wrap:anywhere}
 .select-opponent nav a:hover{background:#eff8f5}
 .select-opponent small{color:var(--mute)}
+
+/* Only referenced publications link out. Computed positions keep their neutral badge. */
+.rank.proof,.price-source{color:#006451;text-decoration:underline;text-underline-offset:3px}
+.rank.proof{background:#edf9f5;border-color:#badfd3}
+.rank.proof:hover,.price-source:hover{color:#003b31}
+.proof-summary{color:#125e52;margin-top:3px;line-height:1.5}

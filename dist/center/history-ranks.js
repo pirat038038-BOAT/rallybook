@@ -223,6 +223,29 @@
    }
   }
  }
+ // Resolve on the server when constructing each season. The browser can
+ // still read an older packet while a release is being published.
+ const baselines=new WeakMap()
+ function verified(code,r){
+  if(code==='TN'||r.status!=='completed'||!validDay(r.date)||!Array.isArray(r.historyRanks))return
+  const notes=r.historyRanks.map(v=>{
+   if(!Array.isArray(v))return null
+   const [value,scope,name,day,source,kind,id]=v
+   if(!positive(value)||!scope?.startsWith(code+'-')||!id||!name||!/^https:\/\//i.test(source))return null
+   if(kind==='entry'){
+    if(code!=='TT'||!/^TT-event-[MW]S$/.test(scope)||day!=='')return null
+   }else if(!validDay(day)||day>=cutoff(r))return null
+   const tag={regional:'อันดับยุโรป',entry:'อันดับในรายการ',official:'อันดับประกาศ',board:'ลำดับในตารางเรตติ้ง',national:'อันดับประเทศ',league:'อันดับรายการ',tour:'อันดับทัวร์'}[kind]
+   if(!tag)return null
+   return {value,scope,source,kind,label:[tag,name,day].filter(Boolean).join(' · ')}
+  })
+  if(notes.length!==2||!notes.some(Boolean))return
+  const entries=notes.map((v,i)=>v||(r[fields[i]]?{value:r[fields[i]],scope:r.rankScopes[i],label:r.rankLabels[i]}:null))
+  r.rankKinds=notes.map((v,i)=>v?.kind||(entries[i]&&r.rbRank?'rb':''))
+  r.rankLinks=notes.map(v=>v?.source||'')
+  assign(r,entries)
+  r.rbRank=r.rankKinds.includes('rb')
+ }
  const teamCodes=['FB','VB','BB','BS','AF','IH','FS','HB','CR','RG','TT']
  async function apply(code,index,rows){
   if(!rows.length||index.code!==code)return rows
@@ -232,24 +255,30 @@
   for(const r of rows){
    // stage-seasons.py preserves only pre-match proof or the historical
    // standings captured at the fixture; current .positions are never read.
+   if(baselines.has(r))Object.assign(r,baselines.get(r))
+   else baselines.set(r,{rankA:r.rankA,rankB:r.rankB,rankSource:r.rankSource,rankScopes:r.rankScopes})
+   delete r.rankKinds
+   delete r.rankLinks
    const source=r.rankSource||'อันดับก่อนแข่งขันในคลัง'
    const keep=code!=='TN'&&r.status==='completed'&&validDay(r.date)&&
     (!r.rankScopes||r.rankScopes.some(v=>v==='archive:'+r.edition))
    const entries=fields.map(k=>keep&&positive(r[k])?{value:r[k],label:source,scope:'archive:'+r.edition}:null)
    assign(r,entries)
-   r.rbRank=entries.some(Boolean)&&['TT','BV','BS','AF','IH'].includes(code)&&source.includes('คำนวณ')
+   r.rbRank=entries.some(Boolean)&&source.includes('คำนวณ')
    if(entries.some(Boolean))archived.add(r.edition)
   }
   const missing=rows.filter(r=>r.status==='completed'&&validDay(r.date)&&edition.has(r.edition)&&!archived.has(r.edition))
-  if(!missing.length)return rows
-  if(code==='TN')await tennis(missing,index,byKey,edition)
+  if(code==='TN'){
+   if(missing.length)await tennis(missing,index,byKey,edition)
+  }
   else {
-   if(bodies[code])await published(code,missing,index,byKey,edition)
+   if(!index.historyProof&&bodies[code]&&missing.length)await published(code,missing,index,byKey,edition)
    if(teamCodes.includes(code)){
     const resolved=new Set(missing.filter(r=>r.rankA||r.rankB).map(r=>r.edition))
     const eligible=missing.filter(r=>!resolved.has(r.edition)&&r.league&&!/^(?:unknown|other|various|mixed|miscellaneous|worldwide)$/i.test(r.league))
     estimate(eligible,index,byKey)
    }
+   for(const r of rows)verified(code,r)
   }
   return rows
  }
@@ -266,7 +295,8 @@
     const m=index.editions[ed]
     if(result!==({a:1,b:2,draw:3})[row.winner])return false
     if(row.edition&&row.edition!==m[0])return false
-    if(!row.edition&&(row.league!==m[3]||String(row.season)!==String(m[4])))return false
+    if(!row.edition&&!row.id&&(row.league!==m[3]||String(row.season)!==String(m[4])))return false
+    if(row.id&&!row.edition&&row.league&&row.league!==m[3]&&!row.game)return false
     return named(a,row.a)&&named(b,row.b)
    })
    if(hits.length!==1)continue
@@ -294,10 +324,14 @@
   if(!host.isConnected)return
   await apply(code,index,verified.map(v=>v.item))
   for(const {row,item} of verified){
-   for(const k of ['rankA','rankB','rankScopes','rankLabels','rankSource','rbRank','start','court','elo','periods','ht','round']){
+   for(const k of ['rankA','rankB','rankScopes','rankLabels','rankSource','rankLinks','rankKinds','rbRank','start','court','elo','periods','ht','round']){
     if(item[k]!=null)row[k]=item[k]
    }
-   if(!row.prices&&item.prices)Object.assign(row,{prices:item.prices,book:item.book,phase:item.phase})
+   if(!row.prices?.length&&(item.prices||item.history?.closing)){
+    for(const k of ['prices','book','phase','source','provider','observedPrice','checkedAt','history','addedPrice']){
+     if(item[k]!=null)row[k]=item[k]
+    }
+   }
    row.archiveIds={a:item.aKey,b:item.bKey}
    row.tournamentUrl='/sports-center.html?'+new URLSearchParams({hub:'seasons',sport:code,edition:item.edition})
   }

@@ -309,10 +309,10 @@ def stage(public):
     if badminton.exists():
         for key,book in json.loads(gzip.decompress(badminton.read_bytes())).items():
             groups.setdefault('BD',{}).setdefault(key,{}).update(book)
+    runpy.run_path(str(ROOT/'scripts/history-official.py'))['merge'](groups)
     for code in ('TT','BD'):link_racket_history(groups.get(code,{}))
     beach=ROOT/'scripts/world-beach.py'
     if beach.is_file():
-        import runpy
         groups['BV']=runpy.run_path(str(beach))['lists']()
     index={}
     for code,archive in groups.items():

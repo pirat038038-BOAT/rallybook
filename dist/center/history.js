@@ -26,7 +26,7 @@ function mount(host,config){
  const shadow=root.attachShadow({mode:'open'})
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='/center/history.css?v=4310'
+ css.href='/center/history.css?v=4321'
  const view=document.createElement('div')
  view.className='history-content'
  shadow.append(css,view)
@@ -141,8 +141,13 @@ function mount(host,config){
  function rankBadge(r,k){
   const rank=k==='a'?r.rankA:r.rankB
   const info=r.rankLabels?.[k==='a'?0:1]||r.rankSource||''
-  const label=rank?(r.rbRank?'RB #':'#')+rank:'—'
-  return '<span class="rank'+(rank?'':' miss')+'" title="'+esc(rank?'อันดับก่อนแข่ง '+rank+' · '+info:'ไม่มีอันดับก่อนแข่งที่ยืนยันได้')+'">'+label+'</span>'
+  const i=k==='a'?0:1,kind=r.rankKinds?.[i]??(r.rbRank?'rb':'')
+  const prefix={regional:'ยุโรป ',rb:'RB ',entry:'WTT ',national:'ชาติ ',board:'SC ',league:'ลีก ',tour:'ทัวร์ ',official:''}[kind]??''
+  const label=rank?prefix+'#'+rank:'—'
+  const title=esc(rank?'อันดับก่อนแข่ง '+rank+' · '+info:'ไม่มีอันดับก่อนแข่งที่ยืนยันได้')
+  const url=rank&&r.rankLinks?.[i]
+  if(url&&/^https:\/\//i.test(url))return '<a class="rank proof" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'" title="'+title+'" aria-label="'+title+'">'+label+'</a>'
+  return '<span class="rank'+(rank?'':' miss')+'" title="'+title+'">'+label+'</span>'
  }
  function link(href,label,cls){
   const target=safeLink(href)
@@ -158,7 +163,10 @@ function mount(host,config){
  }
  function priceCaption(r){
   if(!r.prices?.some(validOdd))return 'ยังไม่มีราคา A/B'
-  return esc([r.book||r.provider,({pre:'ก่อนแข่ง',close:'ราคาปิด',open:'ราคาเปิด',archive:'ราคาย้อนหลัง',live:'ระหว่างแข่ง'})[r.phase]||'ราคาที่บันทึก'].filter(Boolean).join(' · '))
+  const caption=esc([r.book||r.provider,({pre:'ก่อนแข่ง',close:'ราคาปิด',open:'ราคาเปิด',archive:'ราคาย้อนหลัง',live:'ระหว่างแข่ง'})[r.phase]||'ราคาที่บันทึก'].filter(Boolean).join(' · '))
+  if(r.observedPrice)return caption+' · บันทึก '+esc(fmt.format(new Date(r.checkedAt)))+' '+hours.format(new Date(r.checkedAt))+' น.'
+  if(r.addedPrice&&/^https:\/\//i.test(r.source||''))return '<a class="price-source" target="_blank" rel="noopener noreferrer" title="เปิดแหล่งราคาย้อนหลัง" href="'+esc(r.source)+'">'+caption+' ↗</a>'
+  return caption
  }
  function stamp(r){return fmt.format(new Date(r.date))+(r.start?' · '+hours.format(new Date(r.start))+' น.':'')}
  function fixture(r,team,index=-1,half=false){
@@ -294,7 +302,7 @@ function chartRecord(r,team,index){
  const number=r[self?'rankB':'rankA']
  return {r,team,index,date:r.date,other:r[other],result:outcome(r,team)||'unknown',
   own:paired?(self?quotes[0]:quotes.at(-1)):null,opp:paired?(self?quotes.at(-1):quotes[0]):null,
-  rank:validRank(number)?number:null,slot:own.toUpperCase()}
+  rank:validRank(number)?number:null,scope:r.rankScopes?.[self?1:0],slot:own.toUpperCase()}
 }
 function graphSet(d,sel,i){
  const team=d.clubs[i],all=sel[i].games
@@ -340,7 +348,7 @@ function graphCard(g){
  return '<section class="graph-card" data-graph="'+i+'" aria-label="ราคาและอันดับของ '+esc(team)+'">'+head+metrics+(noData?'<div class="graph-empty">'+empty+'</div>':chart)+'</section>'
 }
 function graphNote(){
- const rank='อันดับคู่แข่งก่อนแข่ง · RB คืออันดับคำนวณจากผลที่บันทึกไว้'
+ const rank='อันดับคู่แข่งก่อนแข่ง · RB คืออันดับคำนวณจากผลที่บันทึกไว้'+(sport==='TT'?' · WTT คืออันดับที่ใช้ในรายการนั้น · SC คือลำดับในตารางเรตติ้ง Setka Cup':'')
  return '<div class="graph-note">'+icon('info')+'<span>เรียงเก่า → ใหม่ · จุดราคาแสดงผลของเจ้าของราคาแต่ละฝ่าย · '+rank+' · เว้นช่วงเมื่อไม่มีข้อมูล · กดจุดเพื่อดูนัดนั้น</span></div>'
 }
 function halfSummary(d,sel,i){
@@ -415,6 +423,7 @@ function drawPrices(frames){
    for(let i=lo;i<hi;i++){
     const p=f.g.points[i], val=p[key]
     if(val===null){connected=false;continue}
+    if(key==='rank'&&p.scope!==f.g.points[i-1]?.scope)connected=false
     const x=xcoord(i,offset),y=scale(val)
     path+=(connected?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' '
     connected=true
@@ -553,12 +562,18 @@ function rankSeries(d,i){
   if(rank){
    m.ranked++
    m.latest=item
-   m.best=m.best===null?rank:Math.min(m.best,rank)
-   m.worst=m.worst===null?rank:Math.max(m.worst,rank)
   }
   if(delta!==null)m[delta>0?'up':delta<0?'down':'same']++
   m.events.push(item)
  })
+ if(m.latest){
+  const scope=rankScope(m.latest.r,name)
+  for(const item of m.events)if(item.rank){
+   if(rankScope(item.r,name)!==scope){m.mixed=true;continue}
+   m.best=m.best===null?item.rank:Math.min(m.best,item.rank)
+   m.worst=m.worst===null?item.rank:Math.max(m.worst,item.rank)
+  }
+ }
  m.compared=m.up+m.down+m.same
  return m
 }
@@ -567,8 +582,18 @@ const abbrRank=x=>x?'#'+x:'—'
 const rkind=v=>v===null?'missing':v>0?'positive':v<0?'negative':'flat'
 function movementCard(m){
  const h='<div class="movement-head"><h2>อันดับก่อนแข่งรายนัด</h2><span>'+esc(m.name)+' · '+tally(m.n)+' นัด</span></div>'
- const basis=config.rankDescription||(sport==='TN'?'อันดับจากคลัง Rallybook · ประเภทคู่ใช้ค่าเฉลี่ยเมื่อยืนยันได้ครบทั้งสองคน':m.events.some(x=>x.r.rbRank)?'RB คำนวณจากผลก่อนแข่ง · เทียบเฉพาะชุดอันดับเดียวกัน':'เทียบเฉพาะอันดับก่อนแข่งในชุดและฤดูกาลเดียวกัน')
- const source='<div class="rank-source">'+esc(basis)+' · พบอันดับ '+tally(m.ranked)+' / '+tally(m.n)+' นัด</div>'
+ const basis=config.rankDescription||(sport==='TN'?'อันดับจากคลัง Rallybook · ประเภทคู่ใช้ค่าเฉลี่ยเมื่อยืนยันได้ครบทั้งสองคน':m.events.some(x=>x.rank&&(x.r.rankKinds?x.r.rankKinds[isA(x.r,m.name)?0:1]==='rb':x.r.rbRank))?'RB คำนวณจากผลก่อนแข่ง · เทียบเฉพาะชุดอันดับเดียวกัน':'เทียบเฉพาะอันดับก่อนแข่งในชุดและฤดูกาลเดียวกัน')
+ const groups={regional:'อันดับยุโรป',official:'อันดับประกาศ',entry:'อันดับในรายการ WTT',national:'อันดับประเทศ',league:'อันดับลีก',board:'ตารางเรตติ้ง',tour:'อันดับทัวร์',rb:'RB'}
+ const counts={}
+ for(const item of m.events){
+  if(!item.rank)continue
+  const k=item.r.rankKinds?.[isA(item.r,m.name)?0:1]??(item.r.rbRank?'rb':'')
+  if(groups[k])counts[k]=(counts[k]||0)+1
+ }
+ const breakdown=Object.keys(groups).filter(k=>counts[k]).map(k=>groups[k]+' '+tally(counts[k])).join(' · ')
+ const stamp=m.latest?.r.rankLabels?.[isA(m.latest?.r||{},m.name)?0:1]||''
+ const note=m.mixed?'<div>อันดับดีที่สุดและต่ำสุดอิงชุดล่าสุด · '+esc(stamp)+'</div>':''
+ const source='<div class="rank-source">'+esc(basis)+' · พบอันดับ '+tally(m.ranked)+' / '+tally(m.n)+' นัด'+(Object.keys(counts).some(k=>k!=='rb')?'<div class="proof-summary">'+esc(breakdown)+' · กดเลขอันดับในประวัติเพื่อดูแหล่งข้อมูล</div>':'')+note+'</div>'
  const latest=m.latest?fmt.format(new Date(m.latest.r.date)):''
  const vals='<div class="rank-values"><div><span>ล่าสุดที่พบ</span><b>'+abbrRank(m.latest?.rank)+'</b><small>'+latest+'</small></div><div><span>ดีที่สุด</span><b>'+abbrRank(m.best)+'</b></div><div><span>ต่ำสุด</span><b>'+abbrRank(m.worst)+'</b></div></div>'
  const meta='<div class="r-deltas"><span class="positive">↑ ดีขึ้น '+tally(m.up)+'</span><span class="negative">↓ ลดลง '+tally(m.down)+'</span><span>คงเดิม '+tally(m.same)+'</span><small>เทียบได้ '+tally(m.compared)+' / '+tally(Math.max(0,m.n-1))+' ช่วง</small></div>'
@@ -623,6 +648,8 @@ function mountMovement(){
   const point=f.m.events[f.idx]
   const x=point.r
   f.detail.innerHTML='<div><b>'+fmt.format(new Date(x.date))+'</b> · '+esc(point.opponent)+'</div><div><span>'+tally(f.idx+1)+' / '+tally(f.m.n)+'</span> · '+(point.prev?'#'+point.prev+' → ':'')+rankText(point.rank)+(point.delta===null?'':' <strong class="'+rkind(point.delta)+'">('+rankDelta(point.delta)+')</strong>')+'</div>'
+  const label=x.rankLabels?.[isA(x,f.m.name)?0:1]
+  if(label&&x.rankLinks?.some(Boolean))f.detail.innerHTML+='<small>'+esc(label)+'</small>'
   f.parent.querySelector('[data-step="-1"]').disabled=f.idx===0
   f.parent.querySelector('[data-step="1"]').disabled=f.idx===f.m.n-1
  }

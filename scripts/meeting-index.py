@@ -141,4 +141,4 @@ def build(dest,code,catalog,records,write,now):
         mapped[str(pos)].append([provider,name,*span,area])
     write(dest/('meet-'+code+'.json.gz'),dict(code=code,built=now.isoformat(),teams=names,
           keys=list(ids),labels=labels,observed=mapped,native=native,aliases={str(k):sorted(v) for k,v in aliases.items()},
-          editions=editions,events=events,block=6500))
+          editions=editions,events=events,block=6500,historyProof=1))

@@ -11,6 +11,9 @@ series=runpy.run_path(str(HERE/'stage-series.py'))
 backfill=runpy.run_path(str(HERE/'season-recovery.py'))
 archives=runpy.run_path(str(HERE/'archive-link.py'))
 standings=runpy.run_path(str(HERE/'season-tables.py'))
+proof=runpy.run_path(str(HERE/'history-proof.py'))
+prices=runpy.run_path(str(HERE/'history-odds-source.py'))
+handball=runpy.run_path(str(HERE/'history-handball.py'))
 CODES=series['CODES']
 CORE=series['CORE']
 STATES=(*series['STATES'],'cancelled')
@@ -118,6 +121,16 @@ def sport(public,code,items,now,dest,daily=None):
                 del meta[uid]
         changes['matchAliases']=aliases
     meeting['assign'](code,meta,records)
+    # Rejoin evidence after fixture consolidation but before packet serialization.
+    restored=proof['restore_observed'](code,meta,records,now)
+    additional=prices['apply'](code,meta,records,now)
+    additional+=handball['apply'](code,meta,records,now)
+    sources=proof['apply_ranks'](public,code,meta,records)
+    if code=='TT':
+        proof['wtt_matches'](records)
+        sources=Counter(v[5] for group in records.values() for r in group for v in r.get('historyRanks',[]) if v)
+    joined=sum(bool(r.get('historyRanks')) for group in records.values() for r in group)
+    evidence=dict(rankedGames=joined,rankedSides=dict(sources),observedPrices=restored,archivePrices=additional)
     if daily:
         for uid,rows in records.items():
             for r in rows:
@@ -172,9 +185,10 @@ def sport(public,code,items,now,dest,daily=None):
         totals[k]=sum(m[k] for m in catalog)
     all_ids={r['id'] for rows in records.values() for r in rows}
     assert totals['total']==len(seen)+changes['added']-len(aliases)==len(all_ids) and seen<=all_ids|aliases.keys()
+    totals['historyProof']=evidence
     totals['tables']=dict(Counter(m['tableKind'] for m in catalog if m.get('tableKind')))
     print('Recovery',code,changes,flush=True)
-    if changes['quotes'] or totals['history']:backfill['publish_quotes'](dest,code,meta,records,write)
+    if restored or additional or changes['quotes'] or totals['history']:backfill['publish_quotes'](dest,code,meta,records,write)
     print('Seasons',code,totals,flush=True)
     return catalog,pending,totals,linked,changes
 

@@ -104,3 +104,23 @@ test('No look-ahead when UTC date is earlier, no current position substituted fo
  await api.apply('BOX',index('BOX'),rows)
  assert.equal(rows[1].rankScopes[0],key)
 })
+
+test('Rank proof overlays a single side, preserves the other RB estimate and is idempotent',async()=>{
+ const api=ranks(),idx={...index('TT'),historyProof:1}
+ const entry=[3,'TT-ETTUWS','ETTU','2026-01-02','https://www.ettu.org/','regional','ettu-3']
+ const game=row(3,{rankA:14,rankB:7,rankSource:'คำนวณ',historyRanks:[entry,null]})
+ for(let n=0;n<2;n++){
+  await api.apply('TT',idx,[game])
+  assert.deepEqual([game.rankA,game.rankB],[3,7])
+  assert.deepEqual([...game.rankKinds],['regional','rb'])
+  assert.deepEqual([...game.rankLinks],['https://www.ettu.org/',''])
+ }
+})
+test('Dated proof is rejected on the match day, across disciplines or for private tennis',async()=>{
+ for(const code of ['TT','TN','BD']){
+  const proof=[3,'TT-MS','ITTF','2026-01-02','https://www.ittf.com/','official','ittf-1']
+  const game=row(code==='TT'?2:3,{historyRanks:[proof,null]})
+  await ranks().apply(code,{...index(code),historyProof:1,events:{}},[game])
+  assert.equal(game.rankA,undefined)
+ }
+})

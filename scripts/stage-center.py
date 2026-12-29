@@ -330,8 +330,9 @@ def build(public, capacity):
         result['sports'].update(added)
         result['supplement']=runpy.run_path(str(ROOT/'scripts/extra-center.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-series.py'))['build'](public)
+        runpy.run_path(str(ROOT/'scripts/world-rank.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-seasons.py'))['build'](public)
-        for extension in ('observe-odds','world-rank','athletes'):
+        for extension in ('observe-odds','athletes'):
             runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/daily-positions.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-desk.py'))['stage'](public)
