@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY = runpy.run_path(str(ROOT/'scripts/football-career-archive.py'))
+EVIDENCE = runpy.run_path(str(ROOT/'scripts/football-match-evidence.py'))['evidence']
 OUTPUT = ROOT / 'data/football-profiles/games.json.gz'
 ARCHIVE = ROOT / 'dist/sports-detail/football/history.json.gz'
 ROSTERS = ROOT / 'data/athletes/rosters.json.gz'
@@ -210,6 +211,10 @@ def normalize(d, mid, expected):
         valid(sum(v or 0 for v in stats)<=n)
         if None not in stats:
             valid(sum(stats)==n)
+    try:
+        result.update(EVIDENCE(d,result))
+    except (TypeError,ValueError,AttributeError,KeyError,IndexError):
+        pass  # Optional media must never disqualify a confirmed match sheet.
     return result
 
 

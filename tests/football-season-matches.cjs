@@ -39,6 +39,11 @@ const host={
 const open=q=>context.window.rbFootballCareer.mount(host,new URLSearchParams(q))
 const href=tag=>new URL(tag.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'),'https://example.test').searchParams
 async function test(){
+ packets.days={'2025-09-14':['1','E0/2526/1']}
+ const ref={code:'FB',date:'2025-09-14',id:'espn-football-1'}
+ const rows=[ref,{...ref,id:'E0/2526/1'},{...ref,id:'1'},{...ref,date:'2025-09-15'},{...ref,code:'BB'}]
+ await context.window.rbFootballCareer.addReports(rows)
+ assert.deepEqual(rows.map(x=>x.fcReport),['1','E0/2526/1',undefined,undefined,undefined])
  const totals=await open({athlete:'7',fcClub:'1',fcTab:'seasons'})
  assert.equal(totals()[1][3],4)
  assert.match(host.innerHTML,/ดูแมตช์ 3/)

@@ -1,0 +1,44 @@
+.fc .ft-main{margin:18px 0;border-radius:15px;border:1px solid #cce2da;overflow:hidden;background:#fff;color:#163733;min-width:0}
+.fc .ft-main>summary,.fc .ft-sub>summary{font-weight:700;cursor:pointer;padding:16px 18px;line-height:1.55}
+.fc .ft-main>summary{background:#e6f4ee;font-size:17px;color:#005d51}
+.fc .ft-main>summary>span{font-size:14px;font-weight:500}
+.fc .ft-main .ft-tools,.fc .ft-main [data-ft-body]{padding:15px 18px;min-width:0}
+.fc .ft-tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding-bottom:0!important}
+.fc .ft-tools small,.fc .ft-main .ft-note{font-size:13px;line-height:1.65;color:#496b61;display:block;overflow-wrap:anywhere}
+.fc .ft-main label{display:grid;gap:5px;font-size:14px;font-weight:600;min-width:0;max-width:100%}
+.fc .ft-main select{background:#fff;font:inherit;border-radius:9px;padding:7px 11px;min-height:42px;max-width:100%;color:#143a35;border:1px solid #adcfc3;min-width:min(100%,146px)}
+.fc .ft-balance{display:flex;height:11px;border-radius:7px;background:#f2f6f5;overflow:hidden;margin:12px 0 6px}
+.fc .ft-balance span:nth-child(1){background:#2174dd}
+.fc .ft-balance span:nth-child(2){background:#efb234}
+.fc .ft-balance span:nth-child(3){background:#e14e67}
+.fc .ft-record{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:14px}
+.fc .ft-record span:nth-child(1){color:#155dbf}
+.fc .ft-record span:nth-child(3){color:#b32240}
+.fc .ft-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.fc .ft-kpis div{background:#f0f7f4;border-radius:12px;padding:13px;line-height:1.45}
+.fc .ft-kpis b{display:block;font-size:clamp(19px,2vw,25px);margin:5px 0;color:#07594c}
+.fc .ft-kpis span,.fc .ft-kpis small{font-size:14px;display:block;color:#385c53}
+.fc .ft-sub{border-top:1px solid #daeae3;min-width:0}
+.fc .ft-sub>summary{padding-inline:0;font-size:15px}
+.fc .ft-sub summary::marker{color:#006a59}
+.fc .ft-sub[open]{padding-bottom:12px}
+.fc .ft-scroll{overflow:auto;max-height:420px;margin:10px 0;scrollbar-width:thin;scrollbar-color:#88afa7 #ebf4f1}
+.fc .ft-scroll svg{display:block;stroke:none;max-width:none;background:linear-gradient(#f5faf8,#fff);fill:#0c7862}
+.fc .ft-scroll text{font:12px system-ui;text-anchor:middle;fill:#214c44}
+.fc .ft-scroll a:hover rect,.fc .ft-scroll a:focus rect{fill:#12856a18;cursor:pointer}
+.fc .ft-scroll table{width:100%;font-size:14px;white-space:nowrap}
+.fc .ft-scroll th{position:sticky;top:0;background:#ecf6f2}
+.fc .ft-caption{margin:15px 0 5px;font-weight:600;font-size:14px}
+.fc .ft-times{margin:12px 0}
+.fc .ft-times>div{display:grid;grid-template-columns:3em minmax(0,1fr) 66px minmax(0,1fr) 3em;gap:6px;align-items:center;text-align:center;font-size:13px;line-height:2}
+.fc .ft-times i{height:12px;background:#127c6a;border-radius:4px;justify-self:end}
+.fc .ft-times i:last-of-type{background:#d88152;justify-self:start}
+@media(max-width:650px){
+.fc .ft-main .ft-tools,.fc .ft-main [data-ft-body],.fc .ft-main>summary{padding:12px}
+.fc .ft-tools label{flex:1}
+.fc .ft-kpis{gap:5px}
+.fc .ft-kpis div{padding:9px 6px;overflow-wrap:anywhere}
+.fc .ft-kpis small,.fc .ft-kpis span,.fc .ft-record{font-size:12px}
+.fc .ft-kpis b{font-size:18px}
+.fc .ft-times>div{grid-template-columns:2em 1fr 51px 1fr 2em;gap:3px}
+}

@@ -1,0 +1,28 @@
+.fc .fbv{min-width:0;overflow:hidden;margin-block:16px}
+.fc .fbv :is(h3,h4,p){margin:0}
+.fc .fbv p{font-size:14px;color:#48645c;margin-block:10px;line-height:1.65}
+.fc .fbv a{text-decoration:underline;text-underline-offset:3px;color:#006654}
+.fc .fbv-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr));gap:8px;margin-top:16px}
+.fc .fbv-metrics>div{display:grid;gap:3px;align-content:start;background:#eff7f3;padding:14px;border-radius:12px;overflow-wrap:anywhere}
+.fc .fbv-metrics span,.fc .fbv small{color:#47645b;font-size:14px}
+.fc .fbv-metrics b{color:#07544a;font-size:clamp(18px,1.6vw,24px);font-variant-numeric:tabular-nums}
+.fc .fbv-row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:14px;padding-block:8px;color:#47645b}
+.fc .fbv h4{color:#183632;font-size:18px}
+.fc .fbv label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fc .fbv select{max-width:125px;background:#fff;padding:6px 12px;min-height:38px;border:1px solid #bfd3cb;border-radius:8px;color:#0c5347;font:inherit}
+.fc .fbv-scroll{max-width:100%;overflow:auto;max-height:370px;scrollbar-width:thin}
+.fc .fbv svg{display:block;width:100%;height:auto;max-height:320px;overflow:visible}
+.fc .fbv svg path{stroke:#d6e4df;fill:none}
+.fc .fbv svg text{stroke:none;font:13px system-ui,sans-serif;fill:#47645b}
+.fc .fbv polyline{fill:none;stroke:#067c64;stroke-width:2.5;stroke-linejoin:round}
+.fc .fbv circle{stroke:#fff;stroke-width:1;fill:#067c64;cursor:crosshair}
+.fc .fbv circle:is(:focus,:hover){fill:#123c81;stroke:#afcaff;stroke-width:4;outline:none}
+.fc .fbv output{display:block;text-align:center;color:#07544a;font-size:15px;font-weight:650;padding:8px}
+.fc .fbv details{padding-block:11px;border-top:1px solid #deebe5}
+.fc .fbv summary{cursor:pointer;color:#07544a;font-weight:650}
+.fc .fbv summary small{font-weight:400}
+.fc .fbv .fbv-scroll table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;min-width:420px}
+.fc .fbv table th{position:sticky;top:0;background:#edf6f2}
+.fc .fbv :is(td,th){text-align:left;padding:9px 12px;border-bottom:1px solid #e3eeea;font-variant-numeric:tabular-nums}
+.fc .fbv-alert{background:#fff2d9;color:#714500;padding:10px;border-radius:8px;margin-top:10px}
+@media(max-width:640px){.fc .fbv .fbv-row{font-size:13px}.fc .fbv-metrics>div{padding:10px}.fc .fbv .fbv-scroll{max-height:290px}.fc .fbv .fbv-scroll table{font-size:13px}}

@@ -181,7 +181,8 @@ def archives(read_committed):
     return merged
 
 
-RANK_FEEDS={'football-career-games':'football-profiles','football-career-rosters':'football-profiles',
+RANK_FEEDS={'football-quality':'football-profiles','football-climate':'football-profiles',
+            'football-profile-evidence':'football-profiles','football-career-games':'football-profiles','football-career-rosters':'football-profiles',
             'history-tt-more':'history-tt-more','history-tt-prices':'history-tt-prices',
             'history-extra-leagues':'history-extra-leagues','history-ufc':'history-ufc',
             'history-markets':'history-markets',

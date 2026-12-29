@@ -12,7 +12,8 @@ function actions(r,{path,escape:e,reset}){
   const row={code:r.code,id:r.id,a:r.a,b:r.b,aKey:r.aKey,bKey:r.bKey,date:r.date,league:r.league,start:r.start,prices:line,provider:r.prices?r.provider:r.history.provider,book:r.prices?r.book:r.history.book,at:r.prices?r.at:r.history.closeAt,tickAt:r.prices?r.tickAt:r.history.lastAt,checkedAt:r.prices?r.checkedAt:null,phase:r.prices?r.phase:'close'}
   save=`<button type="button" data-save-price="${e(JSON.stringify(row))}">☆ บันทึกราคา</button>`
  }
- return `<div class="px-links">${compare}${save}</div>`
+ const report=r.code==='FB'&&r.fcReport?`<a data-nav href="${next('athletes',{fcMatch:r.fcReport})}">รายงานแมตช์</a>`:''
+ return `<div class="px-links">${report}${compare}${save}</div>`
 }
 document.addEventListener('click',event=>{
  const btn=event.composedPath().find(el=>el.dataset?.savePrice)
@@ -220,6 +221,7 @@ async function timeline(root,c,api){
  }else if(!old){
   list=await window.rbDesk.dayRows(meta,day,c,k=>file(k,api))
  }
+ if(!c||c==='FB')await window.rbFootballCareer?.addReports?.(list,api.force)
  const area=p.get('country')||'',league=p.get('league')||'',k=p.get('range')||'',q=p.get('q')||''
  const rankTypes=[['','อันดับทุกประเภท'],['verified-both','✓ ยืนยันทั้ง A และ B'],['verified','✓ ยืนยันอย่างน้อย 1 ฝ่าย'],['pending','ยังยืนยันไม่ครบ 2 ฝ่าย'],['feed','อันดับจากต้นทาง / ทีมวาง'],['calc','คำนวณจากตาราง / FIDE'],['rb','ประเมิน RB'],['ref','อ้างอิงลีกอื่น'],['missing','ยังไม่มีอันดับ']]
  const ranking=rankTypes.some(([v])=>v===p.get('ranking'))?p.get('ranking'):''
@@ -404,6 +406,7 @@ async function duel(root,c,api){
  const competitors=[A,B].filter(i=>i>=0).map(i=>({name:teams[i],id:keys[i]??String(i)}))
  let missing=0,selection
  const rows=await hydrate(games,idx,api,{root,onMissing:n=>{missing+=n}})
+ if(c==='FB')await window.rbFootballCareer?.addReports?.(rows,api.force)
  if(!root.isConnected)return []
  const notices=[]
  if(missing)notices.push('โหลดประวัติไม่สำเร็จ '+num(missing)+' นัด สถิติคำนวณเฉพาะข้อมูลที่โหลดได้ โปรดกดรีเฟรชเพื่อลองอีกครั้ง')

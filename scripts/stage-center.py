@@ -336,7 +336,7 @@ def build(public, capacity):
             runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/daily-positions.py'))['stage'](public)
         runpy.run_path(str(ROOT/'scripts/stage-desk.py'))['stage'](public)
-        result['samples'].extend(['center/data/athletes/football-index.json.gz','center/data/athletes/football-fixtures.json.gz','center/data/athletes/football-player-0.json.gz','center/data/athletes/football-sheet-0.json.gz','center/football-career.js'])
+        result['samples'].extend(['center/data/athletes/football-days.json.gz','center/data/athletes/football-quality.json.gz','center/data/athletes/football-bio-0.json.gz','center/data/athletes/football-index.json.gz','center/data/athletes/football-fixtures.json.gz','center/data/athletes/football-player-0.json.gz','center/data/athletes/football-sheet-0.json.gz','center/football-career.js'])
         result['samples'].extend(['center/data/tour/rank-audit.json.gz','center/daily-studio.js','center/world-rank.js'])
         result['samples'].extend(['center/data/tour/health.json.gz','center/desk.js','center/navigator.js','center/program.html','center/program.js'])
         result['samples'].extend(['center/data/tour/positions-VB.json.gz','center/data/world/BV.json.gz'])

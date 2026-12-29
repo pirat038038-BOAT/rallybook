@@ -217,3 +217,9 @@ print('PASS packed set archive release metadata and direct/API readback.')
 import subprocess,sys
 for script in ('test-daily-positions.py','test-league-feed-fi.py','test-league-verified.py','test-form-positions.py','test-racket-positions.py','test-seasons-main.py','test-desk.py','meeting-identity-test.py','test-season-packets.py'):
  subprocess.run([sys.executable,str(pathlib.Path(__file__).with_name(script))],check=True)
+
+# Football directory projections and optional evidence must work offline.
+tests=pathlib.Path(__file__).resolve().parents[1]/'tests'
+for script in ('football-insights.py','football-profile-evidence.py','football-grounds.py','football-quality.py',
+               'fc-match.cjs','fc-player-lab.cjs','fc-teams.cjs','fc-quality.cjs','football-season-matches.cjs'):
+ subprocess.run([sys.executable if script.endswith('.py') else 'node',str(tests/script)],check=True)

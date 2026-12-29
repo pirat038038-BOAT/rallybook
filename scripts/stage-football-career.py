@@ -7,6 +7,7 @@ from datetime import datetime,timedelta,timezone
 from pathlib import Path
 import json,gzip,re,unicodedata,hashlib,runpy
 ROOT=Path(__file__).resolve().parents[1]
+INSIGHTS=runpy.run_path(str(ROOT/'scripts/football-insights.py'))
 DATA=ROOT/'data/football-profiles'
 DIST=ROOT/'dist'
 FEEDS={'E0':'eng.1','WSL':'eng.w.1','FAC':'eng.1','WFAC':'eng.w.1','SP1':'esp.1','D1':'ger.1','I1':'ita.1','F1':'fra.1'}
@@ -23,7 +24,8 @@ def write(folder,key,data,optional=False):
     if not key.startswith(('sheet-','player-')):
         print('Football',key,len(body),flush=True)
     return True
-ALIASES.update({'Wolves':'Wolverhampton Wanderers','Leicester':'Leicester City'})
+ALIASES.update({'Wolves':'Wolverhampton Wanderers','Leicester':'Leicester City',
+                'Norwich':'Norwich City','West Brom':'West Bromwich Albion','Luton':'Luton Town'})
 # FA Cup short names checked against the corresponding match sheets.
 FA_NAMES={n.split()[0]:n for n in ('Bradford City','Wycombe Wanderers','Cheltenham Town',
     'Colchester United','Mansfield Town','Exeter City','Grimsby Town','Oldham Athletic',
@@ -119,6 +121,7 @@ def player_seasons(games,logs,rows):
 
 class Registry:
     def __init__(self):
+        self.identity_conflicts=[]
         self.teams={};self.people={};self.totals=defaultdict(list);self.games=[];self.logs=defaultdict(list)
         self.appearance_names={}
         self.seen=set();self.matches=defaultdict(list);self.births=defaultdict(set)
@@ -189,7 +192,7 @@ class Registry:
             if ids[pid]!=1 or not p.get('name') or tid not in (g['aId'],g['bId']):continue
             self.appearance_names[pid,tid]=p['name']
             self.person(pid,p['name'],tid,pos=p.get('position'))
-            row={k:v for k,v in p.items() if k in ('role','enter','exit','goals','assists','yellow','red','shots','own','events','jersey','minutes','saves','conceded','onTarget') and v!=None and v!=[]}
+            row={k:v for k,v in p.items() if k in ('role','enter','exit','goals','assists','yellow','red','shots','own','events','jersey','minutes','saves','conceded','onTarget','position','rating') and v!=None and v!=[]}
             self.logs[pid].append([gi,int(tid==g['bId']),row])
         self.matches[scope(g)].append(gi)
         self.games.append(g)
@@ -223,6 +226,8 @@ class Registry:
                         # Retain bookmarked IDs only on a unique fixture match.
                         if len(pair)==1 and stage['id']!=other['id']:
                             other.setdefault('archiveIds',[]).append(stage['id'])
+                        if len(pair)==1:
+                            INSIGHTS['local_game'](other,g)
                         for k in ('referee','venue','attendance'):
                             if not other.get(k) and stage.get(k):
                                 other[k]=stage[k]
@@ -246,6 +251,7 @@ class Registry:
                             stage['players'].append(dict(id=pid,name=name,teamId=tid,position=p.get('pos'),jersey=p.get('number'),role=role,enter=p.get('in'),exit=p.get('out'),
                                 events=events,goals=count if complete or count else None,assists=sum(e.get('other')==name for e in goals if e['type']=='goal') or None))
                     if not stage['players'] and not stage.get('referee') and not stage.get('venue'):continue
+                    INSIGHTS['local_game'](stage,g)
                     self.add(stage)
     def disambiguate(self):
         # Some match sheets reuse an ESPN ID for a namesake at a different
@@ -268,6 +274,7 @@ class Registry:
                 tid=self.games[i]['bId' if side else 'aId']
                 if tid not in conflicts:retained.append([i,side,stats]);continue
                 key=local('espn-lineup',pid,tid)
+                self.identity_conflicts.append((pid,tid,self.appearance_names[pid,tid],'แยกชื่อหรือสโมสรที่ขัดแย้งกับรหัสเดิม'))
                 self.person(key,self.appearance_names[pid,tid],tid)
                 self.logs[key].append([i,side,stats])
             self.people[pid]['teams']=[tid for tid in self.people[pid]['teams'] if tid not in conflicts or tid in registered]
@@ -284,12 +291,17 @@ class Registry:
                     for feed in self.teams[tid]['feeds']:
                         self.clubs[feed,norm(c['archiveName'])].add(tid)
                     self.clubs[c.get('league'),norm(c['archiveName'])].add(tid)
+        for tid,details in INSIGHTS['read'](DATA/'grounds.json.gz').items():
+            venue=self.teams.get(tid,{}).get('club',{}).get('stadium') or {}
+            if venue.get('name')==details.get('name'):
+                venue['details']=details
         # Load in priority order, keeping fixtures with confirmed starting XIs first.
+        history=read(DIST/'sports-detail/football/history.json.gz')['matches']
         def feeds():
             if (DATA/'games.json.gz').exists():
                 yield from read(DATA/'games.json.gz')['games']
             yield from runpy.run_path(str(ROOT/'scripts/football-career-archive.py'))['rows'](DATA)
-            yield from archived_espn(read(DIST/'sports-detail/football/history.json.gz')['matches'])
+            yield from archived_espn(history)
         for g in feeds():
             g['day']=bangkok(g['start']);g['id']=str(g['id'])
             self.add(g)
@@ -297,6 +309,8 @@ class Registry:
         self.disambiguate()
         if (DATA/'open.json.gz').exists():
             runpy.run_path(str(ROOT/'scripts/football-career-open.py'))['apply'](self)
+        INSIGHTS['enrich'](self,history)
+        del history
         profiles=read(DATA/'transfers.json.gz')
         profiles['players']={k:v for k,v in profiles['players'].items() if k in self.people and self.births[k]=={v['dob']}}
         for pid,p in self.people.items():
@@ -336,11 +350,22 @@ def stage_logs(folder,reg):
     return {'count':count,'generation':generation}
 
 
+def report_days(games):
+    # Only provider event IDs and verified local aliases. Never match by team names alone.
+    days=defaultdict(list)
+    for g in games:
+        for key in (g['id'],*g.get('archiveIds',[])):
+            if key.isdigit() or '/' in key:
+                days[g['day']].append(key)
+    return days
+
+
 def stage(public):
     folder=public/'center/data/athletes'
     folder.mkdir(parents=True,exist_ok=True)
     reg=Registry();profiles=reg.build()
     packets=stage_logs(folder,reg)
+    write(folder,'days',report_days(reg.games))
     # Legacy all-in-one download for older clients while it fits on the free plan.
     packets['legacy']=sum(map(len,reg.logs.values()))<1500000 and write(
         folder,'games',dict(games=reg.games,logs=reg.logs),optional=True)
@@ -348,11 +373,14 @@ def stage(public):
     # Verify both fixture and player identities before release. Report coverage
     # against explicit season totals only, with no cross-club compensation.
     audit=runpy.run_path(str(ROOT/'scripts/audit-football-appearances.py'))['audit']
-    report,_,_=audit(index,dict(games=reg.games,logs=reg.logs),keep_players=False)
+    report,clubs,_=audit(index,dict(games=reg.games,logs=reg.logs),keep_players=False)
     index['coverage']={k:report[k] for k in ('profiles','playersWithPlayed','matchesWithSheets',
         'teamsWithSheets','competitionsWithSheets','confirmed','covered','expected','coverage','gap','excess')}
     write(folder,'index',index)
     write(folder,'transfers',profiles)
+    quality=runpy.run_path(str(ROOT/'scripts/football-quality.py'))['record']
+    write(folder,'quality',quality(index,clubs,reg,audit.__globals__,index['coverage']))
+    runpy.run_path(str(ROOT/'scripts/football-profile-evidence.py'))['stage'](folder,profiles)
     print('Football data',len(reg.teams),len(reg.people),len(reg.games),sum(map(len,reg.logs.values())),len(profiles['players']),flush=True)
 if __name__=='__main__':
     import sys
