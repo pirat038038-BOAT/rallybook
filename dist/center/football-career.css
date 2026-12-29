@@ -178,3 +178,7 @@ main:has(.fc) #tabs{margin-top:0}
 .fc .fc-team-player .fc-person{flex:1;border:none;border-radius:0}
 .fc .fc-team-player>a:last-child{display:block;background:#e9f7f1;padding:8px 12px;font-size:13px;text-align:center;color:#006553}
 .fc .fc-team-player>a:last-child:is(:focus-visible,:hover){background:#006c60;color:white}
+.fc .fc-coverage{border:1px solid var(--edge);border-radius:14px;background:#fff;margin:0 0 16px;padding:14px 18px}
+.fc .fc-coverage summary{cursor:pointer;font-weight:650;color:#006657}
+.fc .fc-coverage .fc-facts{margin:15px 0}
+.fc .fc-coverage p{line-height:1.6;font-size:14px;margin:10px 0 0}

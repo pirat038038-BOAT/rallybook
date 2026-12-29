@@ -157,6 +157,17 @@ const clubName=(ix,id)=>ix.teams[id]?.name||'—'
 const teamLink=(ix,id)=>link(tel(id),esc(clubName(ix,id)))
 const titleOf=(v,subtitle)=>`<div class="fc-title"><h2>${esc(v)}</h2><small>${esc(subtitle)}</small></div>`
 const position=v=>v==='SUB'||v==='Substitute'?'—':pos[v]||v||'—'
+function coverageInfo(c){
+ if(!c)return ''
+ const percentage=Number.isFinite(c.coverage)?c.coverage.toFixed(2)+'%':'—'
+ return '<details class="fc-coverage"><summary>ประวัติลงสนามในคลัง · '+n(c.matchesWithSheets)+' นัดที่มีใบรายชื่อ</summary>'+
+  facts([['นักเตะที่ยืนยันลงเล่น',n(c.playersWithPlayed)+' / '+n(c.profiles)],['ทีมที่มีใบรายชื่อ',n(c.teamsWithSheets)],
+   ['รายการที่มีใบรายชื่อ',n(c.competitionsWithSheets)],['ลงสนามยืนยันรวม',n(c.confirmed)+' ครั้ง']])+
+  '<p>เทียบยอดฤดูกาลได้ '+n(c.covered)+' จาก '+n(c.expected)+' ครั้ง ('+percentage+') · ยังขาดหลักฐานเทียบยอด '+n(c.gap)+' ครั้ง · สูงกว่ายอดสรุป '+n(c.excess)+' แถว</p>'+
+  '<p class="fc-note">สรุปทั้งคลังเมื่อเผยแพร่ล่าสุด · นับนักเตะหนึ่งคนต่อหนึ่งนัดที่ได้เล่น เทียบเฉพาะแถวที่มีสถิติอ้างอิง แยกทีม รายการ และฤดูกาล จำกัดตามยอดของแต่ละแถว การย้ายทีมและวิธีนับของแต่ละแหล่งอาจทำให้ยอดต่างกัน</p>'+
+  '<p class="fc-note">ระบบทยอยตรวจรายงาน ESPN ทั้งปัจจุบันและย้อนหลัง ร่วมกับใบรายชื่อในคลังและข้อมูลย้อนหลังจาก '+
+  '<a href="https://www.kaggle.com/datasets/davidcariboo/player-scores/versions/679" target="_blank" rel="noopener noreferrer">Player Scores รุ่น 679</a> · ดูที่มาแยกในแต่ละนัด</p></details>'
+}
 function directory(host,ix,p,club){
  const t=club&&ix.teams[club]
  const list=Object.entries(ix.people).filter(([,r])=>!t||r.teams.includes(club))
@@ -171,8 +182,8 @@ function directory(host,ix,p,club){
  const positions=['ผู้รักษาประตู','กองหลัง','กองกลาง','กองหน้า']
  const showPlayers=view==='players'
  const seasonOpt=seasons.length?select('year','ฤดูกาลของรายชื่อ',seasons,year,'ทุกฤดูกาลในคลัง'):''
- host.innerHTML=choice+lead+card(t?'รายชื่อนักเตะ':showPlayers?'ค้นหานักเตะ':'ค้นหาสโมสรและสนาม',`<div class="fc-filters">${input(query,showPlayers?'ชื่อหรือหมายเลขเสื้อ':'ชื่อสโมสร เมือง หรือสนาม')}${showPlayers&&!t?`<label>ทีม / สโมสร<input type="search" data-fc="club" value="${esc(teamFilter)}" placeholder="เช่น Liverpool"></label>`:''}
- ${showPlayers?select('pos','ตำแหน่ง',positions,p.get('fcPos'))+seasonOpt+select('data','ข้อมูล',[['transfer','มีประวัติย้ายทีม'],['matches','มีนัดที่ลงเล่น'],['photo','มีรูปภาพ']],p.get('fcData')):''}
+ host.innerHTML=choice+lead+(!t&&showPlayers?coverageInfo(ix.coverage):'')+card(t?'รายชื่อนักเตะ':showPlayers?'ค้นหานักเตะ':'ค้นหาสโมสรและสนาม',`<div class="fc-filters">${input(query,showPlayers?'ชื่อหรือหมายเลขเสื้อ':'ชื่อสโมสร เมือง หรือสนาม')}${showPlayers&&!t?`<label>ทีม / สโมสร<input type="search" data-fc="club" value="${esc(teamFilter)}" placeholder="เช่น Liverpool"></label>`:''}
+ ${showPlayers?select('pos','ตำแหน่ง',positions,p.get('fcPos'))+seasonOpt+select('data','ข้อมูล',[['transfer','มีประวัติย้ายทีม'],['matches','มีนัดที่ลงเล่น'],['unconfirmed','ยังไม่มีนัดยืนยันลงเล่น'],['photo','มีรูปภาพ']],p.get('fcData')):''}
  <button type="button" data-clear>ล้าง</button></div><p class="fc-note" data-count role="status"></p><div data-rows></div>`)+`<div class="fc-actions">${link({fcClassic:1,team:t?.name},'ดูรายชื่อในคลังเดิม ›')}</div>`
  const control=k=>host.querySelector(`[data-fc="${k}"]`)
  const field=k=>control(k)?.value||''
@@ -187,7 +198,7 @@ function directory(host,ix,p,club){
    const row=rr.find(x=>(!t||x[0]===club)&&(!y||season(x[1])===y)&&(!matching||matching.includes(x[0])))
    const matches=(r.sheets||[]).filter(([tid,year])=>(!t||tid===club)&&(!y||year===y)&&(!matching||matching.includes(tid)))
    const apps=r.sheets?matches.reduce((sum,x)=>sum+x[2],0):r.played
-   if(t&&y&&!row&&!matches.length||cat==='transfer'&&!r.moves||cat==='photo'&&!r.portrait&&!r.photo||cat==='matches'&&!apps)return []
+   if(t&&y&&!row&&!matches.length||cat==='transfer'&&!r.moves||cat==='photo'&&!r.portrait&&!r.photo||cat==='matches'&&!apps||cat==='unconfirmed'&&apps)return []
    if(q&&!norm(r.name).includes(q)&&String(row?.[3]||'')!==q)return []
    if(field('pos')&&field('pos')!==position(row?.[4]||r.pos))return []
    const tid=club||row?.[0]||matching?.[0]||r.teams[0]
@@ -205,7 +216,7 @@ function directory(host,ix,p,club){
    const player=link(profile(id,tid,'',y),photo(r)+`<span><b>${esc(r.name)}</b><small>${esc([!t&&clubName(ix,tid),position(row?.[4]||r.pos),r.nation].filter(Boolean).join(' · '))}</small><small>${line.apps!=null&&t&&y?n(line.apps)+' นัด · '+n(line.goals)+' ประตู':apps?n(apps)+' นัดในคลัง':r.moves?n(r.moves)+' รายการย้ายทีม':'เปิดโปรไฟล์'}</small></span>${row?.[3]?tag('#'+row[3]):''}`,'fc-person')
    if(!t||!apps)return player
    const url={...profile(id,tid,'matches',y),fcTeam:tid,fcRole:'playing'}
-   return '<div class="fc-team-player">'+player+link(url,'ดูแมตช์ที่ลงเล่น '+n(apps)+' นัด ›')+'</div>'
+   return '<div class="fc-team-player">'+player+link(url,'ดูแมตช์ที่ลงเล่น '+n(apps)+' นัด · ทุกรายการ ›')+'</div>'
   }).join('')}</div>`:'<p>ลองล้างตัวกรองหรือค้นหาด้วยชื่อบางส่วน</p>',36)
   rows=showPlayers?[['ชื่อ','ทีม','ตำแหน่ง','เบอร์','วันเกิด','สัญชาติ','ฤดูกาล','ลงเล่น','ประตู'],...filtered.map(({r,tid,row})=>[r.name,clubName(ix,tid),position(row?.[4]||r.pos),row?.[3],r.dob,r.nation,row?.[1],row?.[5]?.apps,row?.[5]?.goals])]:[['สโมสร','ประเภทที่อยู่','ที่อยู่','สนาม','ความจุ'],...filtered.map(([,v])=>[v.name,v.club?.address?(v.club.addressKind==='registered'?'จดทะเบียน':'ติดต่อ'):'',v.club?.address,v.club?.stadium?.name,v.club?.stadium?.capacity])]
   if(change)remember(host,{fcQ:field('q'),fcPos:field('pos'),fcData:field('data'),fcYear:t?(y||'all'):'',apt:field('club'),team:'',fcClub:club,player:'',apq:''})

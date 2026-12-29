@@ -344,7 +344,14 @@ def stage(public):
     # Legacy all-in-one download for older clients while it fits on the free plan.
     packets['legacy']=sum(map(len,reg.logs.values()))<1500000 and write(
         folder,'games',dict(games=reg.games,logs=reg.logs),optional=True)
-    write(folder,'index',dict(teams=reg.teams,people=reg.people,totals=reg.totals,packets=packets))
+    index=dict(teams=reg.teams,people=reg.people,totals=reg.totals,packets=packets)
+    # Verify both fixture and player identities before release. Report coverage
+    # against explicit season totals only, with no cross-club compensation.
+    audit=runpy.run_path(str(ROOT/'scripts/audit-football-appearances.py'))['audit']
+    report,_,_=audit(index,dict(games=reg.games,logs=reg.logs),keep_players=False)
+    index['coverage']={k:report[k] for k in ('profiles','playersWithPlayed','matchesWithSheets',
+        'teamsWithSheets','competitionsWithSheets','confirmed','covered','expected','coverage','gap','excess')}
+    write(folder,'index',index)
     write(folder,'transfers',profiles)
     print('Football data',len(reg.teams),len(reg.people),len(reg.games),sum(map(len,reg.logs.values())),len(profiles['players']),flush=True)
 if __name__=='__main__':

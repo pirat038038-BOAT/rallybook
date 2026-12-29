@@ -35,3 +35,15 @@ For each player, count appearances within a single competition, season and club.
 Coverage is incomplete. An absent player or an absent fixture does not establish that the player sat out a match.
 
 The shared collector uses `refresh(read_committed)` and checks the base archive and the `games-extra.json.gz` index before extending numbered `games-part-*.json.gz` files. The index records the SHA-256 digest and match count of each part. Read all indexed parts together with `games.json.gz` for the full history. For a manual update, run `python3 scripts/football-career-games.py --refresh` or use `--bootstrap 2025 --limit 100` to check archived team schedules by season start year. Run `python3 tests/football-career-games.py` to validate identities, substitutions, scorer attribution, cross-source checks and the stored archive offline.
+
+## Incremental history and verification
+
+The 29 December 2026 supplement adds 2,332 validated fixtures to the first seven incremental reports. The additional fixtures comprise MLS (485 in 2022 and 511 in 2023), Segunda División (198), League One (242), League Two (250) for 2026/27, Norway (231) and Colombia (415) for 2026. The importer checked both club schedules, final results, team IDs, two starting elevens and distinct player IDs. The club/date and event-ID checks exclude overlaps with the base archive.
+
+The hourly collector schedules checks for recent fixtures, registered club seasons and older seasons in rotating batches. A batch can skip a source in a cooldown period. A schedule or an unused substitute alone cannot confirm participation. Archived schedules are requested back to 1990 where possible. Source availability limits the actual range. The frozen [historical supplement](open.md) is rechecked against the primary reports during each build.
+
+The published index includes the same aggregate totals as the offline audit. Run
+`python3 scripts/audit-football-appearances.py PUBLIC_ROOT --csv clubs.csv --players players.csv`
+to reproduce the comparison. The denominator uses explicitly reported season appearance totals. The numerator caps the observed count at the reported total for each player, competition, team and season separately. A transfer, a difference in competition scope or a missing lineup can all cause discrepancies. Extra rows without a comparison total still contribute to the overall confirmed appearance count.
+
+MLS 2022 has an additional discrepancy. In this import, 326 player/club pairs had one more confirmed appearance on game sheets than in the published season totals. Both records are retained for inspection. A season total alone cannot disprove an individually documented appearance.
