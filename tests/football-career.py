@@ -62,6 +62,16 @@ class Tests(unittest.TestCase):
         self.assertEqual(rg.logs['a'][0][2]['goals'],2)
         for person in ('b','c'):
             self.assertNotIn('goals',rg.logs[person][0][2])
+    def test_partial_sheet(self):
+        role=career['lineup_role']
+        missing={'starter':False,'pos':'SUB'}
+        self.assertEqual(role(missing,False,[]),'listed')
+        self.assertEqual(role(missing,True,[]),'bench')
+        self.assertEqual(role(dict(missing,out=77),False,[]),'played')
+        self.assertEqual(role(missing,False,[{'type':'goal'}]),'played')
+        self.assertEqual(role(missing,True,[{'type':'goal'}]),'sub')
+        self.assertEqual(role(dict(missing,subIn=True),False,[]),'sub')
+        self.assertEqual(role(dict(missing,dnp=True),False,[]),'unused')
     def test_sources(self):
         rg=career['Registry']()
         rg.rosters()

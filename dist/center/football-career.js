@@ -9,7 +9,7 @@ const fmt=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'sho
 const day=v=>v&&Number.isFinite(Date.parse(v))?fmt.format(new Date(v)):'—'
 const season=x=>String(x||'').replace(/^(\d{4})-(\d{2})$/,'$1/$2')
 const sortYears=xs=>[...new Set(xs.filter(Boolean))].sort().reverse()
-const role={starter:'ตัวจริง',sub:'สำรองลงสนาม',unused:'สำรองไม่ได้ลง',bench:'สำรอง · รอยืนยัน',listed:'มีชื่อในทีม'}
+const role={starter:'ตัวจริง',sub:'สำรองลงสนาม',played:'ลงสนาม · ไม่ระบุบทบาท',unused:'สำรองไม่ได้ลง',bench:'สำรอง · รอยืนยัน',listed:'มีชื่อในทีม'}
 const pos={G:'ผู้รักษาประตู',GK:'ผู้รักษาประตู',Goalkeeper:'ผู้รักษาประตู',D:'กองหลัง',Defender:'กองหลัง',M:'กองกลาง',Midfielder:'กองกลาง',F:'กองหน้า',Forward:'กองหน้า','Centre-Back':'เซ็นเตอร์แบ็ก','Left-Back':'แบ็กซ้าย','Right-Back':'แบ็กขวา','Defensive Midfield':'กองกลางตัวรับ','Central Midfield':'กองกลางตัวกลาง','Attacking Midfield':'กองกลางตัวรุก','Left Winger':'ปีกซ้าย','Right Winger':'ปีกขวา','Centre-Forward':'กองหน้าตัวเป้า','Second Striker':'หน้าต่ำ'}
 const feeds={
  'aus.1':'เอลีก ออสเตรเลีย','aus.w.1':'เอลีกหญิง ออสเตรเลีย','jpn.1':'เจลีก ญี่ปุ่น','nor.1':'เอลีเตเซเรียน นอร์เวย์','aut.1':'บุนเดสลีกา ออสเตรีย',
@@ -80,7 +80,7 @@ const result=(g,i=0)=>{
 const ledgerLink=(g,title)=>source(g.source,title)
 const refLink=g=>g.referee?link({fcRef:g.referee},esc(g.referee)):'—'
 const venueLink=g=>g.venue?link({fcGround:g.venue},esc(g.venue)):'—'
-const isPlayed=p=>['starter','sub'].includes(p.role)
+const isPlayed=p=>['starter','sub','played'].includes(p.role)
 const goalLabel={penalty:'จุดโทษ',goal:'ประตู',own:'เข้าประตูตัวเอง'}
 const minutes=p=>[p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
 const stamp=p=>(p.events||[]).map(x=>`<b class="fc-event">${esc(goalLabel[x.type]||x.type)} ${esc(timeText(x.minute)||'—')}′</b>`).join(' ')
@@ -233,7 +233,9 @@ function matchView(host,ix,p,data){
     return `<div class="fc-pick${pid===focus?' chosen':''}"><span>${esc(s.jersey??'–')}</span><div>${player}${details.length?'<small>'+esc(details.join(' · '))+'</small>':''}</div></div>`
    }).join('')
   }).join('')
-  return card(team(i),groups||'<p class="fc-note">ยังไม่มีรายชื่อนักเตะของทีมนี้</p>')
+  const starters=players[i].filter(row=>row.s.role==='starter').length
+  const warning=players[i].length&&starters!==11?'รายชื่อตัวจริงไม่ครบ · ยืนยันได้ '+n(starters)+' คน':''
+  return card(team(i),groups||'<p class="fc-note">ยังไม่มีรายชื่อนักเตะของทีมนี้</p>',warning)
  }
  document.title=name(0)+' – '+name(1)+' · '+g.day+' | Rallybook'
  host.innerHTML=top+timeline+(lineup.length?`<div class="fc-sheets">${squad(0)}${squad(1)}</div>`:card('รายชื่อผู้เล่น','<p>ยังไม่มีใบรายชื่อที่ยืนยันได้สำหรับนัดนี้</p>'))
@@ -310,7 +312,7 @@ function logView(host,ix,p,items,type){
   const scored=filtered.reduce((a,x)=>a+x.g.score[0]+x.g.score[1],0)
   const blocks=general?[['นัด',n(filtered.length)],['ประตูรวม',n(scored)],['ประตู / นัด',filtered.length?(scored/filtered.length).toFixed(2):'—'],['รายการ',n(new Set(filtered.map(x=>x.g.league)).size)]]:
    goals?[['นัดที่พบ',n(filtered.length)],['ทำประตู',stat('goals')],['จุดโทษที่ระบุ',n(played.reduce((a,x)=>a+(x.s.events||[]).filter(e=>e.type==='penalty').length,0))],['เข้าประตูตัวเอง',n(played.reduce((a,x)=>a+(x.s.events||[]).filter(e=>e.type==='own').length,0))]]:
-   [['ลงเล่น',n(played.length)],['ตัวจริง',n(count('starter'))],['สำรองลงสนาม',n(count('sub'))],['สำรองไม่ได้ลง',n(count('unused'))],['ประตูที่พบ',stat('goals')],['แอสซิสต์ที่พบ',stat('assists')]]
+   [['ลงเล่น',n(played.length)],['ตัวจริง',n(count('starter'))],['สำรองลงสนาม',n(count('sub'))],...(count('played')?[['ลงสนามไม่ระบุบทบาท',n(count('played'))]]:[]),['สำรองไม่ได้ลง',n(count('unused'))],['ประตูที่พบ',stat('goals')],['แอสซิสต์ที่พบ',stat('assists')]]
   host.querySelector('[data-summary]').innerHTML=facts(blocks)+(fixtures||type==='matches'?formSummary(fixtures?filtered:played,p.get('athlete')):'')+`<p class="fc-note">พบ ${n(filtered.length)} นัด · นับตามข้อมูลที่มีในประวัติรายนัดเท่านั้น</p>`
   paginate(host.querySelector('[data-rows]'),filtered,rows=>rows.length?rows.map(({g,i,s})=>{
    const [team,opp]=versus(g,i)

@@ -36,6 +36,16 @@ def bangkok(v):
 def scope(g):
     # Only de-duplicate across providers within the identical date, pair and score.
     return (g['day'],g['aId'],g['bId'],tuple(g['score']))
+PLAYED=('starter','sub','played')
+def lineup_role(p,has_xi,events):
+    # Some sheets mark the entire squad SUB. A goal or an exit confirms
+    # participation, but only a complete starting XI rules out a start.
+    if p.get('starter'):return 'starter'
+    if p.get('subIn') or p.get('in') is not None:return 'sub'
+    if events or p.get('subOut') or p.get('out') is not None:
+        return 'sub' if has_xi else 'played'
+    if p.get('dnp'):return 'unused'
+    return 'bench' if has_xi else 'listed'
 def career_stats(roster):
     if not roster:return {}
     keys='apps subs goals assists shots onTarget yellow red saves conceded own'.split()
@@ -145,7 +155,7 @@ class Registry:
             # omit the total. Retain only positive evidence, never infer zero.
             for p in team:
                 scored=sum(e['type'] in ('goal','penalty') for e in p.get('events') or [])
-                if scored and p.get('goals') is None and p['role'] in ('starter','sub'):
+                if scored and p.get('goals') is None and p['role'] in PLAYED:
                     p['goals']=scored
             if sum(p.get('goals') or 0 for p in team)>int(g['score'][side]):
                 # Exclude unresolved counts rather than allocating excess goals by guesswork.
@@ -196,13 +206,14 @@ class Registry:
                         ev=g.get('events') or []
                         goals=[e for e in ev if e['side']==side and e.get('type') in ('goal','penalty','own')]
                         complete=len(goals)==stage['score'][side]
+                        has_xi=sum(bool(r.get('starter')) for r in group)==11
                         for p in group:
                             name=p.get('name')
                             if not name:continue
                             pid=unique(self.ids.get((tid,year,norm(name)),set())) or local(tid,name)
-                            role='starter' if p.get('starter') else 'sub' if p.get('subIn') or p.get('in')!=None else 'unused' if p.get('dnp') else 'bench'
                             events=[dict(minute=str(e.get('time') or e.get('minute') or ''),type=e['type']) for e in ev if e.get('name')==name and
                                     ((e['type']=='own' and e['side']!=side) or (e['side']==side and e['type'] in ('goal','penalty')))]
+                            role=lineup_role(p,has_xi,events)
                             count=sum(e['type']!='own' for e in events)
                             stage['players'].append(dict(id=pid,name=name,teamId=tid,position=p.get('pos'),jersey=p.get('number'),role=role,enter=p.get('in'),exit=p.get('out'),
                                 events=events,goals=count if complete or count else None,assists=sum(e.get('other')==name for e in goals if e['type']=='goal') or None))
@@ -261,7 +272,7 @@ class Registry:
                 if b.get('photo'):p['portrait']=b['photo']
                 if b.get('position'):p['detail']=b['position']
                 if b.get('transfers'):p['moves']=len(b['transfers'])
-            if pid in self.logs:p['played']=sum(a[2]['role'] in ('starter','sub') for a in self.logs[pid])
+            if pid in self.logs:p['played']=sum(a[2]['role'] in PLAYED for a in self.logs[pid])
         return profiles
 def stage(public):
     folder=public/'center/data/athletes'
