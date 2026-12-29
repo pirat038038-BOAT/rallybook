@@ -14,6 +14,11 @@
     "name": "Abduraufov Samin",
     "slug": "abduraufov"
   },
+  "men|admiraal amadatus": {
+    "date": "2026-12-29",
+    "name": "Admiraal Amadatus",
+    "slug": "admiraal"
+  },
   "men|alaoui mehdi tahiri": {
     "date": "2026-12-28",
     "name": "Tahiri Alaoui Mehdi",
@@ -153,6 +158,11 @@
     "date": "2026-12-28",
     "name": "Tandeter Frederik",
     "slug": "tandeter"
+  },
+  "men|gabriel jacquemin": {
+    "date": "2026-12-29",
+    "name": "Jacquemin Gabriel",
+    "slug": "jacquemin-71286"
   },
   "men|ghali komat": {
     "date": "2026-12-28",
@@ -303,6 +313,11 @@
     "date": "2026-12-28",
     "name": "Barbulescu Sofia Maria",
     "slug": "barbulescu-5ac54"
+  },
+  "women|barendse laurie": {
+    "date": "2026-12-29",
+    "name": "Barendse Laurie",
+    "slug": "barendse"
   },
   "women|behera disha": {
     "date": "2026-12-28",
