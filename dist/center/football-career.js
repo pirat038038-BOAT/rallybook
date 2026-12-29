@@ -53,8 +53,43 @@ async function get(k){
   const bytes=new Uint8Array(await r.arrayBuffer())
   return bytes[0]===31&&bytes[1]===139?new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes))
  })()
+ if(/^(player|sheet)-/.test(k)){
+  const parts=[...files.keys()].filter(x=>/^(player|sheet)-/.test(x))
+  if(parts.length>=5)files.delete(parts[0])
+ }
  files.set(k,task)
  try{return await task}catch(e){files.delete(k);throw e}
+}
+async function reports(ix,pid,match){
+ const parts=ix.packets
+ if(!parts)return get('games')
+ const count=parts.count
+ async function load(key){
+  const block=await get(key)
+  if(block.generation!==parts.generation){
+   files.delete(key)
+   throw Error('ข้อมูลรายนัดกำลังอัปเดต กรุณาโหลดใหม่')
+  }
+  return block
+ }
+ const fixtures=load('fixtures')
+ if(pid&&match===null){
+  // Must match player_bucket in stage-football-career.py.
+  let bucket=0
+  for(const c of pid)bucket=(bucket*31+c.codePointAt(0))%count
+  const [{games},{logs}]=await Promise.all([fixtures,load('player-'+bucket)])
+  return {games,logs}
+ }
+ const {games}=await fixtures
+ const logs={}
+ if(match!==null){
+  const gi=games.findIndex(g=>g.id===match||g.archiveIds?.includes(match))
+  if(gi>=0){
+   const {sheets}=await load('sheet-'+(gi%count))
+   for(const [id,i,stats] of sheets[gi]||[])logs[id]=[[gi,i,stats]]
+  }
+ }
+ return {games,logs}
 }
 function clubInfo(t,id){
  const c=t.club||{},s=c.stadium||{}
@@ -79,11 +114,13 @@ const result=(g,i=0)=>{
  return tag(a+' – '+b,a===b?'draw':a>b?'win':'loss')
 }
 const ledgerLink=(g,title)=>source(g.source,title)
+const lineupLink=g=>g.appearanceSource?source(g.appearanceSource,'ใบรายชื่อ · Transfermarkt'):ledgerLink(g,'ที่มา')
+const dateNote=g=>g.sourceDay?' · วันที่ตามแหล่งข้อมูล':''
 const refLink=g=>g.referee?link({fcRef:g.referee},esc(g.referee)):'—'
 const venueLink=g=>g.venue?link({fcGround:g.venue},esc(g.venue)):'—'
 const isPlayed=p=>['starter','sub','played'].includes(p.role)
 const goalLabel={penalty:'จุดโทษ',goal:'ประตู',own:'เข้าประตูตัวเอง'}
-const minutes=p=>[p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
+const minutes=p=>[p.minutes!=null?n(p.minutes)+' นาที':'',p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
 const stamp=p=>(p.events||[]).map(x=>`<b class="fc-event">${esc(goalLabel[x.type]||x.type)} ${esc(timeText(x.minute)||'—')}′</b>`).join(' ')
 const ago=dob=>{
  if(!dob||!/^\d{4}-\d\d-\d\d$/.test(dob))return ''
@@ -123,7 +160,7 @@ const position=v=>v==='SUB'||v==='Substitute'?'—':pos[v]||v||'—'
 function directory(host,ix,p,club){
  const t=club&&ix.teams[club]
  const list=Object.entries(ix.people).filter(([,r])=>!t||r.teams.includes(club))
- const seasons=t?sortYears(list.flatMap(([id])=>(ix.totals[id]||[]).filter(r=>r[0]===club).map(r=>season(r[1])))):[]
+ const seasons=t?sortYears(list.flatMap(([id,r])=>[...(ix.totals[id]||[]),...(r.sheets||[])].filter(x=>x[0]===club).map(x=>season(x[1])))):[]
  const year=p.has('fcYear')?p.get('fcYear'):seasons[0]||''
  if(t&&year&&year!=='all'&&!seasons.includes(year))seasons.unshift(year)
  const view=t?'players':p.get('fcView')==='clubs'?'clubs':'players'
@@ -148,22 +185,27 @@ function directory(host,ix,p,club){
    const matching=c?r.teams.filter(k=>[ix.teams[k].name,...ix.teams[k].aliases,ix.teams[k].club?.fullName].some(v=>norm(v).includes(c))):null
    if(matching&&!matching.length)return []
    const row=rr.find(x=>(!t||x[0]===club)&&(!y||season(x[1])===y)&&(!matching||matching.includes(x[0])))
-   if(t&&y&&!row||cat==='transfer'&&!r.moves||cat==='photo'&&!r.portrait&&!r.photo||cat==='matches'&&!r.played)return []
+   const matches=(r.sheets||[]).filter(([tid,year])=>(!t||tid===club)&&(!y||year===y)&&(!matching||matching.includes(tid)))
+   const apps=r.sheets?matches.reduce((sum,x)=>sum+x[2],0):r.played
+   if(t&&y&&!row&&!matches.length||cat==='transfer'&&!r.moves||cat==='photo'&&!r.portrait&&!r.photo||cat==='matches'&&!apps)return []
    if(q&&!norm(r.name).includes(q)&&String(row?.[3]||'')!==q)return []
    if(field('pos')&&field('pos')!==position(row?.[4]||r.pos))return []
    const tid=club||row?.[0]||matching?.[0]||r.teams[0]
-   return [{id,r,tid,row:tid===row?.[0]?row:null}]
+   return [{id,r,tid,row:tid===row?.[0]?row:null,apps}]
   }).sort((a,b)=>t?(Number(a.row?.[3]||999)-Number(b.row?.[3]||999)||a.r.name.localeCompare(b.r.name)):(b.r.played||0)-(a.r.played||0)||a.r.name.localeCompare(b.r.name)):
   teams.filter(([,v])=>!q||norm([v.name,...v.aliases,v.club?.fullName,v.club?.stadium?.name,v.club?.stadium?.city].join(' ')).includes(q)).sort((a,b)=>Number(!!b[1].club)-Number(!!a[1].club)||a[1].name.localeCompare(b[1].name))
-  host.querySelector('[data-count]').textContent=`พบ ${n(filtered.length)} ${showPlayers?'คน':'ทีม'}`+(showPlayers?' · เลือกชื่อเพื่อดูประวัติส่วนตัวและสถิติรายนัด':' · เลือกสโมสรเพื่อเปิดรายชื่อนักเตะและแผนที่')+(t&&!y?' · รวมผู้เล่นในอดีต':'')
+  host.querySelector('[data-count]').textContent=`พบ ${n(filtered.length)} ${showPlayers?'คน':'ทีม'}`+(showPlayers?' · เลือกชื่อเพื่อดูประวัติส่วนตัวและสถิติรายนัด':' · เลือกสโมสรเพื่อเปิดรายชื่อนักเตะและแผนที่')+(t&&!y?' · รวมผู้เล่นในอดีต':t?' · รวมผู้เล่นที่พบในใบรายชื่อของฤดูกาลนี้':'')
   paginate(host.querySelector('[data-rows]'),filtered,page=>page.length?`<div class="fc-cards">${page.map(item=>{
    if(!showPlayers){
     const [id,v]=item
     return link(tel(id),crest(v,id)+`<span><b>${esc(v.name)}</b><small>${esc(clubLabel(v))}</small><small>${esc(v.club?.stadium?.name)}</small></span>`,'fc-person')
    }
-   const {id,r,row,tid}=item
+   const {id,r,row,tid,apps}=item
    const line=row?.[5]||{}
-   return link(profile(id,tid,'',y),photo(r)+`<span><b>${esc(r.name)}</b><small>${esc([!t&&clubName(ix,tid),position(row?.[4]||r.pos),r.nation].filter(Boolean).join(' · '))}</small><small>${line.apps!=null&&t&&y?n(line.apps)+' นัด · '+n(line.goals)+' ประตู':r.moves?n(r.moves)+' รายการย้ายทีม':r.played?n(r.played)+' นัดในคลัง':'เปิดโปรไฟล์'}</small></span>${row?.[3]?tag('#'+row[3]):''}`,'fc-person')
+   const player=link(profile(id,tid,'',y),photo(r)+`<span><b>${esc(r.name)}</b><small>${esc([!t&&clubName(ix,tid),position(row?.[4]||r.pos),r.nation].filter(Boolean).join(' · '))}</small><small>${line.apps!=null&&t&&y?n(line.apps)+' นัด · '+n(line.goals)+' ประตู':apps?n(apps)+' นัดในคลัง':r.moves?n(r.moves)+' รายการย้ายทีม':'เปิดโปรไฟล์'}</small></span>${row?.[3]?tag('#'+row[3]):''}`,'fc-person')
+   if(!t||!apps)return player
+   const url={...profile(id,tid,'matches',y),fcTeam:tid,fcRole:'playing'}
+   return '<div class="fc-team-player">'+player+link(url,'ดูแมตช์ที่ลงเล่น '+n(apps)+' นัด ›')+'</div>'
   }).join('')}</div>`:'<p>ลองล้างตัวกรองหรือค้นหาด้วยชื่อบางส่วน</p>',36)
   rows=showPlayers?[['ชื่อ','ทีม','ตำแหน่ง','เบอร์','วันเกิด','สัญชาติ','ฤดูกาล','ลงเล่น','ประตู'],...filtered.map(({r,tid,row})=>[r.name,clubName(ix,tid),position(row?.[4]||r.pos),row?.[3],r.dob,r.nation,row?.[1],row?.[5]?.apps,row?.[5]?.goals])]:[['สโมสร','ประเภทที่อยู่','ที่อยู่','สนาม','ความจุ'],...filtered.map(([,v])=>[v.name,v.club?.address?(v.club.addressKind==='registered'?'จดทะเบียน':'ติดต่อ'):'',v.club?.address,v.club?.stadium?.name,v.club?.stadium?.capacity])]
   if(change)remember(host,{fcQ:field('q'),fcPos:field('pos'),fcData:field('data'),fcYear:t?(y||'all'):'',apt:field('club'),team:'',fcClub:club,player:'',apq:''})
@@ -230,8 +272,8 @@ function matchView(host,ix,p,data){
  const top=`<nav class="fc-crumb">${link({fcView:'clubs'},'สโมสรและสนาม')}${selected?' <i>›</i> '+link({...profile(selected.pid,ids[selected.i],p.get('fcTab')==='goals'?'goals':'matches',p.get('fcYear')),...playerFilters(p)},'‹ กลับไปดูประวัติ '+esc(selected.person.name)) :''} <i>›</i> รายงานการแข่งขัน</nav>
  <section class="fc-identity fc-scoreboard"><div class="fc-overline">${esc(g.league)} · ${esc(g.season)} </div>
  <div class="fc-scoreline">${header(0)}<div><b>${g.score.map(n).join(' – ')}</b><small>จบการแข่งขัน</small></div>${header(1)}</div>
- <div>${day(g.day)} ${esc(time)}</div></section>
- <div class="fc-card fc-officials">${facts([['สนาม',venueLink(g)],['ผู้ตัดสิน',refLink(g)],['ผู้ชม',n(g.attendance)],['ที่มา',ledgerLink(g,'ต้นฉบับแมตช์')+(g.refereeSource?' '+source(g.refereeSource,'ผู้ตัดสิน'):'')]])}</div>`
+ <div>${day(g.day)}${dateNote(g)} ${esc(time)}</div></section>
+ <div class="fc-card fc-officials">${facts([['สนาม',venueLink(g)],['ผู้ตัดสิน',refLink(g)],['ผู้ชม',n(g.attendance)],['ที่มา',ledgerLink(g,'ต้นฉบับแมตช์')+(g.appearanceSource&&g.appearanceSource!==g.source?' '+lineupLink(g):'')+(g.refereeSource?' '+source(g.refereeSource,'ผู้ตัดสิน'):'')]])}</div>`
  const scorer=e=>e.type==='own'?1-e.row.i:e.row.i
  const hasGoal=e=>Object.hasOwn(goalLabel,e.type)
  const complete=[0,1].every(i=>events.filter(e=>hasGoal(e)&&scorer(e)===i).length===g.score[i])
@@ -241,7 +283,7 @@ function matchView(host,ix,p,data){
   ${type==='own'?'<small>ประตูของ '+esc(name(scorer(e)))+'</small>':''}</div>`
   return `<li class="fc-moment" data-type="${hasGoal(e)?'goal':'sub'}">${row.i?'<div></div>':item}<time>${timeText(time)?esc(timeText(time))+'′':'—'}</time>${row.i?item:'<div></div>'}</li>`
  }).join('')
- const note=(!complete?'บันทึกผู้ทำประตูไม่ครบตามสกอร์ · ':'')+'แสดงเฉพาะเหตุการณ์ที่มีบันทึก แยกตามทีมของนักเตะ'
+ const note=(g.appearanceSource?'รายชื่อที่จับคู่ได้จากคลัง Transfermarkt · อาจมีผู้เล่นที่ยังจับคู่ไม่ได้ · ':'')+(!complete?'บันทึกผู้ทำประตูไม่ครบตามสกอร์ · ':'')+'แสดงเฉพาะเหตุการณ์ที่มีบันทึก แยกตามทีมของนักเตะ'
  const timeline=events.length?card('เหตุการณ์ในเกม',`<div class="fc-event-tabs" role="group" aria-label="เลือกเหตุการณ์"><button type="button" data-event="all" aria-pressed="true">ทั้งหมด</button><button type="button" data-event="goal" aria-pressed="false">ประตู</button><button type="button" data-event="sub" aria-pressed="false">เปลี่ยนตัว</button></div>
  <div class="fc-moment fc-moment-head"><strong>${team(0)}</strong><small>นาที</small><strong>${team(1)}</strong></div>
  <ol class="fc-moments">${timeLine}</ol><p hidden data-none>ไม่มีบันทึกเหตุการณ์ประเภทนี้</p>`,note):''
@@ -271,7 +313,7 @@ function matchView(host,ix,p,data){
   host.querySelector('[data-none]').hidden=count>0
  }
  return ()=>[['วันแข่งขัน','รายการ','ทีม A','ทีม B','ผล','สนาม','ผู้ตัดสิน','ที่มา'],[g.day,g.league,g.a,g.b,g.score.join(' – '),g.venue,g.referee,g.source],[],
- ['ทีม','ผู้เล่น','เบอร์','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','ใบเหลือง','ใบแดง','เหตุการณ์'],...lineup.map(({person,i,s})=>[name(i),person.name,s.jersey,role[s.role],s.enter,s.exit,s.goals,s.assists,s.yellow,s.red,(s.events||[]).map(e=>goalLabel[e.type]+' '+timeText(e.minute)).join(' / ')])]
+ ['ทีม','ผู้เล่น','เบอร์','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','ใบเหลือง','ใบแดง','เหตุการณ์','นาทีที่ลงเล่น'],...lineup.map(({person,i,s})=>[name(i),person.name,s.jersey,role[s.role],s.enter,s.exit,s.goals,s.assists,s.yellow,s.red,(s.events||[]).map(e=>goalLabel[e.type]+' '+timeText(e.minute)).join(' / '),s.minutes])]
 }
 
 function formSummary(items,back){
@@ -357,16 +399,16 @@ function logView(host,ix,p,items,type,pid){
    if(!general&&s.red)flags.push(tag('ใบแดง '+s.red,'loss'))
    const stats=general?'':[['ยิง',s.shots],['เข้ากรอบ',s.onTarget],['เซฟ',s.saves],['เสียประตู',s.conceded]].filter(([,v])=>v!=null).map(([t,v])=>t+' '+n(v)).join(' · ')
    const referee=official?esc(ref):refLink(g),venue=ground?esc(place):venueLink(g)
-   return `<article class="fc-row"><div class="fc-date"><b>${day(g.day)}</b><small>${esc(g.league)} · ${esc(year||g.season)}</small></div>
+   return `<article class="fc-row"><div class="fc-date"><b>${day(g.day)}</b><small>${esc(g.league)} · ${esc(year||g.season)}${dateNote(g)}</small></div>
    <div class="fc-fixture"><div>${general&&!fixtures?esc(team):teamLink(ix,g[i?'bId':'aId'])} ${general&&!fixtures?tag(g.score.join(' – ')):result(g,i)} ${link(tel(g[i?'aId':'bId']),esc(opp))}</div>
    ${general?'':`<small>${tag(role[s.role]||'รอยืนยัน',isPlayed(s)?'on':'')} ${esc(minutes(s))} ${flags.join(' ')}</small>
    <div>${stamp(s)}${!s.events?.length&&s.goals?tag(n(s.goals)+' ประตู','on'):''}</div>
    ${isPlayed(s)?`<small>ประตู ${n(s.goals)} · แอสซิสต์ ${n(s.assists)}${stats?' · '+stats:''}</small>`:''}`}</div>
    <div class="fc-gameinfo"><span>สนาม · ${venue}</span><span>ผู้ตัดสิน · ${referee}</span>
-   <div>${matchReport(g,back)} ${ledgerLink(g,'ที่มา')} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
+   <div>${matchReport(g,back)} ${general?ledgerLink(g,'ที่มา'):lineupLink(g)} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
   }).join(''):`<p class="fc-note">ยังไม่มีนัดที่ตรงกับตัวกรอง${pid?' · นับเฉพาะใบรายชื่อที่ยืนยันได้ ลองล้างตัวกรองเพื่อดูทุกนัดที่มีชื่อ':''} ${fallback}</p>`,20)
-  csv=[['วันที่ไทย','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สกอร์ทีม','สกอร์คู่แข่ง','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','เหตุการณ์','ผู้ตัดสิน','สนาม','ที่มา'],
-    ...filtered.map(({g,i,s,year})=>[g.day,year||g.season,g.league,...versus(g,i),g.score[i],g.score[1-i],role[s?.role],s?.enter,s?.exit,s?.goals,s?.assists,(s?.events||[]).map(x=>goalLabel[x.type]+' '+x.minute).join(' / '),g.referee,g.venue,g.source])]
+  csv=[['วันที่','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สกอร์ทีม','สกอร์คู่แข่ง','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','เหตุการณ์','ผู้ตัดสิน','สนาม','ที่มา','นาทีที่ลงเล่น','วันที่อ้างอิง','ที่มาใบรายชื่อ'],
+    ...filtered.map(({g,i,s,year})=>[g.day,year||g.season,g.league,...versus(g,i),g.score[i],g.score[1-i],role[s?.role],s?.enter,s?.exit,s?.goals,s?.assists,(s?.events||[]).map(x=>goalLabel[x.type]+' '+x.minute).join(' / '),g.referee,g.venue,g.source,s?.minutes,g.sourceDay?'ต้นทาง':'ไทย',g.appearanceSource||g.source])]
   if(change)remember(host,filters)
  }
  host.querySelector('[data-clear]').onclick=()=>{for(const el of host.querySelectorAll('[data-fc]'))el.value='';draw(true)}
@@ -480,9 +522,10 @@ function seasonsView(host,ix,id,b,tm,items){
  const all=link({...profile(id,null,'matches'),fcRole:items?.some(x=>isPlayed(x.s))?'playing':''},'ดูแมตช์ทุกฤดูกาล ›','fc-return')
  const note='กดดูแมตช์เพื่อเปิดนัดที่ลงเล่น หรือกดตัวเลขในคอลัมน์ตัวจริงและสำรองเพื่อแยกตามบทบาท'
  const audit='ปุ่มแสดงจำนวนที่พบในรายงานของสโมสรนี้ · ยอด ESPN อาจรวมหลายสโมสรในฤดูกาลเดียวกัน · ตัวจริงเท่ากับลงสนามหักสำรองลงเล่น · — คือไม่ทราบ'
+ const sources=items?.some(x=>x.g.appearanceSource)?'<p class="fc-note">รวมใบรายชื่อจากคลัง Transfermarkt ที่จับคู่ได้ · วันที่ที่ไม่ทราบเวลาเริ่มแข่งใช้วันที่ของแหล่งข้อมูล</p>':''
  const main=nav.length?table(headings,nav)+`<p class="fc-note">${audit}</p>`:'<p class="fc-note">ยังไม่มียอดสรุปรายฤดูกาลจาก ESPN</p>'
  const other=extra.length?card('รายนัดเพิ่มเติมในคลัง',table([...headings.slice(0,7),'มีชื่อทั้งหมด'],extra),'รายการที่ยังไม่มียอดสรุปฤดูกาล · นับเฉพาะรายงานที่พบ ยอดมีชื่อทั้งหมดรวมสำรองที่ไม่ได้ลง'):''
- host.insertAdjacentHTML('beforeend',card('สถิติแต่ละฤดูกาล'+all,main,items?note:'โหลดรายงานรายนัดไม่สำเร็จ กดดูแมตช์เพื่อลองอีกครั้ง')+other+
+ host.insertAdjacentHTML('beforeend',card('สถิติแต่ละฤดูกาล'+all,main+sources,items?note:'โหลดรายงานรายนัดไม่สำเร็จ กดดูแมตช์เพื่อลองอีกครั้ง')+other+
   (tm?card('เส้นทางค้าแข้งในระดับสโมสร',table(titles,clubSeasons.map(([y,c,...values])=>[esc(y),esc(c),...values.map(n)]))+source(tm.source,'ที่มาสถิติรายสโมสร'),`รวมการแข่งขันสโมสรที่บันทึกในคลัง Transfermarkt ถึง ${day(tm.asOf)} · มีรายการซ้ำกับตาราง ESPN จึงแสดงแยกกัน`):'<p class="fc-note">โหลดข้อมูลสโมสรจาก Transfermarkt ไม่สำเร็จ</p>'))
  return ()=>[title,...rows.map(row=>[season(row[1]),clubName(ix,row[0]),feeds[row[2]]||row[2],...counts(row),rosterUrl(row[0],row)]),[],titles,...clubSeasons]
 }
@@ -573,7 +616,7 @@ async function mount(host,p,force){
  const sheet=p.has('fcMatch'),fixtures=club&&view==='fixtures'
  const needGames=sheet||fixtures||officialsPage||id&&['goals','matches'].includes(tab)
  const [packet,archive]=await Promise.all([
-  needGames?get('games'):id&&tab==='seasons'?get('games').catch(()=>null):null,
+  needGames?reports(ix,id,p.get('fcMatch')):id&&tab==='seasons'?reports(ix,id,null).catch(()=>null):null,
   id&&!needGames&&tab!=='club'?get('transfers').catch(e=>{if(tab!=='seasons')throw e;return null}):null
  ])
  if(!host.isConnected)return []

@@ -174,3 +174,7 @@ main:has(.fc) #tabs{margin-top:0}
  .fc .fc-watch,.fc .fc-count{min-height:40px}
  .fc .ap-scroll:has(.fc-season-link) :is(td,th){padding:9px 8px}
 }
+.fc .fc-team-player{display:flex;flex-direction:column;border-radius:12px;border:1px solid var(--edge);overflow:hidden}
+.fc .fc-team-player .fc-person{flex:1;border:none;border-radius:0}
+.fc .fc-team-player>a:last-child{display:block;background:#e9f7f1;padding:8px 12px;font-size:13px;text-align:center;color:#006553}
+.fc .fc-team-player>a:last-child:is(:focus-visible,:hover){background:#006c60;color:white}

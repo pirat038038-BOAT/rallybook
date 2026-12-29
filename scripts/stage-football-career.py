@@ -13,11 +13,16 @@ FEEDS={'E0':'eng.1','WSL':'eng.w.1','FAC':'eng.1','WFAC':'eng.w.1','SP1':'esp.1'
 ALIASES=runpy.run_path(str(ROOT/'scripts/athletes.py'))['ALIASES']
 def read(p):
     with gzip.open(p)as f:return json.load(f)
-def write(folder,key,data):
+def write(folder,key,data,optional=False):
     body=gzip.compress(json.dumps(data,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode(),mtime=0,compresslevel=5)
-    if len(body)>23000000:raise ValueError('football packet too large')
+    if len(body)>23000000:
+        if optional:
+            return False
+        raise ValueError('football packet too large')
     (folder/('football-'+key+'.json.gz')).write_bytes(body)
-    print('Football',key,len(body),flush=True)
+    if not key.startswith(('sheet-','player-')):
+        print('Football',key,len(body),flush=True)
+    return True
 ALIASES.update({'Wolves':'Wolverhampton Wanderers','Leicester':'Leicester City'})
 # FA Cup short names checked against the corresponding match sheets.
 FA_NAMES={n.split()[0]:n for n in ('Bradford City','Wycombe Wanderers','Cheltenham Town',
@@ -93,6 +98,25 @@ def archived_espn(rows):
         yield dict(id=str(q['eventId']),start=m['start'],a=m['a'],b=m['b'],aId=ids[0],bId=ids[1],score=list(map(int,scores)),
             season=games[0][2] if len(games)==1 else '',feed=feed,league=m.get('competition'),players=players,city=venue.get('city'),venue=venue.get('name'),
             source='https://www.espn.com/soccer/match/_/gameId/'+str(q['eventId']))
+def player_seasons(games,logs,rows):
+    # A recorded team sheet can outlive the club's roster feed. It never
+    # supplies a season total. Preserve club, competition and edition identity.
+    years={(tid,feed,str(label)[:4]):str(label).replace('-','/')
+           for tid,label,feed,*_ in rows if label}
+    records=Counter()
+    for gi,side,stats in logs:
+        g=games[gi]
+        tid=g['bId' if side else 'aId']
+        raw=str(g.get('season') or g['day'][:4]).replace('-','/')
+        code=g['id'].partition('/')[0]
+        feed=g.get('feed') or {'FAC':'eng.fa','WFAC':'eng.w.fa'}.get(code,FEEDS.get(code))
+        year=years.get((tid,feed,raw[:4]),raw)
+        if len(raw)>4 and len(year)>4 and year!=raw:
+            year=raw
+        records[tid,year]+=int(stats['role'] in PLAYED)
+    return [[tid,year,num] for (tid,year),num in sorted(records.items())]
+
+
 class Registry:
     def __init__(self):
         self.teams={};self.people={};self.totals=defaultdict(list);self.games=[];self.logs=defaultdict(list)
@@ -260,13 +284,19 @@ class Registry:
                     for feed in self.teams[tid]['feeds']:
                         self.clubs[feed,norm(c['archiveName'])].add(tid)
                     self.clubs[c.get('league'),norm(c['archiveName'])].add(tid)
-        for rows in (read(DATA/'games.json.gz')['games'] if (DATA/'games.json.gz').exists() else [],
-                     archived_espn(read(DIST/'sports-detail/football/history.json.gz')['matches'])):
-            for g in rows:
-                g['day']=bangkok(g['start']);g['id']=str(g['id'])
-                self.add(g)
+        # Load in priority order, keeping fixtures with confirmed starting XIs first.
+        def feeds():
+            if (DATA/'games.json.gz').exists():
+                yield from read(DATA/'games.json.gz')['games']
+            yield from runpy.run_path(str(ROOT/'scripts/football-career-archive.py'))['rows'](DATA)
+            yield from archived_espn(read(DIST/'sports-detail/football/history.json.gz')['matches'])
+        for g in feeds():
+            g['day']=bangkok(g['start']);g['id']=str(g['id'])
+            self.add(g)
         self.local_games()
         self.disambiguate()
+        if (DATA/'open.json.gz').exists():
+            runpy.run_path(str(ROOT/'scripts/football-career-open.py'))['apply'](self)
         profiles=read(DATA/'transfers.json.gz')
         profiles['players']={k:v for k,v in profiles['players'].items() if k in self.people and self.births[k]=={v['dob']}}
         for pid,p in self.people.items():
@@ -276,14 +306,45 @@ class Registry:
                 if b.get('photo'):p['portrait']=b['photo']
                 if b.get('position'):p['detail']=b['position']
                 if b.get('transfers'):p['moves']=len(b['transfers'])
-            if pid in self.logs:p['played']=sum(a[2]['role'] in PLAYED for a in self.logs[pid])
+            if pid in self.logs:
+                p['sheets']=player_seasons(self.games,self.logs[pid],self.totals.get(pid,[]))
+                p['played']=sum(row[2] for row in p['sheets'])
         return profiles
+def player_bucket(pid,size):
+    # The ID space is decimal digits or scoped ASCII archive IDs.
+    result=0
+    for c in pid:
+        result=(31*result+ord(c))%size
+    return result
+
+
+def stage_logs(folder,reg):
+    # The two projections keep a profile or match report cheap on mobile.
+    # Don't let a cached positional index refer to a different game after a refresh.
+    generation=hashlib.sha256(json.dumps([g['id'] for g in reg.games],separators=(',',':')).encode()).hexdigest()[:20]
+    count=max(16,(sum(map(len,reg.logs.values()))+24999)//25000)
+    players=[{} for _ in range(count)]
+    sheets=[defaultdict(list) for _ in range(count)]
+    for pid,appearances in reg.logs.items():
+        players[player_bucket(pid,count)][pid]=appearances
+        for gi,side,stat in appearances:
+            sheets[gi%count][gi].append([pid,side,stat])
+    for i in range(count):
+        write(folder,'player-'+str(i),dict(generation=generation,logs=players[i]))
+        write(folder,'sheet-'+str(i),dict(generation=generation,sheets=sheets[i]))
+    write(folder,'fixtures',dict(generation=generation,games=reg.games))
+    return {'count':count,'generation':generation}
+
+
 def stage(public):
     folder=public/'center/data/athletes'
     folder.mkdir(parents=True,exist_ok=True)
     reg=Registry();profiles=reg.build()
-    write(folder,'index',dict(teams=reg.teams,people=reg.people,totals=reg.totals))
-    write(folder,'games',dict(games=reg.games,logs=reg.logs))
+    packets=stage_logs(folder,reg)
+    # Legacy all-in-one download for older clients while it fits on the free plan.
+    packets['legacy']=sum(map(len,reg.logs.values()))<1500000 and write(
+        folder,'games',dict(games=reg.games,logs=reg.logs),optional=True)
+    write(folder,'index',dict(teams=reg.teams,people=reg.people,totals=reg.totals,packets=packets))
     write(folder,'transfers',profiles)
     print('Football data',len(reg.teams),len(reg.people),len(reg.games),sum(map(len,reg.logs.values())),len(profiles['players']),flush=True)
 if __name__=='__main__':

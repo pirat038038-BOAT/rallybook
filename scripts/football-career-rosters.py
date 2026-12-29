@@ -1,5 +1,5 @@
 """Season-scoped football roster totals. No career dates inferred from rosters."""
-import argparse, datetime as dt, gzip, json, re, time
+import argparse, datetime as dt, gzip, json, re, time, runpy
 from pathlib import Path
 from urllib.request import Request,urlopen
 from concurrent.futures import ThreadPoolExecutor
@@ -79,21 +79,46 @@ def refresh(read_committed):
     now=dt.datetime.now(dt.timezone.utc).date()
     keys=[f"{k.split('/')[1]}/{k.split('/')[-1]}/{v[1]}" for k,v in teams.items()
           if re.fullmatch(r'soccer/[a-z0-9._-]+/teams/[1-9]\d*',k) and str(v[1]).isdigit()]
-    # Registered additional leagues are not necessarily in the general athlete feed.
-    # Rotate only the latest season for those clubs, never overwrite archived years.
-    active={k.rsplit('/',1)[0]:k for k in sorted(old) if re.fullmatch(r'[a-z0-9._-]+/[1-9]\d*/\d{4}',k)}
-    keys.extend(k for k in active.values() if k not in keys and int(k[-4:])>=now.year-1)
-    candidates=[k for k in keys if k not in old or (now-dt.date.fromisoformat(old[k]['checked'])).days>=2]
+    career=runpy.run_path(str(ROOT/'scripts/football-career-games.py'))
+    marker='data/football-profiles/roster-checkpoint.json'
+    prior=career['read'](read_committed,marker)
+    if prior.get('next',0)>time.time():return {}
+    # Include clubs outside the seven core feeds and activate a new season at rollover.
+    archive=career['HISTORY']
+    _,clubs=archive['targets'](old,career['read'](read_committed,archive['CLUB_INDEX']),now,career['calendar'])
+    for feed,tid in clubs:
+        year=now.year-int(not career['calendar'](feed,now.year) and now.month<7)
+        keys.append(f'{feed}/{tid}/{year}')
+    keys=sorted(set(keys))
+    if not keys:return {}
+    start=prior.get('cursor',0)%len(keys)
     changed=False
-    for k in sorted(candidates,key=lambda x:old.get(x,{}).get('checked',''))[:5]:
+    attempt=0
+    until=int(time.time())+3600
+    # Advance even when one provider permanently lacks a particular roster.
+    for n in range(len(keys)):
+        k=keys[(start+n)%len(keys)]
+        if k in old and (now-dt.date.fromisoformat(old[k]['checked'])).days<2:continue
+        attempt+=1
         feed,tid,year=k.split('/')
         src=f'https://site.api.espn.com/apis/site/v2/sports/soccer/{feed}/teams/{tid}/roster?season={year}'
         try:
             with urlopen(Request(src,headers={'User-Agent':'Rallybook sports archive/1.0'}),timeout=9)as r:doc=json.load(r)
             item=parse(doc,tid,int(year))
+            previous=old.get(k,{}).get('players',{})
+            if previous:
+                # An incomplete snapshot cannot erase a previously confirmed player.
+                if any(p[-1] and p[-1][0] and (pid not in item['players'] or
+                       not item['players'][pid][-1] or item['players'][pid][-1][0] is None)
+                       for pid,p in previous.items()):
+                    raise ValueError('unconfirmed removal')
+            old[k]=item|dict(source=src,checked=str(now));changed=True
         except Exception as exc:
-            if getattr(exc,'code',0) in (401,403,429):break
-            continue
-        old[k]=item|dict(source=src,checked=str(now));changed=True
-    if not changed:return {}
-    return {key:gzip.compress(json.dumps(old,separators=(',',':'),ensure_ascii=False).encode(),compresslevel=5,mtime=0)}
+            if getattr(exc,'code',0) in (401,403,429,503):
+                until=career['backoff'](exc,int(time.time()))
+                break
+        if attempt>=5:break
+    if not attempt:return {}
+    result={marker:json.dumps({'cursor':(start+n+1)%len(keys),'next':until},sort_keys=True).encode()}
+    if changed:result[key]=gzip.compress(json.dumps(old,separators=(',',':'),ensure_ascii=False).encode(),compresslevel=5,mtime=0)
+    return result

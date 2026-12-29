@@ -6,7 +6,7 @@ const {runInNewContext}=require('node:vm')
 const code=readFileSync(join(__dirname,'../dist/center/football-career.js'),'utf8')
 const game={aId:'1',bId:'2',a:'North',b:'South',score:[2,1],day:'2025-09-14',league:'Premier League',season:'2025/26'}
 const packets={
- index:{teams:{1:{name:'North'},2:{name:'South'}},people:{7:{name:'Test Player',teams:['1','2']}},
+ index:{teams:{1:{name:'North',feeds:['eng.1']},2:{name:'South',feeds:['eng.1']}},people:{7:{name:'Test Player',teams:['1','2'],sheets:[['1','2023/24',1],['2','2023/24',3]]}},
   totals:{7:[['1','2025-26','eng.1',8,'M',{apps:4,subs:1},'','2025'],['1','2024-25','eng.1',8,'M',{apps:2},'','2024']]}},
  transfers:{players:{}},
  games:{games:[
@@ -65,6 +65,12 @@ async function test(){
  assert(sheet().length>0)
  assert.match(host.innerHTML,/fc-pick chosen/)
  assert.match(host.innerHTML,/fcLeague=eng.1&amp;fcRole=starter/)
+ Object.assign(fields,{q:{value:''},club:{value:''},year:{value:'2023/24'},pos:{value:''},data:{value:'matches'}})
+ await open({fcClub:'1',fcYear:'2023/24'})
+ const cards=nodes['[data-rows]'].innerHTML
+ assert.match(cards,/Test Player/)
+ assert.match(cards,/ดูแมตช์ที่ลงเล่น 1 นัด/)
+ assert.match(cards,/fcYear=2023%2F24&amp;fcTeam=1&amp;fcRole=playing/)
  console.log('PASS player-season drill-down, competition, side, role, missing data, legacy fixture ID and return route')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

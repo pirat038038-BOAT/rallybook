@@ -12,6 +12,7 @@ import io
 import json
 from pathlib import Path
 import re
+import runpy
 import time
 import urllib.request
 from urllib.error import HTTPError
@@ -19,13 +20,17 @@ from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+HISTORY = runpy.run_path(str(ROOT/'scripts/football-career-archive.py'))
 OUTPUT = ROOT / 'data/football-profiles/games.json.gz'
 ARCHIVE = ROOT / 'dist/sports-detail/football/history.json.gz'
 ROSTERS = ROOT / 'data/athletes/rosters.json.gz'
 FILE = OUTPUT.relative_to(ROOT).as_posix()
 CHECKPOINT = 'data/football-profiles/games-checkpoint.json'
-CUPS = ('afc.champions','afc.cup','uefa.champions','uefa.europa')
-FEEDS = ('eng.1','eng.w.1','usa.1','esp.1','ita.1','ger.1','fra.1') + CUPS
+CUPS = ('afc.champions','afc.cup','uefa.champions','uefa.europa','uefa.europa.conf','eng.fa','eng.w.fa')
+SINGLE_YEAR = frozenset('usa.1 usa.w.1 nor.1 swe.1 fin.1 irl.1 isl.1 bra.1 bra.2 arg.1 arg.2 arg.3 chi.1 col.1 bol.1 par.1 per.1 ecu.1 ven.1 uru.1 chn.1 kor.1 concacaf.central.american.cup'.split())
+def calendar(feed,year):
+    return feed in SINGLE_YEAR or (feed in ('afc.champions','afc.cup') and year<=2022) or (feed=='jpn.1' and year<=2025)
+
 BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/'
 REF_SOURCE = 'https://www.football-data.co.uk/mmz4281/2627/E0.csv'
 ENGLAND = {'Norwich':'381','Burnley':'379','Southampton':'376','Leicester':'375',
@@ -147,9 +152,16 @@ def binding(c):
 
 def season_label(feed,year):
     # Both men's Asian club competitions changed calendar in 2023/24.
-    if feed=='usa.1' or (feed in ('afc.champions','afc.cup') and year<=2022):
+    if calendar(feed,year):
         return str(year)
     return f'{year}/{(year+1)%100:02d}'
+
+
+def check_edition(feed,year,date):
+    kickoff = stamp(date)
+    valid(year in (kickoff.year, kickoff.year-1))
+    # ESPN reuses the 2026/27 J1 key for the spring transition tournament.
+    valid(feed!='jpn.1' or year!=2026 or (kickoff.year,kickoff.month)>=(2026,7))
 
 
 def normalize(d, mid, expected):
@@ -162,7 +174,7 @@ def normalize(d, mid, expected):
     date, *participants = binding(c)
     valid(stamp(date)==stamp(start) and participants == [a,sa,b,sb])
     y = int(h['season']['year'])
-    valid(y in (stamp(date).year, stamp(date).year-1))
+    check_edition(feed,y,date)
     season = season_label(feed,y)
     names = {str(t['id']):named(t['team']['displayName']) for t in c['competitors']}
     valid(len(names)==2)
@@ -242,12 +254,12 @@ def schedules(year):
     teams = set()
     for group in json.load(gzip.open(ROSTERS)):
         m = re.fullmatch(r'soccer/([a-z0-9._-]+)/teams/([1-9][0-9]*)',group)
-        if m and m[1] in FEEDS:
+        if m and HISTORY['valid_slug'](m[1]):
             teams.add(m.groups())
     # Current domestic league members alone miss clubs in earlier seasons.
     if OUTPUT.is_file():
         for row in json.load(gzip.open(OUTPUT))['games']:
-            if row['feed'] in FEEDS and abs(year-int(row['season'][:4]))<=1:
+            if HISTORY['valid_slug'](row['feed']) and abs(year-int(row['season'][:4]))<=1:
                 for side in ('aId','bId'):
                     teams.add((row['feed'],ident(row[side])))
     for feed,tid in sorted(teams):
@@ -263,6 +275,7 @@ def schedules(year):
 
 def current(matches):
     out = {}
+    conflicts = set()
     for r in matches:
         if not isinstance(r,dict):
             continue
@@ -275,14 +288,17 @@ def current(matches):
             if not mid or len(feeds)!=1:
                 continue
             feed = feeds.pop()[7:]
-            if feed not in FEEDS:
+            if not HISTORY['valid_slug'](feed):
                 continue
             sa,sb = map(score,r['score'])
             stamp(r['start'])
-            out[mid[1]] = [feed,r['start'],ident(r['aId']),sa,ident(r['bId']),sb]
+            job = [feed,r['start'],ident(r['aId']),sa,ident(r['bId']),sb]
+            if mid[1] in out and out[mid[1]]!=job:
+                conflicts.add(mid[1])
+            out[mid[1]] = job
         except EXPECTED_ERRORS:
             continue
-    return out
+    return {k:v for k,v in out.items() if k not in conflicts}
 
 
 def packed(games):
@@ -309,12 +325,12 @@ def read(reader, path):
 
 
 def scheduled(feed, tid, now):
-    year = now.year - int(feed!='usa.1' and now.month<7)
+    year = now.year - int(not calendar(feed,now.year) and now.month<7)
     return team_season(feed,tid,year)
 
 
 def team_season(feed,tid,year):
-    valid(feed in FEEDS)
+    valid(HISTORY['valid_slug'](feed) and type(year) is int and 1990<=year<=dt.datetime.now(dt.timezone.utc).year)
     doc = json.loads(fetch(f'{BASE}{feed}/teams/{ident(tid)}/schedule?season={year}'))
     valid(ident(doc['team']['id'])==tid)
     for event in doc.get('events') or []:
@@ -322,7 +338,7 @@ def team_season(feed,tid,year):
             c, = event['competitions']
             valid(event['season']['year']==year and event['league']['slug']==feed)
             data = binding(c)
-            stamp(data[0])
+            check_edition(feed,year,data[0])
             valid(tid in (data[1],data[3]) and str(c['id'])==ident(event['id']))
             yield ident(c['id']), [feed,*data]
         except EXPECTED_ERRORS:
@@ -357,10 +373,15 @@ def refresh(read_committed):
     games = {ident(g['id']):g for g in saved}
     valid(len(games)==len(saved))
     jobs = current(read(read_committed,ARCHIVE.relative_to(ROOT).as_posix()).get('matches',[]))
+    index = HISTORY['checked_index'](read(read_committed,HISTORY['INDEX']))
+    valid(set(games).isdisjoint(index['ids']))
+    existing = set(games).union(index['ids'])
+    known,active = HISTORY['targets'](read(read_committed,HISTORY['CLUB_SEASONS']),
+                                     read(read_committed,HISTORY['CLUB_INDEX']),now,calendar)
     clubs = []
     for group in sorted(read(read_committed,ROSTERS.relative_to(ROOT).as_posix())):
         match = re.fullmatch(r'soccer/([a-z0-9._-]+)/teams/([1-9][0-9]*)',group)
-        if match and match[1] in FEEDS:
+        if match and HISTORY['valid_slug'](match[1]):
             clubs.append(match.groups())
     # The domestic roster index lacks continental competitions, especially
     # Thai clubs. Rotate teams attested on actual continental match sheets.
@@ -368,41 +389,81 @@ def refresh(read_committed):
     cup_teams = {(g['feed'],ident(g[side])) for g in saved
                  if g['feed'] in CUPS and stamp(g['start'])>=since
                  for side in ('aId','bId')}
-    clubs.extend(sorted(cup_teams-set(clubs)))
+    # The daily board includes divisions and national teams beyond the roster feed.
+    # Only accept provider-bound, completed, conflict-free fixtures as discovery seeds.
+    if known:
+        fresh={(ev[0],ev[side]) for ev in jobs.values() for side in (2,4)}
+        historical={(g['feed'],ident(g[side]),int(g['season'][:4]))
+                    for g in saved if g.get('season') and HISTORY['valid_slug'](g['feed'])
+                    for side in ('aId','bId')}
+        active=sorted(set(active)|cup_teams|fresh|set(clubs)|{(f,t) for f,t,_ in historical})
+        known=sorted(set(known)|historical|{(f,t,now.year-int(not calendar(f,now.year) and now.month<7))
+                                 for f,t in active},key=lambda x:(-x[2],x[0],int(x[1])))
+    clubs.extend(sorted((cup_teams|set(active))-set(clubs)))
     cursor = prior.get('cursor',0)
     failed = {k:v for k,v in prior.get('failed',{}).items() if v>clock}
-    checkpoint = {'next':clock+7200,'cursor':cursor,'failed':failed}
+    checkpoint = {**prior,'next':clock+3600,'cursor':cursor,'failed':failed}
     proposals = {}
+    additions = {}
+    # Reserve a history budget even while new fixtures are arriving. Calls are sequential.
+    deadline = time.monotonic()+95
+    fetched = 0
+    def poll_season(feed,tid,year):
+        if time.monotonic()>=deadline:
+            return None
+        return team_season(feed,tid,year)
+
+    def fetch_game(mid,evidence,year=None):
+        nonlocal fetched
+        try:
+            fetched+=1
+            doc = json.loads(fetch(f'{BASE}{evidence[0]}/summary?event={mid}'))
+            if year is not None:
+                valid(doc['header']['season']['year']==year)
+            game = normalize(doc,mid,evidence)
+            additions[mid] = game
+        except HTTPError as exc:
+            if exc.code not in (400,404):
+                raise
+            failed[mid] = clock+7*86400
+        except EXPECTED_ERRORS as exc:
+            failed[mid] = clock+(6*3600 if isinstance(exc,OSError) else 86400)
+
     try:
         # The shared archive may lag the current season. Cycle through clubs so
         # that each team is polled even if the same league keeps returning gaps.
         conflicts = set()
         for i in range(min(3,len(clubs))):
-            index = (cursor+i)%len(clubs)
-            checkpoint['cursor'] = (index+1)%len(clubs)
+            pos = (cursor+i)%len(clubs)
+            checkpoint['cursor'] = (pos+1)%len(clubs)
             try:
-                for mid,evidence in scheduled(*clubs[index],now):
+                for mid,evidence in scheduled(*clubs[pos],now):
                     if mid in jobs and jobs[mid]!=evidence:
                         conflicts.add(mid)
                     else:
                         jobs[mid] = evidence
-            except HTTPError:
-                raise
+            except HTTPError as exc:
+                if exc.code not in (400,404):
+                    raise
             except EXPECTED_ERRORS:
                 continue
-        missing = jobs.keys()-games.keys()-failed.keys()-conflicts
+        pending=HISTORY['history_jobs'](known,active,prior,checkpoint,poll_season,
+                     existing|set(failed)|conflicts,jobs,clock,EXPECTED_ERRORS,HTTPError)
+        missing = jobs.keys()-existing-failed.keys()-conflicts-checkpoint['conflicts'].keys()
         for mid in sorted(missing,key=lambda k:(jobs[k][1],k),reverse=True)[:10]:
-            try:
-                doc = json.loads(fetch(f'{BASE}{jobs[mid][0]}/summary?event={mid}'))
-                games[mid] = normalize(doc,mid,jobs[mid])
-            except HTTPError as exc:
-                if exc.code!=404:
-                    raise
-                failed[mid] = clock+86400
-            except EXPECTED_ERRORS:
-                failed[mid] = clock+86400
-        if len(games)>len(saved) and clock>=policy.get('www.football-data.co.uk',{}).get('retryAfter',0):
-            missing_refs = [g for g in games.values() if g['feed']=='eng.1' and not g.get('referee')]
+            if time.monotonic()>=deadline:
+                break
+            fetch_game(mid,jobs[mid],pending.get(mid,[None,None])[1])
+            pending.pop(mid,None)
+        # Checkpoints are serialized with sorted keys. Use kickoff and ID to
+        # preserve deterministic oldest-first draining of the bounded backlog.
+        for mid in sorted(pending,key=lambda k:(pending[k][0][1],k))[:24]:
+            if time.monotonic()>=deadline:
+                break
+            fetch_game(mid,*pending[mid])
+            pending.pop(mid,None)
+        if additions and clock>=policy.get('www.football-data.co.uk',{}).get('retryAfter',0):
+            missing_refs = [g for g in additions.values() if g['feed']=='eng.1' and not g.get('referee')]
             if missing_refs:
                 season = max(g['season'] for g in missing_refs)
                 try:
@@ -416,8 +477,14 @@ def refresh(read_committed):
                     pass
     except HTTPError as exc:
         checkpoint['next'] = backoff(exc,clock)
-    if len(games)>len(saved):
-        proposals[FILE] = packed(games)
+    if additions:
+        if len(games)<6000 and not index['parts']:
+            # Small initial installations retain their single-file layout.
+            proposals[FILE] = packed({**games,**additions})
+        else:
+            proposals.update(HISTORY['append'](read_committed,index,additions,packed))
+    checkpoint['last']={'time':clock,'requests':fetched,'added':len(additions),
+                        'registered':len(known),'queued':len(checkpoint.get('pending',{}))}
     proposals[CHECKPOINT] = json.dumps(checkpoint,sort_keys=True,separators=(',',':')).encode()
     return proposals
 
@@ -431,8 +498,11 @@ def main():
     args = parser.parse_args()
     saved = json.load(gzip.open(OUTPUT))['games'] if OUTPUT.exists() else []
     games = {g['id']:g for g in saved}
+    # Appended archive IDs are part of the same namespace as the bootstrap.
+    extra_path=ROOT/HISTORY['INDEX']
+    extra = HISTORY['checked_index'](json.load(gzip.open(extra_path)) if extra_path.exists() else {})
     candidates = current(json.load(gzip.open(ARCHIVE))['matches']) if args.refresh else schedules(args.bootstrap)
-    missing = [k for k in candidates if k not in games]
+    missing = list(candidates.keys()-games.keys()-set(extra['ids']))
     order = sorted(missing,key=lambda k:candidates[k][1],reverse=True)
     limit = max(0,min(args.limit,32 if args.refresh else 1200))
     # Retain recent priority but rotate the rest so a few incomplete feeds
