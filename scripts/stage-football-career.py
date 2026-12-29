@@ -19,6 +19,12 @@ def write(folder,key,data):
     (folder/('football-'+key+'.json.gz')).write_bytes(body)
     print('Football',key,len(body),flush=True)
 ALIASES.update({'Wolves':'Wolverhampton Wanderers','Leicester':'Leicester City'})
+# FA Cup short names checked against the corresponding match sheets.
+FA_NAMES={n.split()[0]:n for n in ('Bradford City','Wycombe Wanderers','Cheltenham Town',
+    'Colchester United','Mansfield Town','Exeter City','Grimsby Town','Oldham Athletic',
+    'Stockport County','Rotherham United','Shrewsbury Town','Burton Albion','Wigan Athletic',
+    'York City','Carlisle United','Luton Town','Crewe Alexandra','Plymouth Argyle')}
+FA_NAMES['Bristol Rvs']='Bristol Rovers'
 def norm(name):
     return ''.join(c for c in unicodedata.normalize('NFKD',name or '').casefold() if c.isalnum())
 def local(*keys):
@@ -158,7 +164,14 @@ class Registry:
                     if not g.get('ft') or not (g.get('lineups') or g.get('ref') or (g.get('stadium') and not g.get('groundEstimate'))):continue
                     names=[g.get('home'),g.get('away')]
                     if not all(names):continue
-                    tids=[unique(self.clubs.get((feed,norm(ALIASES.get(t,t))),set())) or unique(self.clubs.get((feed,norm(t)),set())) or unique(self.clubs.get((code,norm(t)),set())) or local(l['country'],l['gender'],t) for t in names]
+                    # Lower-division FA Cup opponents may only be registered under the cup.
+                    sources=('eng.fa',feed,code) if code=='FAC' else (feed,code)
+                    tids=[]
+                    for t in names:
+                        canonical=FA_NAMES.get(t,t) if code=='FAC' else t
+                        candidates=(unique(self.clubs.get((src,norm(alias)),set()))
+                                    for src in sources for alias in (canonical,ALIASES.get(t,t),t))
+                        tids.append(next(filter(None,candidates),None) or local(l['country'],l['gender'],t))
                     stage=dict(day=g['date'],id=g['id'],aId=tids[0],bId=tids[1],a=names[0],b=names[1],score=g.get('et') or g['ft'],league=l['name'],season=meta['label'],
                         venue=g.get('stadium') if not g.get('groundEstimate') else None,referee=g.get('ref'),attendance=g.get('attendance'),
                         source='/sports-center.html?sport=FB&day='+g['date']+'&game='+g['id'],players=[])

@@ -11,6 +11,8 @@ def read(f):
 def parse(doc,team,year):
     meta=doc['team']
     if str(meta['id'])!=team or doc['season']['year']!=year:raise ValueError('Team/season mismatch')
+    label=str(meta.get('seasonSummary') or year)
+    if not re.fullmatch(str(year)+r'(?:[-/]\d{2,4})?',label):raise ValueError('Team season does not match requested season')
     roster={}
     for p in doc['athletes']:
         pid=str(p['id'])
@@ -27,7 +29,7 @@ def parse(doc,team,year):
                      p.get('position',{}).get('abbreviation'),p.get('jersey'), round(height*2.54) if 45<height<90 else None,
                      round(weight*0.453592) if 75<weight<315 else None,photo,vals]
     if len(roster)<11:raise ValueError('incomplete')
-    return dict(name=meta['displayName'],season=meta.get('seasonSummary') or str(year),league=doc['season']['displayName'],players=roster)
+    return dict(name=meta['displayName'],season=label,league=doc['season']['displayName'],players=roster)
 def collect(depth,limit):
     prev=read(OUT) if OUT.exists() else {}
     keys=read(ROOT/'data/athletes/rosters.json.gz')
@@ -77,6 +79,10 @@ def refresh(read_committed):
     now=dt.datetime.now(dt.timezone.utc).date()
     keys=[f"{k.split('/')[1]}/{k.split('/')[-1]}/{v[1]}" for k,v in teams.items()
           if re.fullmatch(r'soccer/[a-z0-9._-]+/teams/[1-9]\d*',k) and str(v[1]).isdigit()]
+    # Registered additional leagues are not necessarily in the general athlete feed.
+    # Rotate only the latest season for those clubs, never overwrite archived years.
+    active={k.rsplit('/',1)[0]:k for k in sorted(old) if re.fullmatch(r'[a-z0-9._-]+/[1-9]\d*/\d{4}',k)}
+    keys.extend(k for k in active.values() if k not in keys and int(k[-4:])>=now.year-1)
     candidates=[k for k in keys if k not in old or (now-dt.date.fromisoformat(old[k]['checked'])).days>=2]
     changed=False
     for k in sorted(candidates,key=lambda x:old.get(x,{}).get('checked',''))[:5]:

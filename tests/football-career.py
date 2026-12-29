@@ -5,6 +5,10 @@ ROOT=Path(__file__).resolve().parents[1]
 career=runpy.run_path(str(ROOT/'scripts/stage-football-career.py'))
 roster=runpy.run_path(str(ROOT/'scripts/football-career-rosters.py'))
 class Tests(unittest.TestCase):
+    def test_wrong_club_season(self):
+        d=dict(team=dict(id='7',displayName='A',seasonSummary='2026-27'),season=dict(year=2024,displayName='2024-25'),
+               athletes=[dict(id=str(i),displayName='P'+str(i))for i in range(1,12)])
+        with self.assertRaises(ValueError):roster['parse'](d,'7',2024)
     def test_no_roster_apps(self):
         r=career['Registry']()
         r.team('7','A','eng.1');r.person('23','P','7')

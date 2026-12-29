@@ -11,7 +11,11 @@ const season=x=>String(x||'').replace(/^(\d{4})-(\d{2})$/,'$1/$2')
 const sortYears=xs=>[...new Set(xs.filter(Boolean))].sort().reverse()
 const role={starter:'ตัวจริง',sub:'สำรองลงสนาม',unused:'สำรองไม่ได้ลง',bench:'สำรอง · รอยืนยัน',listed:'มีชื่อในทีม'}
 const pos={G:'ผู้รักษาประตู',GK:'ผู้รักษาประตู',Goalkeeper:'ผู้รักษาประตู',D:'กองหลัง',Defender:'กองหลัง',M:'กองกลาง',Midfielder:'กองกลาง',F:'กองหน้า',Forward:'กองหน้า','Centre-Back':'เซ็นเตอร์แบ็ก','Left-Back':'แบ็กซ้าย','Right-Back':'แบ็กขวา','Defensive Midfield':'กองกลางตัวรับ','Central Midfield':'กองกลางตัวกลาง','Attacking Midfield':'กองกลางตัวรุก','Left Winger':'ปีกซ้าย','Right Winger':'ปีกขวา','Centre-Forward':'กองหน้าตัวเป้า','Second Striker':'หน้าต่ำ'}
-const feeds={'eng.1':'พรีเมียร์ลีก อังกฤษ','eng.w.1':'ซูเปอร์ลีกหญิง อังกฤษ','esp.1':'ลาลีกา สเปน','ita.1':'เซเรีย อา อิตาลี','ger.1':'บุนเดสลีกา เยอรมนี','fra.1':'ลีกเอิง ฝรั่งเศส','usa.1':'เมเจอร์ลีก สหรัฐฯ','arg.1':'ลีกอาร์เจนตินา','bra.1':'ลีกบราซิล','uefa.champions':'ยูฟ่า แชมเปียนส์ลีก','afc.champions':'เอเอฟซี แชมเปียนส์ลีก'}
+const feeds={
+ 'afc.cup':'เอเอฟซี แชมเปียนส์ลีก ทู','eng.2':'แชมเปียนชิป อังกฤษ','eng.3':'ลีกวัน อังกฤษ','eng.4':'ลีกทู อังกฤษ','eng.5':'เนชันนัลลีก อังกฤษ',
+ 'bel.1':'โปรลีก เบลเยียม','ger.2':'บุนเดสลีกา 2 เยอรมนี','fra.2':'ลีกเดอซ์ ฝรั่งเศส','esp.2':'เซกุนดา สเปน','ned.1':'เอเรดิวิซี เนเธอร์แลนด์',
+ 'ita.2':'เซเรีย บี อิตาลี','gre.1':'ซูเปอร์ลีก กรีซ','sco.1':'พรีเมียร์ชิป สกอตแลนด์','por.1':'ปรีไมราลีกา โปรตุเกส','tur.1':'ซูเปอร์ลีก ตุรกี',
+ 'eng.1':'พรีเมียร์ลีก อังกฤษ','eng.w.1':'ซูเปอร์ลีกหญิง อังกฤษ','esp.1':'ลาลีกา สเปน','ita.1':'เซเรีย อา อิตาลี','ger.1':'บุนเดสลีกา เยอรมนี','fra.1':'ลีกเอิง ฝรั่งเศส','usa.1':'เมเจอร์ลีก สหรัฐฯ','arg.1':'ลีกอาร์เจนตินา','bra.1':'ลีกบราซิล','uefa.champions':'ยูฟ่า แชมเปียนส์ลีก','afc.champions':'เอเอฟซี แชมเปียนส์ลีก'}
 const feedCodes={E0:'eng.1',WSL:'eng.w.1',FAC:'eng.1',WFAC:'eng.w.1',SP1:'esp.1',I1:'ita.1',D1:'ger.1',F1:'fra.1'}
 const route=q=>'/sports-center.html?'+new URLSearchParams(Object.entries({hub:'athletes',sport:'FB',...q}).filter(([,v])=>v!==''&&v!=null))
 const link=(q,s,c='')=>`<a data-nav class="${c}" href="${esc(route(q))}">${s}</a>`
