@@ -194,8 +194,12 @@ class Registry:
                     # Do not append a second match if the supplemental source covers the same game.
                     pair=self.matches.get(scope(stage))
                     if pair:
+                        other=self.games[pair[0]]
+                        # A new detailed report can replace an earlier local match.
+                        # Retain bookmarked IDs only on a unique fixture match.
+                        if len(pair)==1 and stage['id']!=other['id']:
+                            other.setdefault('archiveIds',[]).append(stage['id'])
                         for k in ('referee','venue','attendance'):
-                            other=self.games[pair[0]]
                             if not other.get(k) and stage.get(k):
                                 other[k]=stage[k]
                                 if k=='referee':other['refereeSource']=stage['source']

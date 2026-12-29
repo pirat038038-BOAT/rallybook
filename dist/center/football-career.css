@@ -152,3 +152,25 @@ main:has(.fc) #tabs{margin-top:0}
  .fc .fc-event-tabs button{font-size:13px;padding:6px 10px}
 }
 .fc .fc-scoreboard small{color:#d4f6e8}
+
+.fc .fc-card h3:has(.fc-return){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 15px}
+.fc .fc-return{font-size:14px;padding:5px 0}
+.fc .fc-watch,.fc .fc-count{display:inline-flex;justify-content:center;align-items:center;min-height:34px;border-radius:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fc .fc-watch{font-size:14px;color:#fff;background:#006c60;padding:5px 12px;gap:5px}
+.fc .fc-count{min-width:34px;color:#006156;background:#e9f6f1;padding:4px 7px;text-decoration:underline;text-underline-offset:3px}
+.fc .fc-season-link small,.fc .fc-missing{display:block;white-space:nowrap;color:var(--quiet);font-size:12px}
+.fc .fc-season-link small{margin-top:4px}
+.fc :is(.fc-watch,.fc-count):is(:hover,:focus-visible){background:#084b44;color:white;text-decoration:underline;text-underline-offset:3px}
+.fc .fc-season-link .fc-out{display:block;margin-top:3px;font-size:12px;white-space:nowrap}
+.fc .ap-scroll:has(.fc-season-link) :is(td,th){padding-inline:7px}
+.fc .ap-scroll:has(.fc-season-link) td:nth-child(1){white-space:nowrap}
+.fc .ap-scroll:has(.fc-season-link) :is(td,th):nth-child(n+5):nth-child(-n+7){text-align:center}
+@media(min-width:1100px){
+ .fc .fc-log-filters{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.1fr) auto}
+ .fc .fc-log-filters label:first-child{grid-column:auto}
+ .fc .fc-log-filters button{padding-inline:16px}
+}
+@media(max-width:680px){
+ .fc .fc-watch,.fc .fc-count{min-height:40px}
+ .fc .ap-scroll:has(.fc-season-link) :is(td,th){padding:9px 8px}
+}
