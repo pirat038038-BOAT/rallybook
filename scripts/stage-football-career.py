@@ -34,6 +34,14 @@ def career_stats(roster):
     if not roster:return {}
     keys='apps subs goals assists shots onTarget yellow red saves conceded own'.split()
     return {k:n for k,n in zip(keys,roster) if type(n)==int and n>=0}
+def event_in_play(event,status):
+    # Several ESPN archives encode shoot-out goals as 120th-minute penalties.
+    if not event.get('scoringPlay') or 'shootout' in str(event.get('type','')).lower():return False
+    penalties='pen' in str(status).lower()
+    if penalties and (event.get('penaltyKick') or 'penalty' in str(event.get('type','')).lower()):
+        return str(event.get('clock','')).strip("'") not in ('','90','120')
+    return True
+
 def archived_espn(rows):
     for m in rows:
         q=m.get('matchMetadata') or {}
@@ -58,7 +66,7 @@ def archived_espn(rows):
                 for e in q.get('events') or []:
                     actors=e.get('athletes') or []
                     if not actors or str(actors[0].get('id'))!=str(p['id']):continue
-                    if not e.get('scoringPlay') or 'shootout' in str(e.get('type','')).lower():continue
+                    if not event_in_play(e,m.get('statusDetail')):continue
                     if not e.get('ownGoal') and str(e.get('teamId'))!=tid:continue
                     kind='own' if e.get('ownGoal') else 'penalty' if e.get('penaltyKick') or 'Penalty' in e.get('type','') else 'goal'
                     events.append(dict(type=kind,minute=(e.get('clock') or '').strip("'")))
@@ -72,6 +80,7 @@ def archived_espn(rows):
 class Registry:
     def __init__(self):
         self.teams={};self.people={};self.totals=defaultdict(list);self.games=[];self.logs=defaultdict(list)
+        self.appearance_names={}
         self.seen=set();self.matches=defaultdict(list);self.births=defaultdict(set)
         self.clubs=defaultdict(set);self.ids=defaultdict(set)
     def team(self,tid,name,feed=''):
@@ -124,9 +133,15 @@ class Registry:
         gi=len(self.games)
         for k in 'ab':self.team(g[k+'Id'],g[k],g.get('feed'))
         ids=Counter(str(p['id']) for p in records)
+        for side,tid in enumerate((g['aId'],g['bId'])):
+            team=[p for p in records if str(p['teamId'])==tid]
+            if sum(p.get('goals') or 0 for p in team)>int(g['score'][side]):
+                # Exclude unresolved counts rather than allocating excess goals by guesswork.
+                for p in team:p.pop('goals',None);p.pop('events',None)
         for p in records:
             pid=str(p['id']);tid=str(p['teamId'])
             if ids[pid]!=1 or not p.get('name') or tid not in (g['aId'],g['bId']):continue
+            self.appearance_names[pid,tid]=p['name']
             self.person(pid,p['name'],tid,pos=p.get('position'))
             row={k:v for k,v in p.items() if k in ('role','enter','exit','goals','assists','yellow','red','shots','own','events','jersey','minutes','saves','conceded','onTarget') and v!=None and v!=[]}
             self.logs[pid].append([gi,int(tid==g['bId']),row])
@@ -174,6 +189,33 @@ class Registry:
                                 events=events,goals=count if complete or count else None,assists=sum(e.get('other')==name for e in goals if e['type']=='goal') or None))
                     if not stage['players'] and not stage.get('referee') and not stage.get('venue'):continue
                     self.add(stage)
+    def disambiguate(self):
+        # Some match sheets reuse an ESPN ID for a namesake at a different
+        # club. Keep verified team registrations, isolate unsupported careers.
+        for pid,rows in list(self.logs.items()):
+            if pid.startswith('rb-'):continue
+            days=defaultdict(set)
+            for i,side,_ in rows:
+                g=self.games[i]
+                days[g['day']].add(g['bId' if side else 'aId'])
+            conflicts={t for sides in days.values() if len(sides)>1 for t in sides}
+            for tid in self.people[pid]['teams']:
+                name=self.appearance_names.get((pid,tid))
+                if name and norm(name)!=norm(self.people[pid]['name']):conflicts.add(tid)
+            if not conflicts:continue
+            registered={r[0] for r in self.totals.get(pid,[])}
+            if len(registered&conflicts)==1:conflicts-=registered
+            retained=[]
+            for i,side,stats in rows:
+                tid=self.games[i]['bId' if side else 'aId']
+                if tid not in conflicts:retained.append([i,side,stats]);continue
+                key=local('espn-lineup',pid,tid)
+                self.person(key,self.appearance_names[pid,tid],tid)
+                self.logs[key].append([i,side,stats])
+            self.people[pid]['teams']=[tid for tid in self.people[pid]['teams'] if tid not in conflicts or tid in registered]
+            if not self.people[pid]['teams']:
+                del self.people[pid];del self.logs[pid]
+            else:self.logs[pid]=retained
     def build(self):
         self.rosters()
         if (DATA/'clubs.json.gz').exists():
@@ -190,6 +232,7 @@ class Registry:
                 g['day']=bangkok(g['start']);g['id']=str(g['id'])
                 self.add(g)
         self.local_games()
+        self.disambiguate()
         profiles=read(DATA/'transfers.json.gz')
         profiles['players']={k:v for k,v in profiles['players'].items() if k in self.people and self.births[k]=={v['dob']}}
         for pid,p in self.people.items():

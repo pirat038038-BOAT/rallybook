@@ -32,6 +32,23 @@ class Tests(unittest.TestCase):
         self.assertEqual(career['bangkok']('2026-12-31T22:05Z'),'2027-01-01')
         self.assertEqual(career['career_stats']([4,0,None,1]),dict(apps=4,subs=0,assists=1))
         self.assertIsNone(career['unique']({'a','b'}))
+    def test_shootout(self):
+        fn=career['event_in_play']
+        e=dict(scoringPlay=True,type='Penalty - Scored',penaltyKick=True,clock="120'")
+        self.assertFalse(fn(e,'FT-Pens'))
+        self.assertTrue(fn(e,'AET'))
+        self.assertTrue(fn(dict(e,clock="27'"),'FT-Pens'))
+    def test_namesakes(self):
+        r=career['Registry']()
+        for j in ['7','9']:
+            r.add(dict(id=j,aId=j,bId='1',a='team '+j,b='opponent',day='2025-01-01',score=[1,0],
+                players=[dict(id='300',name='A B',teamId=j,role='starter',goals=2)]))
+        r.totals['300'].append(['7'])
+        r.disambiguate()
+        self.assertEqual(r.people['300']['teams'],['7'])
+        self.assertEqual(len(r.logs['300']),1)
+        self.assertNotIn('goals',r.logs['300'][0][2])
+        self.assertEqual(len(r.logs),2)
     def test_sources(self):
         rg=career['Registry']()
         rg.rosters()
