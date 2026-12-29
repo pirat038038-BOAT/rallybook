@@ -14,6 +14,7 @@ import gzip, json, re, runpy, unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT/'data'
+TT_MORE = runpy.run_path(str(ROOT/'scripts/history-tt-more.py'))
 safe = runpy.run_path(str(ROOT/'scripts/stage-series.py'))['safe']
 AGENCIES = {'TT':'ITTF/WTT','BD':'BWF','BV':'Volleyball World','CH':'FIDE Standard',
             'SN':'Snooker.org','MMA':'UFC P4P','MT':'WBC MuayThai','BOX':'WBA',
@@ -21,7 +22,8 @@ AGENCIES = {'TT':'ITTF/WTT','BD':'BWF','BV':'Volleyball World','CH':'FIDE Standa
             'BS':'WBSC','IH':'IIHF','CR':'ICC ODI','VB':'FIVB'}
 NATIONAL = {'FB':125,'BB':125,'RG':7,'AF':370,'FS':150,'BS':120,'IH':365,'CR':7,'VB':7}
 AGE = {**NATIONAL,'TT':7,'BD':7,'BV':7,'CH':31,'SN':14,'MMA':14,'MT':35,'BOX':35}
-LOCAL = {'TT-ETTUMS':('ETTU · ชาย',38),'TT-ETTUWS':('ETTU · หญิง',38),
+LOCAL = {'TT-CZPMS':('ČAST · คะแนนสะสมชาย',365),'TT-CZPWS':('ČAST · คะแนนสะสมหญิง',365),
+         'TT-ETTUMS':('ETTU · ชาย',38),'TT-ETTUWS':('ETTU · หญิง',38),
          'TT-CZMS':('ČAST · ชาย',365),'TT-CZWS':('ČAST · หญิง',365),
          'TT-Challenger':('Challenger Series',14),'TT-SCMS':('ตารางเรตติ้ง Setka Cup',1),
          'TT-SCWS':('ตารางเรตติ้ง Setka Cup',1)}
@@ -133,6 +135,7 @@ class Lookup:
             entry=names.get(country(label))
         elif NATIVE.match(raw):entry=ids.get(raw)
         else:entry=names.get(person(r[side]))
+        if not entry and key=='TT-SCMS' and not NATIVE.match(raw):entry=TT_MORE['setka_entry'](r,side,ids)
         if not entry:return
         n,pid=entry[:2]
         short=key.split('-',1)[1]
@@ -142,7 +145,7 @@ class Lookup:
         kind='official'
         if key in LOCAL:
             name=LOCAL[key][0]
-            kind='regional' if '-ETTU' in key else 'board' if doc['mode']=='board' else 'national' if '-CZ' in key else 'league'
+            kind='points' if '-CZP' in key else 'regional' if '-ETTU' in key else 'board' if doc['mode']=='board' else 'national' if '-CZ' in key else 'league'
         if doc['mode']=='tour':kind='tour'
         return [n,key,name,doc['date'],source,kind,pid]
 
@@ -184,6 +187,8 @@ class Lookup:
                 if title=='setka cup' and m.get('country')=='Ukraine':local=['TT-SCMS','TT-SCWS']
                 choices=[self.get(k,r,side,day) for k in local if not g or not k.endswith('S') or k.endswith('WS' if g=='women' else 'MS')]
                 hits=list(filter(bool,choices))
+                if not hits and suffix=='S' and 'TT-CZMS' in local:
+                    hits=[v for k in groups if (v:=self.get('TT-CZP'+k[3:],r,side,day))]
                 if not hits and suffix=='S':
                     hits=[v for k in groups if (v:=self.get('TT-ETTU'+k[3:],r,side,day))]
                 if len(hits)==1:result[idx]=hits[0]
@@ -192,7 +197,7 @@ class Lookup:
 
 def archive(public,code):
     book=load(public/'center/data/world'/(code+'.json.gz'))
-    for folder in ('history-federations','history-official','history-ittf','history-fifa','history-leagues'):
+    for folder in ('history-federations','history-official','history-ittf','history-tt-more','history-fifa','history-leagues'):
         for key,versions in load(DATA/folder/(code+'.json.gz')).items():
             if not key.startswith(code+'-'):continue
             target=book.setdefault(key,{})
@@ -250,6 +255,14 @@ def apply_ranks(public,code,meta,records):
             added=league_apply(lookup.book,m,rows)
             if added:counts['league']+=added
             continue
+        if code=='TT' and (m.get('league') or '').casefold() in TT_MORE['CLUBS']:
+            for row in rows:
+                if row.get('status')!='completed':continue
+                pair=TT_MORE['match_teams'](m,row,lookup.book)
+                if pair and any(pair):
+                    row['historyRanks']=pair
+                    counts.update(v[5] for v in pair if v)
+            continue
         ctx=group_meta(code,m)
         if not ctx:continue
         for r in rows:
@@ -265,6 +278,7 @@ def apply_ranks(public,code,meta,records):
 def wtt_matches(records):
     """Join the official draw ranking to this exact result, never the rest of its week."""
     result=defaultdict(list)
+    alias=TT_MORE['wtt_alias']
     for day,group in load(DATA/'history-ittf/matches.json.gz').items():
         for item in group:
             a,b,ra,rb,cat,event,title,ida,idb,x,y,start,match=item[:13]
@@ -276,8 +290,12 @@ def wtt_matches(records):
                   if type(n)==int and n>0 and re.fullmatch('ittf-[1-9][0-9]+',pid) else None
                   for n,pid in [(ra,ida),(rb,idb)]]
             if not any(pair):continue
-            result[day,person(a),person(b),x,y].append(pair)
-            result[day,person(b),person(a),y,x].append(pair[::-1])
+            identity=(day,event,match,ida,idb)
+            for left in {person(a),person(alias(a,ida))}:
+                for right in {person(b),person(alias(b,idb))}:
+                    if not left or not right or left==right:continue
+                    result[day,left,right,x,y].append((identity,pair))
+                    result[day,right,left,y,x].append((identity,pair[::-1]))
     candidates=defaultdict(list)
     for rows in records.values():
         for r in rows:
@@ -289,11 +307,16 @@ def wtt_matches(records):
             if k not in result:continue
             if r.get('winner')!=('a' if x>y else 'b'):continue
             candidates[k].append(r)
+    # An alias must not let one source result supply two historical rows.
+    uses=Counter()
+    for k,rows in candidates.items():
+        for identity,_ in result[k]:uses[identity]+=len(rows)
     n=0
     for k,rows in candidates.items():
         if len(rows)!=1 or len(result[k])!=1:continue
         r=rows[0]
-        pair=result[k][0]
+        identity,pair=result[k][0]
+        if uses[identity]!=1:continue
         if any(entry and str(r.get(side+'Id','')).startswith('ittf-') and r[side+'Id']!=entry[6]
                for side,entry in zip('ab',pair)):continue
         prior=r.get('historyRanks') or [None,None]

@@ -181,7 +181,10 @@ def archives(read_committed):
     return merged
 
 
-RANK_FEEDS={'history-fifa':'history-fifa','history-leagues':'history-leagues',
+RANK_FEEDS={'history-tt-more':'history-tt-more','history-tt-prices':'history-tt-prices',
+            'history-extra-leagues':'history-extra-leagues','history-ufc':'history-ufc',
+            'history-markets':'history-markets',
+            'history-fifa':'history-fifa','history-leagues':'history-leagues',
             'history-federations':'history-federations','history-official':'history-official',
             'history_ittf':'history-ittf','history-odds-source':'history-odds-source',
             'tt-positions':'tt-positions','tt-series':'tt-positions','tt-poland':'tt-positions',

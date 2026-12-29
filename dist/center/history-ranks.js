@@ -235,7 +235,7 @@
    if(kind==='entry'){
     if(code!=='TT'||!/^TT-event-[MW]S$/.test(scope)||day!=='')return null
    }else if(!validDay(day)||day>=cutoff(r))return null
-   const tag={regional:'อันดับยุโรป',entry:'อันดับในรายการ',official:'อันดับประกาศ',board:'ลำดับในตารางเรตติ้ง',national:'อันดับประเทศ',league:'อันดับรายการ',tour:'อันดับทัวร์'}[kind]
+   const tag={division:'อันดับรุ่นจากคลัง',poll:'ผลโหวตจัดอันดับ',points:'อันดับคะแนนสะสม',regional:'อันดับยุโรป',entry:'อันดับในรายการ',official:'อันดับประกาศ',board:'ลำดับในตารางเรตติ้ง',national:'อันดับประเทศ',league:'อันดับรายการ',tour:'อันดับทัวร์'}[kind]
    if(!tag)return null
    return {value,scope,source,kind,label:[tag,name,day].filter(Boolean).join(' · ')}
   })
@@ -328,7 +328,7 @@
     if(item[k]!=null)row[k]=item[k]
    }
    if(!row.prices?.length&&(item.prices||item.history?.closing)){
-    for(const k of ['prices','book','phase','source','provider','observedPrice','checkedAt','history','addedPrice']){
+    for(const k of ['prices','book','phase','source','provider','observedPrice','quoteKind','checkedAt','history','addedPrice']){
      if(item[k]!=null)row[k]=item[k]
     }
    }

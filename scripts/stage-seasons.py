@@ -13,7 +13,10 @@ archives=runpy.run_path(str(HERE/'archive-link.py'))
 standings=runpy.run_path(str(HERE/'season-tables.py'))
 proof=runpy.run_path(str(HERE/'history-proof.py'))
 prices=runpy.run_path(str(HERE/'history-odds-source.py'))
-handball=runpy.run_path(str(HERE/'history-handball.py'))
+quote_sources=[runpy.run_path(str(HERE/('history-'+name+'.py')))['apply']
+               for name in ('handball','markets','tt-prices','snooker-prices')]
+polls=runpy.run_path(str(HERE/'history-extra-leagues.py'))
+ufc=runpy.run_path(str(HERE/'history-ufc.py'))
 CODES=series['CODES']
 CORE=series['CORE']
 STATES=(*series['STATES'],'cancelled')
@@ -124,13 +127,23 @@ def sport(public,code,items,now,dest,daily=None):
     # Rejoin evidence after fixture consolidation but before packet serialization.
     restored=proof['restore_observed'](code,meta,records,now)
     additional=prices['apply'](code,meta,records,now)
-    additional+=handball['apply'](code,meta,records,now)
-    sources=proof['apply_ranks'](public,code,meta,records)
-    if code=='TT':
-        proof['wtt_matches'](records)
-        sources=Counter(v[5] for group in records.values() for r in group for v in r.get('historyRanks',[]) if v)
-    joined=sum(bool(r.get('historyRanks')) for group in records.values() for r in group)
-    evidence=dict(rankedGames=joined,rankedSides=dict(sources),observedPrices=restored,archivePrices=additional)
+    for collect in quote_sources:additional+=collect(code,meta,records,now)
+    proof['apply_ranks'](public,code,meta,records)
+    if code=='TT':proof['wtt_matches'](records)
+    if code=='MMA':ufc['apply'](meta,records)
+    if code in ('BB','VB','AF','BS','IH','FB'):polls['apply'](code,meta,records)
+    # Count the final, per-side evidence after all provider priorities have run.
+    sources=Counter()
+    joined=both=0
+    for group in records.values():
+        for r in group:
+            pair=r.get('historyRanks')
+            if not pair or not any(pair):continue
+            joined+=1
+            both+=int(all(pair))
+            sources.update(v[5] for v in pair if v)
+    evidence=dict(rankedGames=joined,rankedBoth=both,rankedSides=dict(sources),
+                  observedPrices=restored,archivePrices=additional)
     if daily:
         for uid,rows in records.items():
             for r in rows:

@@ -1,0 +1,3 @@
+# UFC division ranking evidence
+
+[Historical UFC rankings](https://www.kaggle.com/datasets/martj42/ufc-rankings) by martj42 (CC0). The author transcribed UFC rankings from archived ufc.com releases. This is a secondary archive. We retain the publication date, division and listed rank and require a matching pre-fight rank and division in [Ultimate UFC Dataset](https://www.kaggle.com/datasets/mdabbert/ultimate-ufc-dataset) by mdabbert, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Names are normalized and joined to the corresponding ESPN result by fighter pair, event date and winner. The two datasets may share sources. Rankings from other classes and champion code 0 are not included. Versions are recorded in fights.json.gz.

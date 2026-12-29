@@ -682,3 +682,9 @@ dialog{font:inherit}
 .rank.proof{background:#edf9f5;border-color:#badfd3}
 .rank.proof:hover,.price-source:hover{color:#003b31}
 .proof-summary{color:#125e52;margin-top:3px;line-height:1.5}
+.match-evidence{font-size:12px;text-align:left;overflow-wrap:anywhere;line-height:1.6;color:#345950;margin:5px 0;max-width:100%;min-width:0}
+.match-evidence summary{color:#176553;font-weight:600;cursor:pointer;list-style:revert}
+.match-evidence>div{padding-top:5px}
+.match-evidence a{color:#075e50;text-decoration:underline;text-underline-offset:2px}
+.match-evidence[open]{padding:7px;background:#f1f8f5;border-radius:8px}
+.market .match-evidence{margin-left:auto}

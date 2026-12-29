@@ -26,7 +26,7 @@ function mount(host,config){
  const shadow=root.attachShadow({mode:'open'})
  const css=document.createElement('link')
  css.rel='stylesheet'
- css.href='/center/history.css?v=4321'
+ css.href='/center/history.css?v=4322'
  const view=document.createElement('div')
  view.className='history-content'
  shadow.append(css,view)
@@ -142,7 +142,7 @@ function mount(host,config){
   const rank=k==='a'?r.rankA:r.rankB
   const info=r.rankLabels?.[k==='a'?0:1]||r.rankSource||''
   const i=k==='a'?0:1,kind=r.rankKinds?.[i]??(r.rbRank?'rb':'')
-  const prefix={regional:'ยุโรป ',rb:'RB ',entry:'WTT ',national:'ชาติ ',board:'SC ',league:'ลีก ',tour:'ทัวร์ ',official:''}[kind]??''
+  const prefix={division:'รุ่น ',poll:'โพล ',points:'แต้ม ',regional:'ยุโรป ',rb:'RB ',entry:'WTT ',national:'ชาติ ',board:'SC ',league:'ลีก ',tour:'ทัวร์ ',official:''}[kind]??''
   const label=rank?prefix+'#'+rank:'—'
   const title=esc(rank?'อันดับก่อนแข่ง '+rank+' · '+info:'ไม่มีอันดับก่อนแข่งที่ยืนยันได้')
   const url=rank&&r.rankLinks?.[i]
@@ -168,6 +168,15 @@ function mount(host,config){
   if(r.addedPrice&&/^https:\/\//i.test(r.source||''))return '<a class="price-source" target="_blank" rel="noopener noreferrer" title="เปิดแหล่งราคาย้อนหลัง" href="'+esc(r.source)+'">'+caption+' ↗</a>'
   return caption
  }
+ function proofDetails(r){
+  if(!r.rankLinks?.some(Boolean))return ''
+  const links=['a','b'].map((k,i)=>{
+   const url=r.rankLinks[i]
+   if(!/^https:\/\//i.test(url||''))return ''
+   return '<div><b>'+esc(r.sideNames?.[i]||r[k])+'</b> · <a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.rankLabels[i])+'</a></div>'
+  }).join('')
+  return '<details class="match-evidence"><summary>ที่มาและวันที่อ้างอิงอันดับ</summary>'+links+'</details>'
+ }
  function stamp(r){return fmt.format(new Date(r.date))+(r.start?' · '+hours.format(new Date(r.start))+' น.':'')}
  function fixture(r,team,index=-1,half=false){
   const self=isA(r,team)?'a':'b',other=self==='a'?'b':'a',result=outcome(r,team)
@@ -184,11 +193,11 @@ function mount(host,config){
     return '<div class="half-side '+(k===self?'mine':'')+'"><div class="rival">'+participantName(r,k)+'</div><b class="per-score">'+(scores?scores[k==='a'?1:2]:'')+'</b><span class="half-odd'+(validOdd(odd)?'':' gap')+'">'+numberOdd(odd)+'</span></div>'
    }
    return '<article class="match half-match '+result+'"'+attrs+'><div class="match-strip"><time>'+stamp(r)+'</time>'+status+'</div>'+line(self)+line(other)+
-    '<div class="half-book">'+(!scores?esc(r.score)+' · ':'')+priceCaption(r)+(markets.length===3?' · X '+numberOdd(r.prices[1]):'')+'</div>'+meta+actions+'</article>'
+    '<div class="half-book">'+(!scores?esc(r.score)+' · ':'')+priceCaption(r)+(markets.length===3?' · X '+numberOdd(r.prices[1]):'')+'</div>'+meta+proofDetails(r)+actions+'</article>'
   }
   const prices='<div class="odds">'+(r.prices||[]).map((p,i)=>'<span class="odd'+(markets[i]===self?' main':'')+'"><i>'+markets[i].toUpperCase()+'</i>'+numberOdd(p)+'</span>').join('')+'</div>'
   return '<article class="match '+result+'"'+attrs+'><time>'+stamp(r)+meta+'</time><div class="pair">'+side('a')+'<div class="score">'+esc(r.score)+'<small>'+(r.score.endsWith(' ชนะ')?'ผลการแข่งขัน':unit)+'</small></div>'+side('b')+'</div>'+status+
-   '<div class="market">'+prices+'<small class="book">'+priceCaption(r)+'</small>'+actions+'</div></article>'
+   '<div class="market">'+prices+'<small class="book">'+priceCaption(r)+'</small>'+proofDetails(r)+actions+'</div></article>'
  }
 
 
@@ -583,7 +592,7 @@ const rkind=v=>v===null?'missing':v>0?'positive':v<0?'negative':'flat'
 function movementCard(m){
  const h='<div class="movement-head"><h2>อันดับก่อนแข่งรายนัด</h2><span>'+esc(m.name)+' · '+tally(m.n)+' นัด</span></div>'
  const basis=config.rankDescription||(sport==='TN'?'อันดับจากคลัง Rallybook · ประเภทคู่ใช้ค่าเฉลี่ยเมื่อยืนยันได้ครบทั้งสองคน':m.events.some(x=>x.rank&&(x.r.rankKinds?x.r.rankKinds[isA(x.r,m.name)?0:1]==='rb':x.r.rbRank))?'RB คำนวณจากผลก่อนแข่ง · เทียบเฉพาะชุดอันดับเดียวกัน':'เทียบเฉพาะอันดับก่อนแข่งในชุดและฤดูกาลเดียวกัน')
- const groups={regional:'อันดับยุโรป',official:'อันดับประกาศ',entry:'อันดับในรายการ WTT',national:'อันดับประเทศ',league:'อันดับลีก',board:'ตารางเรตติ้ง',tour:'อันดับทัวร์',rb:'RB'}
+ const groups={division:'อันดับรุ่นจากคลัง',poll:'อันดับจากโพล',points:'อันดับคะแนนสะสม',regional:'อันดับยุโรป',official:'อันดับประกาศ',entry:'อันดับในรายการ WTT',national:'อันดับประเทศ',league:'อันดับลีก',board:'ตารางเรตติ้ง',tour:'อันดับทัวร์',rb:'RB'}
  const counts={}
  for(const item of m.events){
   if(!item.rank)continue
