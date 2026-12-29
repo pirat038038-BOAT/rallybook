@@ -231,6 +231,8 @@ function tablePage(arr,headers,fn,unit){
  return (shown.length?sheet(headers,shown.map(fn)):nearest([]))+controls
 }
 const statNote='<p class="note">สรุปจากผลที่มีผู้ชนะหรือผลเสมอในคลัง เรียงตามจำนวนชนะ ไม่ใช่อันดับทางการ · W ชนะ · D เสมอ · L แพ้</p>'
+// Retain the source-specific details, exports and exceptional results below the analytical view.
+let attachHistory
 function historyView(ms){
  const {a,b,matches,fits,limit}=choose(ms,true)
  if(!a||view==='h2h'&&!b){
@@ -241,6 +243,26 @@ function historyView(ms){
    return tablePage(lines,['เลือกคู่แข่งของ '+a,'นัดในคลัง'],([name,n])=>[link('h2h',{b:name},name),n],'คู่แข่ง')
   }
   return (view==='h2h'?'<p>เลือกทั้งสองฝ่ายเพื่อดูประวัติการพบกัน</p>':'')+statNote+participantTable(choices,fits,limit)
+ }
+ const participants=[a,b].filter(Boolean)
+ const items=ms.filter(m=>eligible(m)&&(participants.includes(m.a)||participants.includes(m.b)))
+ if(items.length&&window.rbHistory?.mount){
+  attachHistory=node=>{
+   const archive=items.map(m=>{
+    const q=primary(m)
+    return {...m,score:score(m),league:m.competition,division:league(m),edition:null,
+     season:year(m),category:role(m),court:m.homeAwayVerified?'home':m.neutral?'neutral':'unknown',
+     elo:m.stats?.Elo,prices:q?.prices,book:q?.book,phase:q?.phase,
+     tournamentUrl:path('overview',{l:league(m),c:country(m),y:year(m),q:'',a:'',b:''}),url:path(view,{game:m.id})}
+   })
+   const teams=participants.map(name=>({name}))
+   const show=()=>{
+    if(node.isConnected)window.rbHistory.mount(node,{code,teams,rows:archive,pair:!!b,limit:limit===Infinity?0:limit,venue:opt.venue})
+   }
+   node.textContent='กำลังตรวจประวัติรายนัด…'
+   if(window.rbHistoryRanks?.enrich)window.rbHistoryRanks.enrich(code,archive,node).then(show,show)
+   else show()
+  }
  }
  const past=matches.filter(m=>ended(m)&&fits(m,a))
  const known=past.filter(eligible).slice(0,limit),wins=count(known,m=>outcome(m,a)==='W'),draws=count(known,m=>m.winner==='draw')
@@ -255,10 +277,10 @@ function historyView(ms){
  exportRows=exportsFor(list).map((row,i)=>[...row,...groups.flatMap(([name,values],j)=>i?[name,known.length,...values,...values.map(v=>asRate(v,known.length))]:['ผู้แข่งขัน','นัดยืนยัน',...labels,...labels.map(v=>v+' %')].map(t=>t+(j?' B':' A')))])
  return `<section class="panel"><h2>${esc(a)}${b?' × '+esc(b):''}</h2>${['CH','SN','MMA','BOX','MT'].includes(code)?[a,b].filter(Boolean).map(n=>profileLink(n)).join(' · '):''}<p class="note">มุมมองของ ${esc(a)} · นับจากผลที่ยืนยันแล้ว ${known.length} นัด · มีประวัติตามตัวกรองสนาม ${past.length} นัด</p>
  <div class="line">${view==='h2h'?link('team',{a,b:''},'ประวัติ A')+link('team',{a:b,b:''},'ประวัติ B')+link('h2h',{a:b,b:a},'สลับ A / B'):link('h2h',{a,b:''},'เปรียบเทียบ H2H')}${teamSport?link('players',{club:a,q:''},'รายชื่อนักกีฬา'):''}${link('odds',{q:a,market:'ab'},'ดูราคา A/B')}</div></section>`+
- records+
+ (attachHistory?'<div data-sport-history></div><details class="panel"><summary>รายละเอียดจากต้นทางและการส่งออก</summary>':'')+records+
  (playing.length?'<h3>กำลังแข่ง ณ เวลาตรวจ</h3>'+blocks(playing):'')+
  (gamesAhead.length?'<h3>นัดถัดไป</h3>'+blocks(gamesAhead.slice(0,1)):'')+
- '<h3>ประวัติการแข่งขัน</h3>'+(blocks(shown,a)||'<p class="hint">ยังไม่มีผลย้อนหลังที่ตรงกับเงื่อนไข</p>')+controls
+ '<h3>ประวัติการแข่งขัน</h3>'+(blocks(shown,a)||'<p class="hint">ยังไม่มีผลย้อนหลังที่ตรงกับเงื่อนไข</p>')+controls+(attachHistory?'</details>':'')
 }
 function directory(ms){
  const tableCounts=group(scopeTables(ms),league)
@@ -572,6 +594,7 @@ function render(){
  const ms=filtered()
  header(ms);tree();seasonFilters()
  let html=''
+ attachHistory=null
  if(view==='team'||view==='h2h')html=historyView(ms)
  else if(view==='catalog')html=directory(ms)
  else if(view==='quality')html=quality(ms)
@@ -612,6 +635,7 @@ function render(){
  }
  $('exports').hidden=exportRows.length<2
  $('results').innerHTML=(['day','next','overview'].includes(view)&&window.rbPositions?`<div class="rb-pos-guide">${window.rbPositions.legend}</div>`:'')+html
+ if(attachHistory)attachHistory($('results').querySelector('[data-sport-history]'))
  if(opt.game&&games.has(opt.game))showDetail(games.get(opt.game))
  else{
   if($('detail').open)$('detail').close()

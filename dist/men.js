@@ -180,7 +180,8 @@ async function render(){
   $('monthly').innerHTML=monthlyPanel(pair,data);
   $('logs').innerHTML=compareMatchRankLines(pair,data.map(d=>({rows:d.rows.filter(row=>includeSurface(row,$('court').value)&&(!$('level').value||(currentEvents()[row[13]]?.level||'ไม่ระบุระดับ')===$('level').value))})),escapeHTML)+'<nav aria-label="ข้ามไปยังตารางแมตช์">'+pair.map(p=>'<a href="#men-log-'+p.id+'">'+escapeHTML(p.name)+' ↓</a>').join('')+'</nav>'+pair.map((p,i)=>log(p,data[i])).join('');
   window.RallybookCareer?.mount($('logs'));
-  window.RallybookCareerMatches?.mount($('logs'));
+  const historyReady=window.RallybookCareerMatches?.mount($('logs'));
+  window.RallybookTennisHistory?.mount($('logs'),{gender:'men',year,pair,data,historyReady,events:currentEvents(),surface:$('court').value,level:$('level').value});
   RallybookPlayerLinks.focusHistory(document.getElementById('men-content'),'men');
   RallybookDrill.mount(document.getElementById('men-content'),pair,data,{table:(p,d,rows)=>log(p,d,rows),levelOf:r=>currentEvents()[r[13]]?.level||'ไม่ระบุระดับ',baseRows:d=>d.rows.filter(row=>includeSurface(row,$('court').value)&&(!$('level').value||(currentEvents()[row[13]]?.level||'ไม่ระบุระดับ')===$('level').value))});
  }catch{if(seq===epoch){summaryStats.textContent='โหลดข้อมูลไม่สำเร็จ ';const retry=document.createElement('button');retry.textContent='ลองอีกครั้ง';retry.onclick=render;summaryStats.append(retry)}}

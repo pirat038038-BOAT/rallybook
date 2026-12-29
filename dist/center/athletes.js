@@ -91,7 +91,7 @@ function profile(host,d,index,p){
   const res=!['a','b','draw'].includes(winner)?'':winner==='draw'?'D':winner===('ab'[side])?'W':'L'
   const href=edition?routes({hub:'seasons',sport:code,edition,day,q:side?a:b}):routes({sport:code,day,game:id})
   const aid=individual?people[side?B:A].k:null,bid=individual?people[side?A:B].k:null
-  log.push({day,year:day.slice(0,4),league,season,provider,a,b,team:side?b:a,opp:side?a:b,aid,bid,href,score,res,played,role,values})
+  log.push({edition,id,side,winner,elo:code==='CH'?[g[7],g[8]]:null,day,year:day.slice(0,4),league,season,provider,a,b,team:side?b:a,opp:side?a:b,aid,bid,href,score,res,played,role,values})
  }
  if(individual){
   for(const g of games){
@@ -129,6 +129,7 @@ function profile(host,d,index,p){
  ${affiliations}${squads.length?`<section class="ap-card"><h3>รายชื่อประจำการแข่งขัน</h3>${table(['ปี','รายการ','แหล่งข้อมูล'],squads)}</section>`:''}
  ${played.length?`<section class="ap-card"><h3>สถิติรายปี</h3>${table(['ปี','ลงเล่น','ชนะ','เสมอ','แพ้',...summaryCols.map(([k])=>k==='Elo'?'Elo ล่าสุด':labels[k])],years.map(summary))}${notes}</section>`:
  '<div class="ap-card">มีข้อมูลรายชื่อ แต่ยังไม่มีหลักฐานยืนยันการลงเล่นรายนัด</div>'}
+ ${played.length&&window.rbHistory?.mount?'<div data-profile-history></div>':''}
  ${log.length?`<section class="ap-card"><h3>ประวัติรายนัด</h3>
  <div class="ap-filters"><label>ปีแข่งขัน<select data-ap-year><option value="">ทุกปี</option>${years.map(y=>`<option>${e(y)}</option>`).join('')}</select></label>
  <label>คู่แข่งหรือรายการ<input type="search" data-ap-query placeholder="ค้นหาคู่แข่งหรือรายการ"></label>
@@ -136,6 +137,22 @@ function profile(host,d,index,p){
  <p class="ap-status" aria-live="polite"></p><div class="ap-events"></div><div class="ap-foot"></div></section>`:''}`
  if(!log.length)return squads.length?[['ปี','รายการ','แหล่งข้อมูล'],...squads]:[['ชื่อ','ทีม','วันเกิด','สัญชาติ'],[r.n,r.t,r.d,r.c]]
  const find=s=>host.querySelector(s),year=find('[data-ap-year]'),q=find('[data-ap-query]'),role=find('[data-ap-role]')
+ const charts=find('[data-profile-history]')
+ if(charts){
+  const records=played.filter(g=>g.res).map(g=>({
+   ...g,date:g.day,status:'completed',url:g.href,division:g.league,code,
+   tournamentUrl:g.edition?routes({hub:'seasons',sport:code,edition:g.edition}):routes({hub:'seasons',sport:code,league:g.league,season:g.season}),
+   aKey:g.side?'opponent':'self',bKey:g.side?'self':'opponent'
+  }))
+  const config={code,teams:[{name:individual?r.n:played[0].team,id:'self'}],limit:10,comparisonName:individual||code==='TT'?'':played[0].team}
+  if(!individual&&code!=='TT')config.rankDescription=(code==='BV'?'ผลงานของคู่':'ผลงานของทีม')+'เฉพาะนัดที่ '+r.n+' ลงเล่น'
+  if(records.length){
+   charts.textContent='กำลังตรวจประวัติรายนัด…'
+   const show=()=>{if(charts.isConnected)window.rbHistory.mount(charts,{...config,rows:records})}
+   if(window.rbHistoryRanks?.enrich)window.rbHistoryRanks.enrich(code,records,charts).then(show,show)
+   else show()
+  }
+ }
  const headers=cols.map(([k])=>labels[k])
  if(years.includes(p.get('apyear')))year.value=p.get('apyear')
  if(role&&['all','played','other'].includes(p.get('aprole')))role.value=p.get('aprole')==='all'?'':p.get('aprole')

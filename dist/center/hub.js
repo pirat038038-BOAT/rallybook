@@ -235,7 +235,8 @@ function configure(l,ys,teams,hasTable,groups){
  ${pick('season','ฤดูกาล',ys.map(y=>[y,l.seasons[y].label]),year)}
  ${focus?pick('first',vs?'ทีม A':'ทีม',playerOpts,a):''}
  ${vs?'<button id="swap" aria-label="สลับทีม">⇄</button>'+pick('second','ทีม B',playerOpts.filter(([t])=>t!==a),b):''}
- ${route==='team'?`<a class="compare" href="${url('h2h',code,year,a)}">เปรียบเทียบ H2H</a>`:''}
+ ${route==='team'&&round==='past'&&b&&window.rbHistory?.mount?pick('historyOpponent','เทียบกับ',playerOpts.filter(([t])=>t!==a),b):''}
+ ${route==='team'?`<a class="compare" href="${url('h2h',code,year,a,...(b?[b]:[]))}">เปรียบเทียบ H2H</a>`:''}
  </div><div class="tabs">${tabs.map(([k,t])=>btn('round',k,t,k===round)).join('')}</div>
  <div class="selectors fine">
  ${round==='table'&&groups.length?pick('pool','กลุ่ม',groups.map(g=>[g,'กลุ่ม '+g]),group):''}
@@ -259,6 +260,78 @@ function club(facts,l){
  return `<details class="card profile" open><summary><span>${center.badge(a,code)} <b>${esc(f.fullName||a)}</b></span><span>ข้อมูลสโมสร</span></summary>
  <div class="profile-body">${center.photo(a)}<dl>${[['เมือง / ประเทศ',[f.city,country[c]||c].filter(Boolean).join(' · ')],['ก่อตั้ง',f.founded],['สนามเหย้า',f.stadium],['ความจุสนาม',f.capacity?pretty(f.capacity)+' ที่นั่ง':''],['ที่อยู่สโมสร',f.clubAddress],['ที่อยู่สนาม',f.venueAddress]].filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>
  <a class="roster-link" href="${url('players',code,year,a)}">รายชื่อและสถิติผู้เล่น</a><p class="hint">ข้อมูลสโมสร${f.season?' ฤดูกาล '+esc(f.season):'จากชุดข้อมูลล่าสุด'} · สนามของแต่ละนัดอาจแตกต่างจากสนามเหย้า</p></details>`
+}
+
+// Share the complete league archive with the chart. The classic report retains
+// independent filters, exports, detailed markets and the rolling H2H window.
+async function leagueHistory(games,l,vs,range,ticket,incomplete){
+ if(!window.rbHistory?.mount||!a)return
+ const box=$('#result'),host=document.createElement('section')
+ const sides=[a,b].filter(Boolean),league=code
+ const pool=games.filter(m=>window.rbCompare.complete(m)&&sides.some(t=>t===m.home||t===m.away))
+ if(!pool.length)return
+ host.innerHTML=empty('กำลังเตรียมกราฟประวัติและราคาย้อนหลัง…')
+ box.before(host)
+ const packets=new Map()
+ for(const m of pool){
+  if(!packets.has(m.season))packets.set(m.season,[])
+  packets.get(m.season).push(m)
+ }
+ const pending=[...packets],records=[]
+ let missing=false
+ async function collect(){
+  while(pending.length&&ticket===turn&&host.isConnected){
+   const [id,items]=pending.shift()
+   const details=await center.archive(league,id)
+   if(!details)missing=true
+   for(const m of items){
+    const joined=center.join(m,details?.[m.id])
+    const prices=window.markets.pairs(m,joined||m)
+    const quote=window.markets.pairAt(prices,sport==='FB'?'1x2':'ha')
+    const proof=[0,1].map(i=>{
+     const n=m.rank?.[i],p=m.rankSource?.[i]
+     if(!Number.isSafeInteger(n)||n<=0)return
+     if(!p)return {n,label:'คำนวณจากผลก่อนแข่งขันในรายการ'}
+     if(Date.parse(p.checkedAt)<Date.parse(m.utc))return {n,label:[p.provider,p.checkedAt].filter(Boolean).join(' · ')}
+    })
+    const result=m.ft[0]===m.ft[1]?'draw':m.ft[0]>m.ft[1]?'a':'b'
+    records.push({fixtureIndex:records.length,game:m,a:m.home,b:m.away,date:m.date,start:m.utc,
+     winner:result,score:digits(m.ft),periods:m.periods,round:m.stage,season:String(l.seasons[id]?.label||id),
+     league:l.name,country:loc(l),division:league,tournamentUrl:url('competition',league,id),
+     court:m.unverifiedSides?'unknown':m.neutral?'neutral':'home',
+     rankA:proof[0]?.n,rankB:proof[1]?.n,rankLabels:proof.map(p=>p?.label||''),
+     rankScopes:[0,1].map(()=>[league,id,m.group||''].join('/')),
+     rbRank:!!l.primary&&!m.rankSource?.some(Boolean),
+     prices:quote?[quote.home,quote.away]:[],book:quote?.label,
+     phase:quote?.phase==='1'?'close':quote?.phase==='0'?'archive':'pre'})
+   }
+  }
+ }
+ try{
+  await Promise.all(Array.from({length:Math.min(3,pending.length)},collect))
+  if(ticket!==turn||!host.isConnected)return
+  const selected=range==='one'?year:range.startsWith('season:')?range.slice(7):''
+  const calendar=/^\d{4}$/.test(range)
+  window.rbHistory.mount(host,{code:sport,teams:sides.map(name=>({name})),rows:records,pair:vs,
+   limit:+limit,venue:where,season:selected?String(l.seasons[selected]?.label||selected):'',
+   dates:calendar,from:calendar?range+'-01-01':'',to:calendar?range+'-12-31':'',
+   actions:r=>'<button type="button" data-league-game="'+r.fixtureIndex+'">รายละเอียดนัด</button>'})
+  host.addEventListener('click',ev=>{
+   const target=ev.composedPath().find(el=>el.dataset?.leagueGame!==undefined)
+   if(target)showGame(records[Number(target.dataset.leagueGame)].game,l)
+  })
+  if(incomplete||missing)host.insertAdjacentHTML('afterbegin','<p class="hint" role="status">โหลดข้อมูลบางฤดูกาลไม่สำเร็จ ประวัติหรือราคาอาจไม่ครบ</p>')
+  const report=document.createElement('details')
+  report.className='card config'
+  report.innerHTML='<summary>สถิติเพิ่มเติม ตลาดราคา และส่งออกรายงานแบบเดิม</summary>'
+  const selectors=root.querySelector('.config .selectors.fine')
+  box.before(report)
+  if(selectors)report.append(selectors)
+  report.append(box)
+ }catch{
+  // The original controls and all match cards stay accessible offline.
+  host.remove()
+ }
 }
 
 const fetchYear=(k,y)=>get('/api/league/'+encode(k)+'/'+encode(y)).then(d=>{window.refreshRanks(d.rows,sport,d.asOf,book.leagues[k]?.kind);return d})
@@ -381,6 +454,7 @@ async function view(){
   const hasTable=!!(groups.length||(l.kind==='League'||l.primary)&&games.some(m=>!m.knockout&&!m.dailyOnly))
   a=teams.includes(t)?t:teams[0]
   const last=games.filter(m=>m.ft&&(m.home===a||m.away===a)).at(-1)
+  if(!vs&&focus)u=options.get('opponent')||u
   b=teams.includes(u)&&u!==a?u:last?(last.home===a?last.away:last.home):teams.find(v=>v!==a)
   round=options.get('view')==='next'?'next':!focus&&hasTable&&options.get('view')!=='past'?'table':games.some(m=>m.ft&&(!focus||[m.home,m.away].includes(a)&&(!vs||[m.home,m.away].includes(b))))||options.get('view')==='past'?'past':'next'
   if(!focus&&options.get('view')==='source'&&window.rbSourceTables?.provider(code,l.seasons[year]))round='source'
@@ -417,6 +491,7 @@ async function view(){
    formState.set(code,{n:limit,venue:where})
    const p=new URLSearchParams({view:round})
    if(focus)p.set('years',range)
+   if(focus&&!vs&&b&&b!==a&&round==='past')p.set('opponent',b)
    if(focus||round==='table')p.set('n',limit)
    if(where!=='all')p.set('venue',where)
    if(group&&round==='table')p.set('group',group)
@@ -438,6 +513,7 @@ async function view(){
    location.hash=url(route,code,next,...(focus?[a,...(vs?[b]:[])]:[]))+params
   }
   if(focus)$('#first').onchange=e=>{a=e.target.value;location.hash=toHash()}
+  if($('#historyOpponent'))$('#historyOpponent').onchange=e=>{b=e.target.value;location.hash=toHash()}
   if(vs){
    $('#second').onchange=e=>{b=e.target.value;location.hash=toHash()}
    $('#swap').onclick=()=>{[a,b]=[b,a];location.hash=toHash()}
@@ -536,6 +612,7 @@ async function view(){
   setRange()
   history.replaceState(null,'',toHash())
   update()
+  if(focus&&round==='past')leagueHistory(archive,l,vs,range,ticket,incomplete)
  }catch(err){
   if(ticket!==turn)return
   console.error(err)

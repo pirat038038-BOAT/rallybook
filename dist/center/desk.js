@@ -36,7 +36,7 @@ const button=(r,e)=>r.id&&r.code?follow(match(r),e):''
 const participant=(code,id,team,e)=>id&&team?follow({code,id,team},e):''
 let repaint,checking=false,last=0
 document.addEventListener('click',ev=>{
- const t=ev.target.closest('[data-follow],[data-rd-action]')
+ const t=ev.composedPath().find(el=>el.matches?.('[data-follow],[data-rd-action]'))
  if(!t)return
  const saved=read()
  if(t.hasAttribute('data-follow')){
@@ -44,7 +44,7 @@ document.addEventListener('click',ev=>{
   if(i<0)saved.items.unshift(x)
   else saved.items.splice(i,1)
   if(!write(saved))return
-  for(const btn of document.querySelectorAll('[data-follow]')){
+  for(const btn of [...document.querySelectorAll('[data-follow]'),...document.querySelector('rb-history-view')?.shadowRoot.querySelectorAll('[data-follow]')||[]]){
    if(key(JSON.parse(btn.dataset.follow))!==key(x))continue
    btn.setAttribute('aria-pressed',String(i<0))
    btn.textContent=(i<0?'✓ ติดตามแล้ว':'＋ ติดตาม')+(x.team?' '+x.team:'')
