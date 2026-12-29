@@ -29,6 +29,21 @@ class TestClubEvidence(unittest.TestCase):
         self.assertNotEqual(data['364']['stadium'], data['19971']['stadium'])
         self.assertNotIn('address', data['19971'])
 
+    def test_thai_contact_versus_registered_address(self):
+        data = check(read(module['OUTPUT']))
+        bangkok, muangthong = data['7522'], data['15106']
+        self.assertEqual(bangkok['addressKind'], 'registered')
+        self.assertIn('ทรู ยูไนเต็ด ฟุตบอล', bangkok['legalName'])
+        self.assertIn('10310', bangkok['address'])
+        self.assertNotIn('addressKind', muangthong)
+        self.assertIn('10230', muangthong['address'])
+        self.assertNotEqual(muangthong['address'], muangthong['stadium']['address'])
+        for key in ['address', 'legalName', 'addressKind']:
+            broken = dict(bangkok)
+            broken.pop(key)
+            with self.assertRaises(ValueError):
+                check({'7522': broken})
+
     def test_observed_ground(self):
         fixtures = [game(1), game(2), game(2)]
         row = build({}, fixtures)['364']

@@ -9,6 +9,10 @@ Sources
 
 Only full-time games with two verified lineups, eleven starters per side and distinct player IDs are retained. Appearances and substitutions must agree with the reported statistics when available. Goal totals, including opponents' own goals, are checked against the final result. Only individually credited events with recorded times contribute to the minute-by-minute history. Stoppage time stays visible as e.g. `90+3`. Missing or contradictory times are never inferred from a nominal 90-minute match.
 
-The initial snapshot covers samples from the English Premier League, English Women's Super League, LaLiga, Serie A, Bundesliga, Ligue 1 and MLS. It prioritizes recent matches, prior English Premier League seasons and earlier Liverpool fixtures. Coverage is incomplete. An absent player or an absent fixture does not establish that the player sat out a match.
+The initial snapshot covers samples from the English Premier League, English Women's Super League, LaLiga, Serie A, Bundesliga, Ligue 1 and MLS. It prioritizes recent matches, prior English Premier League seasons and earlier Liverpool fixtures. The continental extension includes the AFC Champions League / Elite, AFC Cup / Champions League Two, UEFA Champions League and UEFA Europa League. Season labels follow the source calendar. Asian club competitions up to 2022 use single years and 2023/24 onward uses split seasons.
+
+Thai clubs are included through confirmed continental match sheets. Thai domestic schedules alone do not establish starters, appearances or substitutes and are excluded where lineups were unavailable. The automatic feed also rotates clubs with continental appearances in the previous year. Knockout fixtures concluded via extra time or a shootout remain excluded from this supplement.
+
+Coverage is incomplete. An absent player or an absent fixture does not establish that the player sat out a match.
 
 Run `python3 scripts/football-career-games.py --refresh` for a bounded incremental update, or use `--bootstrap 2025 --limit 100` to check archived team schedules by season start year. Previously matched games are retained. Run `python3 tests/football-career-games.py` to validate identities, substitutions, scorer attribution, cross-source checks and the stored archive offline.

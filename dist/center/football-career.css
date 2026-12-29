@@ -105,3 +105,50 @@ main:has(.fc) #tabs{margin-top:0}
 .fc-entry a,.fc-entry .roster-link{color:#00695d;font-weight:650;margin:0}
 .fc .fc-out:after{content:"";display:inline-block;margin-left:5px;width:11px;height:11px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2h8v8M14 2L2 14'/%3E%3C/svg%3E") center/contain no-repeat}
 .fc-photo img[src*="transfermarkt"]{object-position:center center}
+/* Match detail and links between player records, teams and officials. */
+.fc .fc-form,.fc .fc-form>div,.fc-event-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fc .fc-form{font-size:13px;color:var(--quiet);gap:10px 16px;margin:16px 0}
+.fc .fc-form a{font-weight:750;min-width:28px;text-align:center;padding:5px}
+.fc .fc-form a:hover{outline:1px solid currentColor}
+.fc .fc-report-link{display:inline-block;margin:3px 8px 3px 0;color:#006759;text-decoration:underline;text-underline-offset:3px}
+.fc .fc-scoreboard{display:grid;text-align:center;gap:12px;grid-template-columns:minmax(0,1fr);color:#cdf2e0;font-size:14px}
+.fc-scoreboard .fc-overline{font-size:14px;letter-spacing:.4px}
+.fc-scoreline{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:25px}
+.fc-scoreline b{display:block;font-weight:750;line-height:1.24;font-size:clamp(26px,4vw,54px);color:white;white-space:nowrap}
+.fc-side{display:flex;flex-direction:column;align-items:center;gap:6px;overflow-wrap:anywhere}
+.fc-side a{color:white}
+.fc-side strong{font-size:clamp(16px,2.1vw,24px);line-height:1.35}
+.fc-side>a{font-weight:500;font-size:13px;color:#a4ebd0}
+.fc-side .fc-photo{width:58px;height:58px;background:white;padding:4px}
+.fc-side .fc-photo img{background:white;padding:5px}
+.fc .fc-officials .fc-facts{overflow-wrap:anywhere}
+.fc-event-tabs{margin:12px 0}
+.fc-event-tabs button{border:1px solid var(--edge);font-size:14px;padding:6px 14px;border-radius:8px;background:#fff;color:#104d47}
+.fc-event-tabs button[aria-pressed=true]{background:#00695c;border-color:#00695c;color:#fff}
+.fc .fc-moments{padding:0;margin:0;list-style:none;max-height:420px;overflow-y:auto}
+.fc .fc-moment{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #e5eeea;font-size:14px}
+.fc .fc-moment[hidden]{display:none}
+.fc-moment>:first-child{text-align:right;justify-content:flex-end}
+.fc-moment>:nth-child(2){text-align:center}
+.fc-moment time{font-weight:750;color:#175e54;font-variant-numeric:tabular-nums}
+.fc-moment-head{background:#ecf6f1;border-radius:8px 8px 0 0}
+.fc-moment .fc-play{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap;overflow-wrap:anywhere}
+.fc .fc-sheets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.fc-sheets h4{background:#edf7f2;color:#3d625b;font-size:14px;margin:12px 0 4px;padding:7px 12px;border-radius:8px}
+.fc-sheets .fc-pick{display:flex;gap:12px;align-items:center;border-bottom:1px solid #e4eee9;padding:10px 7px;font-size:15px;overflow-wrap:anywhere}
+.fc-pick.chosen{background:#e2f0ff;border-radius:8px}
+.fc-pick>span{font-size:13px;display:grid;place-items:center;border:1px solid #d4e5df;border-radius:7px;width:32px;flex-shrink:0;padding:4px 2px;font-variant-numeric:tabular-nums}
+.fc-pick small{display:block;color:#456862;font-size:13px}
+@media(max-width:680px){
+ .fc .fc-scoreboard{padding:18px 11px}
+ .fc-scoreline{gap:6px}
+ .fc-side .fc-photo{width:44px;height:44px}
+ .fc-side strong{font-size:14px}
+ .fc-side>a{font-size:12px}
+ .fc .fc-sheets{grid-template-columns:minmax(0,1fr);gap:0}
+ .fc .fc-moment{grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);padding:9px 4px;gap:5px;font-size:13px}
+ .fc .fc-moment a{overflow-wrap:anywhere}
+ .fc .fc-moment .fc-tag{font-size:12px;padding:3px 5px}
+ .fc .fc-event-tabs button{font-size:13px;padding:6px 10px}
+}
+.fc .fc-scoreboard small{color:#d4f6e8}

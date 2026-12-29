@@ -141,6 +141,12 @@ class Registry:
         ids=Counter(str(p['id']) for p in records)
         for side,tid in enumerate((g['aId'],g['bId'])):
             team=[p for p in records if str(p['teamId'])==tid]
+            # Some continental reports list the scored goals with minutes but
+            # omit the total. Retain only positive evidence, never infer zero.
+            for p in team:
+                scored=sum(e['type'] in ('goal','penalty') for e in p.get('events') or [])
+                if scored and p.get('goals') is None and p['role'] in ('starter','sub'):
+                    p['goals']=scored
             if sum(p.get('goals') or 0 for p in team)>int(g['score'][side]):
                 # Exclude unresolved counts rather than allocating excess goals by guesswork.
                 for p in team:p.pop('goals',None);p.pop('events',None)

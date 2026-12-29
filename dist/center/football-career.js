@@ -3,7 +3,7 @@
 ;(()=>{
 'use strict'
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const norm=v=>String(v||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')
+const norm=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu,'')
 const n=v=>Number.isFinite(v)?v.toLocaleString('en-US'):'—'
 const fmt=new Intl.DateTimeFormat('th-TH-u-ca-gregory',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'})
 const day=v=>v&&Number.isFinite(Date.parse(v))?fmt.format(new Date(v)):'—'
@@ -12,6 +12,11 @@ const sortYears=xs=>[...new Set(xs.filter(Boolean))].sort().reverse()
 const role={starter:'ตัวจริง',sub:'สำรองลงสนาม',unused:'สำรองไม่ได้ลง',bench:'สำรอง · รอยืนยัน',listed:'มีชื่อในทีม'}
 const pos={G:'ผู้รักษาประตู',GK:'ผู้รักษาประตู',Goalkeeper:'ผู้รักษาประตู',D:'กองหลัง',Defender:'กองหลัง',M:'กองกลาง',Midfielder:'กองกลาง',F:'กองหน้า',Forward:'กองหน้า','Centre-Back':'เซ็นเตอร์แบ็ก','Left-Back':'แบ็กซ้าย','Right-Back':'แบ็กขวา','Defensive Midfield':'กองกลางตัวรับ','Central Midfield':'กองกลางตัวกลาง','Attacking Midfield':'กองกลางตัวรุก','Left Winger':'ปีกซ้าย','Right Winger':'ปีกขวา','Centre-Forward':'กองหน้าตัวเป้า','Second Striker':'หน้าต่ำ'}
 const feeds={
+ 'aus.1':'เอลีก ออสเตรเลีย','aus.w.1':'เอลีกหญิง ออสเตรเลีย','jpn.1':'เจลีก ญี่ปุ่น','nor.1':'เอลีเตเซเรียน นอร์เวย์','aut.1':'บุนเดสลีกา ออสเตรีย',
+ 'col.1':'ลีกโคลอมเบีย','bol.1':'ลีกโบลิเวีย','bra.2':'เซเรีย บี บราซิล','ksa.1':'โปรลีก ซาอุดีอาระเบีย','den.1':'ซูเปอร์ลีก เดนมาร์ก',
+ 'ned.2':'เอียร์สเตอดีวีซี เนเธอร์แลนด์','ind.1':'ซูเปอร์ลีก อินเดีย','arg.2':'พรีเมรา นาซิอองนาล อาร์เจนตินา','sco.2':'แชมเปียนชิป สกอตแลนด์',
+ 'mex.1':'ลีกา เอ็มเอ็กซ์ เม็กซิโก','per.1':'ลีกเปรู','ecu.1':'ลีกเอกวาดอร์','ven.1':'ลีกเวเนซุเอลา','rsa.1':'พรีเมียร์ชิป แอฟริกาใต้',
+ 'uefa.europa':'ยูฟ่า ยูโรปาลีก','uefa.europa.conf':'ยูฟ่า คอนเฟอเรนซ์ลีก','concacaf.central.american.cup':'คอนคาเคฟ เซ็นทรัล อเมริกัน คัพ',
  'afc.cup':'เอเอฟซี แชมเปียนส์ลีก ทู','eng.2':'แชมเปียนชิป อังกฤษ','eng.3':'ลีกวัน อังกฤษ','eng.4':'ลีกทู อังกฤษ','eng.5':'เนชันนัลลีก อังกฤษ',
  'bel.1':'โปรลีก เบลเยียม','ger.2':'บุนเดสลีกา 2 เยอรมนี','fra.2':'ลีกเดอซ์ ฝรั่งเศส','esp.2':'เซกุนดา สเปน','ned.1':'เอเรดิวิซี เนเธอร์แลนด์',
  'ita.2':'เซเรีย บี อิตาลี','gre.1':'ซูเปอร์ลีก กรีซ','sco.1':'พรีเมียร์ชิป สกอตแลนด์','por.1':'ปรีไมราลีกา โปรตุเกส','tur.1':'ซูเปอร์ลีก ตุรกี',
@@ -53,13 +58,15 @@ async function get(k){
 function clubInfo(t,id){
  const c=t.club||{},s=c.stadium||{}
  const address=typeof c.address==='string'?c.address:''
+ const registered=c.addressKind==='registered'
  const place=[t.name,s.city,s.country].filter(Boolean).join(', ')
  const coords=Number.isFinite(s.lat)&&Number.isFinite(s.lon)
  const dest=coords?[s.lat,s.lon].join(','):s.address||[s.name,s.city,s.country].filter(Boolean).join(', ')
  return `<div class="fc-grid">${card('ข้อมูลสโมสร',`<strong>${esc(c.fullName||t.name)}</strong>
+  ${registered?'<p><b>ที่อยู่จดทะเบียนนิติบุคคล</b><br>'+esc(c.legalName)+'</p>':''}
   <p>${address?esc(address):'ยังไม่มีที่อยู่สโมสรที่ยืนยันได้'}</p>
   ${c.founded?`<p>ก่อตั้งปี ${esc(c.founded)}</p>`:''}
-  <div class="fc-actions">${map(address||place,address?'แผนที่สโมสร':'ค้นหาชื่อสโมสรบนแผนที่')}${source(c.website,'เว็บไซต์สโมสร')}${source(c.source,'ที่มา')}</div>`)}
+  <div class="fc-actions">${map(address||place,address?(registered?'แผนที่จดทะเบียน':'แผนที่สโมสร'):'ค้นหาชื่อสโมสรบนแผนที่')}${source(c.website,'เว็บไซต์สโมสร')}${source(c.source,'ที่มา')}</div>`)}
  ${card(s.observed?'สนามที่พบในนัดเหย้า':'สนามเหย้า',s.name?`<strong>${link({fcGround:s.name},esc(s.name))}</strong>
  <p>${esc(s.address||[s.city,s.country].filter(Boolean).join(' · ')||'ยังไม่มีที่อยู่ยืนยัน')}</p>
  <p>${s.capacity?'ความจุ '+n(s.capacity)+' ที่นั่ง':''}${s.opened?' · เปิดปี '+esc(s.opened):''}</p>
@@ -75,8 +82,8 @@ const refLink=g=>g.referee?link({fcRef:g.referee},esc(g.referee)):'—'
 const venueLink=g=>g.venue?link({fcGround:g.venue},esc(g.venue)):'—'
 const isPlayed=p=>['starter','sub'].includes(p.role)
 const goalLabel={penalty:'จุดโทษ',goal:'ประตู',own:'เข้าประตูตัวเอง'}
-const minutes=p=>[p.enter!=null?'เข้า '+p.enter+'′':'',p.exit!=null?'ออก '+p.exit+'′':''].filter(Boolean).join(' · ')
-const stamp=p=>(p.events||[]).map(x=>`<b class="fc-event">${esc(goalLabel[x.type]||x.type)} ${esc(x.minute||'—')}′</b>`).join(' ')
+const minutes=p=>[p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
+const stamp=p=>(p.events||[]).map(x=>`<b class="fc-event">${esc(goalLabel[x.type]||x.type)} ${esc(timeText(x.minute)||'—')}′</b>`).join(' ')
 const ago=dob=>{
  if(!dob||!/^\d{4}-\d\d-\d\d$/.test(dob))return ''
  const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10)
@@ -111,14 +118,15 @@ const clubLabel=t=>[...new Set(t.feeds.map(f=>feeds[f]||f))].slice(0,2).join(' �
 const clubName=(ix,id)=>ix.teams[id]?.name||'—'
 const teamLink=(ix,id)=>link(tel(id),esc(clubName(ix,id)))
 const titleOf=(v,subtitle)=>`<div class="fc-title"><h2>${esc(v)}</h2><small>${esc(subtitle)}</small></div>`
-const position=v=>pos[v]||v||'—'
+const position=v=>v==='SUB'||v==='Substitute'?'—':pos[v]||v||'—'
 function directory(host,ix,p,club){
  const t=club&&ix.teams[club]
  const list=Object.entries(ix.people).filter(([,r])=>!t||r.teams.includes(club))
  const seasons=t?sortYears(list.flatMap(([id])=>(ix.totals[id]||[]).filter(r=>r[0]===club).map(r=>season(r[1])))):[]
  const year=p.has('fcYear')?p.get('fcYear'):seasons[0]||''
+ if(t&&year&&year!=='all'&&!seasons.includes(year))seasons.unshift(year)
  const view=t?'players':p.get('fcView')==='clubs'?'clubs':'players'
- const lead=t?`<div class="fc-teamhead">${crest(t,club)}${titleOf(t.name,clubLabel(t))}${link({fcView:'clubs'},'เปลี่ยนทีม ›')}</div>${clubInfo(t,club)}`:''
+ const lead=t?`<div class="fc-teamhead">${crest(t,club)}${titleOf(t.name,clubLabel(t))}${link({fcView:'fixtures',fcClub:club},'ประวัติการแข่งขัน ›')}${link({fcView:'clubs'},'เปลี่ยนทีม ›')}</div>${clubInfo(t,club)}`:''
  const choice=t?'':tabs([['players','นักเตะ',{}],['clubs','สโมสรและสนาม',{fcView:'clubs'}],['refs','ผู้ตัดสิน',{fcView:'refs'}]],view)
  const query=p.get('fcQ')||p.get('apq')||p.get('player')||''
  const teamFilter=!t&&(p.get('team')||p.get('apt'))||''
@@ -126,7 +134,7 @@ function directory(host,ix,p,club){
  const showPlayers=view==='players'
  const seasonOpt=seasons.length?select('year','ฤดูกาลของรายชื่อ',seasons,year,'ทุกฤดูกาลในคลัง'):''
  host.innerHTML=choice+lead+card(t?'รายชื่อนักเตะ':showPlayers?'ค้นหานักเตะ':'ค้นหาสโมสรและสนาม',`<div class="fc-filters">${input(query,showPlayers?'ชื่อหรือหมายเลขเสื้อ':'ชื่อสโมสร เมือง หรือสนาม')}${showPlayers&&!t?`<label>ทีม / สโมสร<input type="search" data-fc="club" value="${esc(teamFilter)}" placeholder="เช่น Liverpool"></label>`:''}
- ${showPlayers?select('pos','ตำแหน่ง',positions,'')+seasonOpt+select('data','ข้อมูล',[['transfer','มีประวัติย้ายทีม'],['matches','มีนัดที่ลงเล่น'],['photo','มีรูปภาพ']],''):''}
+ ${showPlayers?select('pos','ตำแหน่ง',positions,p.get('fcPos'))+seasonOpt+select('data','ข้อมูล',[['transfer','มีประวัติย้ายทีม'],['matches','มีนัดที่ลงเล่น'],['photo','มีรูปภาพ']],p.get('fcData')):''}
  <button type="button" data-clear>ล้าง</button></div><p class="fc-note" data-count role="status"></p><div data-rows></div>`)+`<div class="fc-actions">${link({fcClassic:1,team:t?.name},'ดูรายชื่อในคลังเดิม ›')}</div>`
  const control=k=>host.querySelector(`[data-fc="${k}"]`)
  const field=k=>control(k)?.value||''
@@ -136,12 +144,13 @@ function directory(host,ix,p,club){
   const q=norm(field('q')),c=norm(field('club')),y=field('year'),cat=field('data')
   const filtered=showPlayers?list.flatMap(([id,r])=>{
    const rr=ix.totals[id]||[]
-   const row=rr.find(x=>(!t||x[0]===club)&&(!y||season(x[1])===y))
+   const matching=c?r.teams.filter(k=>[ix.teams[k].name,...ix.teams[k].aliases,ix.teams[k].club?.fullName].some(v=>norm(v).includes(c))):null
+   if(matching&&!matching.length)return []
+   const row=rr.find(x=>(!t||x[0]===club)&&(!y||season(x[1])===y)&&(!matching||matching.includes(x[0])))
    if(t&&y&&!row||cat==='transfer'&&!r.moves||cat==='photo'&&!r.portrait&&!r.photo||cat==='matches'&&!r.played)return []
    if(q&&!norm(r.name).includes(q)&&String(row?.[3]||'')!==q)return []
-   if(c&&!r.teams.some(k=>[ix.teams[k].name,...ix.teams[k].aliases].some(v=>norm(v).includes(c))))return []
    if(field('pos')&&field('pos')!==position(row?.[4]||r.pos))return []
-   const tid=club||r.teams.find(k=>c&&norm(clubName(ix,k)).includes(c))||row?.[0]||r.teams[0]
+   const tid=club||row?.[0]||matching?.[0]||r.teams[0]
    return [{id,r,tid,row:tid===row?.[0]?row:null}]
   }).sort((a,b)=>t?(Number(a.row?.[3]||999)-Number(b.row?.[3]||999)||a.r.name.localeCompare(b.r.name)):(b.r.played||0)-(a.r.played||0)||a.r.name.localeCompare(b.r.name)):
   teams.filter(([,v])=>!q||norm([v.name,...v.aliases,v.club?.fullName,v.club?.stadium?.name,v.club?.stadium?.city].join(' ')).includes(q)).sort((a,b)=>Number(!!b[1].club)-Number(!!a[1].club)||a[1].name.localeCompare(b[1].name))
@@ -155,8 +164,8 @@ function directory(host,ix,p,club){
    const line=row?.[5]||{}
    return link(profile(id,tid,'',y),photo(r)+`<span><b>${esc(r.name)}</b><small>${esc([!t&&clubName(ix,tid),position(row?.[4]||r.pos),r.nation].filter(Boolean).join(' · '))}</small><small>${line.apps!=null&&t&&y?n(line.apps)+' นัด · '+n(line.goals)+' ประตู':r.moves?n(r.moves)+' รายการย้ายทีม':r.played?n(r.played)+' นัดในคลัง':'เปิดโปรไฟล์'}</small></span>${row?.[3]?tag('#'+row[3]):''}`,'fc-person')
   }).join('')}</div>`:'<p>ลองล้างตัวกรองหรือค้นหาด้วยชื่อบางส่วน</p>',36)
-  rows=showPlayers?[['ชื่อ','ทีม','ตำแหน่ง','เบอร์','วันเกิด','สัญชาติ','ฤดูกาล','ลงเล่น','ประตู'],...filtered.map(({r,tid,row})=>[r.name,clubName(ix,tid),position(row?.[4]||r.pos),row?.[3],r.dob,r.nation,row?.[1],row?.[5]?.apps,row?.[5]?.goals])]:[['สโมสร','ที่อยู่','สนาม','ความจุ'],...filtered.map(([,v])=>[v.name,v.club?.address,v.club?.stadium?.name,v.club?.stadium?.capacity])]
-  if(change)remember(host,{fcQ:field('q'),fcYear:t?(y||'all'):'',apt:field('club'),team:'',fcClub:club,player:'',apq:''})
+  rows=showPlayers?[['ชื่อ','ทีม','ตำแหน่ง','เบอร์','วันเกิด','สัญชาติ','ฤดูกาล','ลงเล่น','ประตู'],...filtered.map(({r,tid,row})=>[r.name,clubName(ix,tid),position(row?.[4]||r.pos),row?.[3],r.dob,r.nation,row?.[1],row?.[5]?.apps,row?.[5]?.goals])]:[['สโมสร','ประเภทที่อยู่','ที่อยู่','สนาม','ความจุ'],...filtered.map(([,v])=>[v.name,v.club?.address?(v.club.addressKind==='registered'?'จดทะเบียน':'ติดต่อ'):'',v.club?.address,v.club?.stadium?.name,v.club?.stadium?.capacity])]
+  if(change)remember(host,{fcQ:field('q'),fcPos:field('pos'),fcData:field('data'),fcYear:t?(y||'all'):'',apt:field('club'),team:'',fcClub:club,player:'',apq:''})
  }
  if(year==='all'&&control('year'))control('year').value=''
  host.querySelector('[data-clear]').onclick=()=>{for(const el of host.querySelectorAll('[data-fc]'))el.value='';draw(true)}
@@ -164,16 +173,121 @@ function directory(host,ix,p,club){
  return ()=>rows
 }
 
+// Each player's logs reference a game by array position. Only expose the stable
+// source ID in public URLs, since a refresh can reorder the game packet.
+const timeText=x=>String(x??'').replace(/['′\s]/g,'')
+const timeOrder=x=>{
+ const parts=/^(\d{1,3})(?:\+(\d{1,2}))?$/.exec(timeText(x))
+ return parts?Number(parts[1])*100+Number(parts[2]||0):Infinity
+}
+const matchReport=(g,id)=>link({fcMatch:g.id,fcFocus:id},'ดูรายงานการแข่งขัน ›','fc-report-link')
+function matchView(host,ix,p,data){
+ const gi=data.games.findIndex(g=>g.id===p.get('fcMatch')),g=data.games[gi]
+ if(!g){
+  host.innerHTML=card('ไม่พบแมตช์นี้ในคลัง',link({fcView:'clubs'},'กลับไปค้นหาสโมสร'))
+  return ()=>[]
+ }
+ const focus=p.get('fcFocus'),ids=[g.aId,g.bId],players=[[],[]],events=[]
+ const name=i=>i?g.b:g.a
+ const team=i=>link(tel(ids[i]),esc(name(i)))
+ const history=i=>link({fcView:'fixtures',fcClub:ids[i]},'ประวัติทีม ›')
+ for(const [pid,logs] of Object.entries(data.logs)){
+  const item=logs.find(x=>x[0]===gi)
+  if(!item||!ix.people[pid])continue
+  const [,i,s]=item,person=ix.people[pid]
+  const url=profile(pid,ids[i],'overview',season(g.season))
+  const row={pid,i,s,person,player:link(url,esc(person.name))}
+  players[i].push(row)
+  for(const e of s.events||[])events.push({row,time:e.minute,type:e.type})
+  if(s.exit!=null)events.push({row,time:s.exit,type:'out'})
+  if(s.enter!=null)events.push({row,time:s.enter,type:'in'})
+ }
+ const lineup=players.flat(),selected=lineup.find(x=>x.pid===focus)
+ const time=g.start&&Number.isFinite(Date.parse(g.start))?new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Bangkok'}).format(new Date(g.start))+' น. (ไทย)':''
+ const labels={...goalLabel,in:'ลงสนาม',out:'ออกจากสนาม'}
+ const header=i=>`<div class="fc-side">${crest(ix.teams[ids[i]],ids[i])}<strong>${team(i)}</strong>${history(i)}</div>`
+ const top=`<nav class="fc-crumb">${link({fcView:'clubs'},'สโมสรและสนาม')}${selected?' <i>›</i> '+link(profile(selected.pid,ids[selected.i],'matches'),esc(selected.person.name)) :''} <i>›</i> รายงานการแข่งขัน</nav>
+ <section class="fc-identity fc-scoreboard"><div class="fc-overline">${esc(g.league)} · ${esc(g.season)} </div>
+ <div class="fc-scoreline">${header(0)}<div><b>${g.score.map(n).join(' – ')}</b><small>จบการแข่งขัน</small></div>${header(1)}</div>
+ <div>${day(g.day)} ${esc(time)}</div></section>
+ <div class="fc-card fc-officials">${facts([['สนาม',venueLink(g)],['ผู้ตัดสิน',refLink(g)],['ผู้ชม',n(g.attendance)],['ที่มา',ledgerLink(g,'ต้นฉบับแมตช์')+(g.refereeSource?' '+source(g.refereeSource,'ผู้ตัดสิน'):'')]])}</div>`
+ const scorer=e=>e.type==='own'?1-e.row.i:e.row.i
+ const hasGoal=e=>Object.hasOwn(goalLabel,e.type)
+ const complete=[0,1].every(i=>events.filter(e=>hasGoal(e)&&scorer(e)===i).length===g.score[i])
+ const timeLine=events.sort((a,b)=>timeOrder(a.time)-timeOrder(b.time)||Number(a.type==='in')-Number(b.type==='in')).map(e=>{
+  const {row,time,type}=e
+  const item=`<div class="fc-play">${row.player} ${tag(esc(labels[type]||type),type==='out'?'loss':type==='in'?'on':'win')}
+  ${type==='own'?'<small>ประตูของ '+esc(name(scorer(e)))+'</small>':''}</div>`
+  return `<li class="fc-moment" data-type="${hasGoal(e)?'goal':'sub'}">${row.i?'<div></div>':item}<time>${timeText(time)?esc(timeText(time))+'′':'—'}</time>${row.i?item:'<div></div>'}</li>`
+ }).join('')
+ const note=(!complete?'บันทึกผู้ทำประตูไม่ครบตามสกอร์ · ':'')+'แสดงเฉพาะเหตุการณ์ที่มีบันทึก แยกตามทีมของนักเตะ'
+ const timeline=events.length?card('เหตุการณ์ในเกม',`<div class="fc-event-tabs" role="group" aria-label="เลือกเหตุการณ์"><button type="button" data-event="all" aria-pressed="true">ทั้งหมด</button><button type="button" data-event="goal" aria-pressed="false">ประตู</button><button type="button" data-event="sub" aria-pressed="false">เปลี่ยนตัว</button></div>
+ <div class="fc-moment fc-moment-head"><strong>${team(0)}</strong><small>นาที</small><strong>${team(1)}</strong></div>
+ <ol class="fc-moments">${timeLine}</ol><p hidden data-none>ไม่มีบันทึกเหตุการณ์ประเภทนี้</p>`,note):''
+ const squad=i=>{
+  const groups=Object.keys(role).map(k=>{
+   const entries=players[i].filter(r=>r.s.role===k).sort((a,b)=>(Number(a.s.jersey)||999)-(Number(b.s.jersey)||999))
+   if(!entries.length)return ''
+   return `<h4>${role[k]} · ${n(entries.length)}</h4>`+entries.map(({pid,s,player})=>{
+    const details=[minutes(s),s.goals>0?n(s.goals)+' ประตู':'',s.assists>0?n(s.assists)+' แอสซิสต์':'',s.own||s.events?.some(e=>e.type==='own')?'เข้าประตูตัวเอง':'',s.yellow?'ใบเหลือง '+n(s.yellow):'',s.red?'ใบแดง '+n(s.red):''].filter(Boolean)
+    return `<div class="fc-pick${pid===focus?' chosen':''}"><span>${esc(s.jersey??'–')}</span><div>${player}${details.length?'<small>'+esc(details.join(' · '))+'</small>':''}</div></div>`
+   }).join('')
+  }).join('')
+  return card(team(i),groups||'<p class="fc-note">ยังไม่มีรายชื่อนักเตะของทีมนี้</p>')
+ }
+ document.title=name(0)+' – '+name(1)+' · '+g.day+' | Rallybook'
+ host.innerHTML=top+timeline+(lineup.length?`<div class="fc-sheets">${squad(0)}${squad(1)}</div>`:card('รายชื่อผู้เล่น','<p>ยังไม่มีใบรายชื่อที่ยืนยันได้สำหรับนัดนี้</p>'))
+ for(const btn of host.querySelectorAll('[data-event]'))btn.onclick=()=>{
+  const type=btn.dataset.event
+  for(const b of host.querySelectorAll('[data-event]'))b.setAttribute('aria-pressed',String(btn===b))
+  let count=0
+  for(const li of host.querySelectorAll('[data-type]')){
+   li.hidden=type!=='all'&&li.dataset.type!==type
+   if(!li.hidden)count++
+  }
+  host.querySelector('[data-none]').hidden=count>0
+ }
+ return ()=>[['วันแข่งขัน','รายการ','ทีม A','ทีม B','ผล','สนาม','ผู้ตัดสิน','ที่มา'],[g.day,g.league,g.a,g.b,g.score.join(' – '),g.venue,g.referee,g.source],[],
+ ['ทีม','ผู้เล่น','เบอร์','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','ใบเหลือง','ใบแดง','เหตุการณ์'],...lineup.map(({person,i,s})=>[name(i),person.name,s.jersey,role[s.role],s.enter,s.exit,s.goals,s.assists,s.yellow,s.red,(s.events||[]).map(e=>goalLabel[e.type]+' '+timeText(e.minute)).join(' / ')])]
+}
+
+function formSummary(items,pid){
+ if(!items.length)return ''
+ const form=items.map(({g,i})=>g.score[i]===g.score[1-i]?'D':g.score[i]>g.score[1-i]?'W':'L')
+ const labels={W:['ชนะ','win'],D:['เสมอ','draw'],L:['แพ้','loss']}
+ const chips=form.slice(0,10).reverse().map((v,j)=>{
+  const {g}=items[Math.min(10,form.length)-j-1]
+  const title=day(g.day)+' · '+g.a+' '+g.score.join(' – ')+' '+g.b
+  return `<a data-nav class="fc-tag ${labels[v][1]}" title="${esc(title)}" aria-label="${esc(title+' · '+labels[v][0])}" href="${esc(route({fcMatch:g.id,fcFocus:pid}))}">${v}</a>`
+ }).join('')
+ return `<div class="fc-form"><span>ผลงาน ${Math.min(form.length,10)} นัดล่าสุด · เก่า → ใหม่</span><div>${chips}</div>
+ <div>${Object.entries(labels).map(([k,[title,cl]])=>{
+  const count=form.filter(x=>x===k).length
+  return tag(title+' '+n(count)+' ('+(100*count/form.length).toFixed(1)+'%)',cl)
+ }).join(' ')}</div><small>คำนวณจากสกอร์ที่บันทึกไว้ ${n(form.length)} นัดตามตัวกรอง</small></div>`
+}
+function clubFixtures(host,ix,p,id,data){
+ const team=ix.teams[id]
+ const items=data.games.flatMap(g=>g.aId===id||g.bId===id?[{g,i:Number(g.bId===id)}]:[]).sort((a,b)=>b.g.day.localeCompare(a.g.day))
+ document.title=team.name+' · ประวัติทีม | Rallybook'
+ host.innerHTML=`<div class="fc-teamhead">${crest(team,id)}${titleOf(team.name,clubLabel(team))}${link(tel(id),'รายชื่อนักเตะและสนาม ›')}</div>`
+ return logView(host,ix,p,items,'fixtures')
+}
+
 function logView(host,ix,p,items,type){
  const years=sortYears(items.map(x=>season(x.g.season)||x.g.day.slice(0,4)))
- const goals=type==='goals',official=type==='ref',ground=type==='ground',general=ground||official
+ const goals=type==='goals',official=type==='ref',ground=type==='ground',fixtures=type==='fixtures',general=ground||official||fixtures
  const ref=p.get('fcRef'),place=p.get('fcGround')
- const title=goals?'ประวัติการทำประตู':official?'นัดที่ตัดสิน':ground?'นัดที่สนามนี้':'ประวัติการแข่งขัน'
- const year=years.includes(p.get('fcYear'))?p.get('fcYear'):''
- const note=general?'เรียงตามวันแข่งขันในเวลาไทย · รวมเฉพาะชื่อที่บันทึกตรงกันในคลัง':goals?'แสดงนาทีเมื่อมีบันทึก แยกประตูเข้าประตูตัวเองออกจากยอดทำประตู':'สกอร์ทีมของนักเตะขึ้นก่อน · มีชื่อสำรองอย่างเดียวจะไม่ถูกนับเป็นการลงสนาม'
+ const title=fixtures?'ประวัติการแข่งขันของทีม':goals?'ประวัติการทำประตู':official?'นัดที่ตัดสิน':ground?'นัดที่สนามนี้':'ประวัติการแข่งขัน'
+ const year=p.get('fcYear')&&p.get('fcYear')!=='all'?p.get('fcYear'):''
+ if(year&&!years.includes(year))years.unshift(year)
+ const note=fixtures?'เลือกดูรายงานการแข่งขันเพื่อเปิดรายชื่อนักเตะและเหตุการณ์ที่บันทึกได้ในแต่ละนัด':general?'เรียงตามวันแข่งขันในเวลาไทย · รวมเฉพาะชื่อที่บันทึกตรงกันในคลัง':goals?'แสดงนาทีเมื่อมีบันทึก แยกประตูเข้าประตูตัวเองออกจากยอดทำประตู':'สกอร์ทีมของนักเตะขึ้นก่อน · มีชื่อสำรองอย่างเดียวจะไม่ถูกนับเป็นการลงสนาม'
  const teams=[...new Set(items.map(x=>x.tid).filter(Boolean))]
+ if(!general&&p.has('fcTeam')&&Object.hasOwn(ix.teams,p.get('fcTeam'))&&!teams.includes(p.get('fcTeam')))teams.unshift(p.get('fcTeam'))
+ const leagues=[...new Set(items.map(x=>x.g.league).filter(Boolean))].sort()
  host.insertAdjacentHTML('beforeend',card(title,`<div class="fc-filters">${select('year','ฤดูกาล',years,year,'ทุกฤดูกาล')}
- ${teams.length>1?select('team','ทีม',teams.map(v=>[v,clubName(ix,v)]),''):''}
+ ${teams.length>1||p.has('fcTeam')?select('team','ทีม',teams.map(v=>[v,clubName(ix,v)]),p.get('fcTeam')):''}
+ ${leagues.length>1?select('league','รายการ',leagues,p.get('fcLeague')):''}
  ${general||goals?'':select('role','สถานะ',[['playing','ลงสนาม'],...Object.entries(role)],p.get('fcRole')||'')}
  ${input(p.get('fcQ')||'',general?'ทีม รายการ หรือสนาม':'คู่แข่ง รายการ หรือสนาม')}
  <button type="button" data-clear>ล้าง</button></div>
@@ -181,9 +295,9 @@ function logView(host,ix,p,items,type){
  const field=k=>host.querySelector(`[data-fc="${k}"]`)?.value||''
  let csv=[]
  function draw(change){
-  const q=norm(field('q')),y=field('year'),status=field('role'),club=field('team')
+  const q=norm(field('q')),y=field('year'),status=field('role'),club=field('team'),league=field('league')
   const filtered=items.filter(({g,s,tid})=>
-   (!y||(season(g.season)||g.day.slice(0,4))===y)&&(!club||club===tid)&&
+   (!y||(season(g.season)||g.day.slice(0,4))===y)&&(!club||club===tid)&&(!league||g.league===league)&&
    (!q||norm([g.a,g.b,g.venue,g.league,g.referee].join(' ')).includes(q))&&
    (!status||(status==='playing'?isPlayed(s):s.role===status))&&
    (!goals||s.goals>0||s.events?.length))
@@ -197,7 +311,7 @@ function logView(host,ix,p,items,type){
   const blocks=general?[['นัด',n(filtered.length)],['ประตูรวม',n(scored)],['ประตู / นัด',filtered.length?(scored/filtered.length).toFixed(2):'—'],['รายการ',n(new Set(filtered.map(x=>x.g.league)).size)]]:
    goals?[['นัดที่พบ',n(filtered.length)],['ทำประตู',stat('goals')],['จุดโทษที่ระบุ',n(played.reduce((a,x)=>a+(x.s.events||[]).filter(e=>e.type==='penalty').length,0))],['เข้าประตูตัวเอง',n(played.reduce((a,x)=>a+(x.s.events||[]).filter(e=>e.type==='own').length,0))]]:
    [['ลงเล่น',n(played.length)],['ตัวจริง',n(count('starter'))],['สำรองลงสนาม',n(count('sub'))],['สำรองไม่ได้ลง',n(count('unused'))],['ประตูที่พบ',stat('goals')],['แอสซิสต์ที่พบ',stat('assists')]]
-  host.querySelector('[data-summary]').innerHTML=facts(blocks)+`<p class="fc-note">พบ ${n(filtered.length)} นัด · นับตามข้อมูลที่มีในประวัติรายนัดเท่านั้น</p>`
+  host.querySelector('[data-summary]').innerHTML=facts(blocks)+(fixtures||type==='matches'?formSummary(fixtures?filtered:played,p.get('athlete')):'')+`<p class="fc-note">พบ ${n(filtered.length)} นัด · นับตามข้อมูลที่มีในประวัติรายนัดเท่านั้น</p>`
   paginate(host.querySelector('[data-rows]'),filtered,rows=>rows.length?rows.map(({g,i,s})=>{
    const [team,opp]=versus(g,i)
    const flags=[]
@@ -206,16 +320,16 @@ function logView(host,ix,p,items,type){
    const stats=general?'':[['ยิง',s.shots],['เข้ากรอบ',s.onTarget],['เซฟ',s.saves],['เสียประตู',s.conceded]].filter(([,v])=>v!=null).map(([t,v])=>t+' '+n(v)).join(' · ')
    const referee=official?esc(ref):refLink(g),venue=ground?esc(place):venueLink(g)
    return `<article class="fc-row"><div class="fc-date"><b>${day(g.day)}</b><small>${esc(g.league)} · ${esc(g.season)}</small></div>
-   <div class="fc-fixture"><div>${general?esc(team):teamLink(ix,g[i?'bId':'aId'])} ${general?tag(g.score.join(' – ')):result(g,i)} ${esc(opp)}</div>
+   <div class="fc-fixture"><div>${general&&!fixtures?esc(team):teamLink(ix,g[i?'bId':'aId'])} ${general&&!fixtures?tag(g.score.join(' – ')):result(g,i)} ${link(tel(g[i?'aId':'bId']),esc(opp))}</div>
    ${general?'':`<small>${tag(role[s.role]||'รอยืนยัน',isPlayed(s)?'on':'')} ${esc(minutes(s))} ${flags.join(' ')}</small>
    <div>${stamp(s)}${!s.events?.length&&s.goals?tag(n(s.goals)+' ประตู','on'):''}</div>
    ${isPlayed(s)?`<small>ประตู ${n(s.goals)} · แอสซิสต์ ${n(s.assists)}${stats?' · '+stats:''}</small>`:''}`}</div>
    <div class="fc-gameinfo"><span>สนาม · ${venue}</span><span>ผู้ตัดสิน · ${referee}</span>
-   <div>${ledgerLink(g,'รายละเอียดนัด')} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
+   <div>${matchReport(g,p.get('athlete'))} ${ledgerLink(g,'ที่มา')} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
   }).join(''):'<p class="fc-note">ยังไม่มีนัดที่ตรงกับตัวกรอง</p>',20)
   csv=[['วันที่ไทย','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สกอร์ทีม','สกอร์คู่แข่ง','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','เหตุการณ์','ผู้ตัดสิน','สนาม','ที่มา'],
     ...filtered.map(({g,i,s})=>[g.day,g.season,g.league,...versus(g,i),g.score[i],g.score[1-i],role[s?.role],s?.enter,s?.exit,s?.goals,s?.assists,(s?.events||[]).map(x=>goalLabel[x.type]+' '+x.minute).join(' / '),g.referee,g.venue,g.source])]
-  if(change)remember(host,{fcYear:y,fcQ:field('q'),fcRole:status})
+  if(change)remember(host,{fcYear:y,fcQ:field('q'),fcRole:status,fcLeague:league,fcTeam:club})
  }
  host.querySelector('[data-clear]').onclick=()=>{for(const el of host.querySelectorAll('[data-fc]'))el.value='';draw(true)}
  picker(host,()=>draw(true));draw(false)
@@ -282,7 +396,7 @@ function seasonsView(host,ix,id,b,tm){
   const {apps,subs,goals,assists,shots,onTarget,yellow,red}=r[5]
   return [apps,Number.isInteger(subs)&&Number.isInteger(apps)?apps-subs:null,subs,goals,assists,shots,onTarget,yellow,red]
  }
- const nav=rows.map(row=>[esc(season(row[1])||'ไม่ระบุ'),teamLink(ix,row[0]),esc(feeds[row[2]]||row[2]),...counts(row).map(n),source(rosterUrl(row[0],row),'ESPN')])
+ const nav=rows.map(row=>[row[1]?link({...profile(id,row[0],'matches',season(row[1])),fcTeam:row[0]},esc(season(row[1]))+' ›'):'ไม่ระบุ',teamLink(ix,row[0]),esc(feeds[row[2]]||row[2]),...counts(row).map(n),source(rosterUrl(row[0],row),'ESPN')])
  host.insertAdjacentHTML('beforeend',card('สถิติแต่ละฤดูกาล',table(title,nav),'สถิติในรายการที่ระบุ · ตัวจริงคำนวณจากจำนวนลงเล่นหักจำนวนครั้งที่เปลี่ยนลง · — คือไม่มีข้อมูลยืนยัน')+
   card('เส้นทางค้าแข้งในระดับสโมสร',table(titles,clubSeasons.map(([y,c,...values])=>[esc(y),esc(c),...values.map(n)]))+source(tm.source,'ที่มาสถิติรายสโมสร'),`รวมการแข่งขันสโมสรที่บันทึกในคลัง Transfermarkt ถึง ${day(tm.asOf)} · มีรายการซ้ำกับตาราง ESPN จึงแสดงแยกกัน`))
  return ()=>[title,...rows.map(row=>[season(row[1]),clubName(ix,row[0]),feeds[row[2]]||row[2],...counts(row),rosterUrl(row[0],row)]),[],titles,...clubSeasons]
@@ -294,14 +408,14 @@ function playerView(host,ix,id,p,club,tm,history){
  const tid=club&&r.teams.includes(club)?club:rows[0]?.[0]||r.teams[0]
  const t=ix.teams[tid]
  const year=p.get('fcYear')||''
- const context=rows.find(x=>year&&x[0]===tid&&season(x[1])===year)||rows.find(x=>x[0]===tid)
+ const context=year&&year!=='all'?rows.find(x=>x[0]===tid&&season(x[1])===year):rows.find(x=>x[0]===tid)
  const stats=context?.[5]
  const items=(history?.logs[id]||[]).map(([gi,i,s])=>({g:history.games[gi],i,s,tid:history.games[gi][i?'bId':'aId']})).sort((a,b)=>b.g.day.localeCompare(a.g.day))
  const list=[['overview','ประวัติส่วนตัว'],['seasons','เส้นทางค้าแข้ง'],['moves','การย้ายทีม'],['goals','ประวัติประตู'],['matches','ประวัติรายนัด'],['club','สโมสรและสนาม']]
  const tab=list.some(x=>x[0]===p.get('fcTab'))?p.get('fcTab'):'overview'
  const meta=[position(b?.position||r.detail||context?.[4]||r.pos),r.nation,context?.[1]&&'ฤดูกาล '+season(context[1])].filter(Boolean)
  const cross=profile(id,tid,'overview',year)
- const nav=list.map(([k,v])=>[k,v,profile(id,tid,k,['matches','goals'].includes(k)?'':year)])
+ const nav=list.map(([k,v])=>[k,v,{...profile(id,tid,k,year),fcTeam:['matches','goals'].includes(k)?p.get('fcTeam'):null}])
  const espn=/^\d+$/.test(id)?'https://www.espn.com/soccer/player/_/id/'+id:''
  const bio=[['วันเกิด',esc(day(r.dob)+ago(r.dob))],['สัญชาติ',esc(r.nation)],['สถานที่เกิด',esc([b?.cityOfBirth,b?.countryOfBirth||r.country].filter(Boolean).join(', '))],['ตำแหน่ง',esc(position(b?.position||r.pos))],
    ['ส่วนสูง',r.height||b?.heightCm?n(r.height||b.heightCm)+' ซม.':''],['น้ำหนัก',r.weight?n(r.weight)+' กก.':''],['เท้าถนัด',({left:'ซ้าย',right:'ขวา',both:'ทั้งสองเท้า'})[b?.foot]],['หมายเลขในทีม',esc(context?.[3])]]
@@ -326,7 +440,7 @@ function playerView(host,ix,id,p,club,tm,history){
  if(tab==='seasons')return seasonsView(host,ix,id,b,tm)
  if(tab==='club'){
   host.insertAdjacentHTML('beforeend',clubInfo(t,tid))
-  return ()=>[['ทีม','ที่อยู่','สนาม','ความจุ','ละติจูด','ลองจิจูด'],[t.name,t.club?.address,t.club?.stadium?.name,t.club?.stadium?.capacity,t.club?.stadium?.lat,t.club?.stadium?.lon]]
+  return ()=>[['ทีม','ประเภทที่อยู่','ที่อยู่','สนาม','ความจุ','ละติจูด','ลองจิจูด'],[t.name,t.club?.address?(t.club.addressKind==='registered'?'จดทะเบียน':'ติดต่อ'):'',t.club?.address,t.club?.stadium?.name,t.club?.stadium?.capacity,t.club?.stadium?.lat,t.club?.stadium?.lon]]
  }
  const figures=rows.filter(x=>Number.isInteger(x[5].apps))
  const latest=b?.transfers?.[0]
@@ -371,7 +485,8 @@ async function mount(host,p,force){
   if(matches.length===1)id=matches[0][0]
   else if(!matches.length)throw Error('Use legacy season record')
  }
- const needGames=officialsPage||id&&['goals','matches'].includes(tab)
+ const sheet=p.has('fcMatch'),fixtures=club&&view==='fixtures'
+ const needGames=sheet||fixtures||officialsPage||id&&['goals','matches'].includes(tab)
  const packet=needGames?await get('games'):id&&tab!=='club'?await get('transfers'):null
  if(!host.isConnected)return []
  host.classList.add('rb-ath','fc')
@@ -381,6 +496,8 @@ async function mount(host,p,force){
   if(imgUrl(im.dataset.spare)){im.src=im.dataset.spare;delete im.dataset.spare}
   else im.remove()
  },true)
+ if(sheet)return matchView(host,ix,p,packet)
+ if(fixtures)return clubFixtures(host,ix,p,club,packet)
  if(officialsPage)return officials(host,ix,p,packet)
  if(id)return playerView(host,ix,id,p,club,needGames?null:packet,needGames?packet:null)
  return directory(host,ix,p,club)

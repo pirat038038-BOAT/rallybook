@@ -24,7 +24,8 @@ ARCHIVE = ROOT / 'dist/sports-detail/football/history.json.gz'
 ROSTERS = ROOT / 'data/athletes/rosters.json.gz'
 FILE = OUTPUT.relative_to(ROOT).as_posix()
 CHECKPOINT = 'data/football-profiles/games-checkpoint.json'
-FEEDS = ('eng.1','eng.w.1','usa.1','esp.1','ita.1','ger.1','fra.1')
+CUPS = ('afc.champions','afc.cup','uefa.champions','uefa.europa')
+FEEDS = ('eng.1','eng.w.1','usa.1','esp.1','ita.1','ger.1','fra.1') + CUPS
 BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer/'
 REF_SOURCE = 'https://www.football-data.co.uk/mmz4281/2627/E0.csv'
 ENGLAND = {'Norwich':'381','Burnley':'379','Southampton':'376','Leicester':'375',
@@ -144,6 +145,13 @@ def binding(c):
     return [c['date'],str(home['id']),score(home['score']),str(away['id']),score(away['score'])]
 
 
+def season_label(feed,year):
+    # Both men's Asian club competitions changed calendar in 2023/24.
+    if feed=='usa.1' or (feed in ('afc.champions','afc.cup') and year<=2022):
+        return str(year)
+    return f'{year}/{(year+1)%100:02d}'
+
+
 def normalize(d, mid, expected):
     feed,start,a,sa,b,sb = expected
     valid(re.fullmatch('[a-z0-9._-]+',feed))
@@ -155,7 +163,7 @@ def normalize(d, mid, expected):
     valid(stamp(date)==stamp(start) and participants == [a,sa,b,sb])
     y = int(h['season']['year'])
     valid(y in (stamp(date).year, stamp(date).year-1))
-    season = str(y) if feed=='usa.1' else f'{y}/{(y+1)%100:02d}'
+    season = season_label(feed,y)
     names = {str(t['id']):named(t['team']['displayName']) for t in c['competitors']}
     valid(len(names)==2)
     result = dict(id=mid, start=date, season=season, feed=feed, league=named(h['league']['name']),
@@ -231,23 +239,25 @@ def fetch(url):
 def schedules(year):
     valid(1990 <= year <= dt.datetime.now(dt.timezone.utc).year)
     out = {}
+    teams = set()
     for group in json.load(gzip.open(ROSTERS)):
         m = re.fullmatch(r'soccer/([a-z0-9._-]+)/teams/([1-9][0-9]*)',group)
-        if not m:
-            continue
-        feed,tid = m.groups()
+        if m and m[1] in FEEDS:
+            teams.add(m.groups())
+    # Current domestic league members alone miss clubs in earlier seasons.
+    if OUTPUT.is_file():
+        for row in json.load(gzip.open(OUTPUT))['games']:
+            if row['feed'] in FEEDS and abs(year-int(row['season'][:4]))<=1:
+                for side in ('aId','bId'):
+                    teams.add((row['feed'],ident(row[side])))
+    for feed,tid in sorted(teams):
         try:
-            sc = json.loads(fetch(f'{BASE}{group[7:]}/schedule?season={year}'))
+            out.update(team_season(feed,tid,year))
+        except HTTPError as ex:
+            if ex.code in (401,403,429):
+                break
         except EXPECTED_ERRORS:
             continue
-        for e in sc.get('events') or []:
-            try:
-                c, = e['competitions']
-                data = binding(c)
-                valid(tid in (data[1],data[3]) and str(c['id'])==ident(e['id']))
-                out[ident(c['id'])] = [feed,*data]
-            except EXPECTED_ERRORS:
-                continue
     return out
 
 
@@ -300,7 +310,12 @@ def read(reader, path):
 
 def scheduled(feed, tid, now):
     year = now.year - int(feed!='usa.1' and now.month<7)
-    doc = json.loads(fetch(f'{BASE}{feed}/teams/{tid}/schedule?season={year}'))
+    return team_season(feed,tid,year)
+
+
+def team_season(feed,tid,year):
+    valid(feed in FEEDS)
+    doc = json.loads(fetch(f'{BASE}{feed}/teams/{ident(tid)}/schedule?season={year}'))
     valid(ident(doc['team']['id'])==tid)
     for event in doc.get('events') or []:
         try:
@@ -347,6 +362,13 @@ def refresh(read_committed):
         match = re.fullmatch(r'soccer/([a-z0-9._-]+)/teams/([1-9][0-9]*)',group)
         if match and match[1] in FEEDS:
             clubs.append(match.groups())
+    # The domestic roster index lacks continental competitions, especially
+    # Thai clubs. Rotate teams attested on actual continental match sheets.
+    since = now - dt.timedelta(days=365)
+    cup_teams = {(g['feed'],ident(g[side])) for g in saved
+                 if g['feed'] in CUPS and stamp(g['start'])>=since
+                 for side in ('aId','bId')}
+    clubs.extend(sorted(cup_teams-set(clubs)))
     cursor = prior.get('cursor',0)
     failed = {k:v for k,v in prior.get('failed',{}).items() if v>clock}
     checkpoint = {'next':clock+7200,'cursor':cursor,'failed':failed}

@@ -163,6 +163,38 @@ class Career(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(scheduled('eng.1','359',now))
 
+    def test_continental_seasons(self):
+        label = module['season_label']
+        self.assertEqual(label('afc.champions',2022),'2022')
+        self.assertEqual(label('afc.champions',2023),'2023/24')
+        self.assertEqual(label('afc.cup',2019),'2019')
+        self.assertEqual(label('uefa.champions',2021),'2021/22')
+        for competition in module['CUPS']:
+            raw = example()
+            raw['header']['league']['slug'] = competition
+            game = normalize(raw,'912',[competition,*expected[1:]])
+            self.assertEqual(game['feed'],competition)
+            self.assertEqual(game['season'],'2026/27')
+            raw['header']['competitions'][0]['status']['type']['name']='STATUS_FINAL_PEN'
+            with self.assertRaises(ValueError):
+                normalize(raw,'912',[competition,*expected[1:]])
+
+    def test_cups_rotate_by_team_and_feed(self):
+        refresh = module['refresh']
+        namespace = refresh.__globals__
+        now = module['dt'].datetime.now(module['dt'].timezone.utc)
+        recent = dict(id='912',feed='afc.champions',start=now.isoformat(),aId='7138',bId='17757')
+        old = dict(id='913',feed='afc.cup',start='2018-03-01T13:45Z',aId='7138',bId='17757')
+        source = {module['FILE']:module['packed']({'912':recent,'913':old})}
+        seen = []
+        def cycle(feed,tid,at):
+            seen.append((feed,tid))
+            return []
+        with patch.dict(namespace,scheduled=cycle):
+            proposal = refresh(source.get)
+        self.assertEqual(set(proposal),{module['CHECKPOINT']})
+        self.assertEqual(set(seen),{('afc.champions','7138'),('afc.champions','17757')})
+
     def test_published(self):
         with gzip.open(module['OUTPUT']) as f:
             games = json.load(f)['games']

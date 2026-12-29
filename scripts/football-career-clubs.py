@@ -38,6 +38,9 @@ def check(clubs):
         require(date.fromisoformat(row['checkedAt']).isoformat() == row['checkedAt'])
         if row.get('address') or row.get('website'):
             require(https(row.get('source')))
+        if 'addressKind' in row or 'legalName' in row:
+            require(row.get('addressKind') == 'registered' and row.get('address')
+                    and isinstance(row.get('legalName'), str) and row['legalName'].strip())
         st = row['stadium']
         require(st.get('name') and https(st.get('source')))
         for obj in (row, st):

@@ -2,6 +2,10 @@
 
 The frozen [David Cariboo CC0 publication, version 679](https://www.kaggle.com/datasets/davidcariboo/player-scores/versions/679) incorporates Transfermarkt data through 6 July 2026. The publisher [paused this feed](https://github.com/dcaribou/transfermarkt-datasets/discussions/383). The archive can be reproduced without signing up by running `python3 scripts/football-career-transfers.py` after the ESPN roster build. The input CSVs are checked by SHA-256. For local imports, put players, transfers, games, clubs and appearances CSVs in the directory passed to `--csv-dir`. The output also depends on the checked-in ESPN roster versions.
 
+## Reuse of historical appearance data
+
+The expansion to 994 validated squad snapshots reused a local projection of the 1,894,350 appearance records from the same pinned release. That projection contains the match, player and club IDs, date, cards, goals, assists and minutes. The competition comes from the games table by unique match ID. All 9,208 profiles shared with the preceding build, including every season summary, agreed exactly with the full import. The regular importer additionally checks the competition ID in the original appearances file.
+
 ## Reading the data
 
 * Players are keyed by ESPN soccer athlete ID. The matching keys are exact birthdate and normalized full name, with citizenship required for mononyms and short names. A small crosswalk for variant spellings additionally checks both names, IDs, birthdate and citizenship. Inconsistent or non-unique identities are omitted. Consumers should recheck the date of birth when joining a newer roster. An archive profile is not evidence of a current club or contract.

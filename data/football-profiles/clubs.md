@@ -18,3 +18,9 @@ Club contact addresses were collected separately from published club contact pag
 Run `python3 scripts/football-career-clubs.py` followed by `python3 tests/football-career-clubs.py`. The default build works offline. To replace the reviewed source, supply a gzip JSON object with the same schema using `--source` and inspect a candidate export via `--output` first. Resolve IDs, competition and gender before accepting a new record. Do not copy stadium addresses into the club contact field.
 
 The supplemental pass requires completed non-neutral domestic league games with matching event and team IDs, verified home designation, an ESPN match link, two distinct dates and no competing venue for that team. These observations cannot replace a reviewed record. An invalid URL, incomplete coordinate pair or invalid capacity cancels the import before the export is replaced.
+
+## Contact and registration addresses
+
+The ordinary `address` is a published club contact address. When `addressKind` is `registered`, it is the registered address of the named company in `legalName`. The source URL belongs to the company or club record. It is not evidence of a visitor entrance, a ticket office or a training venue.
+
+The December 2026 review added 11 club-published contact addresses from MLS teams and the [Muangthong United contact page](https://mtutd.com/contact/). Five Thai addresses use the public company listings from DataForThai. Bangkok and Buriram records identify the club site and latest football activity. The BG Sports listing identifies the BG Pathum United brand. Port and Ratchaburi use their active club company names and reported sports club activity. The Buriram football-facility business and older inactive Port entity were excluded. Record-level links identify each listing.

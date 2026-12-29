@@ -53,6 +53,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(r.logs['300']),1)
         self.assertNotIn('goals',r.logs['300'][0][2])
         self.assertEqual(len(r.logs),2)
+    def test_timed_goal_evidence(self):
+        rg=career['Registry']()
+        players=[dict(id='a',name='A',teamId='1',role='starter',events=[dict(type='goal'),dict(type='penalty')]),
+                 dict(id='b',name='B',teamId='1',role='sub',events=[dict(type='own')]),
+                 dict(id='c',name='C',teamId='2',role='starter')]
+        rg.add(dict(id='f1',aId='1',bId='2',a='home',b='away',day='2026-03-03',score=[2,1],players=players))
+        self.assertEqual(rg.logs['a'][0][2]['goals'],2)
+        for person in ('b','c'):
+            self.assertNotIn('goals',rg.logs[person][0][2])
     def test_sources(self):
         rg=career['Registry']()
         rg.rosters()
