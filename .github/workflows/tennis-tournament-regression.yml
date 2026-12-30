@@ -1,0 +1,31 @@
+name: Tennis Tournament Center regression
+
+on:
+  pull_request:
+    paths:
+      - 'dist/tennis-league-center.html'
+      - 'dist/tennis-tournament-odds.js'
+      - 'dist/excel-export.js'
+      - 'scripts/build-tennis-tournament-master.mjs'
+      - 'scripts/test-tennis-tournament-reports.mjs'
+      - 'scripts/check-tennis-tournament-browser.py'
+      - '.github/workflows/tennis-tournament-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build-tennis-tournament-master.mjs --self-test
+      - run: node --check dist/tennis-tournament-odds.js
+      - run: node --test scripts/test-tennis-tournament-reports.mjs
+        env:
+          RALLYBOOK_TENNIS_SAMPLE: '2026-12-15'
