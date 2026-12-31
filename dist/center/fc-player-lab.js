@@ -11,6 +11,8 @@ const metrics={
  scoring:{label:'อัตราทำประตู',lines:['ประตูเฉลี่ยต่อนัดสะสม'],keys:['average']},
  contribution:{label:'มีส่วนร่วมทำประตู',lines:['ประตู + แอสซิสต์'],keys:['ga'],bars:true},
  rating:{label:'คะแนนรายนัด',lines:['Rallybook คำนวณ','จากแหล่งข้อมูล'],keys:['calculated','rating'],max:10},
+ expected:{label:'โอกาสทำประตูและแอสซิสต์',lines:['xG','xA'],keys:['xg','xa']},
+ prior:{label:'อันดับอ้างอิง',lines:['จบรอบก่อน','คำนวณย้อนหลัง'],keys:['afterRound','computed'],invert:true},
  rank:{label:'อันดับทีม',lines:['อันดับ ณ นัดนั้น'],keys:['rank'],invert:true}
 }
 const norm=text=>String(text||'').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}]/gu,'')
@@ -58,7 +60,9 @@ function summarize(rows){
   const line={row,result:outcome(row)}
   results[line.result]++
   line.results={...results}
-  for(const field of ['goals','assists','minutes','shots','onTarget','rating'])line[field]=number(s[field])
+  for(const field of ['goals','assists','minutes','shots','onTarget','rating','xg','xa'])line[field]=number(s[field])
+  if(line.minutes==null)line.minutes=number(s.asaMinutes)
+  if(isRank(g.priorRank?.[i]))line[g.priorBasis==='round'?'afterRound':'computed']=g.priorRank[i]
   if(line.goals!=null){
    goals+=line.goals
    goalsKnown++
@@ -152,7 +156,7 @@ function snapshot(data,index,pid,ctx){
  const result=Object.entries(d.results).map(([k,v])=>`<span class="fl-chip fl-${k}">${labels[k]} ${v} · ${pct(v,index+1)}</span>`).join('')
  return `<div class="fl-date">${day(g.day)}${g.sourceDay?' ตามแหล่งข้อมูล':''} · ${esc(g.league)} · ${esc(year)}</div>
  <div class="fl-title">${link({fcMatch:g.id,fcFocus:pid,fcYear:year},esc(matchLabel(d.row))+' ›')}<span>${venues[venue(d.row)]} · ${esc(role[s.role])}</span></div>
- <div>${d.minutes!=null?show(d.minutes)+' นาที':'ไม่ระบุนาที'}${times.length?' ('+times.join(', ')+')':''} · ประตู ${show(d.goals)} · แอสซิสต์ ${show(d.assists)} · ยิง ${show(d.shots)} · เข้ากรอบ ${show(d.onTarget)}${d.rank?' · อันดับทีม #'+d.rank:''}</div>
+ <div>${d.minutes!=null?show(d.minutes)+' นาที'+(s.minutes==null?' (ASA รวมทดเวลา)':''):'ไม่ระบุนาที'}${times.length?' ('+times.join(', ')+')':''} · ประตู ${show(d.goals)} · แอสซิสต์ ${show(d.assists)} · ยิง ${show(d.shots)} · เข้ากรอบ ${show(d.onTarget)}${d.rank?' · อันดับทีม #'+d.rank:''}${d.afterRound||d.computed?' · '+(d.afterRound?'อันดับจบรอบก่อน':'อันดับคำนวณ')+' #'+(d.afterRound||d.computed)+' ณ '+day(g.priorDate):''}${d.xg!=null||d.xa!=null?' · xG '+show(d.xg)+' · xA '+show(d.xa)+' (ASA)':''}</div>
  <div class="fl-result">สะสมถึงนัดนี้ ${result}</div>`
 }
 function panel(player,data,metric,high,ctx){
@@ -177,12 +181,12 @@ function panel(player,data,metric,high,ctx){
 }
 function exportRows(players,stats,ctx){
  const {ix,role}=ctx
- const csv=[['รหัสนักเตะ','นักเตะ','รหัสแมตช์','วันที่','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สนาม','บทบาท','ผลทีม','ประตูทีม','เสียประตูทีม','นาที','ประตู','แอสซิสต์','ยิง','เข้ากรอบ','ประตูสะสมที่พบ','แอสซิสต์สะสมที่พบ','อันดับทีม','คะแนน Rallybook','คะแนนจากแหล่งข้อมูล']]
+ const csv=[['รหัสนักเตะ','นักเตะ','รหัสแมตช์','วันที่','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สนาม','บทบาท','ผลทีม','ประตูทีม','เสียประตูทีม','นาที','ประตู','แอสซิสต์','ยิง','เข้ากรอบ','ประตูสะสมที่พบ','แอสซิสต์สะสมที่พบ','อันดับทีม','คะแนน Rallybook','คะแนนจากแหล่งข้อมูล','อันดับหลังจบรอบ','อันดับคำนวณ','วันที่อ้างอิง','xG (ASA)','xA (ASA)','นาทีรวมทดเวลา (ASA)']]
  stats.forEach(({timeline},i)=>{
   const pid=players[i].id
   for(const d of timeline){
    const {g,s,i:side,year}=d.row
-   csv.push([pid,ix.people[pid].name,g.id,g.day,year,g.league,side?g.b:g.a,side?g.a:g.b,venues[venue(d.row)],role[s.role],d.result,g.score[side],g.score[1-side],d.minutes,d.goals,d.assists,d.shots,d.onTarget,d.goalTotal,d.assistTotal,d.rank,d.calculated,d.rating])
+   csv.push([pid,ix.people[pid].name,g.id,g.day,year,g.league,side?g.b:g.a,side?g.a:g.b,venues[venue(d.row)],role[s.role],d.result,g.score[side],g.score[1-side],d.minutes,d.goals,d.assists,d.shots,d.onTarget,d.goalTotal,d.assistTotal,d.rank,d.calculated,d.rating,d.afterRound,d.computed,g.priorDate,d.xg,d.xa,s.asaMinutes])
   }
  })
  return csv
@@ -275,6 +279,8 @@ function mount(host,ctx){
   const description=[]
   if(together)description.push('เฉพาะเกมที่ทั้งคู่ลงเล่นคนละทีม · สนามและบทบาทอ้างอิงคนแรก')
   else if(players.length===2)description.push('แยกเลือกนัดล่าสุดของแต่ละคน · ใช้สเกลเดียวกันทั้งสองกราฟ')
+  if(state.metric==='expected')description.push('xG และ xA รายคนจาก American Soccer Analysis สำหรับ MLS · ช่องว่างคือไม่มีข้อมูลยืนยัน')
+  if(state.metric==='prior')description.push('ข้อมูลรอบก่อนและอันดับคำนวณอาจต่างจากตารางวันแข่ง · อันดับ 1 อยู่บนสุด')
   if(state.metric==='rank')description.push('อันดับ 1 อยู่บนสุด · แยกเส้นตามทีม รายการ และฤดูกาล')
   if(state.metric==='rating')description.push('คะแนน Rallybook คำนวณจากสถิติที่บันทึก ดูสูตรด้านล่าง')
   query('[data-fl-instruction]').textContent=description.join(' · ')

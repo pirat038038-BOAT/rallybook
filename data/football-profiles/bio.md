@@ -20,3 +20,27 @@ On 29 December 2026, the collector matched 524 roster identities and recorded 64
 ## Staging and updates
 
 Run `python3 scripts/football-profile-evidence.py --historical` for a manual refresh of the historical archive. Use `--csv-dir PATH` for verified input CSVs already on disk. The importer pins the CSV versions and hashes and rechecks Wikidata during a manual build. Use `--availability` to run just the availability collector. Production staging uses the committed packets offline. Historical rows are rechecked against the published player ID and birth date before splitting into 16 small shards. The page loads a single shard for the requested player. Run `python3 tests/football-profile-evidence.py` for offline checks.
+
+## Additional football absence evidence
+
+Two different kinds of date are visible in the football profile.
+
+* The interval table contains completed dates and the number of missed games as reported by the source. Missing counts remain unknown. The older evidence takes priority over any overlapping interval added here. Absence intervals may include illness and rest periods. Do not infer a medical diagnosis, return date or the players missing from a specific match from these records.
+* The league table contains public bulletin observations. The update date of an English bulletin is the date of the individual news entry's last edit, in UTC. MLS supplies the published round. The observation date records when the item was still visible. A later report can change a player's status. A doubt is distinct from an injury and an OUT listing does not establish which games were missed. These observations can overlap Fantasy Premier League.
+
+### Frozen interval sources
+
+[Transfermarkt Injuries, Irrazional, Kaggle version 1](https://www.kaggle.com/datasets/irrazional/transfermarkt-injuries/versions/1), 16 May 2025, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), supplies dated public sports absences. Rallybook filters records by identity, complete dates and existing intervals, normalizes dates and displays selected Thai translations. An accepted row requires the published Transfermarkt ID and matching player name in a previously verified crosswalk. This source is credited separately on the player page.
+
+[Football Datasets 2](https://www.kaggle.com/datasets/xfkzujqjvx97n/football-datasets/versions/2), 15 September 2025, CC0, supplies additional historical intervals and a crosswalk beyond the older transfer archive. For these additional identities the ESPN registration must uniquely match the normalized multi-part name, exact birth date and citizenship. Reject conflicting registrations. The release rechecks the player ID and birth date and checks the binding again against the transfer record or the exported name.
+
+Run `python3 scripts/football-absences.py --historical` to rebuild from the pinned CSVs. An optional `--csv-dir` reads verified CSV files in gzip format. Changes to a historical publication require reviewing its schema, license, date and digest before updating the pinned version.
+
+### Automatic bulletin updates
+
+The hourly refresh checks each feed until one successful collection for the UTC date. It preserves previously recorded bulletins when a source fails or no player can be identified and coalesces repeated observations of the same bulletin. Run `python3 scripts/football-absences.py --reports` for the same refresh locally. Staging runs offline. Run `python3 tests/football-absences.py` to test identity checks, dates, overlap handling and refresh behavior.
+
+* [Premier League injury news](https://www.premierleague.com/en/latest-player-injuries) publishes a list of 20 club bulletins. The index and each club report must load successfully. Use the player's FPL code where supplied and reject conflicting codes. Require a unique exact full name, same club and matching date of birth across the FPL and ESPN rosters for the season. Accept reversed name order only when corroborated in the roster. A missing injury description stays blank.
+* [MLS Player Availability Report](https://www.mlssoccer.com/league-reports/player-availability-report/) supplies a named round and individual OUT and QUESTIONABLE statements. Use unique exact full names and the same club in a verified season roster with a birth date on file. Reject reports without a season signal or a recognizable round.
+
+On 31 December 2026 the initial supplement added 5,616 dated Transfermarkt Injuries rows and 2,276 Football Datasets rows to the earlier staged profiles, along with 82 Premier League and 7 MLS observations. These are historical counts for that staging run. The profiles can change when rosters or evidence change.

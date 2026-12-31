@@ -88,23 +88,25 @@ function mount(host,ctx){
    if(!known.length)return note(caption+' · ยังไม่มีข้อมูลที่ยืนยันได้')
    const low=Math.min(...known),high=Math.max(...known),width=Math.max(610,hostChart.clientWidth,points.length*92+25)
    const inc=(width-22)/points.length
-   let prev=''
+   let prev='',lastBasis=''
    const lines=[],dots=[]
    points.forEach(({g,i},j)=>{
     const x=11+inc*(j+.5),value=vals[j],opp=g[i?'a':'b']
-    const y=high===low?66:28+80*(key==='rank'?value-low:high-value)/(high-low)
+    const y=high===low?66:28+80*(key!=='elo'?value-low:high-value)/(high-low)
     if(Number.isFinite(value)){
-     if(prev)lines.push(`<line ${prev} x2="${x}" y2="${y}"/>`)
+     const basis=key==='priorRank'?g.priorBasis:g.rankKind
+     if(prev&&basis===lastBasis)lines.push(`<line ${prev} x2="${x}" y2="${y}"/>`)
+     lastBasis=basis
      prev=`x1="${x}" y1="${y}"`
-     dots.push(`<circle cx="${x}" cy="${y}" r="4"/><text x="${x}" y="${y-10}">${key==='rank'?'#':''}${value}</text>`)
+     dots.push(`<circle cx="${x}" cy="${y}" r="4"/><text x="${x}" y="${y-10}">${key!=='elo'?'#':''}${value}</text>`)
     }else prev=''
     const limit=Math.max(9,Math.floor((inc-15)/8))
     const label=opp.length>limit?opp.slice(0,limit-1)+'…':opp
-    dots.push(`<a href="${esc('/sports-center.html?hub=athletes&sport=FB&fcMatch='+encodeURIComponent(g.id))}"><title>${esc(day(g.day)+' · '+opp+' · '+sides({g,i}).join('–')+' · '+(value??'—'))}</title><text x="${x}" y="137">${esc(label)}</text><text x="${x}" y="155">${g.day.slice(8)}/${g.day.slice(5,7)}</text><rect x="${x-inc/2}" y="0" width="${inc}" height="160" fill="transparent"/></a>`)
+    dots.push(`<a href="${esc('/sports-center.html?hub=athletes&sport=FB&fcMatch='+encodeURIComponent(g.id))}"><title>${esc(day(g.day)+' · '+opp+' · '+sides({g,i}).join('–')+' · '+(value??'—')+(key==='priorRank'&&g.priorDate?' · '+(g.priorBasis==='round'?'หลังจบรอบ':'คำนวณ')+' ถึง '+day(g.priorDate):''))}</title><text x="${x}" y="137">${esc(label)}</text><text x="${x}" y="155">${g.day.slice(8)}/${g.day.slice(5,7)}</text><rect x="${x-inc/2}" y="0" width="${inc}" height="160" fill="transparent"/></a>`)
    })
    return `<div class="ft-caption">${caption} · ${n(known.length)}/${n(points.length)} นัด</div><div class="ft-scroll" data-end><svg style="width:${width}px;height:164px" width="${width}" height="164" viewBox="0 0 ${width} 164" role="img" aria-label="${caption}"><g stroke="#137862" stroke-width="2.5">${lines.join('')}</g>${dots.join('')}</svg></div>`
   }
-  hostChart.innerHTML=chart('rank','อันดับก่อนแข่งที่บันทึกได้')+chart('elo','Elo ก่อนแข่ง · Rallybook')+note('เก่า → ล่าสุด · กดวันที่เพื่อดูรายงาน · Elo คำนวณจากผลที่มีในคลังแยกรายการ เริ่ม 1,500 และ K = 20 อัปเดตเมื่อสิ้นวัน ไม่ใช่อันดับทางการ')
+  hostChart.innerHTML=chart('rank','อันดับก่อนแข่งที่บันทึกได้')+(points.some(x=>x.g.priorRank)?chart('priorRank','อันดับอ้างอิงจากรอบก่อนหรือคำนวณถึงวันก่อนแข่ง'):'')+chart('elo','Elo ก่อนแข่ง · Rallybook')+note('เก่า → ล่าสุด · กดวันที่เพื่อดูรายงาน · Elo คำนวณจากผลที่มีในคลังแยกรายการ เริ่ม 1,500 และ K = 20 อัปเดตเมื่อสิ้นวัน ไม่ใช่อันดับทางการ')
   hostChart.querySelectorAll('[data-end]').forEach(el=>{el.scrollLeft=el.scrollWidth})
  }
  function timing(rows){

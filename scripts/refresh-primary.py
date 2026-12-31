@@ -182,6 +182,8 @@ def archives(read_committed):
 
 
 RANK_FEEDS={'football-quality':'football-profiles','football-climate':'football-profiles',
+            'football-prior-positions':'football-profiles','football-asa':'football-profiles',
+            'football-markets':'football-profiles','football-absences':'football-profiles',
             'football-profile-evidence':'football-profiles','football-career-games':'football-profiles','football-career-rosters':'football-profiles',
             'history-tt-more':'history-tt-more','history-tt-prices':'history-tt-prices',
             'history-extra-leagues':'history-extra-leagues','history-ufc':'history-ufc',

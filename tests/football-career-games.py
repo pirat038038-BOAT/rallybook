@@ -51,6 +51,23 @@ def example():
 
 
 class Career(unittest.TestCase):
+    def test_substitution_event(self):
+        roster=[person(5),person(12)]
+        event=dict(type=dict(type='substitution'),team=dict(id='364'),clock=dict(displayValue="75'"),
+                   participants=[dict(athlete=dict(id=k)) for k in ('12','5')])
+        def witnessed(*events):return module['witnessed_substitutions'](roster,events,'364')
+        self.assertEqual(witnessed(event),{'12'})
+        self.assertFalse(witnessed(event,event))
+        self.assertFalse(witnessed(event|{'team':{'id':'359'}}))
+        self.assertFalse(witnessed(event|{'clock':{'displayValue':"77'"}}))
+        roster[1]['stats'][0]['value']=0
+        with self.assertRaises(ValueError):module['player'](roster[1],'364')
+        sub=module['player'](roster[1],'364',witnessed(event))
+        self.assertEqual((sub['subEvidence'],sub['role']),('event','sub'))
+        bench=person(13)
+        bench['stats'][0]['value']=1
+        self.assertEqual(module['player'](bench,'364')['role'],'bench')
+
     def test_match(self):
         g = normalize(example(),'912',expected)
         start,sub,unused = (g['players'][n] for n in (4,11,12))

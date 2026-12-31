@@ -115,13 +115,14 @@ const result=(g,i=0)=>{
  return tag(a+' – '+b,a===b?'draw':a>b?'win':'loss')
 }
 const ledgerLink=(g,title)=>source(g.source,title)
+const asaLink=g=>g.asa?source('https://app.americansocceranalysis.com/api/v1/mls/players/xgoals?game_id='+encodeURIComponent(g.asa)+'&split_by_games=true','นาทีและสถิติ · American Soccer Analysis'):''
 const lineupLink=g=>g.appearanceSource?source(g.appearanceSource,'ใบรายชื่อ · Transfermarkt'):ledgerLink(g,'ที่มา')
 const dateNote=g=>g.sourceDay?' · วันที่ตามแหล่งข้อมูล':''
 const refLink=g=>g.referee?link({fcRef:g.referee},esc(g.referee)):'—'
 const venueLink=g=>g.venue?link({fcGround:g.venue},esc(g.venue)):'—'
 const isPlayed=p=>['starter','sub','played'].includes(p.role)
 const goalLabel={penalty:'จุดโทษ',goal:'ประตู',own:'เข้าประตูตัวเอง'}
-const minutes=p=>[p.minutes!=null?n(p.minutes)+' นาที':'',p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
+const minutes=p=>[p.minutes!=null?n(p.minutes)+' นาที':p.asaMinutes!=null?n(p.asaMinutes)+' นาที (ASA รวมทดเวลา)':'',p.subEvidence==='event'?'ยืนยันจากบันทึกเปลี่ยนตัว':'',p.enter!=null?'เข้า '+timeText(p.enter)+'′':'',p.exit!=null?'ออก '+timeText(p.exit)+'′':''].filter(Boolean).join(' · ')
 const stamp=p=>(p.events||[]).map(x=>`<b class="fc-event">${esc(goalLabel[x.type]||x.type)} ${esc(timeText(x.minute)||'—')}′</b>`).join(' ')
 const ago=dob=>{
  if(!dob||!/^\d{4}-\d\d-\d\d$/.test(dob))return ''
@@ -286,7 +287,7 @@ function matchView(host,ix,p,data){
  <section class="fc-identity fc-scoreboard"><div class="fc-overline">${esc(g.league)} · ${esc(g.season)} </div>
  <div class="fc-scoreline">${header(0)}<div><b>${g.score.map(n).join(' – ')}</b><small>จบการแข่งขัน</small></div>${header(1)}</div>
  <div>${day(g.day)}${dateNote(g)} ${esc(time)}</div></section>
- <div class="fc-card fc-officials">${facts([['สนาม',venueLink(g)],['ผู้ตัดสิน',refLink(g)],['ผู้ชม',n(g.attendance)],['ที่มา',ledgerLink(g,'ต้นฉบับแมตช์')+(g.appearanceSource&&g.appearanceSource!==g.source?' '+lineupLink(g):'')+(g.refereeSource?' '+source(g.refereeSource,'ผู้ตัดสิน'):'')]])}</div>`
+ <div class="fc-card fc-officials">${facts([['สนาม',venueLink(g)],['ผู้ตัดสิน',refLink(g)],['ผู้ชม',n(g.attendance)],['ที่มา',ledgerLink(g,'ต้นฉบับแมตช์')+asaLink(g)+(g.appearanceSource&&g.appearanceSource!==g.source?' '+lineupLink(g):'')+(g.refereeSource?' '+source(g.refereeSource,'ผู้ตัดสิน'):'')]])}</div>`
  const scorer=e=>e.type==='own'?1-e.row.i:e.row.i
  const hasGoal=e=>Object.hasOwn(goalLabel,e.type)
  const complete=[0,1].every(i=>events.filter(e=>hasGoal(e)&&scorer(e)===i).length===g.score[i])
@@ -305,7 +306,7 @@ function matchView(host,ix,p,data){
    const entries=players[i].filter(r=>r.s.role===k).sort((a,b)=>(Number(a.s.jersey)||999)-(Number(b.s.jersey)||999))
    if(!entries.length)return ''
    return `<h4>${role[k]} · ${n(entries.length)}</h4>`+entries.map(({pid,s,player})=>{
-    const details=[minutes(s),s.goals>0?n(s.goals)+' ประตู':'',s.assists>0?n(s.assists)+' แอสซิสต์':'',s.own||s.events?.some(e=>e.type==='own')?'เข้าประตูตัวเอง':'',s.yellow?'ใบเหลือง '+n(s.yellow):'',s.red?'ใบแดง '+n(s.red):''].filter(Boolean)
+    const details=[minutes(s),s.xg!=null?'xG '+n(s.xg):'',s.xa!=null?'xA '+n(s.xa):'',s.goals>0?n(s.goals)+' ประตู':'',s.assists>0?n(s.assists)+' แอสซิสต์':'',s.own||s.events?.some(e=>e.type==='own')?'เข้าประตูตัวเอง':'',s.yellow?'ใบเหลือง '+n(s.yellow):'',s.red?'ใบแดง '+n(s.red):''].filter(Boolean)
     return `<div class="fc-pick${pid===focus?' chosen':''}"><span>${esc(s.jersey??'–')}</span><div>${player}${details.length?'<small>'+esc(details.join(' · '))+'</small>':''}</div></div>`
    }).join('')
   }).join('')
@@ -414,7 +415,7 @@ function logView(host,ix,p,items,type,pid){
    const flags=[]
    if(!general&&s.yellow)flags.push(tag('ใบเหลือง '+s.yellow,'draw'))
    if(!general&&s.red)flags.push(tag('ใบแดง '+s.red,'loss'))
-   const stats=general?'':[['ยิง',s.shots],['เข้ากรอบ',s.onTarget],['เซฟ',s.saves],['เสียประตู',s.conceded]].filter(([,v])=>v!=null).map(([t,v])=>t+' '+n(v)).join(' · ')
+   const stats=general?'':[['xG',s.xg],['xA',s.xa],['ยิง',s.shots],['เข้ากรอบ',s.onTarget],['เซฟ',s.saves],['เสียประตู',s.conceded]].filter(([,v])=>v!=null).map(([t,v])=>t+' '+n(v)).join(' · ')
    const referee=official?esc(ref):refLink(g),venue=ground?esc(place):venueLink(g)
    return `<article class="fc-row"><div class="fc-date"><b>${day(g.day)}</b><small>${esc(g.league)} · ${esc(year||g.season)}${dateNote(g)}</small></div>
    <div class="fc-fixture"><div>${general&&!fixtures?esc(team):teamLink(ix,g[i?'bId':'aId'])} ${general&&!fixtures?tag(g.score.join(' – ')):result(g,i)} ${link(tel(g[i?'aId':'bId']),esc(opp))}</div>
@@ -422,10 +423,10 @@ function logView(host,ix,p,items,type,pid){
    <div>${stamp(s)}${!s.events?.length&&s.goals?tag(n(s.goals)+' ประตู','on'):''}</div>
    ${isPlayed(s)?`<small>ประตู ${n(s.goals)} · แอสซิสต์ ${n(s.assists)}${stats?' · '+stats:''}</small>`:''}`}</div>
    <div class="fc-gameinfo"><span>สนาม · ${venue}</span><span>ผู้ตัดสิน · ${referee}</span>
-   <div>${matchReport(g,back)} ${general?ledgerLink(g,'ที่มา'):lineupLink(g)} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
+   <div>${matchReport(g,back)} ${general?ledgerLink(g,'ที่มา'):lineupLink(g)} ${!general&&s?.asaMinutes?asaLink(g):''} ${g.refereeSource?source(g.refereeSource,'ที่มาผู้ตัดสิน'):''}</div></div></article>`
   }).join(''):`<p class="fc-note">ยังไม่มีนัดที่ตรงกับตัวกรอง${pid?' · นับเฉพาะใบรายชื่อที่ยืนยันได้ ลองล้างตัวกรองเพื่อดูทุกนัดที่มีชื่อ':''} ${fallback}</p>`,20)
-  csv=[['วันที่','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สกอร์ทีม','สกอร์คู่แข่ง','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','เหตุการณ์','ผู้ตัดสิน','สนาม','ที่มา','นาทีที่ลงเล่น','วันที่อ้างอิง','ที่มาใบรายชื่อ'],
-    ...filtered.map(({g,i,s,year})=>[g.day,year||g.season,g.league,...versus(g,i),g.score[i],g.score[1-i],role[s?.role],s?.enter,s?.exit,s?.goals,s?.assists,(s?.events||[]).map(x=>goalLabel[x.type]+' '+x.minute).join(' / '),g.referee,g.venue,g.source,s?.minutes,g.sourceDay?'ต้นทาง':'ไทย',g.appearanceSource||g.source])]
+  csv=[['วันที่','ฤดูกาล','รายการ','ทีม','คู่แข่ง','สกอร์ทีม','สกอร์คู่แข่ง','สถานะ','เข้า','ออก','ประตู','แอสซิสต์','เหตุการณ์','ผู้ตัดสิน','สนาม','ที่มา','นาทีที่ลงเล่น','วันที่อ้างอิง','ที่มาใบรายชื่อ','นาทีรวมทดเวลา (ASA)','xG (ASA)','xA (ASA)','อันดับก่อนแข่ง','อันดับอ้างอิง','วิธีอ้างอิง','วันที่อ้างอิง'],
+    ...filtered.map(({g,i,s,year})=>[g.day,year||g.season,g.league,...versus(g,i),g.score[i],g.score[1-i],role[s?.role],s?.enter,s?.exit,s?.goals,s?.assists,(s?.events||[]).map(x=>goalLabel[x.type]+' '+x.minute).join(' / '),g.referee,g.venue,g.source,s?.minutes,g.sourceDay?'ต้นทาง':'ไทย',g.appearanceSource||g.source,s?.asaMinutes,s?.xg,s?.xa,g.rank?.[i],g.priorRank?.[i],g.priorBasis,g.priorDate])]
   if(change)remember(host,filters)
  }
  host.querySelector('[data-clear]').onclick=()=>{for(const el of host.querySelectorAll('[data-fc]'))el.value='';draw(true)}

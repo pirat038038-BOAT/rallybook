@@ -100,8 +100,14 @@ function mount(host,ctx){
  }
  const headers=()=>`<div class="mc-headers">${sides.map(i=>heading(i)).join('')}</div>`
  function credit(){
-  if(!count(g.sb)||!g.sb)return ''
-  return '<details class="mc-details mc-source"><summary><img src="/center/statsbomb.svg" height="18" width="18" alt=""> Hudl StatsBomb Open Data · xG, xGA, xA และ PPDA</summary>'+
+  const labels={xg:'xG',xa:'xA',ppda:'PPDA',shots:'ยิง',onTarget:'เข้ากรอบ',corners:'เตะมุม',fouls:'ฟาวล์',yellow:'ใบเหลือง',red:'ใบแดง',poss:'ครองบอล',offsides:'ล้ำหน้า'}
+  const extras=(g.statsSources||[]).map(([name,raw,keys])=>{
+   const url=external(raw)
+   if(!url)return ''
+   return note(`<a class="fc-out" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(name)} ›</a> · ${esc(keys.map(k=>labels[k]||k).join(' · '))}`)
+  }).join('')
+  if(!count(g.sb)||!g.sb)return extras
+  return extras+'<details class="mc-details mc-source"><summary><img src="/center/statsbomb.svg" height="18" width="18" alt=""> Hudl StatsBomb Open Data · xG, xGA, xA และ PPDA</summary>'+
    note('xG รวมโอกาสทำประตูจากลูกยิง · xGA คือ xG ของคู่แข่ง · xA รวมค่า xG ของลูกยิงที่เชื่อมกับการจ่ายบอล')+
    note('PPDA ในหน้านี้คำนวณจากจำนวนการจ่ายบอลของคู่แข่งใน 60% แรกของสนามจากฝั่งคู่แข่ง หารด้วยจำนวนการเข้าสกัด ตัดบอล และทำฟาวล์ในเขตเพรสซิงเดียวกัน ยิ่งต่ำมักแสดงถึงการกดดันที่ถี่ขึ้น')+
    '<a class="fc-out" href="https://github.com/statsbomb/open-data/blob/master/data/events/'+g.sb+'.json" target="_blank" rel="noopener noreferrer">ข้อมูลเหตุการณ์จาก Hudl StatsBomb Open Data ›</a></details>'
@@ -125,7 +131,7 @@ function mount(host,ctx){
   }
   const summary=columns(i=>{
    const rank=g.rank?.[i],coach=g.manager?.[i],elo=g.elo?.[i],total=goals[i].reduce((s,e)=>s+e.count,0)
-   return heading(i)+`<div class="mc-info"><span>อันดับก่อนแข่ง <b>${count(rank)&&rank>0?'#'+n(rank):'—'}</b></span>${valid(elo)?'<span>Elo ก่อนแข่ง <b>'+n(elo)+'</b></span>':''}<span>ผู้จัดการทีม <b>${esc(coach||'—')}</b></span></div>`+
+   return heading(i)+`<div class="mc-info"><span>${g.rankKind==='FIFA'?'อันดับ FIFA ก่อนแข่ง':'อันดับก่อนแข่ง'} <b>${count(rank)&&rank>0?'#'+n(rank):'—'}</b></span>${count(g.priorRank?.[i])&&g.priorRank[i]>0?'<span>'+(g.priorBasis==='round'?'อันดับหลังจบรอบก่อน':'อันดับคำนวณย้อนหลัง')+' <b>#'+n(g.priorRank[i])+'</b></span>':''}${valid(elo)?'<span>Elo ก่อนแข่ง <b>'+n(elo)+'</b></span>':''}<span>ผู้จัดการทีม <b>${esc(coach||'—')}</b></span></div>`+
     `<div class="mc-scorers">${goals[i].map(({p,text})=>`<div>${player(p)} <small>${text}</small></div>`).join('')}${!g.score[i]&&!total?note('ทำประตูไม่ได้'):total!==g.score[i]?note('ข้อมูลผู้ทำประตูยังไม่ครบตามสกอร์'):''}</div>`
   },'mc-summary')
   const top=[['poss','ครองบอล','%'],['shots','ยิงทั้งหมด'],['xg','xG'],['onTarget','เข้ากรอบ'],['corners','เตะมุม'],['assists','แอสซิสต์'],['yellow','ใบเหลือง']]
@@ -133,8 +139,14 @@ function mount(host,ctx){
   const ht=Array.isArray(g.ht)&&g.ht.length===2&&g.ht.every(count)?'<b>ผลครึ่งแรก '+g.ht.join(' – ')+'</b>':''
   const rankSource=external(g.rankSource)
   const reference=rankSource&&g.rankChecked?'<a target="_blank" rel="noopener noreferrer" href="'+esc(rankSource.href)+'">ที่มาอันดับ · ตรวจ '+day(g.rankChecked)+'</a>':''
+  const priorURL=external(g.priorSource)?.href||(/^\/sports-center\.html\?/.test(g.priorSource||'')?g.priorSource:'')
+  const priorReference=g.priorRank&&g.priorDate?[
+   (g.priorBasis==='round'?'ตารางหลังจบรอบ':'คำนวณจากผลแข่งก่อนนัดนี้ตามแต้ม 3/1/0 ผลต่างประตู และประตูได้ โดยไม่รวมการตัดแต้ม')+
+    (g.priorRound?' · รอบ '+n(g.priorRound):'')+' · ถึง '+day(g.priorDate)+' · เป็นข้อมูลอ้างอิง อาจต่างจากอันดับจริงวันแข่ง',
+   priorURL?'<a class="fc-out" target="_blank" rel="noopener noreferrer" href="'+esc(priorURL)+'">ที่มาอันดับอ้างอิง ›</a>':''
+  ].filter(Boolean).join(' · '):''
   const ratings=g.elo?'Elo ประเมินจากผลแข่งในรายการเดียวกันที่บันทึกไว้ก่อนวันแข่ง':''
-  return summary+note([ht,reference,ratings].filter(Boolean).join(' · '))+weather()+top.map(r=>compare(...r)).join('')+(top.some(([k])=>k==='xg')?credit():'')+(!top.length?note('ยังไม่มีสถิติทีมที่ยืนยันได้'):note('ดูรายละเอียดและที่มาของยอดรวมในเมนูสถิติ'))
+  return summary+note([ht,reference,priorReference,ratings].filter(Boolean).join(' · '))+weather()+top.map(r=>compare(...r)).join('')+(top.some(([k])=>k==='xg')?credit():'')+(!top.length?note('ยังไม่มีสถิติทีมที่ยืนยันได้'):note('ดูรายละเอียดและที่มาของยอดรวมในเมนูสถิติ'))
  }
  function lineups(){
   const view=columns(i=>{

@@ -93,4 +93,11 @@ assert.match(sparse.open('ratings'),/ยังไม่มีผู้ลงส�
 assert.match(sparse.open('videos'),/ยังไม่มีลิงก์/)
 assert.match(sparse.open('odds'),/ไม่มีราคาย้อนหลัง/)
 assert.match(sparse.open('h2h'),/ไม่พบการเผชิญหน้า/)
+const archive=mountFake({...base,g:{...g,sb:null,rank:null,priorBasis:'computed',priorRank:[12,9],priorDate:'2026-03-10',
+ priorSource:'https://example.com/standings',statsSources:[['Published <source>','https://example.com/1',['xg']],['Blind','javascript:alert(1)',['xa']]]}})
+assert.match(archive.summary,/อันดับคำนวณย้อนหลัง <b>#12/)
+assert.match(archive.summary,/อันดับก่อนแข่ง <b>—/)
+assert.match(archive.summary,/2026-03-10/)
+assert.match(archive.open('stats'),/Published &lt;source&gt;/)
+assert.doesNotMatch(archive.open('stats'),/javascript:|Blind/)
 console.log('PASS report, pitch grouping, stat completeness, advanced credit, performance, source links and no future H2H leakage')

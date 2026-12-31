@@ -221,5 +221,7 @@ for script in ('test-daily-positions.py','test-league-feed-fi.py','test-league-v
 # Football directory projections and optional evidence must work offline.
 tests=pathlib.Path(__file__).resolve().parents[1]/'tests'
 for script in ('football-insights.py','football-profile-evidence.py','football-grounds.py','football-quality.py',
+               'football-asa.py','football-absences.py','football-prior-positions.py','football-markets.py',
+               'football-career-games.py','football-career-archive.py',
                'fc-match.cjs','fc-player-lab.cjs','fc-teams.cjs','fc-quality.cjs','football-season-matches.cjs'):
  subprocess.run([sys.executable if script.endswith('.py') else 'node',str(tests/script)],check=True)

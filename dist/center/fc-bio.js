@@ -22,6 +22,10 @@ const urls={
  values:'https://www.kaggle.com/datasets/davidcariboo/player-scores/versions/679',
  history:'https://www.kaggle.com/datasets/xfkzujqjvx97n/football-datasets/versions/2',
  teams:'https://www.kaggle.com/datasets/marwanmahmoud42/more-football-data/versions/7',
+ ti:'https://www.kaggle.com/datasets/irrazional/transfermarkt-injuries/versions/1',
+ license:'https://creativecommons.org/licenses/by/4.0/',
+ pl:'https://www.premierleague.com/en/latest-player-injuries',
+ mls:'https://www.mlssoccer.com/league-reports/player-availability-report/',
  fpl:'https://fantasy.premierleague.com/player-news',
 }
 const source=(url,title)=>'<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+title+' ›</a>'
@@ -91,6 +95,11 @@ function render(host,ctx,record,data){
  const contract=record.contract
  const reports=record.reports||[]
  const reportNow=reports[0]?.[3]===data.checked&&reports.length>0
+ const listed={listed:'มีชื่อในรายงานบาดเจ็บ',OUT:'ไม่พร้อมลงเล่น',QUESTIONABLE:'รอประเมิน'}
+ const legacy=record.absence?.some(x=>x[4]!=='ti'),extra=record.absence?.some(x=>x[4]==='ti')
+ const archiveInfo=[legacy&&source(urls.history,'Football Datasets')+' · ถึง 15 ก.ย. 2025',
+   extra&&source(urls.ti,'Transfermarkt Injuries โดย Irrazional')+' · 16 พ.ค. 2025 · '+source(urls.license,'CC BY 4.0')+' · คัดกรอง จับคู่ผู้เล่นและแปลคำอธิบายบางส่วน']
+   .filter(Boolean).join('<br>')
  const note=record.tm?`<p>สัญญาและมูลค่าตลาดจาก ${source(urls.values,'Player Scores')} · คลังถึง 6 ก.ค. 2026 · มูลค่าประเมินแยกจากค่าตัวย้ายทีม สัญญาอาจมีการเปลี่ยนแปลงหลังวันที่เก็บข้อมูล</p>`:''
  const active=reportNow?`<div class="fbv-alert"><b>${esc(status[reports[0][1]])}</b> · ${esc(reports[0][0])} · ตามรายงานพรีเมียร์ลีกที่ตรวจเมื่อ ${when(data.checked)}</div>`:''
  const figures=(last?out('มูลค่าล่าสุดที่พบ','€'+n(last[1]),when(last[0]))+
@@ -107,9 +116,14 @@ function render(host,ctx,record,data){
   table('ความพร้อมและโทษแบน',['ประกาศเมื่อ','สโมสร','สถานะ','พบล่าสุด'],reports.map(([club,key,news,seen])=>
     [when(news),esc(club),esc(status[key]),when(seen)]),
     source(urls.fpl,'Fantasy Premier League')+' · เฉพาะสถานะที่บันทึกได้ วันที่พบล่าสุดเป็นวันตรวจข้อมูล ผู้เล่นอาจกลับมาลงสนามภายหลัง'),
-  table('ประวัติบาดเจ็บและพักการแข่งขัน',['ตั้งแต่','ถึง','สาเหตุที่รายงาน','พลาดลงสนาม'],record.absence?.map(([a,b,why,games])=>
-    [when(a),when(b),esc(reasons[why.toLowerCase()]||why),n(games)]),
-    source(urls.history,'Football Datasets')+' · ถึง 15 ก.ย. 2025 · รวมช่วงพักตามแหล่งข้อมูล บางช่วงอาจซ้อนกัน'),
+  table('รายงานความพร้อมจากลีก',['แหล่งข่าว','สโมสร','สถานะในรายงาน','รายละเอียดที่ระบุ','แก้ไขล่าสุด / รอบ','ตรวจพบล่าสุด'],
+   record.bulletins?.map(([key,club,kind,reason,ref,checked])=>[
+    key==='mls'?source(urls.mls,'MLS'):source(urls.pl,'Premier League'),esc(club),esc(listed[kind]||kind),
+    reason==='-'?'—':esc(reasons[reason.toLowerCase()]||reason),key==='pl'?when(ref):esc(ref),when(checked)]),
+   'บันทึกของลีกตามรอบที่ตรวจพบ รายงานอาจตรงกับ FPL วันแก้ไขข่าวและวันตรวจข้อมูลไม่ใช่วันเริ่มบาดเจ็บหรือวันกลับมาลงสนาม'),
+  table('ประวัติบาดเจ็บและพักการแข่งขัน',['ตั้งแต่','ถึง','สาเหตุที่รายงาน','พลาดลงสนาม','แหล่งข้อมูล'],record.absence?.map(([a,b,why,games,key])=>
+    [when(a),when(b),esc(reasons[why.toLowerCase()]||why),n(games),key==='ti'?'Transfermarkt Injuries':'Football Datasets']),
+    archiveInfo+'<br>รวมช่วงพักตามรายงานย้อนหลัง ช่วงเวลาอาจซ้อนกัน หลีกเลี่ยงการบวกจำนวนนัดข้ามแหล่ง'),
   table('ทีมชาติในคลังย้อนหลัง',['ทีม','ลงสนาม','ประตู'],record.national?.map(([t,m,g])=>[esc(t),n(m),n(g)]),
     source(urls.history,'Football Datasets')+' · ยอดที่บันทึกเมื่อ 15 ก.ย. 2025 แยกจากยอดทีมชาติในประวัติส่วนตัว ห้ามรวมสองยอด'),
   table('แชมป์ของทีมที่ลงเล่น',['ฤดูกาล','สโมสร','รายการ','ลงเล่นที่พบ'],record.champions?.map(([year,club,title,count])=>

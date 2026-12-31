@@ -117,6 +117,17 @@ def selection(known,active,prior,checkpoint):
     """Reserve slots for both roster gaps and seasons older than the roster database."""
     if not known:
         return
+    # Rotate two extra checks through yesterday's measured shortfalls.
+    # Restrict requests to existing provider identities. The usual full
+    # rotation below continues even if the shortfall list is unavailable.
+    allowed=set(known)
+    urgent=[tuple(r[:3]) for r in prior.get('priorityRows',[])
+            if isinstance(r,list) and len(r)==4 and tuple(r[:3]) in allowed]
+    at=max(0,int(prior.get('priorityAt',0)))
+    for _ in range(min(2,len(urgent))):
+        yield urgent[at%len(urgent)]
+        at+=1
+        checkpoint['priorityAt']=at
     for key,jobs,limit in [('historical',known,5),('deep',active,2)]:
         if not jobs:
             continue

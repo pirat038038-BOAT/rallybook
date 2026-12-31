@@ -85,7 +85,31 @@ def clock(play):
         return s
 
 
-def player(p, tid):
+def witnessed_substitutions(roster, events, tid):
+    """Require the in/out pair on the same team and matching minutes on both individual logs."""
+    people = {str(p['athlete']['id']):p for p in roster}
+    entries, exits, duplicates = {}, set(), set()
+    for event in events or []:
+        if not isinstance(event,dict) or (event.get('type') or {}).get('type')!='substitution':continue
+        if str((event.get('team') or {}).get('id'))!=tid or event.get('shootout'):continue
+        pair = [str((row.get('athlete') or {}).get('id')) for row in event.get('participants') or []]
+        if len(pair)!=2 or len(set(pair))!=2 or not all(k in people for k in pair):continue
+        incoming,outgoing=pair
+        if incoming in entries or outgoing in exits:
+            duplicates.add(incoming)
+            duplicates.update(k for k,v in entries.items() if v==outgoing)
+            continue
+        sub,off=people[incoming],people[outgoing]
+        if sub.get('subbedIn') is not True or sub.get('starter') is not False or off.get('subbedOut') is not True:continue
+        if off.get('starter') is not True and off.get('subbedIn') is not True:continue
+        when=clock(event)
+        if not when or any(not any(e.get('substitution') is True and clock(e)==when for e in p.get('plays') or []) for p in (sub,off)):continue
+        entries[incoming]=outgoing
+        exits.add(outgoing)
+    return set(entries)-duplicates
+
+
+def player(p, tid, witnessed=()):
     athlete = p['athlete']
     row = dict(id=ident(athlete['id']),name=named(athlete['displayName']),teamId=tid)
     started, entered, left = (p.get(k) for k in ('starter','subbedIn','subbedOut'))
@@ -103,7 +127,15 @@ def player(p, tid):
         if not key or stat.get('value') is None:
             continue
         n = score(stat['value'])
-        if key == 'apps':
+        if key in ('apps','inCount') and n==0 and entered and row['id'] in witnessed:
+            # A zero-filled appearance summary can contradict a verified event.
+            row['subEvidence']='event'
+        elif key in ('apps','inCount') and n==1 and not used and not left:
+            # Some rosters count all substitutes. A disputed unused player
+            # is only listed. Never add an appearance or confirmed absence.
+            valid(not any(e.get('substitution') or e.get('didScore') for e in p.get('plays') or []))
+            row['role']='bench'
+        elif key == 'apps':
             valid(n == int(used))
         elif key == 'inCount':
             valid(n == int(entered))
@@ -201,7 +233,8 @@ def normalize(d, mid, expected):
     for z in groups:
         tid = ident(z['team']['id'])
         valid(tid==(a if z['homeAway']=='home' else b))
-        people = [player(p,tid) for p in z['roster']]
+        witnessed = witnessed_substitutions(z['roster'],d.get('keyEvents'),tid)
+        people = [player(p,tid,witnessed) for p in z['roster']]
         valid(sum(p['role']=='starter' for p in people)==11)
         result['players'].extend(people)
     lineup = result['players']
@@ -452,7 +485,9 @@ def refresh(read_committed):
                     raise
             except EXPECTED_ERRORS:
                 continue
-        pending=HISTORY['history_jobs'](known,active,prior,checkpoint,poll_season,
+        priority=read(read_committed,'data/football-profiles/appearance-priorities.json.gz')
+        plan={**prior,'priorityRows':priority if isinstance(priority,list) else []}
+        pending=HISTORY['history_jobs'](known,active,plan,checkpoint,poll_season,
                      existing|set(failed)|conflicts,jobs,clock,EXPECTED_ERRORS,HTTPError)
         missing = jobs.keys()-existing-failed.keys()-conflicts-checkpoint['conflicts'].keys()
         for mid in sorted(missing,key=lambda k:(jobs[k][1],k),reverse=True)[:10]:

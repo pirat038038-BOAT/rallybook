@@ -14,6 +14,19 @@ class Quality(unittest.TestCase):
         for key,value in [('profiles',5),('confirmed',28),('covered',True),('expected',-1)]:
             with self.assertRaises(ValueError):q['observe']([],counters|{key:value},'2026-01-01')
 
+    def test_priority(self):
+        rows=[['รายการ','ฤดูกาล','รหัสทีม','ผลต่างเฉพาะแถวที่ต่ำกว่ายอด'],
+              ['usa.1','2025','23',13],['usa.1','2024','23',0],['eng.1','2025/26','11',19],
+              ['../','2026','48',200],['ita.1','2025','rb-1',2]]
+        queue=q['priority_table'](rows)
+        self.assertEqual(queue,[['eng.1','11',2025,19],['usa.1','23',2025,13]])
+        select=runpy.run_path(str(SCRIPTS/'football-career-archive.py'))['selection']
+        check={}
+        allowed=[('fra.1','9',2023),('usa.1','23',2025)]
+        selected=list(select(allowed,[],{'priorityRows':queue},check))
+        self.assertEqual(selected,[allowed[1],*allowed])
+        self.assertEqual(check['priorityAt'],1)
+
     def test_daily(self):
         day=dt.datetime.now(dt.timezone.utc).date().isoformat()
         history=q['observe']([{}]*730,counters,day)

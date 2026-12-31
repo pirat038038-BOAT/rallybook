@@ -193,6 +193,7 @@ class Registry:
             self.appearance_names[pid,tid]=p['name']
             self.person(pid,p['name'],tid,pos=p.get('position'))
             row={k:v for k,v in p.items() if k in ('role','enter','exit','goals','assists','yellow','red','shots','own','events','jersey','minutes','saves','conceded','onTarget','position','rating') and v!=None and v!=[]}
+            if p.get('subEvidence')=='event':row['subEvidence']='event'
             self.logs[pid].append([gi,int(tid==g['bId']),row])
         self.matches[scope(g)].append(gi)
         self.games.append(g)
@@ -309,7 +310,10 @@ class Registry:
         self.disambiguate()
         if (DATA/'open.json.gz').exists():
             runpy.run_path(str(ROOT/'scripts/football-career-open.py'))['apply'](self)
+        runpy.run_path(str(ROOT/'scripts/football-asa.py'))['apply'](self)
         INSIGHTS['enrich'](self,history)
+        for extension in ('football-prior-positions','football-markets'):
+            runpy.run_path(str(ROOT/'scripts'/(extension+'.py')))['enrich'](self.games)
         del history
         profiles=read(DATA/'transfers.json.gz')
         profiles['players']={k:v for k,v in profiles['players'].items() if k in self.people and self.births[k]=={v['dob']}}

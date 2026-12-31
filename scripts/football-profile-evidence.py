@@ -293,6 +293,36 @@ def refresh(read_committed):
     return {STATUS:packed(packet)}
 
 
+def attach_absences(parts,profiles,folder):
+    # Recheck ESPN identity in the just-built directory. Players outside the transfer
+    # crosswalk can have independent availability evidence.
+    index=folder/'football-index.json.gz'
+    if not index.is_file():return
+    people=read(index)['people']
+    for filename,field in [('absences','intervals'),('absences-live','reports')]:
+        path=ROOT/'data/football-profiles'/(filename+'.json.gz')
+        if not path.exists():continue
+        src=read(path)
+        if src['schema']!=1:raise ValueError('Unknown absence schema')
+        for uid,record in src['players'].items():
+            person=people.get(uid)
+            if not person or record['dob']!=person.get('dob'):continue
+            if field=='intervals':
+                transfer=profiles['players'].get(uid)
+                if transfer:
+                    if (record['tm'],record['dob'])!=(transfer['tmId'],transfer['dob']):continue
+                elif normal(record['name'])!=normal(person['name']):continue
+            row=parts[int(uid)%len(parts)]['players'].setdefault(uid,dict(dob=record['dob']))
+            if row['dob']!=record['dob']:continue
+            if field=='reports':
+                row['bulletins']=sorted(record['reports'],key=lambda x:x[-1],reverse=True)
+            else:
+                # Preserve the original interval on any overlap, even after an archive refresh.
+                prior=row.get('absence',[])
+                added=[x for x in record['intervals'] if not any(x[0]<=b and x[1]>=a for a,b,*_ in prior)]
+                if added:row['absence']=sorted(prior+added,key=lambda x:x[:2],reverse=True)
+
+
 def stage(folder, profiles):
     if not RAW.exists():
         return
@@ -310,6 +340,7 @@ def stage(folder, profiles):
         row=parts[int(uid)%16]['players'].setdefault(uid,{'dob':item['dob']})
         if row['dob']==item['dob']:
             row['reports']=item['reports']
+    attach_absences(parts,profiles,folder)
     for i,packet in enumerate(parts):
         body=packed(packet)
         if len(body)>1_000_000:
