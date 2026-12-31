@@ -3,8 +3,8 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const code=fs.readFileSync(path.join(__dirname,'../dist/center/fc-quality.js'),'utf8')
 const context={window:{}}
-vm.runInNewContext(code.replace('window.rbQuality={mount}','window.rbQuality={mount,columns,decode,aggregate,filterRows,sourcesPanel,historyPanel,teamRow}'),context)
-const {columns,decode,aggregate,filterRows,sourcesPanel,historyPanel,teamRow}=context.window.rbQuality
+vm.runInNewContext(code.replace('window.rbQuality={mount}','window.rbQuality={mount,columns,decode,aggregate,filterRows,sourcesPanel,historyPanel,teamRow,recoveryRows,recoveryPanel}'),context)
+const {columns,decode,aggregate,filterRows,sourcesPanel,historyPanel,teamRow,recoveryRows,recoveryPanel}=context.window.rbQuality
 const header=Object.values(columns).reverse()
 const make=(opts={})=>{
  const row={name:'A FC',feed:'eng.1',team:'1',year:'2025/26',players:11,playing:5,matches:7,confirmed:29,
@@ -48,4 +48,13 @@ const old={day:'2026-04-01',confirmed:105,expected:100,covered:90}
 const latest={day:'2026-04-02',confirmed:201,expected:200,covered:190}
 assert.match(historyPanel([latest,old],ctx),/\+5.00 จุดเปอร์เซ็นต์/)
 assert(!/NaN|Infinity/.test(historyPanel([{...old,expected:0,covered:0}],ctx)))
+const wctx={...ctx,ix:{teams:ctx.ix.teams,people:{13:{name:'Example'}}}}
+const cohort=recoveryRows([['eng.1','2025/26','1','13',18,4,22,2],['ita.1','2022/23','24','9',11,5,8,3],
+ ['eng.1','2023/24','1','19',5,2,null,null],['usa.1','2025','3','4',6,4,2,1]],wctx,String)
+assert.equal(cohort.find(r=>r.pid==='13').gain,14)
+assert.equal(cohort.find(r=>r.pid==='9').left,3)
+assert.equal(cohort.find(r=>r.pid==='19').left,3)
+assert.equal(cohort.find(r=>r.pid==='4').lost,2)
+assert.match(recoveryPanel(cohort),/หาแถวเดิมไม่พบ 1 แถว/)
+assert.equal(recoveryPanel([]),'')
 console.log('PASS quality filters, coverage denominators, integrity, date ordering, source links and club navigation')

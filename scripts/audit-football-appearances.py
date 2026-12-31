@@ -143,7 +143,7 @@ def player_logs(people, history):
         yield pid, ()
 
 
-def audit(index, history, keep_players=True):
+def audit(index, history, keep_players=True, watch=None):
     people, teams, totals = (index[k] for k in ('people', 'teams', 'totals'))
     games = history['games']
     keys = checked_games(games, teams)
@@ -229,7 +229,7 @@ def audit(index, history, keep_players=True):
                         counts['shortEqualsCombined'] = 1
             clubs[key].update(counts)
             result.update(counts)
-            if keep_players:
+            if keep_players or (watch is not None and (key, pid) in watch):
                 rows.append((key, pid, state, apps, other, counts))
 
     for key, club in clubs.items():

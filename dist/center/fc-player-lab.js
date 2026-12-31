@@ -145,7 +145,7 @@ function chart(data,metric,high,ctx){
  <div class="fl-stage">
  <div class="fl-scale" aria-hidden="true"><span>${invert?1:show(high)}</span><span>${invert?show(high):0}</span></div>
  <div class="fl-pan" tabindex="0" aria-label="กราฟรายนัด เลื่อนซ้ายขวาเพื่อดูนัดอื่น">
- <div class="fl-plot" style="min-width:${count*(keys.length===1?46:56)}px">
+ <div class="fl-plot" style="min-width:${count*(keys.length===1?46:keys.includes('xg')||keys.includes('calculated')?84:56)}px">
  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
  ${buttons}</div></div></div>`
 }

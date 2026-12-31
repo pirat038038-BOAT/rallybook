@@ -111,6 +111,65 @@ function sourcesPanel(rows,queue,ctx){
  }).join('')
  return fold('แหล่งข้อมูลและรอบอัปเดต',jobs+sources)
 }
+function recoveryRows(rows,ctx,feedName){
+ const {ix}=ctx
+ return rows.map(([feed,year,team,pid,target,was,now,other])=>{
+  const name=ix.people[pid]?.name||pid,club=ix.teams[team]?.name||team
+  const gap=target-was
+  const gain=now==null?0:Math.max(0,Math.min(gap,now-was))
+  const lost=now==null?0:Math.max(0,was-now)
+  return {feed,year,team,pid,name,club,target,was,now,other,gap,gain,lost,left:gap-gain+lost,
+   lookup:norm([pid,name,team,club,feed,feedName(feed),year].join(' '))}
+ }).sort((a,b)=>b.left-a.left||b.gain-a.gain||a.name.localeCompare(b.name,'th'))
+}
+function recoveryPanel(rows){
+ if(!rows.length)return ''
+ const sum=k=>rows.reduce((s,r)=>s+r[k],0)
+ const total=sum('gap'),gain=sum('gain'),left=sum('left'),lost=sum('lost')
+ const missing=rows.filter(r=>r.now==null).length
+ const note='แยกตามนักเตะ ทีม รายการ และฤดูกาลเดิม · ยอดของทีมอื่นแสดงไว้ให้ตรวจสอบการย้ายทีม'
+  +(lost?' · ยอดยืนยันลดลง '+fmt(lost)+' ครั้ง':'')+(missing?' · หาแถวเดิมไม่พบ '+fmt(missing)+' แถว จึงคงส่วนต่างเดิมไว้':'')
+ const stats=group(cell('ขาดเดิม',fmt(total),'ครั้ง ณ 29 ธ.ค. 2026')+
+   cell('ยืนยันเพิ่ม',fmt(gain),pct(ratio(gain,total))+' ของยอดที่ขาด')+
+   cell('ยังขาด',fmt(left),'ครั้งเทียบฐานเดิม')+
+   cell('ถึงยอดเดิมแล้ว',fmt(rows.filter(x=>!x.left).length),'จาก '+fmt(rows.length)+' แถว'))
+ return block('ติดตามยอดลงสนามที่ขาดเมื่อ 29 ธ.ค. 2026',stats+meter(ratio(gain,total))+
+  `<details class="fq-leads" data-fq-recovery><summary>ดูรายชื่อนักเตะและประวัติรายนัด</summary>
+  <div class="fq-watch"><label>ค้นหานักเตะ ทีม รายการ หรือฤดูกาล<input type="search" data-fq-who placeholder="เช่น Juventus 2022/23"></label>
+  <label>สถานะเทียบยอดเดิม<select data-fq-state><option value="all">ทั้งหมด</option><option value="left">ยังขาด</option><option value="gain">ยืนยันเพิ่มได้</option>
+   <option value="done">ถึงยอดเดิมแล้ว</option><option value="other">ยังขาดและลงทีมอื่น</option></select></label></div>
+  <div class="fq-flex fq-pages"><span data-fq-result role="status"></span><div><button data-fq-back type="button">← ก่อนหน้า</button> <button data-fq-forward type="button">ถัดไป →</button></div></div>
+  <div class="ap-scroll" tabindex="0"><table><thead><tr><th>นักเตะ / ทีม</th><th>เติมได้</th><th>ยังขาด</th><th>ยอดฤดูกาลเดิม</th><th>ยืนยันเดิม</th><th>ยืนยันล่าสุด</th><th>ลงทีมอื่น</th></tr></thead><tbody data-fq-players></tbody></table></div>
+  <p class="fc-note">กดชื่อนักเตะเพื่อดูรายนัด · นับเพิ่มสูงสุดเท่าส่วนต่างเดิมของแถวนั้น · — หมายถึงยังตรวจสอบไม่ได้</p></details>`,note)
+}
+function bindRecovery(host,rows,ctx,feedName){
+ if(!rows.length)return
+ const {ix,link,esc}=ctx
+ const get=k=>host.querySelector('[data-fq-'+k+']')
+ const q=get('who'),status=get('state'),body=get('players'),back=get('back'),forward=get('forward')
+ let page=0
+ const size=15
+ function draw(){
+  const words=norm(q.value).trim().split(/\s+/)
+  const subset=rows.filter(r=>({left:r.left,gain:r.gain,other:r.left&&r.other,done:!r.left,all:true})[status.value]&&words.every(w=>r.lookup.includes(w)))
+  const total=Math.ceil(subset.length/size)
+  const sum=k=>fmt(subset.reduce((n,r)=>n+r[k],0))
+  get('result').textContent=fmt(subset.length)+' แถว · เติมได้ '+sum('gain')+' ครั้ง · ยังขาด '+sum('left')+' ครั้ง'+(total?' · หน้า '+fmt(page+1)+' / '+fmt(total):'')
+  back.disabled=!page
+  forward.disabled=page+1>=total
+  body.innerHTML=subset.slice(page*size,page*size+size).map(r=>{
+   const name=Object.hasOwn(ix.people,r.pid)?link({athlete:r.pid,fcClub:r.team,fcTeam:r.team,fcTab:'matches',fcYear:r.year,fcLeague:r.feed,fcRole:'playing'},esc(r.name)+' ›'):esc(r.name)
+   return `<tr><th scope="row">${name}<small>${esc(r.club)} · ${esc(feedName(r.feed))} · ${esc(r.year)}</small></th>
+    <td>${fmt(r.gain)}</td><td><strong class="${r.left?'fq-gap':''}">${fmt(r.left)}</strong></td><td>${fmt(r.target)}</td><td>${fmt(r.was)}</td><td>${fmt(r.now)}</td><td>${fmt(r.other)}</td></tr>`
+  }).join('')||'<tr><td colspan="7">ไม่พบรายชื่อที่ตรงกับเงื่อนไข</td></tr>'
+  const viewport=body.closest('.ap-scroll')
+  viewport.scrollTop=viewport.scrollLeft=0
+ }
+ q.oninput=status.onchange=()=>{page=0;draw()}
+ back.onclick=()=>{page--;draw()}
+ forward.onclick=()=>{page++;draw()}
+ draw()
+}
 function bindConflicts(host,rows,ctx){
  const {ix,esc,link,clubName}=ctx
  if(!rows.length)return
@@ -176,6 +235,7 @@ async function mount(host,ctx){
   const options=list.map(([value,text])=>`<option value="${esc(value)}"${value===state[key]?' selected':''}>${esc(text)}</option>`)
   return `<label>${label}<select data-fq="${key}">${options.join('')}</select></label>`
  }
+ const recovery=recoveryRows(d.recovery||[],ctx,feedName)
  const conflicts=d.conflicts||[]
  const panel=conflicts.length?`<label>ค้นหาชื่อ ทีม หรือรหัสนักเตะ<input type="search" data-fq-conflict placeholder="ชื่อหรือรหัส"></label><div data-fq-names></div>`:noData
  const controls=`<div class="fq-filters">
@@ -197,6 +257,7 @@ async function mount(host,ctx){
  host.innerHTML=`<div class="fq-report">
  <nav class="fc-crumb">${link({},'นักเตะทั้งหมด')}<i>›</i><b>ตรวจข้อมูล</b></nav>
  ${summary(ix.coverage||{},d,ctx)}
+ ${recoveryPanel(recovery)}
  ${block('ตรวจรายทีมและฤดูกาล',controls,'เรียงลำดับเพื่อดูจุดที่ยังขาดหลักฐาน ตัวกรองมีผลกับตารางและไฟล์ส่งออก')}
  <div class="fq-duo">${historyPanel(d.history,ctx)}${fieldsPanel(d.fields||[],ctx)}</div>
  ${fold('ตรวจตัวตนนักเตะ · '+fmt(conflicts.length)+' แถว',panel)}
@@ -204,6 +265,7 @@ async function mount(host,ctx){
  const get=q=>host.querySelector(q)
  const historyChart=get('.fq-history')
  if(historyChart)historyChart.scrollLeft=historyChart.scrollWidth
+ bindRecovery(host,recovery,ctx,feedName)
  bindConflicts(host,conflicts,ctx)
  const prev=get('[data-fq-prev]'),next=get('[data-fq-next]'),priorities=get('[data-fq-priorities]')
  let selected=[],page=0

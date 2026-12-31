@@ -62,6 +62,25 @@ def refresh(read_committed):
     return out
 
 
+def watchlist():
+    path=BASE/'shortfalls-20261229.json.gz'
+    if not path.exists():return {}
+    with gzip.open(path) as src:rows=json.load(src)
+    watch={}
+    for feed,season,tid,pid,total,had in rows:
+        key=((feed,season,tid),pid)
+        if key in watch or not (0<=had<total):raise ValueError('Invalid shortfall baseline')
+        watch[key]=(total,had)
+    return watch
+
+
+def recovery(watch,selected):
+    # Keep original targets fixed even if a new roster or transfer revises a total.
+    observed={(key,pid):(counts['confirmed'],other) for key,pid,_,_,other,counts in selected}
+    return [[*key,pid,total,had,*observed.get((key,pid),(None,None))]
+            for (key,pid),(total,had) in watch.items()]
+
+
 def record(index,clubs,reg,audit,coverage):
     def read(name):
         p=BASE/name

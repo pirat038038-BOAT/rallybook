@@ -27,6 +27,13 @@ class Quality(unittest.TestCase):
         self.assertEqual(selected,[allowed[1],*allowed])
         self.assertEqual(check['priorityAt'],1)
 
+    def test_fixed_cohort(self):
+        key=('usa.1','2024','23')
+        rows=[(key,'100','partial',70,7,{'confirmed':12})]
+        watch={(key,'100'):(16,5),(key,'201'):(20,7)}
+        self.assertEqual(q['recovery'](watch,rows),
+           [[*key,'100',16,5,12,7],[*key,'201',20,7,None,None]])
+
     def test_daily(self):
         day=dt.datetime.now(dt.timezone.utc).date().isoformat()
         history=q['observe']([{}]*730,counters,day)

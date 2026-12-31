@@ -70,3 +70,13 @@
 @container fq (max-width:300px){
  .fq-report .fq-filters{grid-template-columns:minmax(0,1fr)}
 }
+
+.fc .fq-report [data-fq-recovery]{background:white;border:1px solid var(--edge);padding:12px 14px;margin:16px 0 0}
+.fq-report .fq-watch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+.fq-report .fq-watch :is(input,select){width:100%;display:block;margin-top:4px;font-size:15px}
+.fc .fq-report [data-fq-recovery] .fq-pages div{display:flex;gap:8px;flex-wrap:wrap}
+.fc .fq-report [data-fq-recovery] .fq-pages span{text-align:left;text-wrap:balance}
+.fc .fq-report [data-fq-recovery] button{display:inline-flex;width:auto;background:var(--deep);color:white}
+.fc .fq-report [data-fq-recovery] button:disabled{opacity:.45}
+.fc .fq-report [data-fq-recovery] .ap-scroll{max-height:435px}
+.fq-report .fq-counts+.fq-meter{margin-top:16px}

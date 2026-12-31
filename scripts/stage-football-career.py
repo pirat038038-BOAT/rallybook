@@ -377,13 +377,16 @@ def stage(public):
     # Verify both fixture and player identities before release. Report coverage
     # against explicit season totals only, with no cross-club compensation.
     audit=runpy.run_path(str(ROOT/'scripts/audit-football-appearances.py'))['audit']
-    report,clubs,_=audit(index,dict(games=reg.games,logs=reg.logs),keep_players=False)
+    quality=runpy.run_path(str(ROOT/'scripts/football-quality.py'))
+    watch=quality['watchlist']()
+    report,clubs,tracked=audit(index,dict(games=reg.games,logs=reg.logs),keep_players=False,watch=watch)
     index['coverage']={k:report[k] for k in ('profiles','playersWithPlayed','matchesWithSheets',
         'teamsWithSheets','competitionsWithSheets','confirmed','covered','expected','coverage','gap','excess')}
     write(folder,'index',index)
     write(folder,'transfers',profiles)
-    quality=runpy.run_path(str(ROOT/'scripts/football-quality.py'))['record']
-    write(folder,'quality',quality(index,clubs,reg,audit.__globals__,index['coverage']))
+    evidence=quality['record'](index,clubs,reg,audit.__globals__,index['coverage'])
+    evidence['recovery']=quality['recovery'](watch,tracked)
+    write(folder,'quality',evidence)
     runpy.run_path(str(ROOT/'scripts/football-profile-evidence.py'))['stage'](folder,profiles)
     print('Football data',len(reg.teams),len(reg.people),len(reg.games),sum(map(len,reg.logs.values())),len(profiles['players']),flush=True)
 if __name__=='__main__':
